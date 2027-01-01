@@ -561,6 +561,7 @@ var Fe = {
 			valves_opening: "Heating starts once the valve is open",
 			least_pause: "Heating waits: the least pause after heating is not over yet",
 			only_held_valves: "Only valves held open for the pump would call",
+			small_rooms_wait: "Heating waits: a room too small to heat alone waits for other rooms",
 			stands_zone_boiler_demand: "Rooms call, Zone Boiler Demand does not ask for heat yet",
 			names_more: "{names} and {count} more",
 			control_heating: "Calls the boiler for heat",
@@ -687,6 +688,7 @@ var Fe = {
 			held_opening: "heating starts once the valve is open",
 			held_pause: "heating waits · the least pause after heating",
 			held_only: "only valves held open for the pump would call",
+			held_small: "heating waits · a small room waits for others",
 			held_open: "held open for the pump",
 			burner_unknown: "the plugin does not see the burner",
 			idle: "idle",
@@ -1033,7 +1035,7 @@ var Fe = {
 			no_report: "No report yet: it needs two days of data.",
 			error: "The use could not be read: {message}"
 		},
-		checks: /* @__PURE__ */ JSON.parse("{\"diagnosis_title\":\"Boiler diagnosis\",\"history\":\"History\",\"not_known\":\"Not known\",\"since\":\"Monitoring since {date}\",\"since_read_back\":\"Monitoring since {date}; the days kept from before it ({count}) were read back from Home Assistant's history.\",\"under_control\":\"days under control: {count}\",\"diagnosis_hint\":\"The boiler's own figures, with or without control: what each means, and whether it is fine or worth a look. Only heating burns count.\",\"split_guessed\":\"No hot-water signal is linked, so which burns heated hot water is a guess.\",\"provisional\":\"Provisional: firm from 21 days with heating and 60 % of the heating season seen\",\"provisional_days_without_bands\":\"Provisional: some of its days were read back from Home Assistant's history without their heating hours by outdoor temperature, so how much of the heating season it has seen is not known yet.\",\"provisional_season_not_seen\":\"Provisional: less than 60 % of the heating season seen so far.\",\"provisional_too_few_days\":\"Provisional: fewer than 21 days with heating so far.\",\"heating_days\":\"days with heating: {count}\",\"season_unseen\":\"not seen yet: {value} of the heating season ({reference})\",\"reference_average_climate\":\"the average European season\",\"reference_own_year\":\"this house's own year\",\"under_3_min\":\"under 3 min: {value}\",\"under_10_min\":\"burns under 10 min: {value}\",\"mean_return\":\"mean return {value}\",\"mean_return_days\":\"mean return {value} (days: {days})\",\"span_window\":\" (days: {days})\",\"method_season\":\"Weighted to a whole heating season by the outdoor temperature.\",\"method_plain\":\"Not weighted to a season: some of these days were read back from Home Assistant's history, without their heating hours by outdoor temperature.\",\"last_24h\":\"in the last 24 h: {value} an hour\",\"sizing\":\"The boiler against the house\",\"sizing_min\":\"smallest output {value} kW\",\"sizing_max\":\"largest output {value} kW\",\"sizing_load\":\"the house needs about {value} kW at {outdoor} (its design load)\",\"sizing_fits\":\"The smallest output is {ratio} of what the house needs at {outdoor}: well matched (too large from {large}).\",\"sizing_too_large\":\"The smallest output is {ratio} of what the house needs at {outdoor}: too large for mild days (from {large}).\",\"breaks_title\":\"Breaks by outdoor temperature\",\"breaks_hint\":\"Each time the flame went out in the last days ({days}), by what ended the burn, at the outdoor temperature then. Burning: the hours the flame was on in that weather. Out: the flame went out while heat was still asked for.\",\"breaks_band\":\"Outdoor\",\"breaks_burning\":\"Burning\",\"breaks_rest\":\"Rests\",\"breaks_cycling_rooms_short\":\"Out, rooms short\",\"breaks_cycling_at_setpoint\":\"Out, rooms at setpoint\",\"breaks_short_gap\":\"Short call gaps\",\"breaks_hot_water\":\"Hot water\",\"breaks_hours\":\"{value} h\",\"breaks_range\":\"{low} to {high}\",\"breaks_no_outdoor\":\"not known\",\"breaks_crossover\":\"◆ holds {crossover}: above it the house needs less than the boiler's smallest flame.\",\"breaks_not_told\":\"Not told: {count}\",\"breaks_restart\":\"across a restart of Home Assistant: {count}\",\"breaks_interface_restart\":\"across a restart of the boiler's interface: {count}\",\"kind_problem\":\"worth a look\",\"kind_info\":\"information\",\"kind_missing\":\"not checked\",\"kind_data\":\"data still needed\",\"kind_fine\":\"fine\",\"why_monitored_days\":\"{value} of the {limit} days needed so far.\",\"why_heating_burns\":\"{value} of the {limit} heating burns needed so far.\",\"why_no_burner_signal\":\"Without the burner's on and off signal no burn can be counted. Link it in the settings.\",\"why_checks_made\":\"Only {value} of the checks below could be made; {limit} are needed to call the boiler fine.\",\"why_frequent_starts\":\"{value} starts an hour of heating{span}: frequent above {limit}. Each start costs a little fuel and wears the boiler.\",\"why_some_starts\":\"{value} starts an hour of heating{span}: few up to {limit}, frequent above {upper}.\",\"why_few_starts\":\"{value} starts an hour of heating{span}: few up to {limit}.\",\"why_start_loss_high\":\"About {value} of the fuel goes on starting and stopping{span}: much from {limit}. Short burns are judged by this loss.\",\"why_start_loss_low\":\"About {value} of the fuel goes on starting and stopping{span}: little below {limit}. Short burns are judged by this loss.\",\"why_low_condensing\":\"The water came back below {line}, cool enough for the boiler to condense, for {value} of the burn time{span}: little below {limit}. Cooler water saves fuel.\",\"why_some_condensing\":\"The water came back below {line}, cool enough for the boiler to condense, for {value} of the burn time{span}: good from {upper} for this fuel.\",\"why_good_condensing\":\"The water came back below {line}, cool enough for the boiler to condense, for {value} of the burn time{span}: good from {limit} for this fuel.\",\"why_condensing_unknown\":\"No return water temperature is linked, or too little of it so far.\",\"why_load_rounds\":\"Above about {crossover} the house needs less than the boiler's smallest flame ({power}), so the boiler heats in rounds: {value} of the heating time over the days kept ({season}).\",\"why_load_often_below_min_power\":\"In the last days the boiler went out under a call mostly above that temperature. Fine while the rounds are long: here about {burn} each on average over the last days ({window}).\",\"why_load_below_min_fast_cycles\":\"In the last days the boiler went out under a call mostly above that temperature, and the rounds are short: about {burn} each on average over the last days ({window}), with frequent starts or much fuel lost to starts.\",\"why_load_below_min_room_control\":\"But in the last days most breaks came from the rooms' control: the rooms were warm, or the call paused within a control period. Not mild days.\",\"why_load_below_min_warm_water\":\"But in the last days the boiler mostly went out on its own while heat was asked, the rooms at their setpoint, at or below that temperature, where it could match the house: the water is warmer than the rooms take. The heating curve may be set too high.\",\"why_load_below_min_cold_water\":\"But in the last days the boiler mostly went out on its own while heat was asked and a room was still short: the water is too cold for the boiler to run without breaks. At this water temperature the radiators cannot take the boiler's smallest flame. See the sensor Minimum flow temperature for mild weather.\",\"why_load_below_min_warm_water_main_curve\":\"But in the last days the boiler mostly went out on its own on the main curve's water, while heat was asked and its rooms were at their setpoint, at or below that temperature, where it could match the house: that water is warmer than its rooms take. The main curve may be set too high.\",\"why_load_below_min_cold_water_main_curve\":\"But in the last days the boiler mostly went out on its own on the main curve's water, while heat was asked and one of its rooms was still short: that water is too cold for the boiler to run without breaks. At this water temperature the radiators cannot take the boiler's smallest flame. See the sensor Minimum flow temperature for mild weather.\",\"why_load_below_min_cause_unknown\":\"What ended the burns of the last days is not known: the call for heat was not kept, or no cause leads.\",\"why_load_below_min_large_boiler\":\"Its smallest output is {ratio} of what the house needs at {outdoor}: too large for mild days (from {large}).\",\"why_load_sometimes_below_min_power\":\"Sometimes: rarely below {limit}, often from {upper}.\",\"why_load_rarely_below_min_power\":\"Rarely: below {limit}.\",\"why_load_unknown\":\"Needs the boiler's smallest output, the outdoor temperature, and the house's heat loss and heating threshold, both measured.\",\"load_waits\":\"Waiting for the house to be measured: {progress}.\",\"load_waits_accuracy\":\"Waiting for the house to be measured: not certain enough yet (heating days: {days}). More days help, colder and milder ones.\",\"load_waits_reset\":\"Days from before the reset on {date} do not count.\",\"alarms\":\"Alarms\",\"alarms_count\":\"{active} active of {all}\",\"no_alarm\":\"No alarm or warning is active.\",\"clear\":\"{count} clear\",\"not_applicable\":\"{count} not applicable\",\"alarms_hint\":\"Pick one for its history. The monitor's alarms only inform: they never change control.\",\"outdoor_silent_sensors\":\"Silent: {names}\",\"outdoor_silent_rooms\":\"Rooms whose heat VT has cut: {names}\",\"outdoor_silent_no_rooms\":\"VT has cut no room's heat so far\",\"shortfall_recent_readings\":\"still readings in the last {hours} h: {samples}, needed: {needed}\",\"shortfall_baseline_readings\":\"still readings from 4 to 8 days ago: {samples}, needed: {needed}\",\"shortfall_recent_pauses\":\"burner pauses while asked, last {hours} h: {samples}, needed: {needed}\",\"shortfall_baseline_pauses\":\"burner pauses while asked, 4 to 8 days ago: {samples}, needed: {needed}\",\"shortfall_recent_samples\":\"samples in the last {hours} h: {samples}, needed: {needed}\",\"shortfall_baseline_samples\":\"samples from 4 to 8 days ago: {samples}, needed: {needed}\",\"severity_alarm\":\"Alarm\",\"severity_warning\":\"Warning\",\"severity_unknown\":\"Not known\",\"severity_not_applicable\":\"Does not apply\",\"severity_clear\":\"Clear\",\"signals\":\"Signals\",\"link_on\":\"Boiler link fine\",\"link_off\":\"Boiler link lost\",\"signal_ok\":\"Fine\",\"signal_stale\":\"Not reported for long\",\"signal_unavailable\":\"Unavailable\",\"signal_not_mapped\":\"Not mapped\",\"no_signal\":\"No signal is mapped.\",\"not_mapped\":\"Not mapped: {names}\",\"building\":\"Building\",\"building_hint\":\"Values of the house that the plugin measures itself. There is nothing to enter here.\",\"entered\":\"entered {value}\",\"measured\":\"measured {value}, confidence {confidence} %\",\"measured_range\":\"measured {value} (likely {from}–{to}), confidence {confidence} %\",\"not_measured\":\"not measured yet\",\"mismatch\":\"Entered and measured disagree\",\"admin_only\":\"Only an administrator can reset a measured value or undo a reset.\",\"reset\":\"Reset\",\"cancel\":\"Cancel\",\"reset_failed\":\"The value could not be reset: {message}\",\"restore\":\"Undo the reset\",\"restore_failed\":\"The reset could not be undone: {message}\",\"reset_on\":\"Reset on {date}\",\"reset_confirm_loss\":\"The measured heat loss is set aside, and only days from now on are used. A first, rough value comes back after 3 heating days at the earliest; one the plugin uses after 3 weeks of heating at the earliest, often later. Until then the diagnosis cannot check the mild days. Nothing changes in control or in the settings. You can undo this for a year.\",\"reset_confirm_threshold\":\"The measured heating threshold is set aside, and only days from now on are used. A first, rough estimate comes back after 3 heating days at the earliest; one the plugin uses after 3 weeks of heating at the earliest, often later. Until then the default threshold is used, also for the degree-days. Nothing changes in control or in the settings. You can undo this for a year.\",\"restore_confirm\":\"The heating days from before the reset will be used again: {before}, and {since} since {date}. Do not undo it if the house has changed since: insulation, windows, an extension.\",\"restore_confirm_plain\":\"The heating days from before the reset will be used again, with those since. Do not undo it if the house has changed since: insulation, windows, an extension.\",\"early_range_accuracy\":\"likely {from}–{to} (±{accuracy} %)\",\"early_range\":\"likely {from}–{to}\",\"early_accuracy\":\"±{accuracy} %\",\"early_shown_only\":\"shown only, nothing uses it yet\",\"early_threshold\":\"so far the days point to about {value}, ±{accuracy}\",\"early_threshold_plain\":\"so far the days point to about {value}\",\"early_threshold_usual\":\"This rests mostly on what is usual for houses: few days yet.\",\"progress_days\":\"{days} of {needed} heating days\",\"progress_spread\":\"outdoors {spread} of {needed} {unit} apart\",\"progress_first_value\":\"{days} of {first} heating days for a first value; the plugin uses it from {needed} days\",\"progress_first_value_plain\":\"{days} of {first} heating days for a first value\",\"progress_first_threshold\":\"{days} of {first} heating days before the days can point to a threshold\",\"progress_too_mild\":\"{days} heating days so far; the weather was too mild or too even for a first value\",\"progress_waits_spread\":\"Colder or milder days are needed.\",\"progress_waits_accuracy\":\"The measurement is not certain enough yet: more days help, colder and milder ones.\",\"cutoff_title\":\"Outdoor cut-off\",\"cutoff_holding\":\"Holding central heating off: it is warmer outdoors than the threshold.\",\"cutoff_would_hold\":\"Would hold central heating off, but control does not run the boiler now.\",\"cutoff_below\":\"Not holding: not warm enough outdoors.\",\"cutoff_no_live_reading\":\"Not holding: no live outdoor reading, so heating follows VT.\",\"cutoff_invalid\":\"Not holding: the stored threshold or band cannot be used. Set them again in the settings.\",\"cutoff_threshold\":\"threshold {value}\",\"cutoff_band\":\"band {value}\",\"cutoff_outdoors\":\"outdoors {value}\",\"cutoff_source\":\"from: {source}\",\"cutoff_since\":\"since {time}\",\"cutoff_hint\":\"While VT calls and it is warmer outdoors than the threshold, control holds central heating off. It lets go once it is cooler by more than the band. Set in the settings, Control mode.\",\"valves_title\":\"Open valves\",\"valves_holding\":\"Heating waits: too few valves are open.\",\"valves_held\":\"Too few valves are open: heating would wait if it were called now.\",\"valves_locked\":\"Heating is locked: a valve cannot be read, and it counts as shut.\",\"valves_locked_unread\":\"Heating is locked: the plugin cannot tell whether a valve is open.\",\"valves_cutoff\":\"Heating is held off by the outdoor cut-off now, not by the valves.\",\"valves_pause\":\"Heating is held by the least pause after heating now, not by the valves.\",\"valves_only_held\":\"Only valves held open for the pump would call now: heating waits until a room calls.\",\"valves_open\":\"Not holding heating back now.\",\"valves_unknown\":\"Not known now.\",\"valves_sum\":\"openings together {value} %\",\"valves_start\":\"starts from {value} %\",\"valves_stop\":\"stops below {value} %\",\"valves_not_read\":\"valves that cannot be read: {count}\",\"valves_would_start\":\"would start now if VT called\",\"valves_would_not_start\":\"would not start now if VT called\",\"valves_hint\":\"Heating starts only once the openings of all valves together reach the start sum, and goes on until they stay below the stop sum for the wait set. A valve that cannot be read counts as shut. Set in the settings, Control mode.\",\"valves_lock_rooms\":\"Rooms it is about: {names}\",\"valves_lock_valves\":\"Valves that cannot be read: {names}\",\"valves_lock_circuits\":\"Circuits whose way cannot be read: {names}\",\"valve_not_closed_valves\":\"Valves it is about: {names}\",\"lowest_water_hint\":\"The flow temperature below which the radiators cannot take the boiler's minimum output, so on mild days the boiler must keep stopping and starting. A value to consider for the curve's lowest water temperature in the settings; the plugin never sets it.\",\"lowest_water_why\":{\"no_data\":\"Nothing proposed yet: too few complete heating burns counted to judge.\",\"inactive\":\"Nothing proposed: a signal it needs is missing.\",\"good_enough\":\"Nothing proposed: most heating burns last long enough, so the boiler does not keep stopping.\",\"not_applicable\":\"Nothing proposed now: nothing heats, or no higher value fits under the water's maximum.\",\"short_everywhere\":\"The boiler stops early at every water temperature seen often enough. See the breaks in the diagnosis.\",\"undecided\":\"Nothing proposed: too many heating burns cannot be judged, so the evidence does not say whether the water is too cold.\"},\"lowest_water_no_change\":\"No change needed\",\"lowest_water_counting\":\"Counting\",\"lowest_water_no_value\":\"No value to propose\",\"lowest_water_cannot_tell\":\"Cannot tell\",\"lowest_water_undecided_band\":\"At {band}, {undecided} of {counted} burns could not be judged: most often they ended early because VT ended its call, or with throttled valves, or the water's setpoint moved.\",\"lowest_water_none\":\"Nothing to propose\",\"lowest_water_good_band\":\"At the coldest water seen often enough, {band}, most burns are long enough.\",\"lowest_water_counting_band\":\"{counted} of {needed} burns at {band}.\",\"lowest_water_estimate_at\":\"at {outdoor} outdoors, if the curve just keeps the rooms warm with the valves open\",\"lowest_water_estimate_if\":\"if the curve just keeps the rooms warm with the valves open\",\"by_trigger\":\"VT called {call} · lit again {restart} · after hot water {hot_water} · not told {unknown}\",\"by_trigger_interface\":\"VT called {call} · lit again {restart} · after hot water {hot_water} · after the boiler's interface restarted {interface} · not told {unknown}\",\"by_trigger_hold\":\"VT called {call} · lit again {restart} · after hot water {hot_water} · after the limit of open valves let go {hold} · not told {unknown}\",\"by_trigger_interface_hold\":\"VT called {call} · lit again {restart} · after hot water {hot_water} · after the boiler's interface restarted {interface} · after the limit of open valves let go {hold} · not told {unknown}\",\"by_trigger_pause\":\"VT called {call} · lit again {restart} · after hot water {hot_water} · after the least pause {pause} · not told {unknown}\",\"by_trigger_interface_pause\":\"VT called {call} · lit again {restart} · after hot water {hot_water} · after the boiler's interface restarted {interface} · after the least pause {pause} · not told {unknown}\",\"by_trigger_hold_pause\":\"VT called {call} · lit again {restart} · after hot water {hot_water} · after the limit of open valves let go {hold} · after the least pause {pause} · not told {unknown}\",\"by_trigger_interface_hold_pause\":\"VT called {call} · lit again {restart} · after hot water {hot_water} · after the boiler's interface restarted {interface} · after the limit of open valves let go {hold} · after the least pause {pause} · not told {unknown}\",\"by_trigger_days\":\"days: {days} — {split}\",\"cause\":\"Likely cause: {cause}. {advice}\",\"mixing_signal\":\"{name}: mixed water\",\"mixing_lost\":\"Lost\"}"),
+		checks: /* @__PURE__ */ JSON.parse("{\"diagnosis_title\":\"Boiler diagnosis\",\"history\":\"History\",\"not_known\":\"Not known\",\"since\":\"Monitoring since {date}\",\"since_read_back\":\"Monitoring since {date}; the days kept from before it ({count}) were read back from Home Assistant's history.\",\"under_control\":\"days under control: {count}\",\"diagnosis_hint\":\"The boiler's own figures, with or without control: what each means, and whether it is fine or worth a look. Only heating burns count.\",\"split_guessed\":\"No hot-water signal is linked, so which burns heated hot water is a guess.\",\"provisional\":\"Provisional: firm from 21 days with heating and 60 % of the heating season seen\",\"provisional_days_without_bands\":\"Provisional: some of its days were read back from Home Assistant's history without their heating hours by outdoor temperature, so how much of the heating season it has seen is not known yet.\",\"provisional_season_not_seen\":\"Provisional: less than 60 % of the heating season seen so far.\",\"provisional_too_few_days\":\"Provisional: fewer than 21 days with heating so far.\",\"heating_days\":\"days with heating: {count}\",\"season_unseen\":\"not seen yet: {value} of the heating season ({reference})\",\"reference_average_climate\":\"the average European season\",\"reference_own_year\":\"this house's own year\",\"under_3_min\":\"under 3 min: {value}\",\"under_10_min\":\"burns under 10 min: {value}\",\"mean_return\":\"mean return {value}\",\"mean_return_days\":\"mean return {value} (days: {days})\",\"span_window\":\" (days: {days})\",\"method_season\":\"Weighted to a whole heating season by the outdoor temperature.\",\"method_plain\":\"Not weighted to a season: some of these days were read back from Home Assistant's history, without their heating hours by outdoor temperature.\",\"last_24h\":\"in the last 24 h: {value} an hour\",\"sizing\":\"The boiler against the house\",\"sizing_min\":\"smallest output {value} kW\",\"sizing_max\":\"largest output {value} kW\",\"sizing_load\":\"the house needs about {value} kW at {outdoor} (its design load)\",\"sizing_fits\":\"The smallest output is {ratio} of what the house needs at {outdoor}: well matched (too large from {large}).\",\"sizing_too_large\":\"The smallest output is {ratio} of what the house needs at {outdoor}: too large for mild days (from {large}).\",\"breaks_title\":\"Breaks by outdoor temperature\",\"breaks_hint\":\"Each time the flame went out in the last days ({days}), by what ended the burn, at the outdoor temperature then. Burning: the hours the flame was on in that weather. Out: the flame went out while heat was still asked for.\",\"breaks_band\":\"Outdoor\",\"breaks_burning\":\"Burning\",\"breaks_rest\":\"Rests\",\"breaks_cycling_rooms_short\":\"Out, rooms short\",\"breaks_cycling_at_setpoint\":\"Out, rooms at setpoint\",\"breaks_short_gap\":\"Short call gaps\",\"breaks_hot_water\":\"Hot water\",\"breaks_hours\":\"{value} h\",\"breaks_range\":\"{low} to {high}\",\"breaks_no_outdoor\":\"not known\",\"breaks_crossover\":\"◆ holds {crossover}: above it the house needs less than the boiler's smallest flame.\",\"breaks_not_told\":\"Not told: {count}\",\"breaks_restart\":\"across a restart of Home Assistant: {count}\",\"breaks_interface_restart\":\"across a restart of the boiler's interface: {count}\",\"kind_problem\":\"worth a look\",\"kind_info\":\"information\",\"kind_missing\":\"not checked\",\"kind_data\":\"data still needed\",\"kind_fine\":\"fine\",\"why_monitored_days\":\"{value} of the {limit} days needed so far.\",\"why_heating_burns\":\"{value} of the {limit} heating burns needed so far.\",\"why_no_burner_signal\":\"Without the burner's on and off signal no burn can be counted. Link it in the settings.\",\"why_checks_made\":\"Only {value} of the checks below could be made; {limit} are needed to call the boiler fine.\",\"why_frequent_starts\":\"{value} starts an hour of heating{span}: frequent above {limit}. Each start costs a little fuel and wears the boiler.\",\"why_some_starts\":\"{value} starts an hour of heating{span}: few up to {limit}, frequent above {upper}.\",\"why_few_starts\":\"{value} starts an hour of heating{span}: few up to {limit}.\",\"why_start_loss_high\":\"About {value} of the fuel goes on starting and stopping{span}: much from {limit}. Short burns are judged by this loss.\",\"why_start_loss_low\":\"About {value} of the fuel goes on starting and stopping{span}: little below {limit}. Short burns are judged by this loss.\",\"why_low_condensing\":\"The water came back below {line}, cool enough for the boiler to condense, for {value} of the burn time{span}: little below {limit}. Cooler water saves fuel.\",\"why_some_condensing\":\"The water came back below {line}, cool enough for the boiler to condense, for {value} of the burn time{span}: good from {upper} for this fuel.\",\"why_good_condensing\":\"The water came back below {line}, cool enough for the boiler to condense, for {value} of the burn time{span}: good from {limit} for this fuel.\",\"why_condensing_unknown\":\"No return water temperature is linked, or too little of it so far.\",\"why_load_rounds\":\"Above about {crossover} the house needs less than the boiler's smallest flame ({power}), so the boiler heats in rounds: {value} of the heating time over the days kept ({season}).\",\"why_load_often_below_min_power\":\"In the last days the boiler went out under a call mostly above that temperature. Fine while the rounds are long: here about {burn} each on average over the last days ({window}).\",\"why_load_below_min_fast_cycles\":\"In the last days the boiler went out under a call mostly above that temperature, and the rounds are short: about {burn} each on average over the last days ({window}), with frequent starts or much fuel lost to starts.\",\"why_load_below_min_room_control\":\"But in the last days most breaks came from the rooms' control: the rooms were warm, or the call paused within a control period. Not mild days.\",\"why_load_below_min_warm_water\":\"But in the last days the boiler mostly went out on its own while heat was asked, the rooms at their setpoint, at or below that temperature, where it could match the house: the water is warmer than the rooms take. The heating curve may be set too high.\",\"why_load_below_min_cold_water\":\"But in the last days the boiler mostly went out on its own while heat was asked and a room was still short: the water is too cold for the boiler to run without breaks. At this water temperature the radiators cannot take the boiler's smallest flame. See the sensor Minimum flow temperature for mild weather.\",\"why_load_below_min_warm_water_main_curve\":\"But in the last days the boiler mostly went out on its own on the main curve's water, while heat was asked and its rooms were at their setpoint, at or below that temperature, where it could match the house: that water is warmer than its rooms take. The main curve may be set too high.\",\"why_load_below_min_cold_water_main_curve\":\"But in the last days the boiler mostly went out on its own on the main curve's water, while heat was asked and one of its rooms was still short: that water is too cold for the boiler to run without breaks. At this water temperature the radiators cannot take the boiler's smallest flame. See the sensor Minimum flow temperature for mild weather.\",\"why_load_below_min_cause_unknown\":\"What ended the burns of the last days is not known: the call for heat was not kept, or no cause leads.\",\"why_load_below_min_large_boiler\":\"Its smallest output is {ratio} of what the house needs at {outdoor}: too large for mild days (from {large}).\",\"why_load_sometimes_below_min_power\":\"Sometimes: rarely below {limit}, often from {upper}.\",\"why_load_rarely_below_min_power\":\"Rarely: below {limit}.\",\"why_load_unknown\":\"Needs the boiler's smallest output, the outdoor temperature, and the house's heat loss and heating threshold, both measured.\",\"load_waits\":\"Waiting for the house to be measured: {progress}.\",\"load_waits_accuracy\":\"Waiting for the house to be measured: not certain enough yet (heating days: {days}). More days help, colder and milder ones.\",\"load_waits_reset\":\"Days from before the reset on {date} do not count.\",\"alarms\":\"Alarms\",\"alarms_count\":\"{active} active of {all}\",\"no_alarm\":\"No alarm or warning is active.\",\"clear\":\"{count} clear\",\"not_applicable\":\"{count} not applicable\",\"alarms_hint\":\"Pick one for its history. The monitor's alarms only inform: they never change control.\",\"outdoor_silent_sensors\":\"Silent: {names}\",\"outdoor_silent_rooms\":\"Rooms whose heat VT has cut: {names}\",\"outdoor_silent_no_rooms\":\"VT has cut no room's heat so far\",\"shortfall_recent_readings\":\"still readings in the last {hours} h: {samples}, needed: {needed}\",\"shortfall_baseline_readings\":\"still readings from 4 to 8 days ago: {samples}, needed: {needed}\",\"shortfall_recent_pauses\":\"burner pauses while asked, last {hours} h: {samples}, needed: {needed}\",\"shortfall_baseline_pauses\":\"burner pauses while asked, 4 to 8 days ago: {samples}, needed: {needed}\",\"shortfall_recent_samples\":\"samples in the last {hours} h: {samples}, needed: {needed}\",\"shortfall_baseline_samples\":\"samples from 4 to 8 days ago: {samples}, needed: {needed}\",\"severity_alarm\":\"Alarm\",\"severity_warning\":\"Warning\",\"severity_unknown\":\"Not known\",\"severity_not_applicable\":\"Does not apply\",\"severity_clear\":\"Clear\",\"signals\":\"Signals\",\"link_on\":\"Boiler link fine\",\"link_off\":\"Boiler link lost\",\"signal_ok\":\"Fine\",\"signal_stale\":\"Not reported for long\",\"signal_unavailable\":\"Unavailable\",\"signal_not_mapped\":\"Not mapped\",\"no_signal\":\"No signal is mapped.\",\"not_mapped\":\"Not mapped: {names}\",\"building\":\"Building\",\"building_hint\":\"Values of the house that the plugin measures itself. There is nothing to enter here.\",\"entered\":\"entered {value}\",\"measured\":\"measured {value}, confidence {confidence} %\",\"measured_range\":\"measured {value} (likely {from}–{to}), confidence {confidence} %\",\"not_measured\":\"not measured yet\",\"mismatch\":\"Entered and measured disagree\",\"admin_only\":\"Only an administrator can reset a measured value or undo a reset.\",\"reset\":\"Reset\",\"cancel\":\"Cancel\",\"reset_failed\":\"The value could not be reset: {message}\",\"restore\":\"Undo the reset\",\"restore_failed\":\"The reset could not be undone: {message}\",\"reset_on\":\"Reset on {date}\",\"reset_confirm_loss\":\"The measured heat loss is set aside, and only days from now on are used. A first, rough value comes back after 3 heating days at the earliest; one the plugin uses after 3 weeks of heating at the earliest, often later. Until then the diagnosis cannot check the mild days. Nothing changes in control or in the settings. You can undo this for a year.\",\"reset_confirm_threshold\":\"The measured heating threshold is set aside, and only days from now on are used. A first, rough estimate comes back after 3 heating days at the earliest; one the plugin uses after 3 weeks of heating at the earliest, often later. Until then the default threshold is used, also for the degree-days. Nothing changes in control or in the settings. You can undo this for a year.\",\"restore_confirm\":\"The heating days from before the reset will be used again: {before}, and {since} since {date}. Do not undo it if the house has changed since: insulation, windows, an extension.\",\"restore_confirm_plain\":\"The heating days from before the reset will be used again, with those since. Do not undo it if the house has changed since: insulation, windows, an extension.\",\"early_range_accuracy\":\"likely {from}–{to} (±{accuracy} %)\",\"early_range\":\"likely {from}–{to}\",\"early_accuracy\":\"±{accuracy} %\",\"early_shown_only\":\"shown only, nothing uses it yet\",\"early_threshold\":\"so far the days point to about {value}, ±{accuracy}\",\"early_threshold_plain\":\"so far the days point to about {value}\",\"early_threshold_usual\":\"This rests mostly on what is usual for houses: few days yet.\",\"progress_days\":\"{days} of {needed} heating days\",\"progress_spread\":\"outdoors {spread} of {needed} {unit} apart\",\"progress_first_value\":\"{days} of {first} heating days for a first value; the plugin uses it from {needed} days\",\"progress_first_value_plain\":\"{days} of {first} heating days for a first value\",\"progress_first_threshold\":\"{days} of {first} heating days before the days can point to a threshold\",\"progress_too_mild\":\"{days} heating days so far; the weather was too mild or too even for a first value\",\"progress_waits_spread\":\"Colder or milder days are needed.\",\"progress_waits_accuracy\":\"The measurement is not certain enough yet: more days help, colder and milder ones.\",\"cutoff_title\":\"Outdoor cut-off\",\"cutoff_holding\":\"Holding central heating off: it is warmer outdoors than the threshold.\",\"cutoff_would_hold\":\"Would hold central heating off, but control does not run the boiler now.\",\"cutoff_below\":\"Not holding: not warm enough outdoors.\",\"cutoff_no_live_reading\":\"Not holding: no live outdoor reading, so heating follows VT.\",\"cutoff_invalid\":\"Not holding: the stored threshold or band cannot be used. Set them again in the settings.\",\"cutoff_threshold\":\"threshold {value}\",\"cutoff_band\":\"band {value}\",\"cutoff_outdoors\":\"outdoors {value}\",\"cutoff_source\":\"from: {source}\",\"cutoff_since\":\"since {time}\",\"cutoff_hint\":\"While VT calls and it is warmer outdoors than the threshold, control holds central heating off. It lets go once it is cooler by more than the band. Set in the settings, Control mode.\",\"valves_title\":\"Open valves\",\"valves_holding\":\"Heating waits: too few valves are open.\",\"valves_held\":\"Too few valves are open: heating would wait if it were called now.\",\"valves_small\":\"Heating waits: a room too small to heat alone waits for other rooms.\",\"valves_small_held\":\"Too little is open beside rooms too small to heat alone: heating would wait if it were called now.\",\"valves_locked\":\"Heating is locked: a valve cannot be read, and it counts as shut.\",\"valves_locked_unread\":\"Heating is locked: the plugin cannot tell whether a valve is open.\",\"valves_cutoff\":\"Heating is held off by the outdoor cut-off now, not by the valves.\",\"valves_pause\":\"Heating is held by the least pause after heating now, not by the valves.\",\"valves_only_held\":\"Only valves held open for the pump would call now: heating waits until a room calls.\",\"valves_open\":\"Not holding heating back now.\",\"valves_unknown\":\"Not known now.\",\"valves_sum\":\"openings together {value} %\",\"valves_start\":\"starts from {value} %\",\"valves_stop\":\"stops below {value} %\",\"valves_not_read\":\"valves that cannot be read: {count}\",\"valves_would_start\":\"would start now if VT called\",\"valves_would_not_start\":\"would not start now if VT called\",\"valves_hint\":\"Heating starts only once the openings of all valves together reach the start sum, and goes on until they stay below the stop sum for the wait set. A valve that cannot be read counts as shut. Set in the settings, Control mode.\",\"valves_lock_rooms\":\"Rooms it is about: {names}\",\"valves_lock_valves\":\"Valves that cannot be read: {names}\",\"valves_lock_circuits\":\"Circuits whose way cannot be read: {names}\",\"valve_not_closed_valves\":\"Valves it is about: {names}\",\"lowest_water_hint\":\"The flow temperature below which the radiators cannot take the boiler's minimum output, so on mild days the boiler must keep stopping and starting. A value to consider for the curve's lowest water temperature in the settings; the plugin never sets it.\",\"lowest_water_why\":{\"no_data\":\"Nothing proposed yet: too few complete heating burns counted to judge.\",\"inactive\":\"Nothing proposed: a signal it needs is missing.\",\"good_enough\":\"Nothing proposed: most heating burns last long enough, so the boiler does not keep stopping.\",\"not_applicable\":\"Nothing proposed now: nothing heats, or no higher value fits under the water's maximum.\",\"short_everywhere\":\"The boiler stops early at every water temperature seen often enough. See the breaks in the diagnosis.\",\"undecided\":\"Nothing proposed: too many heating burns cannot be judged, so the evidence does not say whether the water is too cold.\"},\"lowest_water_no_change\":\"No change needed\",\"lowest_water_counting\":\"Counting\",\"lowest_water_no_value\":\"No value to propose\",\"lowest_water_cannot_tell\":\"Cannot tell\",\"lowest_water_undecided_band\":\"At {band}, {undecided} of {counted} burns could not be judged: most often they ended early because VT ended its call, or with throttled valves, or the water's setpoint moved.\",\"lowest_water_none\":\"Nothing to propose\",\"lowest_water_good_band\":\"At the coldest water seen often enough, {band}, most burns are long enough.\",\"lowest_water_counting_band\":\"{counted} of {needed} burns at {band}.\",\"lowest_water_estimate_at\":\"at {outdoor} outdoors, if the curve just keeps the rooms warm with the valves open\",\"lowest_water_estimate_if\":\"if the curve just keeps the rooms warm with the valves open\",\"by_trigger\":\"VT called {call} · lit again {restart} · after hot water {hot_water} · not told {unknown}\",\"by_trigger_interface\":\"VT called {call} · lit again {restart} · after hot water {hot_water} · after the boiler's interface restarted {interface} · not told {unknown}\",\"by_trigger_hold\":\"VT called {call} · lit again {restart} · after hot water {hot_water} · after the limit of open valves let go {hold} · not told {unknown}\",\"by_trigger_interface_hold\":\"VT called {call} · lit again {restart} · after hot water {hot_water} · after the boiler's interface restarted {interface} · after the limit of open valves let go {hold} · not told {unknown}\",\"by_trigger_pause\":\"VT called {call} · lit again {restart} · after hot water {hot_water} · after the least pause {pause} · not told {unknown}\",\"by_trigger_interface_pause\":\"VT called {call} · lit again {restart} · after hot water {hot_water} · after the boiler's interface restarted {interface} · after the least pause {pause} · not told {unknown}\",\"by_trigger_hold_pause\":\"VT called {call} · lit again {restart} · after hot water {hot_water} · after the limit of open valves let go {hold} · after the least pause {pause} · not told {unknown}\",\"by_trigger_interface_hold_pause\":\"VT called {call} · lit again {restart} · after hot water {hot_water} · after the boiler's interface restarted {interface} · after the limit of open valves let go {hold} · after the least pause {pause} · not told {unknown}\",\"by_trigger_days\":\"days: {days} — {split}\",\"cause\":\"Likely cause: {cause}. {advice}\",\"mixing_signal\":\"{name}: mixed water\",\"mixing_lost\":\"Lost\"}"),
 		gateway_health: {
 			title: "The boiler and its interface",
 			restarts: "Restarts",
@@ -1051,7 +1053,7 @@ var Fe = {
 			nothing_set_up: "Nothing to show yet. In the plugin's settings pick the “Restart indicator” under “Boiler interface” (only with control), or the boiler's own counts under “Faults and safety” (advanced settings).",
 			error: "This data could not be read: {message}"
 		},
-		journal: /* @__PURE__ */ JSON.parse("{\"title\":\"Journal\",\"hint\":\"What the plugin decided and why, over {days} days ({max} entries at most); drag across the lanes to zoom in.\",\"zoomed\":\"From {from} to {to}.\",\"unzoom\":\"Show the whole window\",\"error\":\"The journal could not be read: {message}\",\"lane_control\":\"Control\",\"lane_call\":\"Heat call\",\"lane_water\":\"Water\",\"lane_alarm\":\"Alarms\",\"lane_settings\":\"Settings\",\"summary\":\"Entries: {count}; heat calls: {calls}; alarms: {alarms}\",\"list\":\"Entries\",\"filter\":\"Show\",\"group_control\":\"Control\",\"group_call\":\"Heat call\",\"group_water\":\"Water\",\"group_alarm\":\"Alarms\",\"group_settings\":\"Settings\",\"empty\":\"Nothing in this time.\",\"more\":\"Show more ({count} left)\",\"started\":\"The plugin started\",\"stopped\":\"The plugin stopped\",\"call_on\":\"Heat call on\",\"call_off\":\"Heat call off\",\"water_first\":\"Water set to {value}\",\"water\":\"Water {value} (was {previous})\",\"circuit_need\":\"A circuit's need holds the water at {value}\",\"circuit_need_end\":\"A circuit's need no longer holds the water\",\"delay_hold\":\"Heating held on through VT's activation delay\",\"took_over\":\"Control holds the boiler\",\"handed_back\":\"Control handed the boiler back\",\"hand_back_unconfirmed\":\"Hand-back sent, not confirmed yet: sent again at the next start\",\"kept_at_save\":\"Control kept the boiler through the settings save (no hand-back)\",\"raised_alarm\":\"Alarm raised\",\"raised_warning\":\"Warning raised\",\"cleared\":\"Cleared\",\"started_home_assistant\":\"Home Assistant started\",\"started_reload\":\"After a reload\",\"started_settings\":\"After a settings save\",\"started_disabled\":\"The integration enabled again\",\"started_update\":\"A new version\",\"started_unknown\":\"Cause not known\",\"stopped_home_assistant\":\"Home Assistant stopping\",\"stopped_reload\":\"A reload\",\"stopped_settings\":\"A settings save\",\"stopped_disabled\":\"The integration disabled\",\"still_on\":\"Still on after the restart\",\"still_on_since\":\"Still on after the restart, on since {since}\",\"level_warning\":\"warning\",\"level_alarm\":\"alarm\",\"changed\":\"Changed: {from} → {to}\",\"changed_plain\":\"Changed\",\"no_finding\":\"nothing found\",\"ended_cleared\":\"Cleared\",\"ended_stopped\":\"Ended: the plugin stopped\",\"ended_settings\":\"Ended: the settings changed\",\"lasted\":\"after {duration}\",\"last_found\":\"last found: {finding}\",\"about_alarm_pressure_low\":\"The water pressure is below the \\\"add water\\\" level you set.\",\"about_alarm_pressure_high\":\"The water pressure is above the limit you set.\",\"about_alarm_pressure_falling\":\"The water pressure has been falling over days, its temperature allowed for.\",\"about_alarm_flue_gas_high\":\"The flue gas is hotter than the limit you set.\",\"about_alarm_flue_gas_rising\":\"The flue gas runs hotter above the return than days before, at like power.\",\"about_alarm_frequent_starts\":\"The burner starts more often than its limit.\",\"about_alarm_unstable_ignition\":\"Burns are lost soon after ignition, or the boiler counts failed starts.\",\"about_alarm_hysteresis_drift\":\"The boiler's on/off band drifts over time.\",\"about_alarm_low_flow\":\"All valves are closed while the pump runs.\",\"about_alarm_circuit_too_hot\":\"A circuit's water is above its alarm temperature for its time.\",\"about_alarm_outdoor_silent\":\"VT gets nothing new from the outdoor sensor: it cuts the heat of rooms that want much, or is about to.\",\"about_alarm_write_failed\":\"A write to the boiler did not go through; it is sent again every step.\",\"about_alarm_write_ignored\":\"The boiler never took a value control sent.\",\"about_alarm_outside_change\":\"Another device or automation wrote to the boiler.\",\"about_alarm_hand_back_failed\":\"The hand-back to the boiler is not confirmed.\",\"about_alarm_control_error\":\"An error in the plugin stopped control.\",\"about_alarm_boiler_link_lost\":\"The boiler's data is lost while control is on.\",\"about_alarm_correction_at_limit\":\"The comfort correction stays at its limit for hours.\",\"about_alarm_outdoor_sensor_suspect\":\"Control leaves the outdoor sensor out: it is stuck or far from the weather.\",\"about_alarm_monitor_failed\":\"The plugin's monitor keeps failing; control handed the boiler back.\",\"about_alarm_handed_back_in_frost\":\"Control does not hold the boiler and a room is near freezing.\",\"about_alarm_commands_lost\":\"Commands to the boiler were lost several times within a day.\",\"about_alarm_confirmation_missing\":\"The boiler does not show the setpoint back.\",\"about_alarm_no_zone_known\":\"No zone answers: nothing can ask for heat.\",\"about_alarm_vt_decision_unknown\":\"VT's decision to heat is not known: nothing can ask for heat.\",\"about_alarm_relay_unreachable\":\"The relay is out of reach.\",\"about_alarm_boiler_not_responding\":\"Heating is on, with no sign that the boiler heats.\",\"about_alarm_mixed_water_too_hot\":\"The mixed water stayed above its circuit's highest temperature for a minute: control closes the valve, as far as it can, until the water cools.\",\"about_alarm_mixed_sensor_lost\":\"The mixed water's sensor gives no usable reading: control closes the valve, as far as it can, until it does.\",\"about_alarm_mixing_valve_not_closing\":\"The mixed water stayed too hot after the valve was told to close, or the valve cannot be told to: the boiler's water is held at the circuit's highest temperature.\",\"about_alarm_second_circuit_lost\":\"The circuit the boiler mixes itself was given back alone; the other circuits go on.\",\"about_alarm_valves_not_known\":\"A valve or relay could not be read, so the limit of open valves counts it as shut.\",\"about_alarm_valve_not_closed\":\"A valve kept open for the boiler's pump did not close in time, or a late command may have shut one after VT had opened it.\",\"about_long_burn\":\"The burner ran for hours and the rooms did not warm.\",\"about_rooms_keep_calling\":\"A room called for hours and the boiler never rested.\",\"about_outdoor_sensor_problem\":\"The outdoor sensor is stuck or disagrees with the weather entity.\",\"settings\":\"Settings saved\",\"settings_page\":\"Settings saved from this page\",\"settings_unchanged\":\"nothing changed\",\"change\":\"{field}: {before} → {after}\",\"change_redacted\":\"{field}: changed\",\"changes_more\":\"{count} more\",\"value_none\":\"not set\",\"value_on\":\"on\",\"value_off\":\"off\",\"value_valves_hold\":\"yes, hold heating and alarm\",\"value_valves_alarm\":\"no, alarm only\",\"section_signals\":\"Signals\",\"section_weather\":\"Weather\",\"section_boiler\":\"Boiler\",\"section_parameters\":\"Boiler parameters\",\"section_circuits\":\"Circuits\",\"section_zones\":\"Zones\",\"section_building\":\"Building\",\"section_monitor\":\"Monitor\",\"section_freshness\":\"Freshness\",\"section_control\":\"Control\",\"section_curve\":\"Heating curve\",\"hot_water_request\":\"Heat hot water now: asked\",\"hot_water_request_end\":\"Heat hot water now: request ended\",\"request_end_charge_started\":\"the boiler started heating hot water\",\"request_end_no_charge\":\"no charge within {waited}\",\"request_end_unknown\":\"not known whether a charge started: no hot-water signal\",\"request_end_cut_by_stop\":\"cut short as Home Assistant or the plugin stopped\",\"asked_at\":\"asked at {time}\",\"interface_restart\":\"The boiler's interface restarted\",\"commands_again\":\"control sent its commands again after {duration}\",\"commands_not_sent\":\"control was off, so nothing had to be sent again\",\"vt_off_hold\":\"VT's \\\"off\\\" now held {value}\",\"vt_off_hold_at_once\":\"VT's \\\"off\\\" now followed at once\",\"vt_off_hold_plain\":\"The hold of VT's \\\"off\\\" changed\",\"vt_off_hold_was\":\"was {previous}\",\"vt_off_hold_default\":\"the default: too few samples yet, or VT's activation delay not known\",\"vt_off_hold_learned\":\"learned: how soon the rooms called again over the last week\",\"vt_off_hold_minimum\":\"the shortest: the rooms seldom called again soon, and VT has no activation delay\",\"vt_off_hold_none\":\"none: the rooms seldom called again soon, and VT's activation delay keeps it from coming back sooner\",\"mixing_circuit\":\"{circuit}: {text}\",\"mixing_target_first\":\"Mixed water setpoint set to {value}\",\"mixing_target\":\"Mixed water setpoint {value} (was {previous})\",\"mixing_target_plain\":\"The mixed water's setpoint changed\",\"mixing_target_detail\":\"the setpoint the plugin gives the mixing valve\",\"mixing_closed\":\"Mixing valve: safety close asked for\",\"mixing_closed_too_hot\":\"The mixed water was too hot.\",\"mixing_closed_sensor_lost\":\"The mixed water's sensor was lost.\",\"mixing_circuit_unknown\":\"A mixed circuit\",\"lowest_water_found\":\"The boiler has a lowest water temperature of its own\",\"probe_not_followed\":\"The boiler did not follow a warmer water asked for once\",\"boiler_shows\":\"the boiler shows {value}\",\"boiler_shows_asked\":\"the boiler shows {value}, asked for {asked}\",\"cutoff_start\":\"The outdoor cut-off holds central heating off\",\"cutoff_end\":\"The outdoor cut-off stopped holding central heating off\",\"cutoff_end_below\":\"It is cooler outdoors now.\",\"cutoff_end_no_live_reading\":\"No live outdoor reading: heating follows VT again.\",\"cutoff_figures\":\"outdoors {value}, threshold {threshold}\",\"cutoff_outdoors\":\"outdoors {value}\",\"valves_held\":\"The limit of open valves holds heating back\",\"valves_held_end\":\"The limit of open valves stopped holding heating back\",\"valves_held_too_closed\":\"Too few valves open.\",\"valves_held_not_known\":\"A valve cannot be read: heating locked.\",\"valves_held_figures\":\"openings together {value} %, {threshold} % needed\",\"valves_held_sum\":\"openings together {value} %\",\"valves_held_for\":\"held for {duration}\",\"valve_hold_room\":\"{room}: {text}\",\"valve_hold\":\"Valve held open for the boiler's pump\",\"valve_hold_end\":\"Valve no longer held open for the boiler's pump\",\"valve_hold_end_not_offered\":\"The setting is off, or this room's valve can no longer be held.\",\"valve_hold_end_no_control\":\"Smart Boiler no longer controls the boiler.\",\"valve_hold_end_fault\":\"The boiler reports a fault.\",\"valve_hold_end_stopped\":\"VT's central mode is “Stopped”.\",\"valve_hold_end_hot_water\":\"The boiler heats hot water.\",\"valve_hold_end_cutoff\":\"The outdoor cut-off holds heating off.\",\"valve_hold_end_boiler_unknown\":\"Neither the pump, the burner nor the relay can be read.\",\"valve_hold_end_room_off\":\"The room no longer heats: it was switched off or its mode changed.\",\"valve_hold_end_window\":\"A window is open.\",\"valve_hold_end_shed\":\"VT holds the room off to save power.\",\"valve_hold_end_not_trusted\":\"The room's temperature or its setpoint is not known.\",\"valve_hold_end_too_warm\":\"The room got too warm.\",\"valve_hold_end_others_heated\":\"The boiler heats other rooms or circuits.\",\"valve_hold_end_others_open\":\"Other valves are open enough.\",\"valve_hold_end_pump_stopped\":\"The pump stopped.\",\"valve_hold_end_time_up\":\"20 minutes since heating stopped.\",\"valve_hold_end_announced_over\":\"The longest time a valve is held is over.\",\"valve_hold_end_vt_opened\":\"VT opened the valve.\",\"valve_hold_end_vt_closed\":\"VT closes the valve itself.\",\"valve_hold_end_room_gone\":\"VT no longer has the room, or it is being reloaded.\",\"valve_hold_end_unloaded\":\"Smart Boiler or Home Assistant stops.\",\"building_reset\":\"{value}: measured value reset\",\"building_restored\":\"{value}: reset undone\",\"building_of\":{\"loss_coefficient\":\"Heat loss\",\"heating_threshold\":\"Heating threshold\"},\"building_unknown\":\"A measured building value\",\"building_was\":\"was {value}\",\"building_was_none\":\"had no value\",\"building_by\":\"by {user}\",\"building_by_automation\":\"by an automation\",\"building_by_removed\":\"by a user since removed\"}"),
+		journal: /* @__PURE__ */ JSON.parse("{\"title\":\"Journal\",\"hint\":\"What the plugin decided and why, over {days} days ({max} entries at most); drag across the lanes to zoom in.\",\"zoomed\":\"From {from} to {to}.\",\"unzoom\":\"Show the whole window\",\"error\":\"The journal could not be read: {message}\",\"lane_control\":\"Control\",\"lane_call\":\"Heat call\",\"lane_water\":\"Water\",\"lane_alarm\":\"Alarms\",\"lane_settings\":\"Settings\",\"summary\":\"Entries: {count}; heat calls: {calls}; alarms: {alarms}\",\"list\":\"Entries\",\"filter\":\"Show\",\"group_control\":\"Control\",\"group_call\":\"Heat call\",\"group_water\":\"Water\",\"group_alarm\":\"Alarms\",\"group_settings\":\"Settings\",\"empty\":\"Nothing in this time.\",\"more\":\"Show more ({count} left)\",\"started\":\"The plugin started\",\"stopped\":\"The plugin stopped\",\"call_on\":\"Heat call on\",\"call_off\":\"Heat call off\",\"water_first\":\"Water set to {value}\",\"water\":\"Water {value} (was {previous})\",\"circuit_need\":\"A circuit's need holds the water at {value}\",\"circuit_need_end\":\"A circuit's need no longer holds the water\",\"delay_hold\":\"Heating held on through VT's activation delay\",\"took_over\":\"Control holds the boiler\",\"handed_back\":\"Control handed the boiler back\",\"hand_back_unconfirmed\":\"Hand-back sent, not confirmed yet: sent again at the next start\",\"kept_at_save\":\"Control kept the boiler through the settings save (no hand-back)\",\"raised_alarm\":\"Alarm raised\",\"raised_warning\":\"Warning raised\",\"cleared\":\"Cleared\",\"started_home_assistant\":\"Home Assistant started\",\"started_reload\":\"After a reload\",\"started_settings\":\"After a settings save\",\"started_disabled\":\"The integration enabled again\",\"started_update\":\"A new version\",\"started_unknown\":\"Cause not known\",\"stopped_home_assistant\":\"Home Assistant stopping\",\"stopped_reload\":\"A reload\",\"stopped_settings\":\"A settings save\",\"stopped_disabled\":\"The integration disabled\",\"still_on\":\"Still on after the restart\",\"still_on_since\":\"Still on after the restart, on since {since}\",\"level_warning\":\"warning\",\"level_alarm\":\"alarm\",\"changed\":\"Changed: {from} → {to}\",\"changed_plain\":\"Changed\",\"no_finding\":\"nothing found\",\"ended_cleared\":\"Cleared\",\"ended_stopped\":\"Ended: the plugin stopped\",\"ended_settings\":\"Ended: the settings changed\",\"lasted\":\"after {duration}\",\"last_found\":\"last found: {finding}\",\"about_alarm_pressure_low\":\"The water pressure is below the \\\"add water\\\" level you set.\",\"about_alarm_pressure_high\":\"The water pressure is above the limit you set.\",\"about_alarm_pressure_falling\":\"The water pressure has been falling over days, its temperature allowed for.\",\"about_alarm_flue_gas_high\":\"The flue gas is hotter than the limit you set.\",\"about_alarm_flue_gas_rising\":\"The flue gas runs hotter above the return than days before, at like power.\",\"about_alarm_frequent_starts\":\"The burner starts more often than its limit.\",\"about_alarm_unstable_ignition\":\"Burns are lost soon after ignition, or the boiler counts failed starts.\",\"about_alarm_hysteresis_drift\":\"The boiler's on/off band drifts over time.\",\"about_alarm_low_flow\":\"All valves are closed while the pump runs.\",\"about_alarm_circuit_too_hot\":\"A circuit's water is above its alarm temperature for its time.\",\"about_alarm_outdoor_silent\":\"VT gets nothing new from the outdoor sensor: it cuts the heat of rooms that want much, or is about to.\",\"about_alarm_write_failed\":\"A write to the boiler did not go through; it is sent again every step.\",\"about_alarm_write_ignored\":\"The boiler never took a value control sent.\",\"about_alarm_outside_change\":\"Another device or automation wrote to the boiler.\",\"about_alarm_hand_back_failed\":\"The hand-back to the boiler is not confirmed.\",\"about_alarm_control_error\":\"An error in the plugin stopped control.\",\"about_alarm_boiler_link_lost\":\"The boiler's data is lost while control is on.\",\"about_alarm_correction_at_limit\":\"The comfort correction stays at its limit for hours.\",\"about_alarm_outdoor_sensor_suspect\":\"Control leaves the outdoor sensor out: it is stuck or far from the weather.\",\"about_alarm_monitor_failed\":\"The plugin's monitor keeps failing; control handed the boiler back.\",\"about_alarm_handed_back_in_frost\":\"Control does not hold the boiler and a room is near freezing.\",\"about_alarm_commands_lost\":\"Commands to the boiler were lost several times within a day.\",\"about_alarm_confirmation_missing\":\"The boiler does not show the setpoint back.\",\"about_alarm_no_zone_known\":\"No zone answers: nothing can ask for heat.\",\"about_alarm_vt_decision_unknown\":\"VT's decision to heat is not known: nothing can ask for heat.\",\"about_alarm_relay_unreachable\":\"The relay is out of reach.\",\"about_alarm_boiler_not_responding\":\"Heating is on, with no sign that the boiler heats.\",\"about_alarm_mixed_water_too_hot\":\"The mixed water stayed above its circuit's highest temperature for a minute: control closes the valve, as far as it can, until the water cools.\",\"about_alarm_mixed_sensor_lost\":\"The mixed water's sensor gives no usable reading: control closes the valve, as far as it can, until it does.\",\"about_alarm_mixing_valve_not_closing\":\"The mixed water stayed too hot after the valve was told to close, or the valve cannot be told to: the boiler's water is held at the circuit's highest temperature.\",\"about_alarm_second_circuit_lost\":\"The circuit the boiler mixes itself was given back alone; the other circuits go on.\",\"about_alarm_valves_not_known\":\"A valve or relay could not be read, so the limit of open valves counts it as shut.\",\"about_alarm_valve_not_closed\":\"A valve kept open for the boiler's pump did not close in time, or a late command may have shut one after VT had opened it.\",\"about_long_burn\":\"The burner ran for hours and the rooms did not warm.\",\"about_rooms_keep_calling\":\"A room called for hours and the boiler never rested.\",\"about_outdoor_sensor_problem\":\"The outdoor sensor is stuck or disagrees with the weather entity.\",\"settings\":\"Settings saved\",\"settings_page\":\"Settings saved from this page\",\"settings_unchanged\":\"nothing changed\",\"change\":\"{field}: {before} → {after}\",\"change_redacted\":\"{field}: changed\",\"changes_more\":\"{count} more\",\"value_none\":\"not set\",\"value_on\":\"on\",\"value_off\":\"off\",\"value_valves_hold\":\"yes, hold heating and alarm\",\"value_valves_alarm\":\"no, alarm only\",\"section_signals\":\"Signals\",\"section_weather\":\"Weather\",\"section_boiler\":\"Boiler\",\"section_parameters\":\"Boiler parameters\",\"section_circuits\":\"Circuits\",\"section_zones\":\"Zones\",\"section_building\":\"Building\",\"section_monitor\":\"Monitor\",\"section_freshness\":\"Freshness\",\"section_control\":\"Control\",\"section_curve\":\"Heating curve\",\"hot_water_request\":\"Heat hot water now: asked\",\"hot_water_request_end\":\"Heat hot water now: request ended\",\"request_end_charge_started\":\"the boiler started heating hot water\",\"request_end_no_charge\":\"no charge within {waited}\",\"request_end_unknown\":\"not known whether a charge started: no hot-water signal\",\"request_end_cut_by_stop\":\"cut short as Home Assistant or the plugin stopped\",\"asked_at\":\"asked at {time}\",\"interface_restart\":\"The boiler's interface restarted\",\"commands_again\":\"control sent its commands again after {duration}\",\"commands_not_sent\":\"control was off, so nothing had to be sent again\",\"vt_off_hold\":\"VT's \\\"off\\\" now held {value}\",\"vt_off_hold_at_once\":\"VT's \\\"off\\\" now followed at once\",\"vt_off_hold_plain\":\"The hold of VT's \\\"off\\\" changed\",\"vt_off_hold_was\":\"was {previous}\",\"vt_off_hold_default\":\"the default: too few samples yet, or VT's activation delay not known\",\"vt_off_hold_learned\":\"learned: how soon the rooms called again over the last week\",\"vt_off_hold_minimum\":\"the shortest: the rooms seldom called again soon, and VT has no activation delay\",\"vt_off_hold_none\":\"none: the rooms seldom called again soon, and VT's activation delay keeps it from coming back sooner\",\"mixing_circuit\":\"{circuit}: {text}\",\"mixing_target_first\":\"Mixed water setpoint set to {value}\",\"mixing_target\":\"Mixed water setpoint {value} (was {previous})\",\"mixing_target_plain\":\"The mixed water's setpoint changed\",\"mixing_target_detail\":\"the setpoint the plugin gives the mixing valve\",\"mixing_closed\":\"Mixing valve: safety close asked for\",\"mixing_closed_too_hot\":\"The mixed water was too hot.\",\"mixing_closed_sensor_lost\":\"The mixed water's sensor was lost.\",\"mixing_circuit_unknown\":\"A mixed circuit\",\"lowest_water_found\":\"The boiler has a lowest water temperature of its own\",\"probe_not_followed\":\"The boiler did not follow a warmer water asked for once\",\"boiler_shows\":\"the boiler shows {value}\",\"boiler_shows_asked\":\"the boiler shows {value}, asked for {asked}\",\"cutoff_start\":\"The outdoor cut-off holds central heating off\",\"cutoff_end\":\"The outdoor cut-off stopped holding central heating off\",\"cutoff_end_below\":\"It is cooler outdoors now.\",\"cutoff_end_no_live_reading\":\"No live outdoor reading: heating follows VT again.\",\"cutoff_figures\":\"outdoors {value}, threshold {threshold}\",\"cutoff_outdoors\":\"outdoors {value}\",\"valves_held\":\"The limit of open valves holds heating back\",\"valves_held_end\":\"The limit of open valves stopped holding heating back\",\"valves_held_too_closed\":\"Too few valves open.\",\"valves_held_small_rooms\":\"A room too small to heat alone waited for other rooms.\",\"valves_held_not_known\":\"A valve cannot be read: heating locked.\",\"valves_held_figures\":\"openings together {value} %, {threshold} % needed\",\"valves_held_sum\":\"openings together {value} %\",\"valves_held_for\":\"held for {duration}\",\"valve_hold_room\":\"{room}: {text}\",\"valve_hold\":\"Valve held open for the boiler's pump\",\"valve_hold_end\":\"Valve no longer held open for the boiler's pump\",\"valve_hold_end_not_offered\":\"The setting is off, or this room's valve can no longer be held.\",\"valve_hold_end_no_control\":\"Smart Boiler no longer controls the boiler.\",\"valve_hold_end_fault\":\"The boiler reports a fault.\",\"valve_hold_end_stopped\":\"VT's central mode is “Stopped”.\",\"valve_hold_end_hot_water\":\"The boiler heats hot water.\",\"valve_hold_end_cutoff\":\"The outdoor cut-off holds heating off.\",\"valve_hold_end_boiler_unknown\":\"Neither the pump, the burner nor the relay can be read.\",\"valve_hold_end_room_off\":\"The room no longer heats: it was switched off or its mode changed.\",\"valve_hold_end_window\":\"A window is open.\",\"valve_hold_end_shed\":\"VT holds the room off to save power.\",\"valve_hold_end_not_trusted\":\"The room's temperature or its setpoint is not known.\",\"valve_hold_end_too_warm\":\"The room got too warm.\",\"valve_hold_end_others_heated\":\"The boiler heats other rooms or circuits.\",\"valve_hold_end_others_open\":\"Other valves are open enough.\",\"valve_hold_end_pump_stopped\":\"The pump stopped.\",\"valve_hold_end_time_up\":\"20 minutes since heating stopped.\",\"valve_hold_end_announced_over\":\"The longest time a valve is held is over.\",\"valve_hold_end_vt_opened\":\"VT opened the valve.\",\"valve_hold_end_vt_closed\":\"VT closes the valve itself.\",\"valve_hold_end_room_gone\":\"VT no longer has the room, or it is being reloaded.\",\"valve_hold_end_unloaded\":\"Smart Boiler or Home Assistant stops.\",\"building_reset\":\"{value}: measured value reset\",\"building_restored\":\"{value}: reset undone\",\"building_of\":{\"loss_coefficient\":\"Heat loss\",\"heating_threshold\":\"Heating threshold\"},\"building_unknown\":\"A measured building value\",\"building_was\":\"was {value}\",\"building_was_none\":\"had no value\",\"building_by\":\"by {user}\",\"building_by_automation\":\"by an automation\",\"building_by_removed\":\"by a user since removed\"}"),
 		analyses: {
 			sections: {
 				label: "Parts of the analyses",
@@ -1177,6 +1179,7 @@ var Fe = {
 			failed: "Not changed: {message}",
 			alone_title: "Rooms that cannot start the boiler alone",
 			alone_never: "never alone",
+			alone_marked: "only with others (your mark)",
 			alone_from: "alone only from {percent} % heating",
 			alone_above: "alone only above {percent} % heating",
 			alone_wait: "waited at full heating: {day} in 24 h, {week} in 7 days",
@@ -1327,6 +1330,7 @@ var Fe = {
 			answer_from: "from its share",
 			answer_above: "above its share",
 			answer_never: "never",
+			answer_marked: "only with others (your mark)",
 			answer_unknown: "not known",
 			from: "Its share",
 			cycle: "Cycle",
@@ -1548,6 +1552,7 @@ var Fe = {
 			valves_opening: "Grzanie ruszy, gdy zawór się otworzy",
 			least_pause: "Grzanie czeka: najkrótsza przerwa po grzaniu jeszcze trwa",
 			only_held_valves: "Wołają już tylko zawory trzymane otwarte dla pompy",
+			small_rooms_wait: "Grzanie czeka: pokój za mały na samodzielne grzanie czeka na inne",
 			stands_zone_boiler_demand: "Pokoje wołają, Zone Boiler Demand jeszcze nie każe grzać",
 			names_more: "{names} i jeszcze {count}",
 			control_heating: "Wzywa kocioł do grzania",
@@ -1674,6 +1679,7 @@ var Fe = {
 			held_opening: "grzanie ruszy, gdy zawór się otworzy",
 			held_pause: "grzanie czeka · najkrótsza przerwa po grzaniu",
 			held_only: "wołają już tylko zawory trzymane otwarte dla pompy",
+			held_small: "grzanie czeka · mały pokój czeka na inne",
 			held_open: "otwarty dla pompy",
 			burner_unknown: "wtyczka nie widzi palnika",
 			idle: "stoi",
@@ -2020,7 +2026,7 @@ var Fe = {
 			no_report: "Jeszcze bez raportu: potrzebuje dwóch dni danych.",
 			error: "Nie udało się odczytać zużycia: {message}"
 		},
-		checks: /* @__PURE__ */ JSON.parse("{\"diagnosis_title\":\"Diagnoza kotła\",\"history\":\"Historia\",\"not_known\":\"Nieznany\",\"since\":\"Obserwacja od {date}\",\"since_read_back\":\"Obserwacja od {date}; zachowane dni sprzed niej ({count}) odczytano z historii Home Assistanta.\",\"under_control\":\"dni pod sterowaniem: {count}\",\"diagnosis_hint\":\"Liczby samego kotła, ze sterowaniem i bez: co każda znaczy i czy jest w porządku, czy warto się przyjrzeć. Liczą się tylko palenia na ogrzewanie.\",\"split_guessed\":\"Nie wskazano sygnału ciepłej wody, więc to, które palenia grzały ciepłą wodę, jest zgadywane.\",\"provisional\":\"Wstępna: pewna od 21 dni z ogrzewaniem i 60 % sezonu grzewczego\",\"provisional_days_without_bands\":\"Wstępna: część dni odczytano z historii Home Assistanta bez godzin grzania według temperatury na zewnątrz, więc nie wiadomo jeszcze, ile sezonu grzewczego widać.\",\"provisional_season_not_seen\":\"Wstępna: dotąd widać mniej niż 60 % sezonu grzewczego.\",\"provisional_too_few_days\":\"Wstępna: dotąd mniej niż 21 dni z ogrzewaniem.\",\"heating_days\":\"dni z ogrzewaniem: {count}\",\"season_unseen\":\"jeszcze niewidziane: {value} sezonu grzewczego ({reference})\",\"reference_average_climate\":\"przeciętny sezon europejski\",\"reference_own_year\":\"własny rok tego domu\",\"under_3_min\":\"poniżej 3 min: {value}\",\"under_10_min\":\"palenia poniżej 10 min: {value}\",\"mean_return\":\"średni powrót {value}\",\"mean_return_days\":\"średni powrót {value} (dni: {days})\",\"span_window\":\" (dni: {days})\",\"method_season\":\"Ważone do całego sezonu grzewczego według temperatury na zewnątrz.\",\"method_plain\":\"Bez ważenia do sezonu: część tych dni odczytano z historii Home Assistanta, bez godzin grzania według temperatury na zewnątrz.\",\"last_24h\":\"w ostatnich 24 h: {value} na godzinę\",\"sizing\":\"Kocioł a dom\",\"sizing_min\":\"najmniejsza moc {value} kW\",\"sizing_max\":\"największa moc {value} kW\",\"sizing_load\":\"dom potrzebuje około {value} kW przy {outdoor} (obciążenie projektowe)\",\"sizing_fits\":\"Najmniejsza moc to {ratio} tego, czego dom potrzebuje przy {outdoor}: dobrze dobrana (za duża od {large}).\",\"sizing_too_large\":\"Najmniejsza moc to {ratio} tego, czego dom potrzebuje przy {outdoor}: za duża na łagodne dni (od {large}).\",\"breaks_title\":\"Przerwy według temperatury na zewnątrz\",\"breaks_hint\":\"Każde zgaśnięcie płomienia w ostatnich dniach ({days}) według tego, co zakończyło palenie, przy ówczesnej temperaturze na zewnątrz. Palenie: godziny z płomieniem przy takiej pogodzie. Zgasł: płomień zgasł, choć ciepło było jeszcze wzywane.\",\"breaks_band\":\"Na zewnątrz\",\"breaks_burning\":\"Palenie\",\"breaks_rest\":\"Odpoczynki\",\"breaks_cycling_rooms_short\":\"Zgasł, pomieszczenia niedogrzane\",\"breaks_cycling_at_setpoint\":\"Zgasł, pomieszczenia w nastawie\",\"breaks_short_gap\":\"Krótkie przerwy wezwania\",\"breaks_hot_water\":\"Ciepła woda\",\"breaks_hours\":\"{value} h\",\"breaks_range\":\"od {low} do {high}\",\"breaks_no_outdoor\":\"nieznana\",\"breaks_crossover\":\"◆ obejmuje {crossover}: powyżej dom potrzebuje mniej niż najmniejszy płomień kotła.\",\"breaks_not_told\":\"Nieustalone: {count}\",\"breaks_restart\":\"przez restart Home Assistanta: {count}\",\"breaks_interface_restart\":\"przez restart interfejsu kotła: {count}\",\"kind_problem\":\"warto się przyjrzeć\",\"kind_info\":\"informacja\",\"kind_missing\":\"nie sprawdzono\",\"kind_data\":\"potrzeba jeszcze danych\",\"kind_fine\":\"w porządku\",\"why_monitored_days\":\"{value} z {limit} potrzebnych dni.\",\"why_heating_burns\":\"{value} z {limit} potrzebnych paleń c.o.\",\"why_no_burner_signal\":\"Bez sygnału włączenia i wyłączenia palnika nie da się policzyć paleń. Wskaż go w ustawieniach.\",\"why_checks_made\":\"Udało się zrobić tylko {value} ze sprawdzeń poniżej; żeby uznać, że kocioł jest w porządku, potrzeba {limit}.\",\"why_frequent_starts\":\"Starty na godzinę grzania{span}: {value} — często powyżej {limit}. Każdy start kosztuje trochę paliwa i zużywa kocioł.\",\"why_some_starts\":\"Starty na godzinę grzania{span}: {value} — mało do {limit}, często powyżej {upper}.\",\"why_few_starts\":\"Starty na godzinę grzania{span}: {value} — mało do {limit}.\",\"why_start_loss_high\":\"Około {value} paliwa idzie na rozruchy i wyłączenia{span}: dużo od {limit}. Krótkie palenia ocenia się po tej stracie.\",\"why_start_loss_low\":\"Około {value} paliwa idzie na rozruchy i wyłączenia{span}: mało poniżej {limit}. Krótkie palenia ocenia się po tej stracie.\",\"why_low_condensing\":\"Woda wracała poniżej {line}, dość chłodna, by kocioł kondensował, przez {value} czasu palenia{span}: mało poniżej {limit}. Chłodniejsza woda oszczędza paliwo.\",\"why_some_condensing\":\"Woda wracała poniżej {line}, dość chłodna, by kocioł kondensował, przez {value} czasu palenia{span}: dobrze od {upper} dla tego paliwa.\",\"why_good_condensing\":\"Woda wracała poniżej {line}, dość chłodna, by kocioł kondensował, przez {value} czasu palenia{span}: dobrze od {limit} dla tego paliwa.\",\"why_condensing_unknown\":\"Nie wskazano temperatury powrotu albo jest jej jeszcze za mało.\",\"why_load_rounds\":\"Powyżej około {crossover} dom potrzebuje mniej niż najmniejszy płomień kotła ({power}), więc kocioł grzeje z przerwami: {value} czasu grzania w zachowanych dniach ({season}).\",\"why_load_often_below_min_power\":\"W ostatnich dniach kocioł gasł przy wezwaniu głównie powyżej tej temperatury. To w porządku, dopóki palenia są długie: tu średnio około {burn} każde w ostatnich dniach ({window}).\",\"why_load_below_min_fast_cycles\":\"W ostatnich dniach kocioł gasł przy wezwaniu głównie powyżej tej temperatury, a palenia są krótkie: średnio około {burn} każde w ostatnich dniach ({window}), przy częstych startach albo dużej stracie paliwa na starty.\",\"why_load_below_min_room_control\":\"Ale w ostatnich dniach większość przerw dało sterowanie w pomieszczeniach: pomieszczenia były ciepłe albo wezwanie przerwało się w jednym okresie sterowania. To nie łagodne dni.\",\"why_load_below_min_warm_water\":\"Ale w ostatnich dniach kocioł gasł głównie sam, gdy ciepło było potrzebne, a pomieszczenia miały swoją nastawę, w tej temperaturze lub niżej, gdzie mógłby dopasować się do domu: woda jest cieplejsza, niż pomieszczenia odbierają. Krzywa grzewcza może być ustawiona za wysoko.\",\"why_load_below_min_cold_water\":\"Ale w ostatnich dniach kocioł gasł głównie sam, gdy ciepło było potrzebne, a któreś pomieszczenie było niedogrzane: woda jest za zimna, by kocioł pracował bez przerw. Przy tej temperaturze wody grzejniki nie odbiorą najmniejszego płomienia kotła. Zobacz czujnik Minimalna temperatura zasilania na łagodne dni.\",\"why_load_below_min_warm_water_main_curve\":\"Ale w ostatnich dniach kocioł gasł głównie sam na wodzie krzywej głównej, gdy ciepło było potrzebne, a jej pomieszczenia miały swoją nastawę, w tej temperaturze lub niżej, gdzie mógłby dopasować się do domu: ta woda jest cieplejsza, niż jej pomieszczenia odbierają. Krzywa główna może być ustawiona za wysoko.\",\"why_load_below_min_cold_water_main_curve\":\"Ale w ostatnich dniach kocioł gasł głównie sam na wodzie krzywej głównej, gdy ciepło było potrzebne, a któreś z jej pomieszczeń było niedogrzane: ta woda jest za zimna, by kocioł pracował bez przerw. Przy tej temperaturze wody grzejniki nie odbiorą najmniejszego płomienia kotła. Zobacz czujnik Minimalna temperatura zasilania na łagodne dni.\",\"why_load_below_min_cause_unknown\":\"Nie wiadomo, co kończyło palenia w ostatnich dniach: wezwanie ciepła nie było zapisane albo żadna przyczyna nie przeważa.\",\"why_load_below_min_large_boiler\":\"Jego najmniejsza moc to {ratio} tego, czego dom potrzebuje przy {outdoor}: za duży na łagodne dni (od {large}).\",\"why_load_sometimes_below_min_power\":\"Czasem: rzadko poniżej {limit}, często od {upper}.\",\"why_load_rarely_below_min_power\":\"Rzadko: poniżej {limit}.\",\"why_load_unknown\":\"Potrzebne: najmniejsza moc kotła, temperatura zewnętrzna oraz zmierzone straty ciepła i próg grzania domu.\",\"load_waits\":\"Czekam na pomiar domu: {progress}.\",\"load_waits_accuracy\":\"Czekam na pomiar domu: nie jest jeszcze dość pewny (dni grzania: {days}). Pomogą kolejne dni, chłodniejsze i cieplejsze.\",\"load_waits_reset\":\"Dni sprzed resetu {date} się nie liczą.\",\"alarms\":\"Alarmy\",\"alarms_count\":\"aktywne: {active} z {all}\",\"no_alarm\":\"Żaden alarm ani ostrzeżenie nie jest aktywne.\",\"clear\":\"W porządku: {count}\",\"not_applicable\":\"Nie dotyczy: {count}\",\"alarms_hint\":\"Wybierz jeden, by zobaczyć jego historię. Alarmy obserwacji tylko informują: nigdy nie zmieniają sterowania.\",\"outdoor_silent_sensors\":\"Milczy: {names}\",\"outdoor_silent_rooms\":\"Pokoje ograniczone przez VT: {names}\",\"outdoor_silent_no_rooms\":\"VT nie ograniczył jeszcze żadnego pokoju\",\"shortfall_recent_readings\":\"spokojne odczyty z ostatnich {hours} h: {samples}, potrzeba: {needed}\",\"shortfall_baseline_readings\":\"spokojne odczyty sprzed 4–8 dni: {samples}, potrzeba: {needed}\",\"shortfall_recent_pauses\":\"przerwy palnika w trakcie wezwania z ostatnich {hours} h: {samples}, potrzeba: {needed}\",\"shortfall_baseline_pauses\":\"przerwy palnika w trakcie wezwania sprzed 4–8 dni: {samples}, potrzeba: {needed}\",\"shortfall_recent_samples\":\"próbki z ostatnich {hours} h: {samples}, potrzeba: {needed}\",\"shortfall_baseline_samples\":\"próbki sprzed 4–8 dni: {samples}, potrzeba: {needed}\",\"severity_alarm\":\"Alarm\",\"severity_warning\":\"Ostrzeżenie\",\"severity_unknown\":\"Nieznany\",\"severity_not_applicable\":\"Nie dotyczy\",\"severity_clear\":\"W porządku\",\"signals\":\"Sygnały\",\"link_on\":\"Łącze z kotłem działa\",\"link_off\":\"Łącze z kotłem utracone\",\"signal_ok\":\"Działa\",\"signal_stale\":\"Długo bez odczytu\",\"signal_unavailable\":\"Niedostępny\",\"signal_not_mapped\":\"Nieprzypisany\",\"no_signal\":\"Żaden sygnał nie jest przypisany.\",\"not_mapped\":\"Nieprzypisane: {names}\",\"building\":\"Budynek\",\"building_hint\":\"Wartości domu, które wtyczka mierzy sama. Niczego się tu nie wpisuje.\",\"entered\":\"wpisana {value}\",\"measured\":\"zmierzona {value}, pewność {confidence} %\",\"measured_range\":\"zmierzona {value} (prawdopodobnie {from}–{to}), pewność {confidence} %\",\"not_measured\":\"jeszcze niezmierzona\",\"mismatch\":\"Wpisana i zmierzona się różnią\",\"admin_only\":\"Tylko administrator może zresetować zmierzoną wartość albo cofnąć reset.\",\"reset\":\"Zresetuj\",\"cancel\":\"Anuluj\",\"reset_failed\":\"Nie udało się zresetować wartości: {message}\",\"restore\":\"Cofnij reset\",\"restore_failed\":\"Nie udało się cofnąć resetu: {message}\",\"reset_on\":\"Reset: {date}\",\"reset_confirm_loss\":\"Zmierzona strata ciepła zostaje odłożona na bok i brane są pod uwagę tylko dni od teraz. Pierwsza, przybliżona wartość wróci najwcześniej po 3 dniach grzania; wartość, której używa wtyczka — najwcześniej po 3 tygodniach grzania, często później. Do tego czasu diagnoza nie sprawdzi łagodnych dni. Sterowanie i ustawienia się nie zmieniają. Możesz to cofnąć przez rok.\",\"reset_confirm_threshold\":\"Zmierzony próg grzania zostaje odłożony na bok i brane są pod uwagę tylko dni od teraz. Pierwsze, przybliżone oszacowanie wróci najwcześniej po 3 dniach grzania; wartość, której używa wtyczka — najwcześniej po 3 tygodniach grzania, często później. Do tego czasu obowiązuje próg domyślny, także w stopniodniach. Sterowanie i ustawienia się nie zmieniają. Możesz to cofnąć przez rok.\",\"restore_confirm\":\"Dni grzania sprzed resetu będą znów brane pod uwagę: {before}, oraz {since} od {date}. Nie cofaj, jeśli dom się od tego czasu zmienił: ocieplenie, okna, rozbudowa.\",\"restore_confirm_plain\":\"Dni grzania sprzed resetu będą znów brane pod uwagę, razem z tymi od resetu. Nie cofaj, jeśli dom się od tego czasu zmienił: ocieplenie, okna, rozbudowa.\",\"early_range_accuracy\":\"prawdopodobnie {from}–{to} (±{accuracy} %)\",\"early_range\":\"prawdopodobnie {from}–{to}\",\"early_accuracy\":\"±{accuracy} %\",\"early_shown_only\":\"tylko do wglądu, nic jeszcze z tego nie korzysta\",\"early_threshold\":\"na razie dni wskazują około {value}, ±{accuracy}\",\"early_threshold_plain\":\"na razie dni wskazują około {value}\",\"early_threshold_usual\":\"Opiera się głównie na tym, co zwykle w domach: dni jest jeszcze mało.\",\"progress_days\":\"{days} z {needed} dni grzania\",\"progress_spread\":\"na zewnątrz {spread} z {needed} {unit} różnicy\",\"progress_first_value\":\"{days} z {first} dni grzania na pierwszą wartość; wtyczka używa jej od {needed} dni\",\"progress_first_value_plain\":\"{days} z {first} dni grzania na pierwszą wartość\",\"progress_first_threshold\":\"{days} z {first} dni grzania, zanim dni wskażą próg\",\"progress_too_mild\":\"Dni grzania do tej pory: {days}; pogoda była za łagodna albo za równa na pierwszą wartość\",\"progress_waits_spread\":\"Potrzeba chłodniejszych albo cieplejszych dni.\",\"progress_waits_accuracy\":\"Pomiar nie jest jeszcze dość pewny: pomogą kolejne dni, chłodniejsze i cieplejsze.\",\"cutoff_title\":\"Odcięcie zewnętrzne\",\"cutoff_holding\":\"Wstrzymuje centralne ogrzewanie: na zewnątrz jest cieplej niż próg.\",\"cutoff_would_hold\":\"Wstrzymałoby centralne ogrzewanie, ale sterowanie nie prowadzi teraz kotła.\",\"cutoff_below\":\"Nie wstrzymuje: na zewnątrz nie jest dość ciepło.\",\"cutoff_no_live_reading\":\"Nie wstrzymuje: brak bieżącego odczytu temperatury zewnętrznej, więc ogrzewanie idzie za VT.\",\"cutoff_invalid\":\"Nie wstrzymuje: zapisanego progu lub pasma nie da się użyć. Ustaw je ponownie w ustawieniach.\",\"cutoff_threshold\":\"próg {value}\",\"cutoff_band\":\"pasmo {value}\",\"cutoff_outdoors\":\"na zewnątrz {value}\",\"cutoff_source\":\"źródło: {source}\",\"cutoff_since\":\"od {time}\",\"cutoff_hint\":\"Gdy VT woła, a na zewnątrz jest cieplej niż próg, sterowanie wstrzymuje centralne ogrzewanie. Puszcza, gdy zrobi się chłodniej o więcej niż pasmo. Ustawia się je w ustawieniach, w „Trybie sterowania”.\",\"valves_title\":\"Otwarte zawory\",\"valves_holding\":\"Grzanie czeka: za mało otwartych zaworów.\",\"valves_held\":\"Za mało otwartych zaworów: gdyby teraz zawołano o ciepło, grzanie by czekało.\",\"valves_locked\":\"Grzanie zablokowane: nie da się odczytać zaworu, więc liczy się jako zamknięty.\",\"valves_locked_unread\":\"Grzanie zablokowane: wtyczka nie wie, czy jakiś zawór jest otwarty.\",\"valves_cutoff\":\"Ogrzewanie wstrzymuje teraz odcięcie zewnętrzne, nie zawory.\",\"valves_pause\":\"Ogrzewanie wstrzymuje teraz najkrótsza przerwa po grzaniu, nie zawory.\",\"valves_only_held\":\"Wołają już tylko zawory trzymane otwarte dla pompy: grzanie czeka, aż zawoła jakiś pokój.\",\"valves_open\":\"Teraz nie wstrzymuje grzania.\",\"valves_unknown\":\"Teraz nie wiadomo.\",\"valves_sum\":\"otwarcia razem {value} %\",\"valves_start\":\"start od {value} %\",\"valves_stop\":\"stop poniżej {value} %\",\"valves_not_read\":\"zawory, których nie da się odczytać: {count}\",\"valves_would_start\":\"ruszyłoby teraz na wezwanie VT\",\"valves_would_not_start\":\"nie ruszyłoby teraz na wezwanie VT\",\"valves_hint\":\"Grzanie rusza dopiero, gdy otwarcia wszystkich zaworów razem sięgną sumy startu, i trwa, dopóki nie zostaną poniżej sumy stopu przez ustawiony czas. Zawór, którego nie da się odczytać, liczy się jako zamknięty. Ustawia się to w ustawieniach, w „Trybie sterowania”.\",\"valves_lock_rooms\":\"Pokoje, których to dotyczy: {names}\",\"valves_lock_valves\":\"Zawory, których nie da się odczytać: {names}\",\"valves_lock_circuits\":\"Obiegi, których drogi nie da się odczytać: {names}\",\"valve_not_closed_valves\":\"Zawory, których to dotyczy: {names}\",\"lowest_water_hint\":\"Temperatura zasilania, poniżej której grzejniki nie odbiorą minimalnej mocy kotła, więc w łagodne dni kocioł musi się raz za razem wyłączać i włączać. Wartość do rozważenia jako najniższa temperatura wody krzywej w ustawieniach; wtyczka nigdy jej sama nie ustawia.\",\"lowest_water_why\":{\"no_data\":\"Na razie bez propozycji: policzono za mało pełnych cykli grzania, by ocenić.\",\"inactive\":\"Bez propozycji: brakuje potrzebnego sygnału.\",\"good_enough\":\"Bez propozycji: większość cykli grzania trwa dość długo, więc kocioł nie wyłącza się raz za razem.\",\"not_applicable\":\"Teraz bez propozycji: nic nie grzeje albo wyższa wartość nie mieści się pod maksimum wody.\",\"short_everywhere\":\"Kocioł wyłącza się za wcześnie przy każdej temperaturze wody widzianej dość często. Zobacz przerwy w diagnozie.\",\"undecided\":\"Bez propozycji: za wiele cykli grzania nie da się ocenić, więc nie wiadomo, czy woda jest za zimna.\"},\"lowest_water_no_change\":\"Bez zmian\",\"lowest_water_counting\":\"Liczenie\",\"lowest_water_no_value\":\"Brak wartości do zaproponowania\",\"lowest_water_cannot_tell\":\"Nie da się ocenić\",\"lowest_water_undecided_band\":\"Przy {band} nie da się ocenić {undecided} z {counted} cykli: najczęściej skończyły się wcześnie, bo VT zakończył wezwanie, albo przy przymkniętych zaworach, albo nastawa wody się zmieniła.\",\"lowest_water_none\":\"Nic do zaproponowania\",\"lowest_water_good_band\":\"Przy najzimniejszej wodzie widzianej dość często, {band}, większość cykli trwa dość długo.\",\"lowest_water_counting_band\":\"{counted} z {needed} cykli przy {band}.\",\"lowest_water_estimate_at\":\"przy {outdoor} na zewnątrz, jeśli krzywa po prostu utrzymuje ciepło w pokojach przy otwartych zaworach\",\"lowest_water_estimate_if\":\"jeśli krzywa po prostu utrzymuje ciepło w pokojach przy otwartych zaworach\",\"by_trigger\":\"wezwał VT {call} · zapalił się ponownie {restart} · po ciepłej wodzie {hot_water} · nie wiadomo {unknown}\",\"by_trigger_interface\":\"wezwał VT {call} · zapalił się ponownie {restart} · po ciepłej wodzie {hot_water} · po restarcie interfejsu kotła {interface} · nie wiadomo {unknown}\",\"by_trigger_hold\":\"wezwał VT {call} · zapalił się ponownie {restart} · po ciepłej wodzie {hot_water} · po zwolnieniu przez limit otwartych zaworów {hold} · nie wiadomo {unknown}\",\"by_trigger_interface_hold\":\"wezwał VT {call} · zapalił się ponownie {restart} · po ciepłej wodzie {hot_water} · po restarcie interfejsu kotła {interface} · po zwolnieniu przez limit otwartych zaworów {hold} · nie wiadomo {unknown}\",\"by_trigger_pause\":\"wezwał VT {call} · zapalił się ponownie {restart} · po ciepłej wodzie {hot_water} · po najkrótszej przerwie {pause} · nie wiadomo {unknown}\",\"by_trigger_interface_pause\":\"wezwał VT {call} · zapalił się ponownie {restart} · po ciepłej wodzie {hot_water} · po restarcie interfejsu kotła {interface} · po najkrótszej przerwie {pause} · nie wiadomo {unknown}\",\"by_trigger_hold_pause\":\"wezwał VT {call} · zapalił się ponownie {restart} · po ciepłej wodzie {hot_water} · po zwolnieniu przez limit otwartych zaworów {hold} · po najkrótszej przerwie {pause} · nie wiadomo {unknown}\",\"by_trigger_interface_hold_pause\":\"wezwał VT {call} · zapalił się ponownie {restart} · po ciepłej wodzie {hot_water} · po restarcie interfejsu kotła {interface} · po zwolnieniu przez limit otwartych zaworów {hold} · po najkrótszej przerwie {pause} · nie wiadomo {unknown}\",\"by_trigger_days\":\"dni: {days} — {split}\",\"cause\":\"Prawdopodobna przyczyna: {cause}. {advice}\",\"mixing_signal\":\"{name}: woda zmieszana\",\"mixing_lost\":\"Utracony\"}"),
+		checks: /* @__PURE__ */ JSON.parse("{\"diagnosis_title\":\"Diagnoza kotła\",\"history\":\"Historia\",\"not_known\":\"Nieznany\",\"since\":\"Obserwacja od {date}\",\"since_read_back\":\"Obserwacja od {date}; zachowane dni sprzed niej ({count}) odczytano z historii Home Assistanta.\",\"under_control\":\"dni pod sterowaniem: {count}\",\"diagnosis_hint\":\"Liczby samego kotła, ze sterowaniem i bez: co każda znaczy i czy jest w porządku, czy warto się przyjrzeć. Liczą się tylko palenia na ogrzewanie.\",\"split_guessed\":\"Nie wskazano sygnału ciepłej wody, więc to, które palenia grzały ciepłą wodę, jest zgadywane.\",\"provisional\":\"Wstępna: pewna od 21 dni z ogrzewaniem i 60 % sezonu grzewczego\",\"provisional_days_without_bands\":\"Wstępna: część dni odczytano z historii Home Assistanta bez godzin grzania według temperatury na zewnątrz, więc nie wiadomo jeszcze, ile sezonu grzewczego widać.\",\"provisional_season_not_seen\":\"Wstępna: dotąd widać mniej niż 60 % sezonu grzewczego.\",\"provisional_too_few_days\":\"Wstępna: dotąd mniej niż 21 dni z ogrzewaniem.\",\"heating_days\":\"dni z ogrzewaniem: {count}\",\"season_unseen\":\"jeszcze niewidziane: {value} sezonu grzewczego ({reference})\",\"reference_average_climate\":\"przeciętny sezon europejski\",\"reference_own_year\":\"własny rok tego domu\",\"under_3_min\":\"poniżej 3 min: {value}\",\"under_10_min\":\"palenia poniżej 10 min: {value}\",\"mean_return\":\"średni powrót {value}\",\"mean_return_days\":\"średni powrót {value} (dni: {days})\",\"span_window\":\" (dni: {days})\",\"method_season\":\"Ważone do całego sezonu grzewczego według temperatury na zewnątrz.\",\"method_plain\":\"Bez ważenia do sezonu: część tych dni odczytano z historii Home Assistanta, bez godzin grzania według temperatury na zewnątrz.\",\"last_24h\":\"w ostatnich 24 h: {value} na godzinę\",\"sizing\":\"Kocioł a dom\",\"sizing_min\":\"najmniejsza moc {value} kW\",\"sizing_max\":\"największa moc {value} kW\",\"sizing_load\":\"dom potrzebuje około {value} kW przy {outdoor} (obciążenie projektowe)\",\"sizing_fits\":\"Najmniejsza moc to {ratio} tego, czego dom potrzebuje przy {outdoor}: dobrze dobrana (za duża od {large}).\",\"sizing_too_large\":\"Najmniejsza moc to {ratio} tego, czego dom potrzebuje przy {outdoor}: za duża na łagodne dni (od {large}).\",\"breaks_title\":\"Przerwy według temperatury na zewnątrz\",\"breaks_hint\":\"Każde zgaśnięcie płomienia w ostatnich dniach ({days}) według tego, co zakończyło palenie, przy ówczesnej temperaturze na zewnątrz. Palenie: godziny z płomieniem przy takiej pogodzie. Zgasł: płomień zgasł, choć ciepło było jeszcze wzywane.\",\"breaks_band\":\"Na zewnątrz\",\"breaks_burning\":\"Palenie\",\"breaks_rest\":\"Odpoczynki\",\"breaks_cycling_rooms_short\":\"Zgasł, pomieszczenia niedogrzane\",\"breaks_cycling_at_setpoint\":\"Zgasł, pomieszczenia w nastawie\",\"breaks_short_gap\":\"Krótkie przerwy wezwania\",\"breaks_hot_water\":\"Ciepła woda\",\"breaks_hours\":\"{value} h\",\"breaks_range\":\"od {low} do {high}\",\"breaks_no_outdoor\":\"nieznana\",\"breaks_crossover\":\"◆ obejmuje {crossover}: powyżej dom potrzebuje mniej niż najmniejszy płomień kotła.\",\"breaks_not_told\":\"Nieustalone: {count}\",\"breaks_restart\":\"przez restart Home Assistanta: {count}\",\"breaks_interface_restart\":\"przez restart interfejsu kotła: {count}\",\"kind_problem\":\"warto się przyjrzeć\",\"kind_info\":\"informacja\",\"kind_missing\":\"nie sprawdzono\",\"kind_data\":\"potrzeba jeszcze danych\",\"kind_fine\":\"w porządku\",\"why_monitored_days\":\"{value} z {limit} potrzebnych dni.\",\"why_heating_burns\":\"{value} z {limit} potrzebnych paleń c.o.\",\"why_no_burner_signal\":\"Bez sygnału włączenia i wyłączenia palnika nie da się policzyć paleń. Wskaż go w ustawieniach.\",\"why_checks_made\":\"Udało się zrobić tylko {value} ze sprawdzeń poniżej; żeby uznać, że kocioł jest w porządku, potrzeba {limit}.\",\"why_frequent_starts\":\"Starty na godzinę grzania{span}: {value} — często powyżej {limit}. Każdy start kosztuje trochę paliwa i zużywa kocioł.\",\"why_some_starts\":\"Starty na godzinę grzania{span}: {value} — mało do {limit}, często powyżej {upper}.\",\"why_few_starts\":\"Starty na godzinę grzania{span}: {value} — mało do {limit}.\",\"why_start_loss_high\":\"Około {value} paliwa idzie na rozruchy i wyłączenia{span}: dużo od {limit}. Krótkie palenia ocenia się po tej stracie.\",\"why_start_loss_low\":\"Około {value} paliwa idzie na rozruchy i wyłączenia{span}: mało poniżej {limit}. Krótkie palenia ocenia się po tej stracie.\",\"why_low_condensing\":\"Woda wracała poniżej {line}, dość chłodna, by kocioł kondensował, przez {value} czasu palenia{span}: mało poniżej {limit}. Chłodniejsza woda oszczędza paliwo.\",\"why_some_condensing\":\"Woda wracała poniżej {line}, dość chłodna, by kocioł kondensował, przez {value} czasu palenia{span}: dobrze od {upper} dla tego paliwa.\",\"why_good_condensing\":\"Woda wracała poniżej {line}, dość chłodna, by kocioł kondensował, przez {value} czasu palenia{span}: dobrze od {limit} dla tego paliwa.\",\"why_condensing_unknown\":\"Nie wskazano temperatury powrotu albo jest jej jeszcze za mało.\",\"why_load_rounds\":\"Powyżej około {crossover} dom potrzebuje mniej niż najmniejszy płomień kotła ({power}), więc kocioł grzeje z przerwami: {value} czasu grzania w zachowanych dniach ({season}).\",\"why_load_often_below_min_power\":\"W ostatnich dniach kocioł gasł przy wezwaniu głównie powyżej tej temperatury. To w porządku, dopóki palenia są długie: tu średnio około {burn} każde w ostatnich dniach ({window}).\",\"why_load_below_min_fast_cycles\":\"W ostatnich dniach kocioł gasł przy wezwaniu głównie powyżej tej temperatury, a palenia są krótkie: średnio około {burn} każde w ostatnich dniach ({window}), przy częstych startach albo dużej stracie paliwa na starty.\",\"why_load_below_min_room_control\":\"Ale w ostatnich dniach większość przerw dało sterowanie w pomieszczeniach: pomieszczenia były ciepłe albo wezwanie przerwało się w jednym okresie sterowania. To nie łagodne dni.\",\"why_load_below_min_warm_water\":\"Ale w ostatnich dniach kocioł gasł głównie sam, gdy ciepło było potrzebne, a pomieszczenia miały swoją nastawę, w tej temperaturze lub niżej, gdzie mógłby dopasować się do domu: woda jest cieplejsza, niż pomieszczenia odbierają. Krzywa grzewcza może być ustawiona za wysoko.\",\"why_load_below_min_cold_water\":\"Ale w ostatnich dniach kocioł gasł głównie sam, gdy ciepło było potrzebne, a któreś pomieszczenie było niedogrzane: woda jest za zimna, by kocioł pracował bez przerw. Przy tej temperaturze wody grzejniki nie odbiorą najmniejszego płomienia kotła. Zobacz czujnik Minimalna temperatura zasilania na łagodne dni.\",\"why_load_below_min_warm_water_main_curve\":\"Ale w ostatnich dniach kocioł gasł głównie sam na wodzie krzywej głównej, gdy ciepło było potrzebne, a jej pomieszczenia miały swoją nastawę, w tej temperaturze lub niżej, gdzie mógłby dopasować się do domu: ta woda jest cieplejsza, niż jej pomieszczenia odbierają. Krzywa główna może być ustawiona za wysoko.\",\"why_load_below_min_cold_water_main_curve\":\"Ale w ostatnich dniach kocioł gasł głównie sam na wodzie krzywej głównej, gdy ciepło było potrzebne, a któreś z jej pomieszczeń było niedogrzane: ta woda jest za zimna, by kocioł pracował bez przerw. Przy tej temperaturze wody grzejniki nie odbiorą najmniejszego płomienia kotła. Zobacz czujnik Minimalna temperatura zasilania na łagodne dni.\",\"why_load_below_min_cause_unknown\":\"Nie wiadomo, co kończyło palenia w ostatnich dniach: wezwanie ciepła nie było zapisane albo żadna przyczyna nie przeważa.\",\"why_load_below_min_large_boiler\":\"Jego najmniejsza moc to {ratio} tego, czego dom potrzebuje przy {outdoor}: za duży na łagodne dni (od {large}).\",\"why_load_sometimes_below_min_power\":\"Czasem: rzadko poniżej {limit}, często od {upper}.\",\"why_load_rarely_below_min_power\":\"Rzadko: poniżej {limit}.\",\"why_load_unknown\":\"Potrzebne: najmniejsza moc kotła, temperatura zewnętrzna oraz zmierzone straty ciepła i próg grzania domu.\",\"load_waits\":\"Czekam na pomiar domu: {progress}.\",\"load_waits_accuracy\":\"Czekam na pomiar domu: nie jest jeszcze dość pewny (dni grzania: {days}). Pomogą kolejne dni, chłodniejsze i cieplejsze.\",\"load_waits_reset\":\"Dni sprzed resetu {date} się nie liczą.\",\"alarms\":\"Alarmy\",\"alarms_count\":\"aktywne: {active} z {all}\",\"no_alarm\":\"Żaden alarm ani ostrzeżenie nie jest aktywne.\",\"clear\":\"W porządku: {count}\",\"not_applicable\":\"Nie dotyczy: {count}\",\"alarms_hint\":\"Wybierz jeden, by zobaczyć jego historię. Alarmy obserwacji tylko informują: nigdy nie zmieniają sterowania.\",\"outdoor_silent_sensors\":\"Milczy: {names}\",\"outdoor_silent_rooms\":\"Pokoje ograniczone przez VT: {names}\",\"outdoor_silent_no_rooms\":\"VT nie ograniczył jeszcze żadnego pokoju\",\"shortfall_recent_readings\":\"spokojne odczyty z ostatnich {hours} h: {samples}, potrzeba: {needed}\",\"shortfall_baseline_readings\":\"spokojne odczyty sprzed 4–8 dni: {samples}, potrzeba: {needed}\",\"shortfall_recent_pauses\":\"przerwy palnika w trakcie wezwania z ostatnich {hours} h: {samples}, potrzeba: {needed}\",\"shortfall_baseline_pauses\":\"przerwy palnika w trakcie wezwania sprzed 4–8 dni: {samples}, potrzeba: {needed}\",\"shortfall_recent_samples\":\"próbki z ostatnich {hours} h: {samples}, potrzeba: {needed}\",\"shortfall_baseline_samples\":\"próbki sprzed 4–8 dni: {samples}, potrzeba: {needed}\",\"severity_alarm\":\"Alarm\",\"severity_warning\":\"Ostrzeżenie\",\"severity_unknown\":\"Nieznany\",\"severity_not_applicable\":\"Nie dotyczy\",\"severity_clear\":\"W porządku\",\"signals\":\"Sygnały\",\"link_on\":\"Łącze z kotłem działa\",\"link_off\":\"Łącze z kotłem utracone\",\"signal_ok\":\"Działa\",\"signal_stale\":\"Długo bez odczytu\",\"signal_unavailable\":\"Niedostępny\",\"signal_not_mapped\":\"Nieprzypisany\",\"no_signal\":\"Żaden sygnał nie jest przypisany.\",\"not_mapped\":\"Nieprzypisane: {names}\",\"building\":\"Budynek\",\"building_hint\":\"Wartości domu, które wtyczka mierzy sama. Niczego się tu nie wpisuje.\",\"entered\":\"wpisana {value}\",\"measured\":\"zmierzona {value}, pewność {confidence} %\",\"measured_range\":\"zmierzona {value} (prawdopodobnie {from}–{to}), pewność {confidence} %\",\"not_measured\":\"jeszcze niezmierzona\",\"mismatch\":\"Wpisana i zmierzona się różnią\",\"admin_only\":\"Tylko administrator może zresetować zmierzoną wartość albo cofnąć reset.\",\"reset\":\"Zresetuj\",\"cancel\":\"Anuluj\",\"reset_failed\":\"Nie udało się zresetować wartości: {message}\",\"restore\":\"Cofnij reset\",\"restore_failed\":\"Nie udało się cofnąć resetu: {message}\",\"reset_on\":\"Reset: {date}\",\"reset_confirm_loss\":\"Zmierzona strata ciepła zostaje odłożona na bok i brane są pod uwagę tylko dni od teraz. Pierwsza, przybliżona wartość wróci najwcześniej po 3 dniach grzania; wartość, której używa wtyczka — najwcześniej po 3 tygodniach grzania, często później. Do tego czasu diagnoza nie sprawdzi łagodnych dni. Sterowanie i ustawienia się nie zmieniają. Możesz to cofnąć przez rok.\",\"reset_confirm_threshold\":\"Zmierzony próg grzania zostaje odłożony na bok i brane są pod uwagę tylko dni od teraz. Pierwsze, przybliżone oszacowanie wróci najwcześniej po 3 dniach grzania; wartość, której używa wtyczka — najwcześniej po 3 tygodniach grzania, często później. Do tego czasu obowiązuje próg domyślny, także w stopniodniach. Sterowanie i ustawienia się nie zmieniają. Możesz to cofnąć przez rok.\",\"restore_confirm\":\"Dni grzania sprzed resetu będą znów brane pod uwagę: {before}, oraz {since} od {date}. Nie cofaj, jeśli dom się od tego czasu zmienił: ocieplenie, okna, rozbudowa.\",\"restore_confirm_plain\":\"Dni grzania sprzed resetu będą znów brane pod uwagę, razem z tymi od resetu. Nie cofaj, jeśli dom się od tego czasu zmienił: ocieplenie, okna, rozbudowa.\",\"early_range_accuracy\":\"prawdopodobnie {from}–{to} (±{accuracy} %)\",\"early_range\":\"prawdopodobnie {from}–{to}\",\"early_accuracy\":\"±{accuracy} %\",\"early_shown_only\":\"tylko do wglądu, nic jeszcze z tego nie korzysta\",\"early_threshold\":\"na razie dni wskazują około {value}, ±{accuracy}\",\"early_threshold_plain\":\"na razie dni wskazują około {value}\",\"early_threshold_usual\":\"Opiera się głównie na tym, co zwykle w domach: dni jest jeszcze mało.\",\"progress_days\":\"{days} z {needed} dni grzania\",\"progress_spread\":\"na zewnątrz {spread} z {needed} {unit} różnicy\",\"progress_first_value\":\"{days} z {first} dni grzania na pierwszą wartość; wtyczka używa jej od {needed} dni\",\"progress_first_value_plain\":\"{days} z {first} dni grzania na pierwszą wartość\",\"progress_first_threshold\":\"{days} z {first} dni grzania, zanim dni wskażą próg\",\"progress_too_mild\":\"Dni grzania do tej pory: {days}; pogoda była za łagodna albo za równa na pierwszą wartość\",\"progress_waits_spread\":\"Potrzeba chłodniejszych albo cieplejszych dni.\",\"progress_waits_accuracy\":\"Pomiar nie jest jeszcze dość pewny: pomogą kolejne dni, chłodniejsze i cieplejsze.\",\"cutoff_title\":\"Odcięcie zewnętrzne\",\"cutoff_holding\":\"Wstrzymuje centralne ogrzewanie: na zewnątrz jest cieplej niż próg.\",\"cutoff_would_hold\":\"Wstrzymałoby centralne ogrzewanie, ale sterowanie nie prowadzi teraz kotła.\",\"cutoff_below\":\"Nie wstrzymuje: na zewnątrz nie jest dość ciepło.\",\"cutoff_no_live_reading\":\"Nie wstrzymuje: brak bieżącego odczytu temperatury zewnętrznej, więc ogrzewanie idzie za VT.\",\"cutoff_invalid\":\"Nie wstrzymuje: zapisanego progu lub pasma nie da się użyć. Ustaw je ponownie w ustawieniach.\",\"cutoff_threshold\":\"próg {value}\",\"cutoff_band\":\"pasmo {value}\",\"cutoff_outdoors\":\"na zewnątrz {value}\",\"cutoff_source\":\"źródło: {source}\",\"cutoff_since\":\"od {time}\",\"cutoff_hint\":\"Gdy VT woła, a na zewnątrz jest cieplej niż próg, sterowanie wstrzymuje centralne ogrzewanie. Puszcza, gdy zrobi się chłodniej o więcej niż pasmo. Ustawia się je w ustawieniach, w „Trybie sterowania”.\",\"valves_title\":\"Otwarte zawory\",\"valves_holding\":\"Grzanie czeka: za mało otwartych zaworów.\",\"valves_held\":\"Za mało otwartych zaworów: gdyby teraz zawołano o ciepło, grzanie by czekało.\",\"valves_small\":\"Grzanie czeka: pokój za mały na samodzielne grzanie czeka na inne.\",\"valves_small_held\":\"Poza pokojami za małymi na samodzielne grzanie otwarte jest za mało: gdyby teraz zawołano o ciepło, grzanie by czekało.\",\"valves_locked\":\"Grzanie zablokowane: nie da się odczytać zaworu, więc liczy się jako zamknięty.\",\"valves_locked_unread\":\"Grzanie zablokowane: wtyczka nie wie, czy jakiś zawór jest otwarty.\",\"valves_cutoff\":\"Ogrzewanie wstrzymuje teraz odcięcie zewnętrzne, nie zawory.\",\"valves_pause\":\"Ogrzewanie wstrzymuje teraz najkrótsza przerwa po grzaniu, nie zawory.\",\"valves_only_held\":\"Wołają już tylko zawory trzymane otwarte dla pompy: grzanie czeka, aż zawoła jakiś pokój.\",\"valves_open\":\"Teraz nie wstrzymuje grzania.\",\"valves_unknown\":\"Teraz nie wiadomo.\",\"valves_sum\":\"otwarcia razem {value} %\",\"valves_start\":\"start od {value} %\",\"valves_stop\":\"stop poniżej {value} %\",\"valves_not_read\":\"zawory, których nie da się odczytać: {count}\",\"valves_would_start\":\"ruszyłoby teraz na wezwanie VT\",\"valves_would_not_start\":\"nie ruszyłoby teraz na wezwanie VT\",\"valves_hint\":\"Grzanie rusza dopiero, gdy otwarcia wszystkich zaworów razem sięgną sumy startu, i trwa, dopóki nie zostaną poniżej sumy stopu przez ustawiony czas. Zawór, którego nie da się odczytać, liczy się jako zamknięty. Ustawia się to w ustawieniach, w „Trybie sterowania”.\",\"valves_lock_rooms\":\"Pokoje, których to dotyczy: {names}\",\"valves_lock_valves\":\"Zawory, których nie da się odczytać: {names}\",\"valves_lock_circuits\":\"Obiegi, których drogi nie da się odczytać: {names}\",\"valve_not_closed_valves\":\"Zawory, których to dotyczy: {names}\",\"lowest_water_hint\":\"Temperatura zasilania, poniżej której grzejniki nie odbiorą minimalnej mocy kotła, więc w łagodne dni kocioł musi się raz za razem wyłączać i włączać. Wartość do rozważenia jako najniższa temperatura wody krzywej w ustawieniach; wtyczka nigdy jej sama nie ustawia.\",\"lowest_water_why\":{\"no_data\":\"Na razie bez propozycji: policzono za mało pełnych cykli grzania, by ocenić.\",\"inactive\":\"Bez propozycji: brakuje potrzebnego sygnału.\",\"good_enough\":\"Bez propozycji: większość cykli grzania trwa dość długo, więc kocioł nie wyłącza się raz za razem.\",\"not_applicable\":\"Teraz bez propozycji: nic nie grzeje albo wyższa wartość nie mieści się pod maksimum wody.\",\"short_everywhere\":\"Kocioł wyłącza się za wcześnie przy każdej temperaturze wody widzianej dość często. Zobacz przerwy w diagnozie.\",\"undecided\":\"Bez propozycji: za wiele cykli grzania nie da się ocenić, więc nie wiadomo, czy woda jest za zimna.\"},\"lowest_water_no_change\":\"Bez zmian\",\"lowest_water_counting\":\"Liczenie\",\"lowest_water_no_value\":\"Brak wartości do zaproponowania\",\"lowest_water_cannot_tell\":\"Nie da się ocenić\",\"lowest_water_undecided_band\":\"Przy {band} nie da się ocenić {undecided} z {counted} cykli: najczęściej skończyły się wcześnie, bo VT zakończył wezwanie, albo przy przymkniętych zaworach, albo nastawa wody się zmieniła.\",\"lowest_water_none\":\"Nic do zaproponowania\",\"lowest_water_good_band\":\"Przy najzimniejszej wodzie widzianej dość często, {band}, większość cykli trwa dość długo.\",\"lowest_water_counting_band\":\"{counted} z {needed} cykli przy {band}.\",\"lowest_water_estimate_at\":\"przy {outdoor} na zewnątrz, jeśli krzywa po prostu utrzymuje ciepło w pokojach przy otwartych zaworach\",\"lowest_water_estimate_if\":\"jeśli krzywa po prostu utrzymuje ciepło w pokojach przy otwartych zaworach\",\"by_trigger\":\"wezwał VT {call} · zapalił się ponownie {restart} · po ciepłej wodzie {hot_water} · nie wiadomo {unknown}\",\"by_trigger_interface\":\"wezwał VT {call} · zapalił się ponownie {restart} · po ciepłej wodzie {hot_water} · po restarcie interfejsu kotła {interface} · nie wiadomo {unknown}\",\"by_trigger_hold\":\"wezwał VT {call} · zapalił się ponownie {restart} · po ciepłej wodzie {hot_water} · po zwolnieniu przez limit otwartych zaworów {hold} · nie wiadomo {unknown}\",\"by_trigger_interface_hold\":\"wezwał VT {call} · zapalił się ponownie {restart} · po ciepłej wodzie {hot_water} · po restarcie interfejsu kotła {interface} · po zwolnieniu przez limit otwartych zaworów {hold} · nie wiadomo {unknown}\",\"by_trigger_pause\":\"wezwał VT {call} · zapalił się ponownie {restart} · po ciepłej wodzie {hot_water} · po najkrótszej przerwie {pause} · nie wiadomo {unknown}\",\"by_trigger_interface_pause\":\"wezwał VT {call} · zapalił się ponownie {restart} · po ciepłej wodzie {hot_water} · po restarcie interfejsu kotła {interface} · po najkrótszej przerwie {pause} · nie wiadomo {unknown}\",\"by_trigger_hold_pause\":\"wezwał VT {call} · zapalił się ponownie {restart} · po ciepłej wodzie {hot_water} · po zwolnieniu przez limit otwartych zaworów {hold} · po najkrótszej przerwie {pause} · nie wiadomo {unknown}\",\"by_trigger_interface_hold_pause\":\"wezwał VT {call} · zapalił się ponownie {restart} · po ciepłej wodzie {hot_water} · po restarcie interfejsu kotła {interface} · po zwolnieniu przez limit otwartych zaworów {hold} · po najkrótszej przerwie {pause} · nie wiadomo {unknown}\",\"by_trigger_days\":\"dni: {days} — {split}\",\"cause\":\"Prawdopodobna przyczyna: {cause}. {advice}\",\"mixing_signal\":\"{name}: woda zmieszana\",\"mixing_lost\":\"Utracony\"}"),
 		gateway_health: {
 			title: "Kocioł i jego interfejs",
 			restarts: "Restarty",
@@ -2038,7 +2044,7 @@ var Fe = {
 			nothing_set_up: "Na razie nie ma czego pokazać. W ustawieniach wtyczki wybierz „Wskaźnik restartu” w „Interfejs kotła” (tylko ze sterowaniem) albo liczniki kotła w „Usterki i bezpieczeństwo” (ustawienia zaawansowane).",
 			error: "Nie udało się odczytać tych danych: {message}"
 		},
-		journal: /* @__PURE__ */ JSON.parse("{\"title\":\"Dziennik\",\"hint\":\"Co wtyczka zdecydowała i dlaczego, z {days} dni (najwyżej {max} wpisów); przeciągnij po pasach, by przybliżyć.\",\"zoomed\":\"Od {from} do {to}.\",\"unzoom\":\"Pokaż cały czas\",\"error\":\"Nie udało się odczytać dziennika: {message}\",\"lane_control\":\"Sterowanie\",\"lane_call\":\"Wezwanie ciepła\",\"lane_water\":\"Woda\",\"lane_alarm\":\"Alarmy\",\"lane_settings\":\"Ustawienia\",\"summary\":\"Wpisy: {count}; wezwania ciepła: {calls}; alarmy: {alarms}\",\"list\":\"Wpisy\",\"filter\":\"Pokaż\",\"group_control\":\"Sterowanie\",\"group_call\":\"Wezwanie ciepła\",\"group_water\":\"Woda\",\"group_alarm\":\"Alarmy\",\"group_settings\":\"Ustawienia\",\"empty\":\"W tym czasie nic.\",\"more\":\"Pokaż więcej (zostało {count})\",\"started\":\"Wtyczka wystartowała\",\"stopped\":\"Wtyczka się zatrzymała\",\"call_on\":\"Wezwanie ciepła włączone\",\"call_off\":\"Wezwanie ciepła wyłączone\",\"water_first\":\"Woda ustawiona na {value}\",\"water\":\"Woda {value} (było {previous})\",\"circuit_need\":\"Potrzeba obiegu trzyma wodę na {value}\",\"circuit_need_end\":\"Potrzeba obiegu już nie trzyma wody\",\"delay_hold\":\"Grzanie podtrzymane przez opóźnienie włączenia VT\",\"took_over\":\"Sterowanie trzyma kocioł\",\"handed_back\":\"Sterowanie oddało kocioł\",\"hand_back_unconfirmed\":\"Oddanie kotła wysłane, jeszcze niepotwierdzone: wtyczka ponowi je po starcie\",\"kept_at_save\":\"Sterowanie trzymało kocioł przez zapis ustawień (bez oddania)\",\"raised_alarm\":\"Alarm\",\"raised_warning\":\"Ostrzeżenie\",\"cleared\":\"Ustąpił\",\"started_home_assistant\":\"Home Assistant wystartował\",\"started_reload\":\"Po przeładowaniu\",\"started_settings\":\"Po zapisaniu ustawień\",\"started_disabled\":\"Integracja znów włączona\",\"started_update\":\"Nowa wersja\",\"started_unknown\":\"Przyczyna nieznana\",\"stopped_home_assistant\":\"Home Assistant się zatrzymuje\",\"stopped_reload\":\"Przeładowanie\",\"stopped_settings\":\"Zapisanie ustawień\",\"stopped_disabled\":\"Integracja wyłączona\",\"still_on\":\"Nadal trwa po ponownym starcie\",\"still_on_since\":\"Nadal trwa po ponownym starcie, od {since}\",\"level_warning\":\"ostrzeżenie\",\"level_alarm\":\"alarm\",\"changed\":\"Zmiana: {from} → {to}\",\"changed_plain\":\"Zmiana\",\"no_finding\":\"nic nie ustalono\",\"ended_cleared\":\"Ustąpił\",\"ended_stopped\":\"Koniec: wtyczka się zatrzymała\",\"ended_settings\":\"Koniec: zmieniono ustawienia\",\"lasted\":\"po {duration}\",\"last_found\":\"ostatnio ustalono: {finding}\",\"about_alarm_pressure_low\":\"Ciśnienie wody jest poniżej ustawionego progu „dolej wody”.\",\"about_alarm_pressure_high\":\"Ciśnienie wody jest powyżej ustawionej granicy.\",\"about_alarm_pressure_falling\":\"Ciśnienie wody spada od kilku dni, z poprawką na jej temperaturę.\",\"about_alarm_flue_gas_high\":\"Spaliny są gorętsze niż ustawiona granica.\",\"about_alarm_flue_gas_rising\":\"Spaliny są cieplejsze od powrotu bardziej niż kilka dni temu, przy podobnej mocy.\",\"about_alarm_frequent_starts\":\"Palnik startuje częściej, niż pozwala granica.\",\"about_alarm_unstable_ignition\":\"Płomień gaśnie zaraz po zapłonie albo kocioł liczy nieudane starty.\",\"about_alarm_hysteresis_drift\":\"Próg włączania i wyłączania kotła przesuwa się z czasem.\",\"about_alarm_low_flow\":\"Wszystkie zawory są zamknięte, a pompa pracuje.\",\"about_alarm_circuit_too_hot\":\"Woda w obiegu jest powyżej jego temperatury alarmowej przez jego czas.\",\"about_alarm_outdoor_silent\":\"VT nie dostaje nic nowego z czujnika zewnętrznego: ogranicza ogrzewanie pokoi, które potrzebują dużo ciepła, albo zaraz to zrobi.\",\"about_alarm_write_failed\":\"Zapis do kotła nie przeszedł; jest ponawiany co krok.\",\"about_alarm_write_ignored\":\"Kocioł nie przyjął wartości wysłanej przez sterowanie.\",\"about_alarm_outside_change\":\"Inne urządzenie lub automatyka zapisała coś do kotła.\",\"about_alarm_hand_back_failed\":\"Oddanie kotła nie jest potwierdzone.\",\"about_alarm_control_error\":\"Błąd we wtyczce zatrzymał sterowanie.\",\"about_alarm_boiler_link_lost\":\"Dane kotła zniknęły, gdy sterowanie jest włączone.\",\"about_alarm_correction_at_limit\":\"Korekta komfortu od godzin stoi na swojej granicy.\",\"about_alarm_outdoor_sensor_suspect\":\"Sterowanie pomija czujnik zewnętrzny: stoi w miejscu albo odbiega od pogody.\",\"about_alarm_monitor_failed\":\"Monitor wtyczki stale zawodzi; sterowanie oddało kocioł.\",\"about_alarm_handed_back_in_frost\":\"Sterowanie nie trzyma kotła, a w pomieszczeniu grozi zamarznięcie.\",\"about_alarm_commands_lost\":\"Polecenia do kotła zginęły kilka razy w ciągu doby.\",\"about_alarm_confirmation_missing\":\"Kocioł nie odsyła nastawy.\",\"about_alarm_no_zone_known\":\"Żadna strefa nie odpowiada: nic nie może wezwać ciepła.\",\"about_alarm_vt_decision_unknown\":\"Decyzja VT o grzaniu jest nieznana: nic nie może wezwać ciepła.\",\"about_alarm_relay_unreachable\":\"Przekaźnik jest poza zasięgiem.\",\"about_alarm_boiler_not_responding\":\"Grzanie jest włączone, a nie widać, by kocioł grzał.\",\"about_alarm_mixed_water_too_hot\":\"Woda zmieszana przez minutę była powyżej najwyższej temperatury obiegu: sterowanie zamyka zawór, na ile może, aż woda ostygnie.\",\"about_alarm_mixed_sensor_lost\":\"Czujnik wody zmieszanej nie daje użytecznego odczytu: sterowanie zamyka zawór, na ile może, aż czujnik znów go da.\",\"about_alarm_mixing_valve_not_closing\":\"Woda zmieszana została za gorąca, choć zawór dostał polecenie zamknięcia, albo nie da się go zamknąć: woda kotła jest ograniczona do najwyższej temperatury obiegu.\",\"about_alarm_second_circuit_lost\":\"Obieg mieszany przez kocioł został oddany; pozostałe obiegi działają dalej.\",\"about_alarm_valves_not_known\":\"Nie udało się odczytać zaworu lub przekaźnika, więc limit otwartych zaworów liczy go jako zamknięty.\",\"about_alarm_valve_not_closed\":\"Zawór trzymany otwarty dla pompy kotła nie zamknął się na czas albo spóźnione polecenie mogło zamknąć zawór już po tym, jak otworzył go VT.\",\"about_long_burn\":\"Palnik pali się od godzin, a pomieszczenia się nie nagrzewają.\",\"about_rooms_keep_calling\":\"Pokój wołał godzinami, a kocioł ani razu nie odpoczął.\",\"about_outdoor_sensor_problem\":\"Czujnik zewnętrzny stoi w miejscu albo odbiega od encji pogody.\",\"settings\":\"Zapisano ustawienia\",\"settings_page\":\"Zapisano ustawienia z tej strony\",\"settings_unchanged\":\"nic się nie zmieniło\",\"change\":\"{field}: {before} → {after}\",\"change_redacted\":\"{field}: zmieniono\",\"changes_more\":\"jeszcze {count}\",\"value_none\":\"nie ustawiono\",\"value_on\":\"wł.\",\"value_off\":\"wył.\",\"value_valves_hold\":\"tak, blokada i alarm\",\"value_valves_alarm\":\"nie, tylko alarm\",\"section_signals\":\"Sygnały\",\"section_weather\":\"Pogoda\",\"section_boiler\":\"Kocioł\",\"section_parameters\":\"Parametry kotła\",\"section_circuits\":\"Obiegi\",\"section_zones\":\"Strefy\",\"section_building\":\"Budynek\",\"section_monitor\":\"Obserwacja\",\"section_freshness\":\"Świeżość\",\"section_control\":\"Sterowanie\",\"section_curve\":\"Krzywa grzewcza\",\"hot_water_request\":\"Grzej wodę teraz: prośba\",\"hot_water_request_end\":\"Grzej wodę teraz: koniec prośby\",\"request_end_charge_started\":\"kocioł zaczął grzać ciepłą wodę\",\"request_end_no_charge\":\"kocioł nie zaczął grzać w ciągu {waited}\",\"request_end_unknown\":\"nie wiadomo, czy kocioł zaczął grzać: brak sygnału ciepłej wody\",\"request_end_cut_by_stop\":\"przerwana, bo Home Assistant albo wtyczka się zatrzymały\",\"asked_at\":\"prośba o {time}\",\"interface_restart\":\"Interfejs kotła uruchomił się ponownie\",\"commands_again\":\"sterowanie wysłało polecenia ponownie po {duration}\",\"commands_not_sent\":\"sterowanie było wyłączone, więc nie trzeba było nic wysyłać\",\"vt_off_hold\":\"„Wyłącz” VT przytrzymywane teraz {value}\",\"vt_off_hold_at_once\":\"„Wyłącz” VT wykonywane teraz od razu\",\"vt_off_hold_plain\":\"Zmieniło się przytrzymanie „wyłącz” VT\",\"vt_off_hold_was\":\"było {previous}\",\"vt_off_hold_default\":\"domyślne: jeszcze za mało próbek albo nieznane opóźnienie włączenia VT\",\"vt_off_hold_learned\":\"wyuczone: jak szybko pokoje wołały znowu w ostatnim tygodniu\",\"vt_off_hold_minimum\":\"najkrótsze: pokoje rzadko wołały znowu szybko, a VT nie ma opóźnienia włączenia\",\"vt_off_hold_none\":\"brak: pokoje rzadko wołały znowu szybko, a opóźnienie włączenia VT i tak nie pozwala mu wrócić wcześniej\",\"mixing_circuit\":\"{circuit}: {text}\",\"mixing_target_first\":\"Zadana wody zmieszanej ustawiona na {value}\",\"mixing_target\":\"Zadana wody zmieszanej {value} (było {previous})\",\"mixing_target_plain\":\"Zmieniła się zadana wody zmieszanej\",\"mixing_target_detail\":\"zadana, którą wtyczka daje zaworowi mieszającemu\",\"mixing_closed\":\"Zawór mieszający: żądanie zamknięcia dla bezpieczeństwa\",\"mixing_closed_too_hot\":\"Woda zmieszana była za gorąca.\",\"mixing_closed_sensor_lost\":\"Utracono czujnik wody zmieszanej.\",\"mixing_circuit_unknown\":\"Obieg mieszany\",\"lowest_water_found\":\"Kocioł ma własną najniższą temperaturę wody\",\"probe_not_followed\":\"Kocioł nie poszedł za cieplejszą wodą, o którą sterowanie raz poprosiło\",\"boiler_shows\":\"kocioł pokazuje {value}\",\"boiler_shows_asked\":\"kocioł pokazuje {value}, żądane {asked}\",\"cutoff_start\":\"Odcięcie zewnętrzne wstrzymuje centralne ogrzewanie\",\"cutoff_end\":\"Odcięcie zewnętrzne przestało wstrzymywać centralne ogrzewanie\",\"cutoff_end_below\":\"Na zewnątrz zrobiło się chłodniej.\",\"cutoff_end_no_live_reading\":\"Brak bieżącego odczytu temperatury zewnętrznej: ogrzewanie znów idzie za VT.\",\"cutoff_figures\":\"na zewnątrz {value}, próg {threshold}\",\"cutoff_outdoors\":\"na zewnątrz {value}\",\"valves_held\":\"Limit otwartych zaworów wstrzymuje grzanie\",\"valves_held_end\":\"Limit otwartych zaworów przestał wstrzymywać grzanie\",\"valves_held_too_closed\":\"Za mało otwartych zaworów.\",\"valves_held_not_known\":\"Nie da się odczytać zaworu: grzanie zablokowane.\",\"valves_held_figures\":\"otwarcia razem {value} %, potrzeba {threshold} %\",\"valves_held_sum\":\"otwarcia razem {value} %\",\"valves_held_for\":\"wstrzymane przez {duration}\",\"valve_hold_room\":\"{room}: {text}\",\"valve_hold\":\"Zawór trzymany otwarty dla pompy kotła\",\"valve_hold_end\":\"Zawór nie jest już trzymany otwarty dla pompy kotła\",\"valve_hold_end_not_offered\":\"Ustawienie jest wyłączone albo zaworu w tym pokoju nie da się już trzymać.\",\"valve_hold_end_no_control\":\"Smart Boiler nie steruje już kotłem.\",\"valve_hold_end_fault\":\"Kocioł zgłasza usterkę.\",\"valve_hold_end_stopped\":\"Tryb centralny VT to „Stopped”.\",\"valve_hold_end_hot_water\":\"Kocioł grzeje ciepłą wodę.\",\"valve_hold_end_cutoff\":\"Odcięcie zewnętrzne wstrzymuje ogrzewanie.\",\"valve_hold_end_boiler_unknown\":\"Nie da się odczytać ani pompy, ani palnika, ani przekaźnika.\",\"valve_hold_end_room_off\":\"Pokój już nie grzeje: wyłączono go albo zmieniono jego tryb.\",\"valve_hold_end_window\":\"Okno jest otwarte.\",\"valve_hold_end_shed\":\"VT wyłącza pokój, by ograniczyć pobór mocy.\",\"valve_hold_end_not_trusted\":\"Nie jest znana temperatura pokoju albo jego nastawa.\",\"valve_hold_end_too_warm\":\"W pokoju zrobiło się za ciepło.\",\"valve_hold_end_others_heated\":\"Kocioł grzeje inne pokoje albo obiegi.\",\"valve_hold_end_others_open\":\"Inne zawory są wystarczająco otwarte.\",\"valve_hold_end_pump_stopped\":\"Pompa się zatrzymała.\",\"valve_hold_end_time_up\":\"Minęło 20 minut od końca grzania.\",\"valve_hold_end_announced_over\":\"Minął najdłuższy czas trzymania zaworu.\",\"valve_hold_end_vt_opened\":\"VT otworzył zawór.\",\"valve_hold_end_vt_closed\":\"VT sam zamyka zawór.\",\"valve_hold_end_room_gone\":\"VT nie ma już tego pokoju albo właśnie go przeładowuje.\",\"valve_hold_end_unloaded\":\"Smart Boiler albo Home Assistant kończy pracę.\",\"building_reset\":\"{value}: zmierzona wartość zresetowana\",\"building_restored\":\"{value}: reset cofnięty\",\"building_of\":{\"loss_coefficient\":\"Strata ciepła\",\"heating_threshold\":\"Próg grzania\"},\"building_unknown\":\"Zmierzona wartość budynku\",\"building_was\":\"była {value}\",\"building_was_none\":\"bez wartości\",\"building_by\":\"przez {user}\",\"building_by_automation\":\"przez automatyzację\",\"building_by_removed\":\"przez usuniętego już użytkownika\"}"),
+		journal: /* @__PURE__ */ JSON.parse("{\"title\":\"Dziennik\",\"hint\":\"Co wtyczka zdecydowała i dlaczego, z {days} dni (najwyżej {max} wpisów); przeciągnij po pasach, by przybliżyć.\",\"zoomed\":\"Od {from} do {to}.\",\"unzoom\":\"Pokaż cały czas\",\"error\":\"Nie udało się odczytać dziennika: {message}\",\"lane_control\":\"Sterowanie\",\"lane_call\":\"Wezwanie ciepła\",\"lane_water\":\"Woda\",\"lane_alarm\":\"Alarmy\",\"lane_settings\":\"Ustawienia\",\"summary\":\"Wpisy: {count}; wezwania ciepła: {calls}; alarmy: {alarms}\",\"list\":\"Wpisy\",\"filter\":\"Pokaż\",\"group_control\":\"Sterowanie\",\"group_call\":\"Wezwanie ciepła\",\"group_water\":\"Woda\",\"group_alarm\":\"Alarmy\",\"group_settings\":\"Ustawienia\",\"empty\":\"W tym czasie nic.\",\"more\":\"Pokaż więcej (zostało {count})\",\"started\":\"Wtyczka wystartowała\",\"stopped\":\"Wtyczka się zatrzymała\",\"call_on\":\"Wezwanie ciepła włączone\",\"call_off\":\"Wezwanie ciepła wyłączone\",\"water_first\":\"Woda ustawiona na {value}\",\"water\":\"Woda {value} (było {previous})\",\"circuit_need\":\"Potrzeba obiegu trzyma wodę na {value}\",\"circuit_need_end\":\"Potrzeba obiegu już nie trzyma wody\",\"delay_hold\":\"Grzanie podtrzymane przez opóźnienie włączenia VT\",\"took_over\":\"Sterowanie trzyma kocioł\",\"handed_back\":\"Sterowanie oddało kocioł\",\"hand_back_unconfirmed\":\"Oddanie kotła wysłane, jeszcze niepotwierdzone: wtyczka ponowi je po starcie\",\"kept_at_save\":\"Sterowanie trzymało kocioł przez zapis ustawień (bez oddania)\",\"raised_alarm\":\"Alarm\",\"raised_warning\":\"Ostrzeżenie\",\"cleared\":\"Ustąpił\",\"started_home_assistant\":\"Home Assistant wystartował\",\"started_reload\":\"Po przeładowaniu\",\"started_settings\":\"Po zapisaniu ustawień\",\"started_disabled\":\"Integracja znów włączona\",\"started_update\":\"Nowa wersja\",\"started_unknown\":\"Przyczyna nieznana\",\"stopped_home_assistant\":\"Home Assistant się zatrzymuje\",\"stopped_reload\":\"Przeładowanie\",\"stopped_settings\":\"Zapisanie ustawień\",\"stopped_disabled\":\"Integracja wyłączona\",\"still_on\":\"Nadal trwa po ponownym starcie\",\"still_on_since\":\"Nadal trwa po ponownym starcie, od {since}\",\"level_warning\":\"ostrzeżenie\",\"level_alarm\":\"alarm\",\"changed\":\"Zmiana: {from} → {to}\",\"changed_plain\":\"Zmiana\",\"no_finding\":\"nic nie ustalono\",\"ended_cleared\":\"Ustąpił\",\"ended_stopped\":\"Koniec: wtyczka się zatrzymała\",\"ended_settings\":\"Koniec: zmieniono ustawienia\",\"lasted\":\"po {duration}\",\"last_found\":\"ostatnio ustalono: {finding}\",\"about_alarm_pressure_low\":\"Ciśnienie wody jest poniżej ustawionego progu „dolej wody”.\",\"about_alarm_pressure_high\":\"Ciśnienie wody jest powyżej ustawionej granicy.\",\"about_alarm_pressure_falling\":\"Ciśnienie wody spada od kilku dni, z poprawką na jej temperaturę.\",\"about_alarm_flue_gas_high\":\"Spaliny są gorętsze niż ustawiona granica.\",\"about_alarm_flue_gas_rising\":\"Spaliny są cieplejsze od powrotu bardziej niż kilka dni temu, przy podobnej mocy.\",\"about_alarm_frequent_starts\":\"Palnik startuje częściej, niż pozwala granica.\",\"about_alarm_unstable_ignition\":\"Płomień gaśnie zaraz po zapłonie albo kocioł liczy nieudane starty.\",\"about_alarm_hysteresis_drift\":\"Próg włączania i wyłączania kotła przesuwa się z czasem.\",\"about_alarm_low_flow\":\"Wszystkie zawory są zamknięte, a pompa pracuje.\",\"about_alarm_circuit_too_hot\":\"Woda w obiegu jest powyżej jego temperatury alarmowej przez jego czas.\",\"about_alarm_outdoor_silent\":\"VT nie dostaje nic nowego z czujnika zewnętrznego: ogranicza ogrzewanie pokoi, które potrzebują dużo ciepła, albo zaraz to zrobi.\",\"about_alarm_write_failed\":\"Zapis do kotła nie przeszedł; jest ponawiany co krok.\",\"about_alarm_write_ignored\":\"Kocioł nie przyjął wartości wysłanej przez sterowanie.\",\"about_alarm_outside_change\":\"Inne urządzenie lub automatyka zapisała coś do kotła.\",\"about_alarm_hand_back_failed\":\"Oddanie kotła nie jest potwierdzone.\",\"about_alarm_control_error\":\"Błąd we wtyczce zatrzymał sterowanie.\",\"about_alarm_boiler_link_lost\":\"Dane kotła zniknęły, gdy sterowanie jest włączone.\",\"about_alarm_correction_at_limit\":\"Korekta komfortu od godzin stoi na swojej granicy.\",\"about_alarm_outdoor_sensor_suspect\":\"Sterowanie pomija czujnik zewnętrzny: stoi w miejscu albo odbiega od pogody.\",\"about_alarm_monitor_failed\":\"Monitor wtyczki stale zawodzi; sterowanie oddało kocioł.\",\"about_alarm_handed_back_in_frost\":\"Sterowanie nie trzyma kotła, a w pomieszczeniu grozi zamarznięcie.\",\"about_alarm_commands_lost\":\"Polecenia do kotła zginęły kilka razy w ciągu doby.\",\"about_alarm_confirmation_missing\":\"Kocioł nie odsyła nastawy.\",\"about_alarm_no_zone_known\":\"Żadna strefa nie odpowiada: nic nie może wezwać ciepła.\",\"about_alarm_vt_decision_unknown\":\"Decyzja VT o grzaniu jest nieznana: nic nie może wezwać ciepła.\",\"about_alarm_relay_unreachable\":\"Przekaźnik jest poza zasięgiem.\",\"about_alarm_boiler_not_responding\":\"Grzanie jest włączone, a nie widać, by kocioł grzał.\",\"about_alarm_mixed_water_too_hot\":\"Woda zmieszana przez minutę była powyżej najwyższej temperatury obiegu: sterowanie zamyka zawór, na ile może, aż woda ostygnie.\",\"about_alarm_mixed_sensor_lost\":\"Czujnik wody zmieszanej nie daje użytecznego odczytu: sterowanie zamyka zawór, na ile może, aż czujnik znów go da.\",\"about_alarm_mixing_valve_not_closing\":\"Woda zmieszana została za gorąca, choć zawór dostał polecenie zamknięcia, albo nie da się go zamknąć: woda kotła jest ograniczona do najwyższej temperatury obiegu.\",\"about_alarm_second_circuit_lost\":\"Obieg mieszany przez kocioł został oddany; pozostałe obiegi działają dalej.\",\"about_alarm_valves_not_known\":\"Nie udało się odczytać zaworu lub przekaźnika, więc limit otwartych zaworów liczy go jako zamknięty.\",\"about_alarm_valve_not_closed\":\"Zawór trzymany otwarty dla pompy kotła nie zamknął się na czas albo spóźnione polecenie mogło zamknąć zawór już po tym, jak otworzył go VT.\",\"about_long_burn\":\"Palnik pali się od godzin, a pomieszczenia się nie nagrzewają.\",\"about_rooms_keep_calling\":\"Pokój wołał godzinami, a kocioł ani razu nie odpoczął.\",\"about_outdoor_sensor_problem\":\"Czujnik zewnętrzny stoi w miejscu albo odbiega od encji pogody.\",\"settings\":\"Zapisano ustawienia\",\"settings_page\":\"Zapisano ustawienia z tej strony\",\"settings_unchanged\":\"nic się nie zmieniło\",\"change\":\"{field}: {before} → {after}\",\"change_redacted\":\"{field}: zmieniono\",\"changes_more\":\"jeszcze {count}\",\"value_none\":\"nie ustawiono\",\"value_on\":\"wł.\",\"value_off\":\"wył.\",\"value_valves_hold\":\"tak, blokada i alarm\",\"value_valves_alarm\":\"nie, tylko alarm\",\"section_signals\":\"Sygnały\",\"section_weather\":\"Pogoda\",\"section_boiler\":\"Kocioł\",\"section_parameters\":\"Parametry kotła\",\"section_circuits\":\"Obiegi\",\"section_zones\":\"Strefy\",\"section_building\":\"Budynek\",\"section_monitor\":\"Obserwacja\",\"section_freshness\":\"Świeżość\",\"section_control\":\"Sterowanie\",\"section_curve\":\"Krzywa grzewcza\",\"hot_water_request\":\"Grzej wodę teraz: prośba\",\"hot_water_request_end\":\"Grzej wodę teraz: koniec prośby\",\"request_end_charge_started\":\"kocioł zaczął grzać ciepłą wodę\",\"request_end_no_charge\":\"kocioł nie zaczął grzać w ciągu {waited}\",\"request_end_unknown\":\"nie wiadomo, czy kocioł zaczął grzać: brak sygnału ciepłej wody\",\"request_end_cut_by_stop\":\"przerwana, bo Home Assistant albo wtyczka się zatrzymały\",\"asked_at\":\"prośba o {time}\",\"interface_restart\":\"Interfejs kotła uruchomił się ponownie\",\"commands_again\":\"sterowanie wysłało polecenia ponownie po {duration}\",\"commands_not_sent\":\"sterowanie było wyłączone, więc nie trzeba było nic wysyłać\",\"vt_off_hold\":\"„Wyłącz” VT przytrzymywane teraz {value}\",\"vt_off_hold_at_once\":\"„Wyłącz” VT wykonywane teraz od razu\",\"vt_off_hold_plain\":\"Zmieniło się przytrzymanie „wyłącz” VT\",\"vt_off_hold_was\":\"było {previous}\",\"vt_off_hold_default\":\"domyślne: jeszcze za mało próbek albo nieznane opóźnienie włączenia VT\",\"vt_off_hold_learned\":\"wyuczone: jak szybko pokoje wołały znowu w ostatnim tygodniu\",\"vt_off_hold_minimum\":\"najkrótsze: pokoje rzadko wołały znowu szybko, a VT nie ma opóźnienia włączenia\",\"vt_off_hold_none\":\"brak: pokoje rzadko wołały znowu szybko, a opóźnienie włączenia VT i tak nie pozwala mu wrócić wcześniej\",\"mixing_circuit\":\"{circuit}: {text}\",\"mixing_target_first\":\"Zadana wody zmieszanej ustawiona na {value}\",\"mixing_target\":\"Zadana wody zmieszanej {value} (było {previous})\",\"mixing_target_plain\":\"Zmieniła się zadana wody zmieszanej\",\"mixing_target_detail\":\"zadana, którą wtyczka daje zaworowi mieszającemu\",\"mixing_closed\":\"Zawór mieszający: żądanie zamknięcia dla bezpieczeństwa\",\"mixing_closed_too_hot\":\"Woda zmieszana była za gorąca.\",\"mixing_closed_sensor_lost\":\"Utracono czujnik wody zmieszanej.\",\"mixing_circuit_unknown\":\"Obieg mieszany\",\"lowest_water_found\":\"Kocioł ma własną najniższą temperaturę wody\",\"probe_not_followed\":\"Kocioł nie poszedł za cieplejszą wodą, o którą sterowanie raz poprosiło\",\"boiler_shows\":\"kocioł pokazuje {value}\",\"boiler_shows_asked\":\"kocioł pokazuje {value}, żądane {asked}\",\"cutoff_start\":\"Odcięcie zewnętrzne wstrzymuje centralne ogrzewanie\",\"cutoff_end\":\"Odcięcie zewnętrzne przestało wstrzymywać centralne ogrzewanie\",\"cutoff_end_below\":\"Na zewnątrz zrobiło się chłodniej.\",\"cutoff_end_no_live_reading\":\"Brak bieżącego odczytu temperatury zewnętrznej: ogrzewanie znów idzie za VT.\",\"cutoff_figures\":\"na zewnątrz {value}, próg {threshold}\",\"cutoff_outdoors\":\"na zewnątrz {value}\",\"valves_held\":\"Limit otwartych zaworów wstrzymuje grzanie\",\"valves_held_end\":\"Limit otwartych zaworów przestał wstrzymywać grzanie\",\"valves_held_too_closed\":\"Za mało otwartych zaworów.\",\"valves_held_small_rooms\":\"Pokój za mały na samodzielne grzanie czekał na inne.\",\"valves_held_not_known\":\"Nie da się odczytać zaworu: grzanie zablokowane.\",\"valves_held_figures\":\"otwarcia razem {value} %, potrzeba {threshold} %\",\"valves_held_sum\":\"otwarcia razem {value} %\",\"valves_held_for\":\"wstrzymane przez {duration}\",\"valve_hold_room\":\"{room}: {text}\",\"valve_hold\":\"Zawór trzymany otwarty dla pompy kotła\",\"valve_hold_end\":\"Zawór nie jest już trzymany otwarty dla pompy kotła\",\"valve_hold_end_not_offered\":\"Ustawienie jest wyłączone albo zaworu w tym pokoju nie da się już trzymać.\",\"valve_hold_end_no_control\":\"Smart Boiler nie steruje już kotłem.\",\"valve_hold_end_fault\":\"Kocioł zgłasza usterkę.\",\"valve_hold_end_stopped\":\"Tryb centralny VT to „Stopped”.\",\"valve_hold_end_hot_water\":\"Kocioł grzeje ciepłą wodę.\",\"valve_hold_end_cutoff\":\"Odcięcie zewnętrzne wstrzymuje ogrzewanie.\",\"valve_hold_end_boiler_unknown\":\"Nie da się odczytać ani pompy, ani palnika, ani przekaźnika.\",\"valve_hold_end_room_off\":\"Pokój już nie grzeje: wyłączono go albo zmieniono jego tryb.\",\"valve_hold_end_window\":\"Okno jest otwarte.\",\"valve_hold_end_shed\":\"VT wyłącza pokój, by ograniczyć pobór mocy.\",\"valve_hold_end_not_trusted\":\"Nie jest znana temperatura pokoju albo jego nastawa.\",\"valve_hold_end_too_warm\":\"W pokoju zrobiło się za ciepło.\",\"valve_hold_end_others_heated\":\"Kocioł grzeje inne pokoje albo obiegi.\",\"valve_hold_end_others_open\":\"Inne zawory są wystarczająco otwarte.\",\"valve_hold_end_pump_stopped\":\"Pompa się zatrzymała.\",\"valve_hold_end_time_up\":\"Minęło 20 minut od końca grzania.\",\"valve_hold_end_announced_over\":\"Minął najdłuższy czas trzymania zaworu.\",\"valve_hold_end_vt_opened\":\"VT otworzył zawór.\",\"valve_hold_end_vt_closed\":\"VT sam zamyka zawór.\",\"valve_hold_end_room_gone\":\"VT nie ma już tego pokoju albo właśnie go przeładowuje.\",\"valve_hold_end_unloaded\":\"Smart Boiler albo Home Assistant kończy pracę.\",\"building_reset\":\"{value}: zmierzona wartość zresetowana\",\"building_restored\":\"{value}: reset cofnięty\",\"building_of\":{\"loss_coefficient\":\"Strata ciepła\",\"heating_threshold\":\"Próg grzania\"},\"building_unknown\":\"Zmierzona wartość budynku\",\"building_was\":\"była {value}\",\"building_was_none\":\"bez wartości\",\"building_by\":\"przez {user}\",\"building_by_automation\":\"przez automatyzację\",\"building_by_removed\":\"przez usuniętego już użytkownika\"}"),
 		analyses: {
 			sections: {
 				label: "Części analiz",
@@ -2164,6 +2170,7 @@ var Fe = {
 			failed: "Nie zmieniono: {message}",
 			alone_title: "Pokoje, które same nie włączą kotła",
 			alone_never: "nigdy samodzielnie",
+			alone_marked: "tylko z innymi (Twoje oznaczenie)",
 			alone_from: "samodzielnie dopiero od {percent} % grzania",
 			alone_above: "samodzielnie dopiero powyżej {percent} % grzania",
 			alone_wait: "czekanie przy pełnym grzaniu: {day} w 24 h, {week} w 7 dni",
@@ -2314,6 +2321,7 @@ var Fe = {
 			answer_from: "od swojego udziału",
 			answer_above: "powyżej swojego udziału",
 			answer_never: "nigdy",
+			answer_marked: "tylko z innymi (Twoje oznaczenie)",
 			answer_unknown: "nie wiadomo",
 			from: "Udział",
 			cycle: "Cykl",
@@ -6299,6 +6307,7 @@ var zs = [
 	"least_pause",
 	"valves_not_known",
 	"valves_too_closed",
+	"small_rooms_wait",
 	"valves_opening",
 	"only_held_valves"
 ];
@@ -6884,6 +6893,10 @@ function rl(e, t) {
 	};
 	if (n.reason === "only_held_valves") return {
 		text: r("status.only_held_valves"),
+		skip: a
+	};
+	if (n.reason === "small_rooms_wait") return {
+		text: r("status.small_rooms_wait"),
 		skip: a
 	};
 	if (n.reason === "valves_not_known") {
@@ -7937,6 +7950,7 @@ function du(e) {
 var fu = {
 	valves_too_closed: "schematic.held_valves",
 	valves_not_known: "schematic.held_locked",
+	small_rooms_wait: "schematic.held_small",
 	valves_opening: "schematic.held_opening",
 	least_pause: "schematic.held_pause",
 	only_held_valves: "schematic.held_only"
@@ -11260,45 +11274,57 @@ function Hd(e) {
 	return e && e.known_s > 0 ? e.waiting_s : null;
 }
 function Ud(e) {
-	let t = e.zones_call?.zones ?? [], n = [];
-	for (let e of t) (e.answer === "never" || e.answer === "from" || e.answer === "above") && n.push({
-		entityId: e.entity_id,
-		name: e.name,
-		answer: e.answer,
-		fromPercent: e.answer === "never" ? null : e.from_percent,
-		daySeconds: Hd(e.day),
-		weekSeconds: Hd(e.week)
-	});
-	let r = (e) => e.answer === "never" ? 102 : (e.fromPercent ?? 100) + (e.answer === "above" ? .5 : 0);
-	return n.sort((e, t) => r(t) - r(e) || e.name.localeCompare(t.name));
+	switch (e.answer) {
+		case "never":
+		case "from":
+		case "above": return e.marked === !0 ? "marked" : e.answer;
+		case "yes": return e.marked === !0 ? "marked" : null;
+		default: return null;
+	}
 }
 function Wd(e) {
+	let t = e.zones_call?.zones ?? [], n = [];
+	for (let e of t) {
+		let t = Ud(e);
+		t != null && n.push({
+			entityId: e.entity_id,
+			name: e.name,
+			answer: t,
+			fromPercent: t === "never" || t === "marked" ? null : e.from_percent,
+			daySeconds: Hd(e.day),
+			weekSeconds: Hd(e.week)
+		});
+	}
+	let r = (e) => e.answer === "never" ? 102 : e.answer === "marked" ? 101 : (e.fromPercent ?? 100) + (e.answer === "above" ? .5 : 0);
+	return n.sort((e, t) => r(t) - r(e) || e.name.localeCompare(t.name));
+}
+function Gd(e) {
 	let t = e.filter((e) => (e.weekSeconds ?? 0) > 0 || (e.daySeconds ?? 0) > 0);
 	return t.sort((e, t) => (t.weekSeconds ?? 0) - (e.weekSeconds ?? 0) || e.name.localeCompare(t.name)), {
 		waited: t,
 		rest: e.filter((e) => !t.includes(e))
 	};
 }
-function Gd(e) {
+function Kd(e) {
 	let t = e.zones_call?.activation_delay_s;
 	return typeof t == "number" && Number.isFinite(t) && t > 0 ? t : null;
 }
-function Kd(e) {
+function qd(e) {
 	return e.found && e.value === 0;
 }
-function qd(e) {
+function Jd(e) {
 	return e.some((e) => e.key === "devices" && e.value === 1);
 }
-function Jd(e) {
+function Yd(e) {
 	let t = e.zones_call;
 	return !t || !t.zones.some((e) => e.partial) ? null : t.devices == null && t.power_w != null ? "devices" : t.power_w == null && t.devices != null ? "power" : null;
 }
-function Yd(e, t) {
+function Xd(e, t) {
 	let n = t.trim().replace(",", "."), r = Number(n);
 	return n === "" || !Number.isFinite(r) || e.min != null && r < e.min || e.max != null && r > e.max ? null : r;
 }
 // src/thresholds-tile.ts
-var Xd = "vtherm-smart-boiler-vt-thresholds", Zd = "/config/integrations/integration/vtherm_smart_boiler", Qd = class extends N {
+var Zd = "vtherm-smart-boiler-vt-thresholds", Qd = "/config/integrations/integration/vtherm_smart_boiler", $d = class extends N {
 	static {
 		this.properties = {
 			hass: { attribute: !1 },
@@ -11344,12 +11370,12 @@ var Xd = "vtherm-smart-boiler-vt-thresholds", Zd = "/config/integrations/integra
 	}
 	shownValue(e) {
 		if (!e.found) return this.t("vt_thresholds.missing");
-		if (Kd(e)) return this.t("vt_thresholds.off");
+		if (qd(e)) return this.t("vt_thresholds.off");
 		let t = +(e.step != null && e.step < 1);
 		return `${G(e.value, this.language, t)}${e.unit ? ` ${e.unit}` : ""}`;
 	}
 	async set(e) {
-		let t = Yd(e, this.typed[e.key] ?? "");
+		let t = Xd(e, this.typed[e.key] ?? "");
 		if (t != null && this.hass) {
 			this.busy = !0, this.note = "";
 			try {
@@ -11371,7 +11397,7 @@ var Xd = "vtherm-smart-boiler-vt-thresholds", Zd = "/config/integrations/integra
 		}
 	}
 	open(e) {
-		e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || (e.preventDefault(), window.history.pushState(null, "", Zd), window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: !1 } })));
+		e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || (e.preventDefault(), window.history.pushState(null, "", Qd), window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: !1 } })));
 	}
 	render() {
 		let e = this.installation;
@@ -11384,7 +11410,7 @@ var Xd = "vtherm-smart-boiler-vt-thresholds", Zd = "/config/integrations/integra
       ${n ? A`<p class="small demand-note">${this.demandNote(n)}</p>` : M}
       ${t.length ? A`<div class="rows">${t.map((e) => this.row(e))}</div>
             ${r ? M : A`<p class="muted small">
-                  ${this.t("vt_thresholds.hint")}${qd(t) ? ` ${this.t("vt_thresholds.hint_one")}` : ""}
+                  ${this.t("vt_thresholds.hint")}${Jd(t) ? ` ${this.t("vt_thresholds.hint_one")}` : ""}
                 </p>`}` : A`<p class="muted small">${this.t("vt_thresholds.none")}</p>`}
       ${this.note ? A`<p class="problem small" role="alert">${this.note}</p>` : M}
       ${this.alone(e)}
@@ -11392,7 +11418,7 @@ var Xd = "vtherm-smart-boiler-vt-thresholds", Zd = "/config/integrations/integra
     </section>`;
 	}
 	settingsLink() {
-		return this.isAdmin ? A`<a class="small" href=${Zd} @click=${(e) => this.open(e)}
+		return this.isAdmin ? A`<a class="small" href=${Qd} @click=${(e) => this.open(e)}
           >${this.t("vt_thresholds.settings")}</a
         >` : M;
 	}
@@ -11463,9 +11489,9 @@ var Xd = "vtherm-smart-boiler-vt-thresholds", Zd = "/config/integrations/integra
 		}) : this.t("vt_thresholds.minutes", { minutes: String(n) })).replace(/ /g, "\xA0");
 	}
 	alone(e) {
-		let t = Ud(e);
+		let t = Wd(e);
 		if (!t.length) return M;
-		let n = Jd(e), { waited: r, rest: i } = Wd(t), a = this.showAll ? [...r, ...i] : r, o = String(i.length), s = Gd(e);
+		let n = Yd(e), { waited: r, rest: i } = Gd(t), a = this.showAll ? [...r, ...i] : r, o = String(i.length), s = Kd(e);
 		return A`<div class="alone">
       <div class="label">${this.t("vt_thresholds.alone_title")}</div>
       ${a.length ? A`<ul>
@@ -11483,7 +11509,7 @@ var Xd = "vtherm-smart-boiler-vt-thresholds", Zd = "/config/integrations/integra
     </div>`;
 	}
 	aloneRow(e) {
-		let t = e.answer === "never" ? this.t("vt_thresholds.alone_never") : this.t(`vt_thresholds.alone_${e.answer}`, { percent: String(e.fromPercent ?? "—") }), n = e.daySeconds == null && e.weekSeconds == null ? this.t("vt_thresholds.alone_wait_unknown") : this.t("vt_thresholds.alone_wait", {
+		let t = e.answer === "never" || e.answer === "marked" ? this.t(`vt_thresholds.alone_${e.answer}`) : this.t(`vt_thresholds.alone_${e.answer}`, { percent: String(e.fromPercent ?? "—") }), n = e.daySeconds == null && e.weekSeconds == null ? this.t("vt_thresholds.alone_wait_unknown") : this.t("vt_thresholds.alone_wait", {
 			day: this.duration(e.daySeconds),
 			week: this.duration(e.weekSeconds)
 		});
@@ -11494,7 +11520,7 @@ var Xd = "vtherm-smart-boiler-vt-thresholds", Zd = "/config/integrations/integra
     </li>`;
 	}
 	row(e, t = this.t(`vt_thresholds.${e.key}`)) {
-		let n = this.typed[e.key], r = n ?? (e.value == null ? "" : String(e.value)), i = n != null && Yd(e, n) != null && Yd(e, n) !== e.value;
+		let n = this.typed[e.key], r = n ?? (e.value == null ? "" : String(e.value)), i = n != null && Xd(e, n) != null && Xd(e, n) !== e.value;
 		return A`<div class="row">
       <div class="muted small">${t}</div>
       <div class="line">
@@ -11700,9 +11726,9 @@ var Xd = "vtherm-smart-boiler-vt-thresholds", Zd = "/config/integrations/integra
   `;
 	}
 };
-customElements.get("vtherm-smart-boiler-vt-thresholds") || customElements.define(Xd, Qd);
+customElements.get("vtherm-smart-boiler-vt-thresholds") || customElements.define(Zd, $d);
 // src/chart-slices.ts
-var $d = 36e5, ef = 9e5, tf = 2e3, nf = 100, rf = 500, af = [
+var ef = 36e5, tf = 9e5, nf = 2e3, rf = 100, af = 500, of = [
 	1,
 	2,
 	3,
@@ -11714,16 +11740,16 @@ var $d = 36e5, ef = 9e5, tf = 2e3, nf = 100, rf = 500, af = [
 	72,
 	168,
 	336
-], of = 96, sf = 1e-6;
-function cf(e) {
+], sf = 96, cf = 1e-6;
+function lf(e) {
 	return typeof e == "number" && Number.isFinite(e);
 }
-function lf(e) {
+function uf(e) {
 	let t = e.filter(([e]) => Number.isFinite(e));
 	for (let e = 1; e < t.length; e++) if (t[e][0] < t[e - 1][0]) return t.sort((e, t) => e[0] - t[0]);
 	return t;
 }
-function uf(e, t, n, r) {
+function df(e, t, n, r) {
 	let i = Math.floor(r);
 	if (!(i >= 1) || !Number.isFinite(t) || !Number.isFinite(n) || t >= n) return [];
 	let a = n - t, o = (e) => e >= i ? n : t + a * e / i, s = new Float64Array(i).fill(Infinity), c = new Float64Array(i).fill(-Infinity), l = new Float64Array(i), u = new Float64Array(i), d = (e) => {
@@ -11731,10 +11757,10 @@ function uf(e, t, n, r) {
 		for (; n > 0 && e < o(n);) n--;
 		for (; n < i - 1 && e >= o(n + 1);) n++;
 		return n;
-	}, f = lf(e);
+	}, f = uf(e);
 	for (let e = 0; e < f.length; e++) {
 		let r = f[e][1], a = Math.max(f[e][0], t), p = Math.min(e + 1 < f.length ? f[e + 1][0] : n, n);
-		if (!(p <= a || !cf(r))) for (let e = d(a); e < i && o(e) < p; e++) {
+		if (!(p <= a || !lf(r))) for (let e = d(a); e < i && o(e) < p; e++) {
 			let t = Math.min(p, o(e + 1)) - Math.max(a, o(e));
 			t <= 0 || (r < s[e] && (s[e] = r), r > c[e] && (c[e] = r), l[e] += r * t, u[e] += t);
 		}
@@ -11762,29 +11788,29 @@ function uf(e, t, n, r) {
 	}
 	return p;
 }
-function df(e) {
-	return Number.isNaN(e) ? 1 : Math.min(tf, Math.max(1, Math.floor(e / 2)));
-}
 function ff(e) {
+	return Number.isNaN(e) ? 1 : Math.min(nf, Math.max(1, Math.floor(e / 2)));
+}
+function pf(e) {
 	return Number(e.toPrecision(12)) + 0;
 }
-function pf(e, t, n) {
+function mf(e, t, n) {
 	if (!(n > 0) || !Number.isFinite(n) || !Number.isFinite(t - e) || t < e) return [];
 	let r = n;
-	for (; (t - e) / r > nf;) r *= 10;
+	for (; (t - e) / r > rf;) r *= 10;
 	let i = [], a = Math.floor(t / r + 1e-9);
-	for (let t = Math.ceil(e / r - 1e-9); t <= a; t++) i.push(ff(t * r));
+	for (let t = Math.ceil(e / r - 1e-9); t <= a; t++) i.push(pf(t * r));
 	return i;
 }
-function mf(e, t) {
+function hf(e, t) {
 	let n = Infinity, r = -Infinity;
-	for (let t of e) cf(t) && (t < n && (n = t), t > r && (r = t));
+	for (let t of e) lf(t) && (t < n && (n = t), t > r && (r = t));
 	if (n > r) {
 		let [e, n] = t.fallback;
 		return {
 			low: e,
 			high: n,
-			ticks: pf(e, n, t.tickStep)
+			ticks: mf(e, n, t.tickStep)
 		};
 	}
 	let i = t.round > 0 && Number.isFinite(t.round) ? t.round : 0, a = (e) => i ? Math.floor(e / i) * i : e, o = (e) => i ? Math.ceil(e / i) * i : e, s = (e) => i ? Math.round(e / i) * i : e, c = t.minSpan > 0 && Number.isFinite(t.minSpan) ? t.minSpan : 0, l = a(n), u = o(r);
@@ -11792,15 +11818,15 @@ function mf(e, t) {
 		let e = i ? Math.ceil(c / i - 1e-9) * i : c;
 		l = Math.min(s((n + r) / 2 - e / 2), a(n)), u = Math.max(l + e, o(r));
 	}
-	return l = ff(l), u = ff(u), {
+	return l = pf(l), u = pf(u), {
 		low: l,
 		high: u,
-		ticks: pf(l, u, t.tickStep)
+		ticks: mf(l, u, t.tickStep)
 	};
 }
-var hf = /* @__PURE__ */ new Map();
-function gf(e) {
-	let t = e ?? "", n = hf.get(t);
+var gf = /* @__PURE__ */ new Map();
+function _f(e) {
+	let t = e ?? "", n = gf.get(t);
 	if (!n) {
 		let r = {
 			hourCycle: "h23",
@@ -11819,67 +11845,67 @@ function gf(e) {
 		} catch {
 			n = new Intl.DateTimeFormat("en-US", r);
 		}
-		hf.set(t, n);
+		gf.set(t, n);
 	}
 	return n;
 }
-function _f(e, t) {
+function vf(e, t) {
 	let n = {};
-	for (let r of gf(t).formatToParts(e)) n[r.type] = Number(r.value);
+	for (let r of _f(t).formatToParts(e)) n[r.type] = Number(r.value);
 	return Date.UTC(n.year, n.month - 1, n.day, n.hour, n.minute, n.second) - Math.floor(e / 1e3) * 1e3;
 }
-function vf(e, t) {
-	let n = _f(e, t);
+function yf(e, t) {
+	let n = vf(e, t);
 	for (let r = 0; r < 3; r++) {
-		let r = Math.ceil((e + n) / $d) * $d - n, i = _f(r, t);
+		let r = Math.ceil((e + n) / ef) * ef - n, i = vf(r, t);
 		if (i === n) return r;
 		n = i;
 	}
-	for (let n = Math.ceil(e / ef) * ef; n < e + 48 * $d; n += ef) if ((n + _f(n, t)) % $d === 0) return n;
+	for (let n = Math.ceil(e / tf) * tf; n < e + 48 * ef; n += tf) if ((n + vf(n, t)) % ef === 0) return n;
 	return Infinity;
 }
-function yf(e, t, n, r, i) {
+function bf(e, t, n, r, i) {
 	if (!Number.isFinite(e) || !Number.isFinite(t) || e >= t || !(n > 0) || !Number.isFinite(n)) return [];
-	let a = r > 0 && Number.isFinite(r) ? r : 0, o = t - e, s = n / o, c = (e) => e * $d * s >= a - sf && o / (e * $d) <= rf, l = af.find(c) ?? af[af.length - 1];
+	let a = r > 0 && Number.isFinite(r) ? r : 0, o = t - e, s = n / o, c = (e) => e * ef * s >= a - cf && o / (e * ef) <= af, l = of.find(c) ?? of[of.length - 1];
 	for (; !c(l) && Number.isFinite(l);) l *= 2;
 	if (!Number.isFinite(l)) return [];
-	let u = [], d = vf(e, i);
+	let u = [], d = yf(e, i);
 	for (let e = 0; d <= t && e < 2100; e++) {
-		let e = ((Math.round((d + _f(d, i)) / $d) - of) % l + l) % l;
+		let e = ((Math.round((d + vf(d, i)) / ef) - sf) % l + l) % l;
 		e === 0 && u.push(d);
 		let t = e === 0 ? l : l - e;
-		d = vf(d + Math.max(0, t - 2) * $d + 1, i);
+		d = yf(d + Math.max(0, t - 2) * ef + 1, i);
 	}
 	let f = [];
-	for (let e of u) (t - e) * s < a / 2 || f.length && (e - f[f.length - 1]) * s < a - sf || f.push(e);
+	for (let e of u) (t - e) * s < a / 2 || f.length && (e - f[f.length - 1]) * s < a - cf || f.push(e);
 	return f;
 }
-function bf(e, t) {
+function xf(e, t) {
 	let n = e[e.length - 1];
 	if (n && n[0] === t[0] && n[1] === t[1]) return;
 	let r = e[e.length - 2];
 	n && r && r[1] === n[1] && n[1] === t[1] ? e[e.length - 1] = t : e.push(t);
 }
-function xf(e) {
+function Sf(e) {
 	return e.map(([e, t], n) => `${n ? "L" : "M"}${e} ${t}`).join("");
 }
-function Sf(e, t, n) {
+function Cf(e, t, n) {
 	let r = (e) => e.toFixed(1), i = "", a = "", o = [], s = () => {
 		if (!o.length) return;
 		let e = [];
-		for (let t of o) bf(e, [r(t.x0), r(t.high)]), bf(e, [r(t.x1), r(t.high)]);
+		for (let t of o) xf(e, [r(t.x0), r(t.high)]), xf(e, [r(t.x1), r(t.high)]);
 		let t = [];
-		for (let e = o.length - 1; e >= 0; e--) bf(t, [r(o[e].x1), r(o[e].low)]), bf(t, [r(o[e].x0), r(o[e].low)]);
+		for (let e = o.length - 1; e >= 0; e--) xf(t, [r(o[e].x1), r(o[e].low)]), xf(t, [r(o[e].x0), r(o[e].low)]);
 		let n = e[e.length - 1];
-		n[0] === t[0][0] && n[1] === t[0][1] && t.shift(), i += `${xf([...e, ...t])}Z`;
+		n[0] === t[0][0] && n[1] === t[0][1] && t.shift(), i += `${Sf([...e, ...t])}Z`;
 		let s = [[r(o[0].x0), r(o[0].mean)]];
-		for (let e of o) bf(s, [r(e.middle), r(e.mean)]);
+		for (let e of o) xf(s, [r(e.middle), r(e.mean)]);
 		let c = o[o.length - 1];
-		bf(s, [r(c.x1), r(c.mean)]), a += xf(s), o = [];
+		xf(s, [r(c.x1), r(c.mean)]), a += Sf(s), o = [];
 	};
 	for (let r of e) {
 		let { low: e, high: i, mean: a } = r;
-		if (!cf(e) || !cf(i) || !cf(a)) {
+		if (!lf(e) || !lf(i) || !lf(a)) {
 			s();
 			continue;
 		}
@@ -11891,7 +11917,7 @@ function Sf(e, t, n) {
 			high: n(i),
 			mean: n(a)
 		};
-		Object.values(c).every(cf) ? o.push(c) : s();
+		Object.values(c).every(lf) ? o.push(c) : s();
 	}
 	return s(), {
 		band: i,
@@ -11899,8 +11925,8 @@ function Sf(e, t, n) {
 	};
 }
 // src/timeline-card.ts
-var Cf = "vtherm-smart-boiler-timeline", wf = 720, Tf = 100;
-function Ef(e, t, n) {
+var wf = "vtherm-smart-boiler-timeline", Tf = 720, Ef = 100;
+function Df(e, t, n) {
 	if (!Ve(t)) return q(e, t, n);
 	try {
 		return new Intl.DateTimeFormat(t, {
@@ -11911,7 +11937,7 @@ function Ef(e, t, n) {
 		return q(e, t, n);
 	}
 }
-var Df = 600, Of = {
+var Of = 600, kf = {
 	flow: "timeline.legend_flow",
 	return: "timeline.legend_return",
 	setpoint: "timeline.legend_setpoint",
@@ -11921,12 +11947,12 @@ var Df = 600, Of = {
 	"mixed-setpoint": "timeline.legend_setpoint",
 	supply: "timeline.legend_flow",
 	"circuit-return": "timeline.legend_return"
-}, kf = /* @__PURE__ */ new Set([
+}, Af = /* @__PURE__ */ new Set([
 	"setpoint",
 	"tank-setpoint",
 	"mixed-setpoint"
 ]);
-function Af(e, t) {
+function jf(e, t) {
 	return e === "circuit" ? t === "°F" ? {
 		round: 10,
 		minSpan: 20,
@@ -11959,7 +11985,7 @@ function Af(e, t) {
 		fallback: [30, 60]
 	};
 }
-var jf = class extends N {
+var Mf = class extends N {
 	static {
 		this.properties = {
 			hass: { attribute: !1 },
@@ -12011,10 +12037,10 @@ var jf = class extends N {
 		}));
 	}
 	stepOf(e) {
-		return e == null || this.to <= this.from ? wf : Math.round((e - this.from) / (this.to - this.from) * wf);
+		return e == null || this.to <= this.from ? Tf : Math.round((e - this.from) / (this.to - this.from) * Tf);
 	}
 	timeOf(e) {
-		return e >= wf ? this.live ? null : this.to : this.from + (this.to - this.from) * e / wf;
+		return e >= Tf ? this.live ? null : this.to : this.from + (this.to - this.from) * e / Tf;
 	}
 	moment(e, t) {
 		return Nr(e, {
@@ -12033,8 +12059,8 @@ var jf = class extends N {
 		}
 		let e = this.at == null ? 0 : this.stepOf(this.at);
 		this.playing = !0, this.emit(this.timeOf(e)), this.timer = window.setInterval(() => {
-			e += this.speed, e >= wf ? (this.stop(), this.emit(this.timeOf(wf))) : this.emit(this.timeOf(e));
-		}, Tf);
+			e += this.speed, e >= Tf ? (this.stop(), this.emit(this.timeOf(Tf))) : this.emit(this.timeOf(e));
+		}, Ef);
 	}
 	toggle(e) {
 		let t = new Set(this.hiddenLines);
@@ -12088,7 +12114,7 @@ var jf = class extends N {
 			V()
 		];
 		if (this.drawn && this.drawn.key.every((e, t) => e === r[t])) return this.drawn.drawing;
-		let { from: i, to: a } = this, o = df(n), s = e.signals, c = (n) => t[e.entities[n] ?? ""], l = (e) => s[e] ? vr(t[s[e]]) : [], u = (e, t, n) => {
+		let { from: i, to: a } = this, o = ff(n), s = e.signals, c = (n) => t[e.entities[n] ?? ""], l = (e) => s[e] ? vr(t[s[e]]) : [], u = (e, t, n) => {
 			let r = br(t);
 			return {
 				key: n ? `${e}:${n.id}` : e,
@@ -12096,7 +12122,7 @@ var jf = class extends N {
 				colour: n?.colour,
 				celsius: t,
 				shown: r,
-				slices: uf(r, i, a, o)
+				slices: df(r, i, a, o)
 			};
 		}, d = c("control_setpoint") ? yr(c("control_setpoint")) : vr(c("control_state"), "target"), { temperature: f, setpoint: p } = sr(e, t), m = [];
 		s.flow && m.push(u("flow", l("flow"))), s.return && m.push(u("return", l("return"))), xr(d) && m.push(u("setpoint", d));
@@ -12121,13 +12147,13 @@ var jf = class extends N {
 		}, g;
 	}
 	chart(e) {
-		let t = this.installation, n = this.history ?? {}, { from: r, to: i } = this, a = this.plotWidth > 0 ? this.plotWidth : Df, { water: o, hotWater: s, mixing: c } = this.drawing(t, n, a), l = this.at ?? i, u = ur(t, n, r, i, l), d = [...cr(t, n, r, i, l), ...u.filter((e) => e.recorded).map(fr)];
+		let t = this.installation, n = this.history ?? {}, { from: r, to: i } = this, a = this.plotWidth > 0 ? this.plotWidth : Of, { water: o, hotWater: s, mixing: c } = this.drawing(t, n, a), l = this.at ?? i, u = ur(t, n, r, i, l), d = [...cr(t, n, r, i, l), ...u.filter((e) => e.recorded).map(fr)];
 		if (!([
 			...o,
 			...s,
 			...c.flatMap((e) => e.lines)
 		].some((e) => xr(e.celsius)) || d.some((e) => e.stretches.length || e.on != null)) || !(i > r)) return A`<p class="muted">${this.t("timeline.no_history")}</p>`;
-		let f = Math.max(1, i - r), p = (e) => Math.min(100, Math.max(0, (e - r) / f * 100)), m = I(this.hass), h = yf(r, i, a, 40, m), g = i - r > 36 * ar, _ = (t) => g && qe(t, m) === 0 ? Dr(t, e, m) : Ef(t, e, m), v = {
+		let f = Math.max(1, i - r), p = (e) => Math.min(100, Math.max(0, (e - r) / f * 100)), m = I(this.hass), h = bf(r, i, a, 40, m), g = i - r > 36 * ar, _ = (t) => g && qe(t, m) === 0 ? Dr(t, e, m) : Df(t, e, m), v = {
 			from: r,
 			to: i,
 			width: a,
@@ -12158,7 +12184,7 @@ var jf = class extends N {
               class="scrub"
               type="range"
               min="0"
-              max=${wf}
+              max=${Tf}
               step="1"
               .value=${String(this.stepOf(this.at))}
               aria-label=${this.t("timeline.slider")}
@@ -12179,7 +12205,7 @@ var jf = class extends N {
     `;
 	}
 	plotBlock(e, t, n, r, i, a, o) {
-		let { from: s, to: c, width: l, moment: u, lang: d, marks: f } = r, p = t.filter((e) => !this.hiddenLines.has(e.key)), { low: m, high: h, ticks: g } = mf(p.flatMap((e) => e.slices.flatMap((e) => [e.low, e.high]).filter((e) => e != null)), Af(e, V())), _ = Math.max(1, c - s), v = (e) => (Math.min(c, Math.max(s, e)) - s) / _ * l, y = (e) => (h - e) / (h - m) * n, b = g.map((e) => `M0 ${y(e).toFixed(1)}H${l}`).join("") + f.map((e) => `M${v(e).toFixed(1)} 0V${n}`).join(""), x = o ? this.t("timeline.chart_circuit", { name: Da(o.name, (e, t) => this.t(e, t)) }) : this.t(e === "water" ? "timeline.chart_water" : "timeline.chart_hot_water"), S = (e) => K(Sr(e.celsius, u), d), C = (e) => this.t(Of[e.kind]), w = (e) => e.colour == null ? "" : ` c${e.colour}`, T = o ? "safety" : "charge", ee = [...p.filter((e) => !kf.has(e.kind)), ...p.filter((e) => kf.has(e.kind))];
+		let { from: s, to: c, width: l, moment: u, lang: d, marks: f } = r, p = t.filter((e) => !this.hiddenLines.has(e.key)), { low: m, high: h, ticks: g } = hf(p.flatMap((e) => e.slices.flatMap((e) => [e.low, e.high]).filter((e) => e != null)), jf(e, V())), _ = Math.max(1, c - s), v = (e) => (Math.min(c, Math.max(s, e)) - s) / _ * l, y = (e) => (h - e) / (h - m) * n, b = g.map((e) => `M0 ${y(e).toFixed(1)}H${l}`).join("") + f.map((e) => `M${v(e).toFixed(1)} 0V${n}`).join(""), x = o ? this.t("timeline.chart_circuit", { name: Da(o.name, (e, t) => this.t(e, t)) }) : this.t(e === "water" ? "timeline.chart_water" : "timeline.chart_hot_water"), S = (e) => K(Sr(e.celsius, u), d), C = (e) => this.t(kf[e.kind]), w = (e) => e.colour == null ? "" : ` c${e.colour}`, T = o ? "safety" : "charge", ee = [...p.filter((e) => !Af.has(e.kind)), ...p.filter((e) => Af.has(e.kind))];
 		return A`<div class="block" data-chart=${e} data-circuit=${o?.id ?? M}>
       <div class="legend" role="group" aria-label=${x}>
         ${o ? A`<span class="key title">${Da(o.name, (e, t) => this.t(e, t))}</span>` : M}
@@ -12218,8 +12244,8 @@ var jf = class extends N {
 		})}
             ${j`<path class="grid" d=${b}></path>`}
             ${ee.map((e) => {
-			if (kf.has(e.kind)) return j`<path class="line dashed${w(e)}" data-line=${e.key} d=${Tr(e.shown, s, c, m, h, l, n)}></path>`;
-			let t = Sf(e.slices, v, y);
+			if (Af.has(e.kind)) return j`<path class="line dashed${w(e)}" data-line=${e.key} d=${Tr(e.shown, s, c, m, h, l, n)}></path>`;
+			let t = Cf(e.slices, v, y);
 			return e.kind === "flow" ? j`<path class="band" data-line="flow-band" d=${t.band}></path><path class="line flow" data-line="flow" d=${t.mean}></path>` : j`<path class="line ${e.kind}${w(e)}" data-line=${e.key} d=${t.mean}></path>`;
 		})}
           </svg>
@@ -12703,16 +12729,16 @@ var jf = class extends N {
   `;
 	}
 };
-customElements.get("vtherm-smart-boiler-timeline") || customElements.define(Cf, jf);
+customElements.get("vtherm-smart-boiler-timeline") || customElements.define(wf, Mf);
 // src/overview.ts
-var Mf = "vtherm-smart-boiler-overview", Nf = "/config/integrations/integration/vtherm_smart_boiler", Pf = [
+var Nf = "vtherm-smart-boiler-overview", Pf = "/config/integrations/integration/vtherm_smart_boiler", Ff = [
 	"status",
 	"schematic",
 	"curve",
 	"timeline",
 	"modulation"
-], Ff = ["timeline", "modulation"], If = "M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.2 1-3.6 2.2-4.8.3 1.6 1 2.6 2 3.1C11 9 11.3 6 12 3z";
-function Lf(e) {
+], If = ["timeline", "modulation"], Lf = "M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.2 1-3.6 2.2-4.8.3 1.6 1 2.6 2 3.1C11 9 11.3 6 12 3z";
+function Rf(e) {
 	let t = e <= 3 ? Math.max(1, e) : Math.ceil(e / 2), n = (t) => e % t ? t - e % t + 1 : 1;
 	return {
 		tiles: Math.max(1, e),
@@ -12721,7 +12747,7 @@ function Lf(e) {
 		lastTwo: n(2)
 	};
 }
-var Rf = class extends N {
+var zf = class extends N {
 	static {
 		this.properties = {
 			hass: { attribute: !1 },
@@ -12741,12 +12767,12 @@ var Rf = class extends N {
 		};
 	}
 	constructor() {
-		super(), this.textsFor = "", this.window = [0, 0], this.live = !0, this.startUntil = 0, this.askedFor = null, this.asking = 0, this.retry = new B(this, () => this.hass?.connection), this.parts = Pf, this.history = null, this.historyStatus = "loading", this.at = null, this.texts = null, this.range = tt, this.picker = !1, this.plain = !1, this.modulationBelow = !1;
+		super(), this.textsFor = "", this.window = [0, 0], this.live = !0, this.startUntil = 0, this.askedFor = null, this.asking = 0, this.retry = new B(this, () => this.hass?.connection), this.parts = Ff, this.history = null, this.historyStatus = "loading", this.at = null, this.texts = null, this.range = tt, this.picker = !1, this.plain = !1, this.modulationBelow = !1;
 	}
 	willUpdate(e) {
 		let t = this.hass;
 		t?.loadBackendTranslation && this.textsFor !== t.language && (this.textsFor = t.language, t.loadBackendTranslation("entity", Y).then((e) => this.texts = e, () => this.texts = null));
-		let n = Ff.some((e) => this.parts.includes(e));
+		let n = If.some((e) => this.parts.includes(e));
 		this.hass && this.installation && n && !(this.askedFor && st(this.askedFor, this.range)) ? (this.askedFor && (this.history = null, this.historyStatus = "loading", this.at = null), this.askedFor = this.range, this.askHistory()) : e.has("hass") && this.hass && this.installation && this.history && this.live && (this.window = this.windowNow(Date.now()), this.history = mr(this.history, this.hass.states, or(this.installation), this.window[0]));
 	}
 	windowNow(e) {
@@ -12856,7 +12882,7 @@ var Rf = class extends N {
           .to=${this.window[1]}
           .at=${this.at}
           .status=${this.historyStatus}
-          .alone=${this.parts.every((e) => Ff.includes(e))}
+          .alone=${this.parts.every((e) => If.includes(e))}
           .heading=${d}
           .live=${this.live}
           @at-change=${(e) => this.moveTo(e.detail)}
@@ -12875,7 +12901,7 @@ var Rf = class extends N {
       ${u ? A`<div class="row single">
             <vtherm-smart-boiler-curve .hass=${o} .installation=${this.installation}></vtherm-smart-boiler-curve>
           </div>` : M}
-      ${this.picker && Ff.some(c) ? A`<vtherm-smart-boiler-range .hass=${this.hass} .range=${this.range}></vtherm-smart-boiler-range>` : M}
+      ${this.picker && If.some(c) ? A`<vtherm-smart-boiler-range .hass=${this.hass} .range=${this.range}></vtherm-smart-boiler-range>` : M}
       ${this.modulationBelow ? [p, f] : [f, p]}
     `;
 	}
@@ -12889,7 +12915,7 @@ var Rf = class extends N {
             aria-label=${il(e, (e) => this.t(e))}
             title=${il(e, (e) => this.t(e))}
           >
-            <svg viewBox="0 0 24 24"><path d=${If}></path></svg>
+            <svg viewBox="0 0 24 24"><path d=${Lf}></path></svg>
           </div>
           <div class="words">
             <div class="title-row">
@@ -12914,7 +12940,7 @@ var Rf = class extends N {
               <span class="pill ${t.on ? "on" : ""}" role="status">
                 ${t.on ? this.t("control.on") : this.t("control.off")}
               </span>
-              ${i ? A`<button class="text" @click=${() => this.open(Nf)}>
+              ${i ? A`<button class="text" @click=${() => this.open(Pf)}>
                     ${this.t("control.settings")}
                   </button>` : M}
             </div>` : M}
@@ -12938,7 +12964,7 @@ var Rf = class extends N {
     `;
 	}
 	tileStyle(e) {
-		let { tiles: t, half: n, lastHalf: r, lastTwo: i } = Lf(e);
+		let { tiles: t, half: n, lastHalf: r, lastTwo: i } = Rf(e);
 		return `--tiles: ${t}; --half: ${n}; --last-half: ${r}; --last-two: ${i}`;
 	}
 	hotWaterPart(e) {
@@ -13154,9 +13180,9 @@ var Rf = class extends N {
   `;
 	}
 };
-customElements.get("vtherm-smart-boiler-overview") || customElements.define(Mf, Rf);
+customElements.get("vtherm-smart-boiler-overview") || customElements.define(Nf, zf);
 // src/cards.ts
-var zf = [
+var Bf = [
 	{
 		part: "status",
 		tag: "vtherm-smart-boiler-status-card",
@@ -13187,7 +13213,7 @@ var zf = [
 		size: 6,
 		columns: 6
 	}
-], Bf = class extends N {
+], Vf = class extends N {
 	static {
 		this.properties = {
 			hass: { attribute: !1 },
@@ -13195,7 +13221,7 @@ var zf = [
 		};
 	}
 	constructor() {
-		super(), this.kind = zf[0], this.requested = !1, this.retry = new B(this, () => this.hass?.connection), this.load = { kind: "loading" };
+		super(), this.kind = Bf[0], this.requested = !1, this.retry = new B(this, () => this.hass?.connection), this.load = { kind: "loading" };
 	}
 	setConfig(e) {}
 	getCardSize() {
@@ -13271,8 +13297,8 @@ var zf = [
   `;
 	}
 };
-function Vf(e) {
-	for (let e of zf) customElements.get(e.tag) || customElements.define(e.tag, class extends Bf {
+function Hf(e) {
+	for (let e of Bf) customElements.get(e.tag) || customElements.define(e.tag, class extends Vf {
 		constructor(...t) {
 			super(...t), this.kind = e;
 		}
@@ -13282,7 +13308,7 @@ function Vf(e) {
 	});
 	let t = window;
 	t.customCards = t.customCards ?? [];
-	for (let n of zf) {
+	for (let n of Bf) {
 		if (t.customCards.some((e) => e.type === n.tag)) continue;
 		let r = {
 			type: n.tag,
@@ -13300,24 +13326,24 @@ function Vf(e) {
 		}), t.customCards.push(r);
 	}
 }
-Vf(() => document.documentElement.lang || navigator.language);
-var Hf = "vtherm-smart-boiler-dashboard-overview", Uf = "vtherm-smart-boiler-dashboard-room", Wf = "vtherm-smart-boiler-dashboard-alarms", Gf = "vtherm-smart-boiler-dashboard-boiler-now", Kf = "vtherm-smart-boiler-dashboard-curve", qf = "vtherm-smart-boiler-dashboard-day", Jf = "vtherm-smart-boiler-dashboard-burner", Yf = "vtherm-smart-boiler-dashboard-use", Xf = "vtherm-smart-boiler-dashboard-analyses", Zf = "vtherm-smart-boiler-dashboard-analyses-energy", Qf = "vtherm-smart-boiler-dashboard-analyses-diagnostics", $f = "vtherm-smart-boiler-dashboard-journal", ep = "vtherm-smart-boiler-dashboard-status", tp = "vtherm-smart-boiler-dashboard-settings", np = [
+Hf(() => document.documentElement.lang || navigator.language);
+var Uf = "vtherm-smart-boiler-dashboard-overview", Wf = "vtherm-smart-boiler-dashboard-room", Gf = "vtherm-smart-boiler-dashboard-alarms", Kf = "vtherm-smart-boiler-dashboard-boiler-now", qf = "vtherm-smart-boiler-dashboard-curve", Jf = "vtherm-smart-boiler-dashboard-day", Yf = "vtherm-smart-boiler-dashboard-burner", Xf = "vtherm-smart-boiler-dashboard-use", Zf = "vtherm-smart-boiler-dashboard-analyses", Qf = "vtherm-smart-boiler-dashboard-analyses-energy", $f = "vtherm-smart-boiler-dashboard-analyses-diagnostics", ep = "vtherm-smart-boiler-dashboard-journal", tp = "vtherm-smart-boiler-dashboard-status", np = "vtherm-smart-boiler-dashboard-settings", rp = [
 	"room",
 	"outside",
 	"parent",
 	"unknown"
-], rp = [
+], ip = [
 	"main_curve",
 	"own_curve",
 	"fixed"
 ];
-function ip(e) {
+function ap(e) {
 	let t = e.room_waters;
 	if (!Array.isArray(t) || t.length === 0) return null;
 	let n = [], r = /* @__PURE__ */ new Set();
 	for (let i of t) {
 		if (typeof i != "object" || !i) return null;
-		let { group: t, choice: a, own_setpoint: o } = i, s = rp.find((e) => e === a);
+		let { group: t, choice: a, own_setpoint: o } = i, s = ip.find((e) => e === a);
 		if (typeof t != "string" || !s || typeof o != "boolean" || n.some((e) => e.group === t)) return null;
 		if (t === "main") {
 			if (s !== "main_curve" || o) return null;
@@ -13347,7 +13373,7 @@ function ip(e) {
 		circuits: e.circuits.filter((e) => !r.has(e))
 	} : t);
 }
-function ap(e, t) {
+function op(e, t) {
 	let n = e.water_source, r = typeof n == "object" && n && !Array.isArray(n) ? Na({ attributes: n }) : null;
 	if (!r) return {
 		boiler: null,
@@ -13367,33 +13393,33 @@ function ap(e, t) {
 		noData: i
 	};
 }
-var op = 3e4, sp = 3e5, cp = 6e4, lp = /* @__PURE__ */ new Map();
-function up(e, t) {
-	lp.set(e, { hiddenUntil: Date.now() + t });
-}
+var sp = 3e4, cp = 3e5, lp = 6e4, up = /* @__PURE__ */ new Map();
 function dp(e, t) {
-	t.role === "unknown" ? up(e, sp) : lp.set(e, { zone: t });
+	up.set(e, { hiddenUntil: Date.now() + t });
 }
-function fp(e, t = Date.now()) {
-	let n = lp.get(e);
+function fp(e, t) {
+	t.role === "unknown" ? dp(e, cp) : up.set(e, { zone: t });
+}
+function pp(e, t = Date.now()) {
+	let n = up.get(e);
 	return !(n !== void 0 && "hiddenUntil" in n && t < n.hiddenUntil);
 }
-function pp(e) {
-	if (!(typeof e == "object" && e && np.includes(e.role) && Array.isArray(e.circuits) && Array.isArray(e.children))) throw new z("zone");
+function mp(e) {
+	if (!(typeof e == "object" && e && rp.includes(e.role) && Array.isArray(e.circuits) && Array.isArray(e.children))) throw new z("zone");
 	return e;
 }
-function mp(e) {
-	if (!fp(e)) return { kind: "hidden" };
-	let t = lp.get(e);
+function hp(e) {
+	if (!pp(e)) return { kind: "hidden" };
+	let t = up.get(e);
 	return t !== void 0 && "zone" in t ? {
 		kind: "zone",
 		zone: t.zone
 	} : { kind: "loading" };
 }
-function hp(e) {
+function gp(e) {
 	return e ? F(e) : void 0;
 }
-var gp = class extends N {
+var _p = class extends N {
 	static {
 		this.properties = {
 			thermostatId: { attribute: !1 },
@@ -13402,7 +13428,7 @@ var gp = class extends N {
 		};
 	}
 	static shownFor(e, t = Date.now()) {
-		return fp(e, t);
+		return pp(e, t);
 	}
 	constructor() {
 		super(), this.asking = 0, this.retry = new B(this, () => this.current?.connection), this.thermostatId = "", this.narrow = !1, this.shown = { kind: "loading" };
@@ -13412,16 +13438,16 @@ var gp = class extends N {
 	}
 	set hass(e) {
 		let t = this.current;
-		this.current = e, xn(e), (t === void 0 || hp(t) !== hp(e)) && this.requestUpdate();
+		this.current = e, xn(e), (t === void 0 || gp(t) !== gp(e)) && this.requestUpdate();
 	}
 	connectedCallback() {
-		super.connectedCallback(), this.timer = window.setInterval(() => void this.ask(), op);
+		super.connectedCallback(), this.timer = window.setInterval(() => void this.ask(), sp);
 	}
 	disconnectedCallback() {
 		super.disconnectedCallback(), this.timer !== void 0 && window.clearInterval(this.timer), this.timer = void 0;
 	}
 	willUpdate(e) {
-		e.has("thermostatId") && (this.shown = mp(this.thermostatId)), this.current && this.thermostatId && this.askedFor !== this.thermostatId && (this.askedFor = this.thermostatId, this.ask());
+		e.has("thermostatId") && (this.shown = hp(this.thermostatId)), this.current && this.thermostatId && this.askedFor !== this.thermostatId && (this.askedFor = this.thermostatId, this.ask());
 	}
 	async ask() {
 		let e = this.current, t = this.thermostatId;
@@ -13429,21 +13455,21 @@ var gp = class extends N {
 		this.asking += 1;
 		let n = this.asking, r = () => n === this.asking && t === this.thermostatId;
 		try {
-			let n = pp(await e.callWS({
+			let n = mp(await e.callWS({
 				type: `${Y}/zone`,
 				vt_entry_id: t
 			}));
-			this.retry.done("zone"), dp(t, n), r() && (this.shown = mp(t));
+			this.retry.done("zone"), fp(t, n), r() && (this.shown = hp(t));
 		} catch (n) {
 			if (this.retry.dropped(n, "zone", () => this.ask())) return;
-			pt(n).code === "not_running" ? (up(t, cp), r() && (this.shown = { kind: "hidden" })) : r() && (this.shown = {
+			pt(n).code === "not_running" ? (dp(t, lp), r() && (this.shown = { kind: "hidden" })) : r() && (this.shown = {
 				kind: "error",
-				message: R(n, hp(e))
+				message: R(n, gp(e))
 			});
 		}
 	}
 	t(e, t) {
-		return P(hp(this.current), `dashboard.widget.room.${e}`, t);
+		return P(gp(this.current), `dashboard.widget.room.${e}`, t);
 	}
 	missing() {
 		return A`<span aria-label=${this.t("unavailable")}>—</span>`;
@@ -13455,7 +13481,7 @@ var gp = class extends N {
 		return A`<div><dt>${e}</dt><dd>${t}</dd></div>`;
 	}
 	water(e, t) {
-		let n = ip(e), { boiler: r, noData: i } = ap(e, n), a = (e) => {
+		let n = ap(e), { boiler: r, noData: i } = op(e, n), a = (e) => {
 			let r = this.t(`${e.floor ? "floor" : "water"}_${e.choice}`), i = (n ?? []).length > 1 ? e.circuits.map(t).join(", ") : "";
 			return i ? `${i}: ${r}` : r;
 		}, o = (e, t) => A`<div data-line=${e}><dt>${this.t(e)}</dt><dd>${t}</dd></div>`;
@@ -13464,7 +13490,7 @@ var gp = class extends N {
     ${i ? o("vt_data", this.t("vt_data_none")) : M}`;
 	}
 	room(e) {
-		let t = hp(this.current) ?? "en", n = e.deficit, r = n !== null && n < 0, i = (e, n) => P(t, e, n), a = (e) => cu(e.name, e.control, i), o = e.circuits.map(a).join(", ");
+		let t = gp(this.current) ?? "en", n = e.deficit, r = n !== null && n < 0, i = (e, n) => P(t, e, n), a = (e) => cu(e.name, e.control, i), o = e.circuits.map(a).join(", ");
 		return A`<dl>
       ${this.line(this.t("calling"), e.held_open === !0 && e.calling !== !0 ? this.t(e.calling === !1 ? "held_open" : "held_open_only") : this.yesNo(e.calling))}
       ${this.line(this.t("counted"), this.t("yes"))}
@@ -13486,7 +13512,7 @@ var gp = class extends N {
 	render() {
 		let e = this.shown;
 		if (e.kind === "hidden") return M;
-		let t = A`<h3>${this.t("title")}</h3>`, n = hp(this.current);
+		let t = A`<h3>${this.t("title")}</h3>`, n = gp(this.current);
 		switch (e.kind) {
 			case "loading": return A`${t}<p class="note">${P(n, "panel.loading")}</p>`;
 			case "error": return A`${t}
@@ -13543,9 +13569,9 @@ var gp = class extends N {
   `;
 	}
 };
-customElements.get("vtherm-smart-boiler-dashboard-room") || customElements.define(Uf, gp);
+customElements.get("vtherm-smart-boiler-dashboard-room") || customElements.define(Wf, _p);
 // src/journal-view.ts
-var _p = "vtherm-smart-boiler-journal", vp = 6e4, yp = 100, bp = 12, xp = 1e3, Sp = 64, Cp = class extends N {
+var vp = "vtherm-smart-boiler-journal", yp = 6e4, bp = 100, xp = 12, Sp = 1e3, Cp = 64, wp = class extends N {
 	static {
 		this.properties = {
 			hass: { attribute: !1 },
@@ -13565,10 +13591,10 @@ var _p = "vtherm-smart-boiler-journal", vp = 6e4, yp = 100, bp = 12, xp = 1e3, S
 		};
 	}
 	constructor() {
-		super(), this.optionTextsFor = "", this.retry = new B(this, () => this.hass?.connection), this.now = Date.now(), this.texts = null, this.chart = !0, this.answer = null, this.error = "", this.range = tt, this.zoom = null, this.groups = new Set(oi), this.hovered = "", this.selection = null, this.limit = yp, this.unfolded = /* @__PURE__ */ new Set(), this.optionTexts = null;
+		super(), this.optionTextsFor = "", this.retry = new B(this, () => this.hass?.connection), this.now = Date.now(), this.texts = null, this.chart = !0, this.answer = null, this.error = "", this.range = tt, this.zoom = null, this.groups = new Set(oi), this.hovered = "", this.selection = null, this.limit = bp, this.unfolded = /* @__PURE__ */ new Set(), this.optionTexts = null;
 	}
 	connectedCallback() {
-		super.connectedCallback(), this.timer = window.setInterval(() => void this.fetchJournal(), vp);
+		super.connectedCallback(), this.timer = window.setInterval(() => void this.fetchJournal(), yp);
 	}
 	disconnectedCallback() {
 		super.disconnectedCallback(), window.clearInterval(this.timer);
@@ -13609,11 +13635,11 @@ var _p = "vtherm-smart-boiler-journal", vp = 6e4, yp = 100, bp = 12, xp = 1e3, S
 		return [e, t];
 	}
 	pickRange(e) {
-		(!st(e, this.range) || this.zoom) && (this.range = e, this.zoom = null, this.limit = yp, this.now = Date.now());
+		(!st(e, this.range) || this.zoom) && (this.range = e, this.zoom = null, this.limit = bp, this.now = Date.now());
 	}
 	toggle(e) {
 		let t = new Set(this.groups);
-		t.has(e) ? t.delete(e) : t.add(e), this.groups = t, this.limit = yp;
+		t.has(e) ? t.delete(e) : t.add(e), this.groups = t, this.limit = bp;
 	}
 	reasons(e) {
 		return (e ?? []).map((e) => X(this.texts, "sensor", "control_state", `state_attributes.reasons.state.${e}`, e)).join(", ");
@@ -13752,8 +13778,8 @@ var _p = "vtherm-smart-boiler-journal", vp = 6e4, yp = 100, bp = 12, xp = 1e3, S
 			case "settings": {
 				let t = this.t(e.subject === "page" ? "journal.settings_page" : "journal.settings"), n = ui(e), r = (e.reasons ?? []).map((e) => this.known(`journal.section_${e}`) ?? e);
 				if (n?.length) {
-					let e = n.slice(0, bp).map((e) => this.changeText(e));
-					return n.length > bp && e.push(this.t("journal.changes_more", { count: String(n.length - bp) })), {
+					let e = n.slice(0, xp).map((e) => this.changeText(e));
+					return n.length > xp && e.push(this.t("journal.changes_more", { count: String(n.length - xp) })), {
 						title: t,
 						detail: e.join(" · ")
 					};
@@ -13828,10 +13854,10 @@ var _p = "vtherm-smart-boiler-journal", vp = 6e4, yp = 100, bp = 12, xp = 1e3, S
 			}
 			case "valves_held":
 			case "valves_held_end": {
-				let t = (e) => typeof e == "number" && Number.isFinite(e) && e >= 0 ? e : null, n = t(e.value), r = t(e.threshold), i = n == null ? "" : r == null ? this.t("journal.valves_held_sum", { value: G(n, this.language, 0) }) : this.t("journal.valves_held_figures", {
+				let t = (e) => typeof e == "number" && Number.isFinite(e) && e >= 0 ? e : null, n = t(e.value), r = t(e.threshold), i = n == null || e.cause === "small_rooms" ? "" : r == null ? this.t("journal.valves_held_sum", { value: G(n, this.language, 0) }) : this.t("journal.valves_held_figures", {
 					value: G(n, this.language, 0),
 					threshold: G(r, this.language, 0)
-				}), a = e.cause === "too_closed" || e.cause === "not_known" ? this.known(`journal.valves_held_${e.cause}`) : null, o = e.kind === "valves_held_end" ? this.seconds(e.duration) : null, s = o == null ? "" : this.t("journal.valves_held_for", { duration: ki(o, this.words) });
+				}), a = e.cause === "too_closed" || e.cause === "small_rooms" || e.cause === "not_known" ? this.known(`journal.valves_held_${e.cause}`) : null, o = e.kind === "valves_held_end" ? this.seconds(e.duration) : null, s = o == null ? "" : this.t("journal.valves_held_for", { duration: ki(o, this.words) });
 				return {
 					title: this.t(`journal.${e.kind}`),
 					detail: [
@@ -14008,10 +14034,10 @@ var _p = "vtherm-smart-boiler-journal", vp = 6e4, yp = 100, bp = 12, xp = 1e3, S
 		let t = this.selection;
 		if (this.selection = null, !t) return;
 		let [n, r] = [Math.min(...t), Math.max(...t)], i = e[0] + n * (e[1] - e[0]), a = e[0] + r * (e[1] - e[0]);
-		r - n >= .02 && a - i >= 6e5 && (this.zoom = [i, a], this.limit = yp);
+		r - n >= .02 && a - i >= 6e5 && (this.zoom = [i, a], this.limit = bp);
 	}
 	lanes(e, t) {
-		let [n, r] = t, i = e.filter((e) => e.at * 1e3 >= n && e.at * 1e3 <= r), a = bi(e, n, r), o = yi(e, n, r), s = Si(e, n, r), c = [...new Set(s.map((e) => e.subject))].sort(), l = Math.max(1, Math.min(4, c.length)), u = Ci(e, n, r), [d, f] = Ei(u), p = (e) => (e - n) / (r - n) * xp, m = (e) => 60 - (e - d) / (f - d) * 56, h = "", g = null;
+		let [n, r] = t, i = e.filter((e) => e.at * 1e3 >= n && e.at * 1e3 <= r), a = bi(e, n, r), o = yi(e, n, r), s = Si(e, n, r), c = [...new Set(s.map((e) => e.subject))].sort(), l = Math.max(1, Math.min(4, c.length)), u = Ci(e, n, r), [d, f] = Ei(u), p = (e) => (e - n) / (r - n) * Sp, m = (e) => 60 - (e - d) / (f - d) * 56, h = "", g = null;
 		for (let [e, t] of u) t == null ? g = null : (h += g == null ? `M${p(e).toFixed(1)},${m(t).toFixed(1)}` : `H${p(e).toFixed(1)}V${m(t).toFixed(1)}`, g = t);
 		let _ = this.offsetWidth > 0 && this.offsetWidth < 600, v = Ti(n, r, this.language, _, I(this.hass)), y = this.selection, b = i.filter((e) => this.groups.has(ci(e)));
 		return A`<div class="chart">
@@ -14051,7 +14077,7 @@ var _p = "vtherm-smart-boiler-journal", vp = 6e4, yp = 100, bp = 12, xp = 1e3, S
           ${this.groups.has("call") ? i.filter((e) => e.kind === "hot_water_request" || e.kind === "hot_water_request_end").map((e) => this.marker(e, t, e.kind === "hot_water_request" ? "request" : "request end")) : M}
         </div>
         <div class="track lane-water">
-          <svg viewBox="0 0 ${xp} ${Sp}" preserveAspectRatio="none" aria-hidden="true">
+          <svg viewBox="0 0 ${Sp} ${Cp}" preserveAspectRatio="none" aria-hidden="true">
             ${h ? j`<path class="water" d=${h}></path>` : M}
           </svg>
           ${this.groups.has("water") ? i.filter((e) => e.kind === "circuit_need").map((e) => this.marker(e, t, "need")) : M}
@@ -14157,7 +14183,7 @@ var _p = "vtherm-smart-boiler-journal", vp = 6e4, yp = 100, bp = 12, xp = 1e3, S
                   </li>`;
 		})}
               </ol>
-              ${r.length > this.limit ? A`<button class="more" @click=${() => this.limit += yp}>
+              ${r.length > this.limit ? A`<button class="more" @click=${() => this.limit += bp}>
                     ${this.t("journal.more", { count: String(r.length - this.limit) })}
                   </button>` : M}` : M}
       </section>
@@ -14309,7 +14335,7 @@ var _p = "vtherm-smart-boiler-journal", vp = 6e4, yp = 100, bp = 12, xp = 1e3, S
       height: 28px;
     }
     .lane-water {
-      height: ${Sp}px;
+      height: ${Cp}px;
     }
     .tracks {
       position: relative;
@@ -14665,9 +14691,9 @@ var _p = "vtherm-smart-boiler-journal", vp = 6e4, yp = 100, bp = 12, xp = 1e3, S
   `;
 	}
 };
-customElements.get("vtherm-smart-boiler-journal") || customElements.define(_p, Cp);
+customElements.get("vtherm-smart-boiler-journal") || customElements.define(vp, wp);
 // node_modules/@vtherm/dashboard-sdk/dist/ha-controls.js
-var wp = [
+var Tp = [
 	"ha-selector",
 	"ha-switch",
 	"ha-button",
@@ -14681,25 +14707,25 @@ var wp = [
 	"ha-list-base",
 	"ha-list-item-button",
 	"ha-progress-button"
-], Tp = /* @__PURE__ */ new Set([
+], Ep = /* @__PURE__ */ new Set([
 	"ha-progress-button",
 	"ha-list-base",
 	"ha-list-item-button"
-]), Ep = () => wp.filter((e) => !Tp.has(e)), Dp = ["ha-spinner", "ha-circular-progress"], Op = [
+]), Dp = () => Tp.filter((e) => !Ep.has(e)), Op = ["ha-spinner", "ha-circular-progress"], kp = [
 	"home-assistant",
 	"home-assistant-main",
 	"partial-panel-resolver"
-], kp;
-function Ap(e = customElements) {
-	let t = [...wp, ...Dp], n = Object.fromEntries(t.map((t) => [t, e.get(t) !== void 0]));
+], Ap;
+function jp(e = customElements) {
+	let t = [...Tp, ...Op], n = Object.fromEntries(t.map((t) => [t, e.get(t) !== void 0]));
 	return {
 		loaded: n["ha-selector"],
 		defined: n,
-		spinner: Dp.find((e) => n[e])
+		spinner: Op.find((e) => n[e])
 	};
 }
-var jp = (e) => Ep().every((t) => e.defined[t]) && e.spinner !== void 0, Mp = (e) => new Promise((t) => setTimeout(t, e));
-async function Np(e) {
+var Mp = (e) => Dp().every((t) => e.defined[t]) && e.spinner !== void 0, Np = (e) => new Promise((t) => setTimeout(t, e));
+async function Pp(e) {
 	try {
 		let t = document.createElement("partial-panel-resolver");
 		if (typeof t.getRoutes != "function") return;
@@ -14709,26 +14735,26 @@ async function Np(e) {
 		}]).routes?.a?.load?.(), await e.whenDefined("ha-panel-config"), await document.createElement("ha-panel-config").routerOptions?.routes?.automation?.load?.();
 	} catch {}
 }
-async function Pp(e, t) {
-	let n = Ap(e);
-	if (jp(n) || !Op.some((t) => e.get(t) !== void 0)) return n;
-	let r = Ep().filter((e) => !n.defined[e]), i = Promise.all(r.map((t) => e.whenDefined(t)));
-	return await Promise.race([i, Mp(t)]), Ap(e).loaded || (await Np(e), await Promise.race([e.whenDefined("ha-selector"), Mp(t / 2)])), Ap(e);
+async function Fp(e, t) {
+	let n = jp(e);
+	if (Mp(n) || !kp.some((t) => e.get(t) !== void 0)) return n;
+	let r = Dp().filter((e) => !n.defined[e]), i = Promise.all(r.map((t) => e.whenDefined(t)));
+	return await Promise.race([i, Np(t)]), jp(e).loaded || (await Pp(e), await Promise.race([e.whenDefined("ha-selector"), Np(t / 2)])), jp(e);
 }
-function Fp(e = {}) {
-	return kp ??= Pp(e.registry ?? customElements, e.timeout ?? 1e4), kp;
+function Ip(e = {}) {
+	return Ap ??= Fp(e.registry ?? customElements, e.timeout ?? 1e4), Ap;
 }
 // src/dashboard/settings-status.ts
-var Ip = Symbol.for("vtherm_smart_boiler.settings.status");
-function Lp(e) {
-	globalThis[Ip] = e;
+var Lp = Symbol.for("vtherm_smart_boiler.settings.status");
+function Rp(e) {
+	globalThis[Lp] = e;
 }
 // src/settings.ts
-var Rp = "vtherm_smart_boiler/settings", zp = "vtherm_smart_boiler/settings/save", Bp = "level", Vp = "level", Hp = "advanced", Up = "simple", Wp = "add_circuit", Gp = [
+var zp = "vtherm_smart_boiler/settings", Bp = "vtherm_smart_boiler/settings/save", Vp = "level", Hp = "level", Up = "advanced", Wp = "simple", Gp = "add_circuit", Kp = [
 	{
 		id: "boiler",
 		items: [
-			Bp,
+			Vp,
 			"connection",
 			"interface",
 			"wired_thermostat"
@@ -14739,7 +14765,7 @@ var Rp = "vtherm_smart_boiler/settings", zp = "vtherm_smart_boiler/settings/save
 		items: [
 			"heating",
 			/^circuit_\d+$/,
-			Wp
+			Gp
 		]
 	},
 	{
@@ -14765,12 +14791,12 @@ var Rp = "vtherm_smart_boiler/settings", zp = "vtherm_smart_boiler/settings/save
 		items: []
 	}
 ];
-function Kp(e) {
-	return Gp.find((t) => t.items.some((t) => typeof t == "string" ? t === e : t.test(e)))?.id ?? "other";
-}
 function qp(e) {
-	return Gp.map((t) => {
-		let n = e.filter((e) => Kp(e.item) === t.id), r = n.filter((e) => e.item !== Wp), i = "ok";
+	return Kp.find((t) => t.items.some((t) => typeof t == "string" ? t === e : t.test(e)))?.id ?? "other";
+}
+function Jp(e) {
+	return Kp.map((t) => {
+		let n = e.filter((e) => qp(e.item) === t.id), r = n.filter((e) => e.item !== Gp), i = "ok";
 		return r.some((e) => e.state === "missing") ? i = "missing" : (r.length === 0 || r[0].state === "off") && (i = "off"), {
 			id: t.id,
 			items: n,
@@ -14778,17 +14804,17 @@ function qp(e) {
 		};
 	}).filter((e) => e.id !== "other" || e.items.length > 0);
 }
-function Jp(e) {
+function Yp(e) {
 	return e.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 }
-function Yp(e, t, n) {
-	let r = Jp(n);
-	return !r || Jp(e.label).includes(r) ? t.fields : t.fields.filter((e) => Jp(`${e.label} ${e.helper}`).includes(r));
+function Xp(e, t, n) {
+	let r = Yp(n);
+	return !r || Yp(e.label).includes(r) ? t.fields : t.fields.filter((e) => Yp(`${e.label} ${e.helper}`).includes(r));
 }
-function Xp(e, t) {
-	return e.forms.some((n) => Yp(e, n, t).length > 0) || Jp(e.label).includes(Jp(t));
+function Zp(e, t) {
+	return e.forms.some((n) => Xp(e, n, t).length > 0) || Yp(e.label).includes(Yp(t));
 }
-function Zp(e) {
+function Qp(e) {
 	let t = {};
 	for (let n of e) {
 		t[n.item] = {};
@@ -14796,17 +14822,17 @@ function Zp(e) {
 	}
 	return t;
 }
-function Qp(e, t) {
+function $p(e, t) {
 	let n = (e) => e == null || e === "";
 	return n(e) && n(t) ? !0 : JSON.stringify(e) === JSON.stringify(t);
 }
-function $p(e, t, n) {
-	return t ? e.fields.some((e) => !Qp(t[e.name], (n ?? {})[e.name])) : !1;
-}
 function em(e, t, n) {
-	return e.filter((e) => e.forms.some((r) => $p(r, t[e.item]?.[r.step_id], n[e.item]?.[r.step_id]))).map((e) => e.item);
+	return t ? e.fields.some((e) => !$p(t[e.name], (n ?? {})[e.name])) : !1;
 }
-function tm(e, t) {
+function tm(e, t, n) {
+	return e.filter((e) => e.forms.some((r) => em(r, t[e.item]?.[r.step_id], n[e.item]?.[r.step_id]))).map((e) => e.item);
+}
+function nm(e, t) {
 	let n = {};
 	for (let r of e.forms) {
 		let i = t[e.item]?.[r.step_id] ?? {};
@@ -14814,10 +14840,10 @@ function tm(e, t) {
 	}
 	return n;
 }
-function nm(e) {
+function rm(e) {
 	return Object.fromEntries(e.map((e) => [e.item, Object.fromEntries(e.forms.map((e) => [e.step_id, e.fields.map((e) => e.name)]))]));
 }
-function rm(e, t, n) {
+function im(e, t, n) {
 	let r = e[t]?.[n.step_id] ?? [], i = [...r, ...n.fields.map((e) => e.name).filter((e) => !r.includes(e))];
 	return {
 		...e,
@@ -14827,7 +14853,7 @@ function rm(e, t, n) {
 		}
 	};
 }
-function im(e) {
+function am(e) {
 	if (e.selector) return e.selector;
 	switch (e.type) {
 		case "string": return { text: {} };
@@ -14849,18 +14875,18 @@ function im(e) {
 		default: return;
 	}
 }
-function am(e, t) {
+function om(e, t) {
 	let n = e.forms.findIndex((e) => e.step_id === t.step_id), r = n < 0 ? [...e.forms, t] : e.forms.map((e, r) => r === n ? t : e);
 	return {
 		...e,
 		forms: r
 	};
 }
-function om(e, t) {
+function sm(e, t) {
 	let n = e.form?.step_id;
 	return n && t.some((e) => e.item === n) ? n : e.item;
 }
-function sm(e) {
+function cm(e) {
 	let t = e.filter((e) => e.item !== "add_circuit" && e.state === "missing");
 	return t.length === 0 ? { kind: "complete" } : {
 		kind: "incomplete",
@@ -14868,7 +14894,7 @@ function sm(e) {
 	};
 }
 // src/settings-view.ts
-var cm = class extends N {
+var lm = class extends N {
 	static {
 		this.properties = {
 			hass: { attribute: !1 },
@@ -14892,7 +14918,7 @@ var cm = class extends N {
 		super(), this.refetchMs = 2e3, this.read = {}, this.shownByStop = /* @__PURE__ */ new Set(), this.seen = {}, this.confirmations = {}, this.requested = !1, this.localizeValue = (e) => this.view?.selectors[e] ?? "", this.narrow = !1, this.load = { kind: "loading" }, this.controls = "waiting", this.items = [], this.drafts = {}, this.query = "", this.opened = /* @__PURE__ */ new Set(), this.saving = !1;
 	}
 	willUpdate() {
-		this.hass && !this.requested && (this.requested = !0, Fp().then((e) => {
+		this.hass && !this.requested && (this.requested = !0, Ip().then((e) => {
 			this.controls = e.loaded ? "loaded" : "missing";
 		}), this.fetch());
 	}
@@ -14903,7 +14929,7 @@ var cm = class extends N {
 		let n = this.hass;
 		if (n) try {
 			let r = await n.callWS({
-				type: Rp,
+				type: zp,
 				language: n.language,
 				...e ? { level: e } : {}
 			});
@@ -14917,8 +14943,8 @@ var cm = class extends N {
 	}
 	apply(e, t) {
 		this.view = e;
-		let n = Zp(e.items);
-		if (this.seen = nm(e.items), !t) this.read = n, this.drafts = Zp(e.items), Lp(sm(e.items));
+		let n = Qp(e.items);
+		if (this.seen = rm(e.items), !t) this.read = n, this.drafts = Qp(e.items), Rp(cm(e.items));
 		else {
 			let t = {};
 			for (let n of e.items) {
@@ -14939,7 +14965,7 @@ var cm = class extends N {
 		this.items = e.items;
 	}
 	changed() {
-		let e = new Set(em(this.items, this.drafts, this.read));
+		let e = new Set(tm(this.items, this.drafts, this.read));
 		for (let t of this.shownByStop) e.add(t);
 		return this.items.map((e) => e.item).filter((t) => e.has(t));
 	}
@@ -14957,21 +14983,21 @@ var cm = class extends N {
 		};
 	}
 	levelShown() {
-		let e = this.drafts[Bp]?.[Bp]?.[Vp];
+		let e = this.drafts[Vp]?.[Vp]?.[Hp];
 		return typeof e == "string" ? e : this.view?.level ?? "simple";
 	}
 	async setAdvanced(e) {
-		let t = e ? Hp : Up;
-		this.setValue(Bp, Bp, Vp, t), await this.fetch(t === this.view?.stored_level ? void 0 : t, !0);
+		let t = e ? Up : Wp;
+		this.setValue(Vp, Vp, Hp, t), await this.fetch(t === this.view?.stored_level ? void 0 : t, !0);
 	}
 	discard() {
-		this.view && (this.shownByStop.clear(), this.confirmations = {}, this.pending = void 0, this.note = void 0, this.view.level === this.view.stored_level ? (this.items = this.view.items, this.drafts = Zp(this.view.items), this.seen = nm(this.view.items)) : this.fetch());
+		this.view && (this.shownByStop.clear(), this.confirmations = {}, this.pending = void 0, this.note = void 0, this.view.level === this.view.stored_level ? (this.items = this.view.items, this.drafts = Qp(this.view.items), this.seen = rm(this.view.items)) : this.fetch());
 	}
 	discardItem(e) {
 		let t = this.view?.items.find((t) => t.item === e);
 		this.shownByStop.delete(e), this.items = this.items.map((n) => n.item === e && t ? t : n), t && (this.seen = {
 			...this.seen,
-			...nm([t])
+			...rm([t])
 		}), this.drafts = {
 			...this.drafts,
 			[e]: { ...this.read[e] ?? {} }
@@ -14985,10 +15011,10 @@ var cm = class extends N {
 		let e = this.hass, t = this.changed();
 		if (!e || this.saving || t.length === 0) return;
 		this.saving = !0, this.note = void 0;
-		let n = Object.fromEntries(this.items.filter((e) => t.includes(e.item)).map((e) => [e.item, tm(e, this.drafts)]));
+		let n = Object.fromEntries(this.items.filter((e) => t.includes(e.item)).map((e) => [e.item, nm(e, this.drafts)]));
 		try {
 			let t = Object.fromEntries(Object.keys(n).map((e) => [e, this.seen[e] ?? {}])), r = await e.callWS({
-				type: zp,
+				type: Bp,
 				language: e.language,
 				sections: n,
 				seen: t,
@@ -15029,13 +15055,13 @@ var cm = class extends N {
 		return this.t("circuit_number", { number: t });
 	}
 	stopped(e) {
-		let t = om(e, this.items), n = {
+		let t = sm(e, this.items), n = {
 			item: this.label(t),
 			text: e.text ?? ""
 		};
 		if (e.form && (e.kind === "errors" || e.kind === "warning" || e.kind === "more") && t) {
 			let r = [e, ...e.kind === "warning" ? e.also ?? [] : []].flatMap((e) => {
-				let t = om(e, this.items);
+				let t = sm(e, this.items);
 				return e.form && t ? [{
 					item: t,
 					form: e.form
@@ -15087,7 +15113,7 @@ var cm = class extends N {
 		};
 	}
 	place(e, t) {
-		this.items = this.items.map((n) => n.item === e ? am(n, t) : n), this.seen = rm(this.seen, e, t);
+		this.items = this.items.map((n) => n.item === e ? om(n, t) : n), this.seen = im(this.seen, e, t);
 		let n = this.drafts[e] ?? {};
 		this.drafts = {
 			...this.drafts,
@@ -15156,7 +15182,7 @@ var cm = class extends N {
     </div>`;
 	}
 	field(e, t, n, r) {
-		let i = e.errors[t.name], a = i ? e.error_texts[t.name] ?? i : void 0, o = im(t), s = this.controls === "loaded" && o !== void 0;
+		let i = e.errors[t.name], a = i ? e.error_texts[t.name] ?? i : void 0, o = am(t), s = this.controls === "loaded" && o !== void 0;
 		return A`<div class="field" data-field=${t.name}>
       ${s ? A`<ha-selector
             .hass=${this.hass}
@@ -15178,7 +15204,7 @@ var cm = class extends N {
     </div>`;
 	}
 	form(e, t) {
-		let n = this.drafts[e.item]?.[t.step_id] ?? {}, r = Yp(e, t, this.query), i = new Set(t.fields.map((e) => e.name)), a = Object.entries(t.errors).filter(([e]) => !i.has(e)), o = t.title && t.title !== e.label && !/^circuit_\d+$/.test(e.item);
+		let n = this.drafts[e.item]?.[t.step_id] ?? {}, r = Xp(e, t, this.query), i = new Set(t.fields.map((e) => e.name)), a = Object.entries(t.errors).filter(([e]) => !i.has(e)), o = t.title && t.title !== e.label && !/^circuit_\d+$/.test(e.item);
 		return A`<div class="form" data-step=${t.step_id}>
       ${this.text(this.query ? "" : t.description, o ? t.title : void 0)}
       ${a.map(([e, n]) => A`<p class="error" role="alert">${t.error_texts[e] ?? n}</p>`)}
@@ -15228,7 +15254,7 @@ var cm = class extends N {
     </div>`;
 	}
 	toolbar() {
-		let e = this.levelShown() === Hp, t = this.items.some((e) => e.item === Bp);
+		let e = this.levelShown() === Up, t = this.items.some((e) => e.item === Vp);
 		return A`<div class="toolbar card">
       <input
         type="search"
@@ -15281,12 +15307,12 @@ var cm = class extends N {
 			case "not_configured": return A`<p class="card banner note">${this.t("not_configured")}</p>`;
 			case "error": return A`<p class="card banner note error" role="alert">${this.t("error", { message: this.load.message })}</p>`;
 		}
-		let e = this.changed(), t = new Set(e), n = this.query.trim(), r = qp(this.items.map((e) => ({
+		let e = this.changed(), t = new Set(e), n = this.query.trim(), r = Jp(this.items.map((e) => ({
 			...e,
 			label: this.itemLabel(e)
 		}))).map((e) => ({
 			...e,
-			shown: n ? e.items.filter((e) => Xp(e, n)) : e.items
+			shown: n ? e.items.filter((e) => Zp(e, n)) : e.items
 		})).filter((e) => !n || e.shown.length > 0);
 		return A`
       ${this.toolbar()}
@@ -15519,9 +15545,9 @@ var cm = class extends N {
   `;
 	}
 };
-customElements.get("vtherm-smart-boiler-dashboard-settings") || customElements.define(tp, cm);
+customElements.get("vtherm-smart-boiler-dashboard-settings") || customElements.define(np, lm);
 // src/status-view.ts
-var lm = "vtherm-smart-boiler-status", um = [[
+var um = "vtherm-smart-boiler-status", dm = [[
 	"loss_coefficient",
 	"reset_loss_coefficient",
 	"restore_loss_coefficient",
@@ -15531,10 +15557,10 @@ var lm = "vtherm-smart-boiler-status", um = [[
 	"reset_heating_threshold",
 	"restore_heating_threshold",
 	1
-]], dm = {
+]], fm = {
 	reset_loss_coefficient: "checks.reset_confirm_loss",
 	reset_heating_threshold: "checks.reset_confirm_threshold"
-}, fm = {
+}, pm = {
 	alarm: "!",
 	warning: "!",
 	unknown: "?",
@@ -15549,7 +15575,7 @@ var lm = "vtherm-smart-boiler-status", um = [[
 	missing: "?",
 	data: "…",
 	fine: "✓"
-}, pm = class extends N {
+}, mm = class extends N {
 	static {
 		this.properties = {
 			hass: { attribute: !1 },
@@ -15632,7 +15658,7 @@ var lm = "vtherm-smart-boiler-status", um = [[
 				day: c
 			}, r = this.waitText(ws(e.detail, (e) => Ds(this.entity(e)))), l = t ? [r, `${t}.`].filter(Boolean).join(" ") : ns(e, o, s, n), u = rs(e, s, n).join(" · "), d = is(e, s);
 			return A`<li class="row">
-                <span class="mark ${e.kind}" aria-hidden="true">${fm[e.kind]}</span>
+                <span class="mark ${e.kind}" aria-hidden="true">${pm[e.kind]}</span>
                 <span class="what">
                   <span>${X(this.texts, "sensor", "verdict", `state_attributes.reasons.state.${e.code}`, e.code)}</span>
                   <span class="muted small">${l}</span>
@@ -15750,7 +15776,7 @@ var lm = "vtherm-smart-boiler-status", um = [[
 		].filter(Boolean).join(" · ");
 		return A`<li>
       <button class="row action" @click=${() => this.moreInfo(e.entityId)}>
-        <span class="mark ${e.severity}" aria-hidden="true">${fm[e.severity]}</span>
+        <span class="mark ${e.severity}" aria-hidden="true">${pm[e.severity]}</span>
         <span class="what">
           <span>${this.nameOf("binary_sensor", e.key)}</span>
           ${f ? A`<span class="muted small">${f}</span>` : M}
@@ -15796,14 +15822,14 @@ var lm = "vtherm-smart-boiler-status", um = [[
       ${n.length || o.length ? A`<ul class="rows">
             ${n.map((e) => A`<li>
                 <button class="row action" @click=${() => this.moreInfo(this.installation?.signals[e.signal])}>
-                  <span class="mark ${e.status}" aria-hidden="true">${fm[e.status]}</span>
+                  <span class="mark ${e.status}" aria-hidden="true">${pm[e.status]}</span>
                   <span class="what"><span>${i(e.signal)}</span></span>
                   <span class="chip ${e.status}">${this.t(`checks.signal_${e.status}`)}</span>
                 </button>
               </li>`)}
             ${o.map((e) => A`<li data-mixing-signal=${e.id}>
       <button class="row action" @click=${() => this.moreInfo(e.entity ?? void 0)}>
-        <span class="mark ${e.status}" aria-hidden="true">${fm[e.status]}</span>
+        <span class="mark ${e.status}" aria-hidden="true">${pm[e.status]}</span>
         <span class="what"
           ><span>${this.t("checks.mixing_signal", { name: Da(e.name, (e, t) => this.t(e, t)) })}</span></span
         >
@@ -15834,17 +15860,17 @@ var lm = "vtherm-smart-boiler-status", um = [[
 	valvesCard() {
 		let e = Ks(this.entity("heating_held"));
 		if (!e) return M;
-		let t = Bs(Vs(this.entity("boiler_called"), this.entity("control_state"))), n = t != null && t !== "least_pause" && t !== "only_held_valves", r = e.held === !0 && e.reason === "valves_not_known" && e.notKnown === 0, i = e.held === !1 ? "open" : e.held === !0 ? e.reason === "valves_too_closed" ? n ? "holding" : "held" : e.reason === "valves_not_known" ? r ? "locked_unread" : "locked" : e.reason === "outdoor_cutoff" ? "cutoff" : e.reason === "least_pause" ? "pause" : e.reason === "only_held_valves" ? "only_held" : "unknown" : "unknown", a = (e) => this.number(e, 0), o = [
-			e.sum == null ? "" : this.t("checks.valves_sum", { value: a(e.sum) }),
-			this.t("checks.valves_start", { value: a(e.start) }),
-			e.stop == null ? "" : this.t("checks.valves_stop", { value: a(e.stop) }),
+		let t = Bs(Vs(this.entity("boiler_called"), this.entity("control_state"))), n = t != null && t !== "least_pause" && t !== "only_held_valves", r = e.held === !0 && e.reason === "valves_not_known" && e.notKnown === 0, i = e.held === !1 ? "open" : e.held === !0 ? e.reason === "valves_too_closed" ? n ? "holding" : "held" : e.reason === "small_rooms_wait" ? n ? "small" : "small_held" : e.reason === "valves_not_known" ? r ? "locked_unread" : "locked" : e.reason === "outdoor_cutoff" ? "cutoff" : e.reason === "least_pause" ? "pause" : e.reason === "only_held_valves" ? "only_held" : "unknown" : "unknown", a = (e) => this.number(e, 0), o = e.reason !== "small_rooms_wait", s = [
+			o && e.sum != null ? this.t("checks.valves_sum", { value: a(e.sum) }) : "",
+			o ? this.t("checks.valves_start", { value: a(e.start) }) : "",
+			o && e.stop != null ? this.t("checks.valves_stop", { value: a(e.stop) }) : "",
 			e.notKnown == null || r ? "" : this.t("checks.valves_not_read", { count: a(e.notKnown) }),
 			e.mayStart == null ? "" : this.t(e.mayStart ? "checks.valves_would_start" : "checks.valves_would_not_start")
 		].filter(Boolean);
 		return A`<section class="card" data-card="valves">
       <div class="head"><h3>${this.t("checks.valves_title")}</h3></div>
       <p>${this.t(`checks.valves_${i}`)}</p>
-      <p class="muted small">${o.join(" · ")}</p>
+      ${s.length ? A`<p class="muted small">${s.join(" · ")}</p>` : M}
       <p class="muted small">${this.t("checks.valves_hint")}</p>
     </section>`;
 	}
@@ -15990,9 +16016,9 @@ var lm = "vtherm-smart-boiler-status", um = [[
     </div>`;
 	}
 	confirmText(e) {
-		let t = dm[e];
+		let t = fm[e];
 		if (t) return this.t(t);
-		let n = um.find(([, , t]) => t === e), r = n ? Ds(this.entity(n[0]))?.reset : null;
+		let n = dm.find(([, , t]) => t === e), r = n ? Ds(this.entity(n[0]))?.reset : null;
 		return !r || r.daysBefore == null || r.daysSince == null ? this.t("checks.restore_confirm_plain") : this.t("checks.restore_confirm", {
 			before: this.number(r.daysBefore, 0),
 			since: this.number(r.daysSince, 0),
@@ -16003,7 +16029,7 @@ var lm = "vtherm-smart-boiler-status", um = [[
 		return A`<section class="card">
       <div class="head"><h3>${this.t("checks.building")}</h3></div>
       <p class="muted small">${this.t("checks.building_hint")}</p>
-      <div class="buildings">${um.map((e) => this.buildingRow(e))}</div>
+      <div class="buildings">${dm.map((e) => this.buildingRow(e))}</div>
       ${this.isAdmin ? M : A`<p class="muted small">${this.t("checks.admin_only")}</p>`}
       ${this.error ? A`<p class="error" role="alert">${this.error}</p>` : M}
     </section>`;
@@ -16018,7 +16044,7 @@ var lm = "vtherm-smart-boiler-status", um = [[
 		if (e && n && this.hass && this.isAdmin) try {
 			await this.hass.callService("button", "press", { entity_id: n });
 		} catch (e) {
-			this.error = this.t(t in dm ? "checks.reset_failed" : "checks.restore_failed", { message: R(e, this.hass?.language) });
+			this.error = this.t(t in fm ? "checks.reset_failed" : "checks.restore_failed", { message: R(e, this.hass?.language) });
 		}
 	}
 	lowestWaterCard() {
@@ -16064,13 +16090,13 @@ var lm = "vtherm-smart-boiler-status", um = [[
       </div>
       ${e ? A`<dialog aria-labelledby="reset-title" @cancel=${() => this.confirming = ""}>
             <h2 id="reset-title">
-              ${e in dm ? this.nameOf("button", e) : this.t("checks.restore")}
+              ${e in fm ? this.nameOf("button", e) : this.t("checks.restore")}
             </h2>
             <p>${this.confirmText(e)}</p>
             <div class="actions">
               <button class="text" @click=${() => void this.decide(!1)}>${this.t("checks.cancel")}</button>
               <button class="primary" @click=${() => void this.decide(!0)}>
-                ${this.t(e in dm ? "checks.reset" : "checks.restore")}
+                ${this.t(e in fm ? "checks.reset" : "checks.restore")}
               </button>
             </div>
           </dialog>` : M}
@@ -16444,9 +16470,9 @@ var lm = "vtherm-smart-boiler-status", um = [[
   `;
 	}
 };
-customElements.get("vtherm-smart-boiler-status") || customElements.define(lm, pm);
+customElements.get("vtherm-smart-boiler-status") || customElements.define(um, mm);
 // src/use.ts
-function mm(e) {
+function hm(e) {
 	let t = (e) => e == null ? e : e * En(1);
 	return {
 		...e,
@@ -16456,37 +16482,37 @@ function mm(e) {
 		high: t(e.high)
 	};
 }
-function hm(e) {
+function gm(e) {
 	return e.per_degree_day != null && e.low != null && e.high != null ? [e.low, e.high] : null;
 }
-var gm = 7;
-function _m(e, t) {
+var _m = 7;
+function vm(e, t) {
 	return (t - 1 - e) % 2 == 0;
 }
-function vm(e) {
-	return e ? e.per_degree_day == null ? e.days < gm ? "days" : e.gas == null ? "gas" : e.degree_days == null ? "degree_days" : "mild" : null : "no_week";
+function ym(e) {
+	return e ? e.per_degree_day == null ? e.days < _m ? "days" : e.gas == null ? "gas" : e.degree_days == null ? "degree_days" : "mild" : null : "no_week";
 }
-function ym(e, t, n) {
+function bm(e, t, n) {
 	let r = W(e);
 	if (r == null) return null;
 	let i = G(r, n, 1);
 	return typeof t == "string" && t ? `${i} ${t}` : i;
 }
-function bm(e) {
-	return e ? e.degree_days == null ? e.days < gm ? "days" : "degree_days" : null : "no_week";
+function xm(e) {
+	return e ? e.degree_days == null ? e.days < _m ? "days" : "degree_days" : null : "no_week";
 }
-var xm = [
+var Sm = [
 	"weather",
 	"dhw",
 	"settings",
 	"other"
 ];
-function Sm(e) {
-	let t = e.contributions ?? {}, n = Array.isArray(e.not_judged) ? e.not_judged : [], r = xm.map((e) => {
+function Cm(e) {
+	let t = e.contributions ?? {}, n = Array.isArray(e.not_judged) ? e.not_judged : [], r = Sm.map((e) => {
 		let n = t[e];
 		return typeof n == "number" && Number.isFinite(n) ? n : null;
 	}), i = Math.max(0, ...r.map((e) => Math.abs(e ?? 0)));
-	return xm.map((t, a) => {
+	return Sm.map((t, a) => {
 		let o = r[a];
 		return {
 			cause: t,
@@ -16498,18 +16524,18 @@ function Sm(e) {
 		};
 	});
 }
-function Cm(e) {
-	let t = Math.max(0, ...e.map((e) => hm(e)?.[1] ?? e.per_degree_day ?? 0));
+function wm(e) {
+	let t = Math.max(0, ...e.map((e) => gm(e)?.[1] ?? e.per_degree_day ?? 0));
 	if (t <= 0) return 1;
 	let n = t > 5 ? 2 : t > 1 ? 1 : .2;
 	return Math.ceil(t * 1.1 / n) * n;
 }
 // src/use-view.ts
-var wm = "vtherm-smart-boiler-use";
-function Tm(e) {
+var Tm = "vtherm-smart-boiler-use";
+function Em(e) {
 	return Math.abs(e) < 1 ? 2 : 1;
 }
-var Em = 18e5, Dm = class extends N {
+var Dm = 18e5, Om = class extends N {
 	static {
 		this.properties = {
 			hass: { attribute: !1 },
@@ -16523,7 +16549,7 @@ var Em = 18e5, Dm = class extends N {
 		super(), this.retry = new B(this, () => this.hass?.connection), this.weeks = null, this.error = "", this.hovered = "";
 	}
 	connectedCallback() {
-		super.connectedCallback(), this.timer = window.setInterval(() => void this.fetchWeeks(), Em);
+		super.connectedCallback(), this.timer = window.setInterval(() => void this.fetchWeeks(), Dm);
 	}
 	disconnectedCallback() {
 		super.disconnectedCallback(), window.clearInterval(this.timer);
@@ -16537,7 +16563,7 @@ var Em = 18e5, Dm = class extends N {
 				type: "vtherm_smart_boiler/days",
 				since: Date.now() / 1e3
 			});
-			this.weeks = gt(e, "weeks").map(mm), this.error = "", this.retry.done("weeks");
+			this.weeks = gt(e, "weeks").map(hm), this.error = "", this.retry.done("weeks");
 		} catch (e) {
 			if (this.retry.dropped(e, "weeks", () => this.fetchWeeks())) return;
 			this.error = this.t("use.error", { message: R(e, this.hass?.language) });
@@ -16564,7 +16590,7 @@ var Em = 18e5, Dm = class extends N {
 		}
 	}
 	degreeDaysDetail() {
-		let e = this.entity("heating_threshold"), t = ym(e?.state, e?.attributes.unit_of_measurement, this.language);
+		let e = this.entity("heating_threshold"), t = bm(e?.state, e?.attributes.unit_of_measurement, this.language);
 		return t ? this.t("use.degree_days_detail_threshold", { threshold: t }) : this.t("use.degree_days_detail");
 	}
 	render() {
@@ -16578,14 +16604,14 @@ var Em = 18e5, Dm = class extends N {
         <div class="tile-value">${a == null ? "—" : G(a, e, n)}${a != null && typeof s == "string" ? A` <span class="unit">${s}</span>` : M}</div>
         <div class="muted small">${o || (t === "degree_days" ? this.degreeDaysDetail() : this.t(`use.${t}_detail`))}</div>
       </div>`;
-		}, r = this.entity("gas_per_degree_day"), i = typeof r?.attributes.unit_of_measurement == "string" ? r.attributes.unit_of_measurement : "", a = this.weeks ?? [], o = Cm(a), s = this.entity("change_report"), c = s?.attributes ?? {}, l = Sm(c), u = typeof c.previous == "number" ? c.previous : null, d = typeof c.current == "number" ? c.current : null, f = typeof c.unit == "string" ? c.unit : "", p = W(s?.state), m = this.error ? null : a.length ? a.some((e) => e.per_degree_day != null) ? null : this.t(`use.why.${vm(t) ?? "other"}`) : this.t("use.weeks_none"), h = (e, t) => A`<p class="empty"><b>${this.t(e)}</b> <span class="muted">${t.charAt(0).toUpperCase()}${t.slice(1)}</span></p>`, g = () => A`<section class="card wide">
+		}, r = this.entity("gas_per_degree_day"), i = typeof r?.attributes.unit_of_measurement == "string" ? r.attributes.unit_of_measurement : "", a = this.weeks ?? [], o = wm(a), s = this.entity("change_report"), c = s?.attributes ?? {}, l = Cm(c), u = typeof c.previous == "number" ? c.previous : null, d = typeof c.current == "number" ? c.current : null, f = typeof c.unit == "string" ? c.unit : "", p = W(s?.state), m = this.error ? null : a.length ? a.some((e) => e.per_degree_day != null) ? null : this.t(`use.why.${ym(t) ?? "other"}`) : this.t("use.weeks_none"), h = (e, t) => A`<p class="empty"><b>${this.t(e)}</b> <span class="muted">${t.charAt(0).toUpperCase()}${t.slice(1)}</span></p>`, g = () => A`<section class="card wide">
       <h3>${this.t("use.weeks")}</h3>
       <p class="muted small">${this.t("use.weeks_hint")}</p>
       ${this.retry.waiting ? A`<p class="muted small">${this.t("panel.reconnecting")}</p>` : M}
       ${this.error ? A`<p class="error" role="alert">${this.error}</p>` : A`
             <div class="bars" role="img" aria-label=${a.map((e) => this.weekText(e, i)).join("; ")}>
               ${a.map((t, n) => {
-			let r = t.per_degree_day, s = r == null ? 0 : r / o * 100, c = hm(t);
+			let r = t.per_degree_day, s = r == null ? 0 : r / o * 100, c = gm(t);
 			return A`<div
                   class="bar-cell"
                   @mouseenter=${() => this.hovered = this.weekText(t, i)}
@@ -16602,7 +16628,7 @@ var Em = 18e5, Dm = class extends N {
 		})}
             </div>
             <div class="bar-labels" aria-hidden="true">
-              ${a.map((e, t) => A`<span>${_m(t, a.length) ? this.date(e.start) : ""}</span>`)}
+              ${a.map((e, t) => A`<span>${vm(t, a.length) ? this.date(e.start) : ""}</span>`)}
             </div>
             <p class="muted small hover" aria-live="polite">${this.hovered || i}</p>
           `}
@@ -16611,7 +16637,7 @@ var Em = 18e5, Dm = class extends N {
       <p class="big">
         ${this.t("use.total", {
 			sign: n - t > 0 ? "+" : n - t < 0 ? "−" : "±",
-			value: G(Math.abs(n - t), e, Tm(n - t)),
+			value: G(Math.abs(n - t), e, Em(n - t)),
 			unit: f,
 			percent: p == null ? "—" : `${p > 0 ? "+" : ""}${G(p, e, 0)} %`
 		})}
@@ -16623,7 +16649,7 @@ var Em = 18e5, Dm = class extends N {
             <span>${this.t(`use.${t.cause}`)}
               ${t.normal ? A`<span class="muted small"> · ${this.t("use.normal")}</span>` : M}
               ${t.judged ? M : A`<span class="muted small"> · ${this.t("use.not_judged")}</span>`}</span>
-            <b>${t.amount == null ? "—" : `${t.amount > 0 ? "+" : t.amount < 0 ? "−" : "±"}${G(Math.abs(t.amount), e, Tm(t.amount))} ${f}`}</b>
+            <b>${t.amount == null ? "—" : `${t.amount > 0 ? "+" : t.amount < 0 ? "−" : "±"}${G(Math.abs(t.amount), e, Em(t.amount))} ${f}`}</b>
           </div>
           <div class="track">
             <span class="zero"></span>
@@ -16636,7 +16662,7 @@ var Em = 18e5, Dm = class extends N {
       </div>
     </section>`, v = s !== void 0 && u != null && d != null;
 		return A`
-      <section class="tiles">${n("gas_per_degree_day", 2, vm(t))}${n("degree_days", 0, bm(t))}</section>
+      <section class="tiles">${n("gas_per_degree_day", 2, ym(t))}${n("degree_days", 0, xm(t))}</section>
       ${m == null || v ? A`<div class="row">
             ${m == null ? g() : M}
             ${v ? _(u, d) : M}
@@ -16650,9 +16676,9 @@ var Em = 18e5, Dm = class extends N {
 		let n = this.date(e.start);
 		if (e.per_degree_day == null) return this.t("use.week_none", {
 			date: n,
-			why: this.t(`use.why.${vm(e) ?? "other"}`)
+			why: this.t(`use.why.${ym(e) ?? "other"}`)
 		});
-		let r = `${G(e.per_degree_day, this.language, 2)} ${t}`.trim(), i = hm(e);
+		let r = `${G(e.per_degree_day, this.language, 2)} ${t}`.trim(), i = gm(e);
 		return i ? this.t("use.week_band", {
 			date: n,
 			value: r,
@@ -16896,20 +16922,20 @@ var Em = 18e5, Dm = class extends N {
   `;
 	}
 };
-customElements.get("vtherm-smart-boiler-use") || customElements.define(wm, Dm);
+customElements.get("vtherm-smart-boiler-use") || customElements.define(Tm, Om);
 // src/version.ts
-function Om(e) {
+function km(e) {
 	try {
 		return new URL(e).searchParams.get("v") || null;
 	} catch {
 		return null;
 	}
 }
-function km(e, t) {
+function Am(e, t) {
 	return e != null && typeof t == "string" && t !== "" && t !== e;
 }
 // src/dashboard-views.ts
-var Am = class extends N {
+var jm = class extends N {
 	static {
 		this.properties = {
 			hass: { attribute: !1 },
@@ -16989,16 +17015,16 @@ var Am = class extends N {
     }
   `;
 	}
-}, jm = Om(import.meta.url), Mm = new class extends EventTarget {
+}, Mm = km(import.meta.url), Nm = new class extends EventTarget {
 	constructor(...e) {
 		super(...e), this.range = tt;
 	}
 	pick(e) {
 		st(e, this.range) || (this.range = e, this.dispatchEvent(new Event("change")));
 	}
-}(), Nm = class extends Am {
+}(), Pm = class extends jm {
 	constructor(...e) {
-		super(...e), this.ownVersion = jm, this.reload = () => window.location.reload();
+		super(...e), this.ownVersion = Mm, this.reload = () => window.location.reload();
 	}
 	updated(e) {
 		super.updated(e);
@@ -17020,14 +17046,14 @@ var Am = class extends N {
 		this.listening?.connection.removeEventListener?.("ready", this.listening.listener), this.listening = void 0;
 	}
 	render() {
-		return A`${this.load.kind === "ready" && km(this.ownVersion, this.load.installation.page_version) ? A`<p class="stale" role="status">
+		return A`${this.load.kind === "ready" && Am(this.ownVersion, this.load.installation.page_version) ? A`<p class="stale" role="status">
           ${this.t("panel.stale")}
           <button class="reload" @click=${() => this.reload()}>${this.t("panel.reload")}</button>
         </p>` : M}${super.render()}`;
 	}
 	static {
 		this.styles = o`
-    ${Am.styles}
+    ${jm.styles}
     /* The dashboard gives a plugin's page the bare content area, while its own pages pad
        themselves 16 px from its menu and the screen's edges (its Configuration pages): the same
        gutter on every page of the tab, as on its last, the settings (settings-view.ts), so the
@@ -17066,28 +17092,28 @@ var Am = class extends N {
     }
   `;
 	}
-}, Pm = class extends Nm {
+}, Fm = class extends Pm {
 	static {
 		this.properties = {
-			...Nm.properties,
+			...Pm.properties,
 			range: { state: !0 }
 		};
 	}
 	constructor() {
 		super(), this.follow = () => {
-			this.range = Mm.range;
-		}, this.range = Mm.range;
+			this.range = Nm.range;
+		}, this.range = Nm.range;
 	}
 	connectedCallback() {
-		super.connectedCallback(), Mm.addEventListener("change", this.follow), this.follow();
+		super.connectedCallback(), Nm.addEventListener("change", this.follow), this.follow();
 	}
 	disconnectedCallback() {
-		super.disconnectedCallback(), Mm.removeEventListener("change", this.follow);
+		super.disconnectedCallback(), Nm.removeEventListener("change", this.follow);
 	}
 	pick(e) {
-		Mm.pick(e);
+		Nm.pick(e);
 	}
-}, Fm = class extends Pm {
+}, Im = class extends Fm {
 	content(e) {
 		return A`<vtherm-smart-boiler-burner
       .hass=${this.hass}
@@ -17096,11 +17122,11 @@ var Am = class extends N {
       @range-changed=${(e) => this.pick(e.detail)}
     ></vtherm-smart-boiler-burner>`;
 	}
-}, Im = class extends Nm {
+}, Lm = class extends Pm {
 	content(e) {
 		return A`<vtherm-smart-boiler-use .hass=${this.hass} .installation=${e}></vtherm-smart-boiler-use>`;
 	}
-}, Lm = class extends Nm {
+}, Rm = class extends Pm {
 	get only() {
 		return "burner";
 	}
@@ -17111,18 +17137,18 @@ var Am = class extends N {
       .only=${this.only}
     ></vtherm-smart-boiler-analyses>`;
 	}
-}, Rm = class extends Lm {
+}, zm = class extends Rm {
 	get only() {
 		return "energy";
 	}
-}, zm = class extends Lm {
+}, Bm = class extends Rm {
 	get only() {
 		return "diagnostics";
 	}
-}, Bm = class extends Nm {
+}, Vm = class extends Pm {
 	static {
 		this.properties = {
-			...Nm.properties,
+			...Pm.properties,
 			texts: { state: !0 }
 		};
 	}
@@ -17134,7 +17160,7 @@ var Am = class extends N {
 		let e = this.hass;
 		e?.loadBackendTranslation && this.textsFor !== e.language && (this.textsFor = e.language, e.loadBackendTranslation("entity", Y).then((e) => this.texts = e, () => this.texts = null));
 	}
-}, Vm = class extends Bm {
+}, Hm = class extends Vm {
 	content(e) {
 		return A`<vtherm-smart-boiler-journal
       .hass=${this.hass}
@@ -17143,7 +17169,7 @@ var Am = class extends N {
       .chart=${!1}
     ></vtherm-smart-boiler-journal>`;
 	}
-}, Hm = class extends Bm {
+}, Um = class extends Vm {
 	content(e) {
 		return A`<vtherm-smart-boiler-status
       .hass=${this.hass}
@@ -17153,18 +17179,18 @@ var Am = class extends N {
 	}
 };
 for (let [e, t] of [
-	[Jf, Fm],
 	[Yf, Im],
 	[Xf, Lm],
 	[Zf, Rm],
 	[Qf, zm],
-	[$f, Vm],
-	[ep, Hm]
+	[$f, Bm],
+	[ep, Hm],
+	[tp, Um]
 ]) customElements.get(e) || customElements.define(e, t);
-var Um = class extends Pm {
+var Wm = class extends Fm {
 	content(e) {
 		return A`<vtherm-smart-boiler-overview
-      .parts=${Pf}
+      .parts=${Ff}
       .hass=${this.hass}
       .installation=${e}
       .range=${this.range}
@@ -17174,35 +17200,35 @@ var Um = class extends Pm {
     ></vtherm-smart-boiler-overview>`;
 	}
 };
-customElements.get("vtherm-smart-boiler-dashboard-overview") || customElements.define(Hf, Um);
+customElements.get("vtherm-smart-boiler-dashboard-overview") || customElements.define(Uf, Wm);
 // src/sent-setpoint.ts
-var Wm = [
+var Gm = [
 	"heating",
 	"idle",
 	"fallback",
 	"boiler_fault"
-], Gm = .5, Km = [
+], Km = .5, qm = [
 	"limit_circuit_need",
 	"mixing_only",
 	"comfort_correction",
 	"limit_circuit_max"
 ];
-function qm(e, t, n) {
+function Jm(e, t, n) {
 	return e === "limit_circuit_need" ? t > n : e !== "limit_circuit_max" || t < n;
 }
-function Jm(e) {
+function Ym(e) {
 	let t = jc(e)?.phase;
 	return e.attributes.heating_on === !1 && (t === "waiting" || t === "heating");
 }
-var Ym = (e, t) => Math.abs(e - t) >= Gm;
-function Xm(e, t, n) {
-	if (!e || e.state === "unavailable" || !t || !Wm.includes(t.state)) return null;
+var Xm = (e, t) => Math.abs(e - t) >= Km;
+function Zm(e, t, n) {
+	if (!e || e.state === "unavailable" || !t || !Gm.includes(t.state)) return null;
 	let r = t.attributes;
-	if (r.writes_stopped === !0 || Jm(t)) return null;
+	if (r.writes_stopped === !0 || Ym(t)) return null;
 	let i = r.setpoint_probe === "raised", a = i ? r.setpoint_probe_value : e.attributes.requested, o = typeof a == "number" ? U(a) : null;
 	if (o == null) return null;
 	let s = [];
-	if (i || n == null || !Ym(o, n)) return {
+	if (i || n == null || !Xm(o, n)) return {
 		value: o,
 		why: s
 	};
@@ -17214,7 +17240,7 @@ function Xm(e, t, n) {
 	if (c != null && l.includes("ramp") && s.push({
 		kind: "ramp",
 		target: c
-	}), c != null && Ym(c, n)) for (let e of Km) l.includes(e) && qm(e, c, n) && s.push({
+	}), c != null && Xm(c, n)) for (let e of qm) l.includes(e) && Jm(e, c, n) && s.push({
 		kind: "reason",
 		code: e
 	});
@@ -17223,7 +17249,7 @@ function Xm(e, t, n) {
 		why: s
 	};
 }
-function Zm(e, t, n, r, i) {
+function Qm(e, t, n, r, i) {
 	let a = n?.ramp_k_per_min;
 	return t.why.map((o) => {
 		if (o.kind === "off") return e("sent_setpoint.off");
@@ -17239,21 +17265,21 @@ function Zm(e, t, n, r, i) {
 	}).filter(Boolean).join(" ");
 }
 // src/dashboard-widgets.ts
-var Qm = "M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.2 1-3.6 2.2-4.8.3 1.6 1 2.6 2 3.1C11 9 11.3 6 12 3z", $m = 500, eh = 820, th = 6e4;
-function nh(e) {
+var $m = "M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.2 1-3.6 2.2-4.8.3 1.6 1 2.6 2 3.1C11 9 11.3 6 12 3z", eh = 500, th = 820, nh = 6e4;
+function rh(e) {
 	let t = e.entities ?? {}, n = "";
 	for (let [r, i] of Object.entries(t)) i?.platform === "vtherm_smart_boiler" && r.startsWith("binary_sensor.") && (n += `${r}=${e.states[r]?.state ?? ""};`);
 	return n;
 }
-var rh = class {
+var ih = class {
 	constructor(e) {
 		this.host = e, this.state = { kind: "loading" }, this.asking = !1, this.askedAt = 0, this.seen = "", e.addController(this), this.retry = new B(e, () => e.hass?.connection);
 	}
 	hostUpdate() {
 		let e = this.host.hass;
 		if (!e || this.asking) return;
-		let t = nh(e);
-		this.askedAt && t === this.seen && Date.now() - this.askedAt < th || (this.seen = t, this.ask());
+		let t = rh(e);
+		this.askedAt && t === this.seen && Date.now() - this.askedAt < nh || (this.seen = t, this.ask());
 	}
 	async ask() {
 		let e = this.host.hass;
@@ -17275,7 +17301,7 @@ var rh = class {
 			}
 		}
 	}
-}, ih = A`<ha-spinner size="small" aria-hidden="true"></ha-spinner>`, ah = o`
+}, ah = A`<ha-spinner size="small" aria-hidden="true"></ha-spinner>`, oh = o`
   :host {
     display: block;
     box-sizing: border-box;
@@ -17338,13 +17364,13 @@ var rh = class {
   .error {
     color: var(--error-color, #db4437);
   }
-`, oh = {
+`, sh = {
 	ok: "✓",
 	problem: "!",
 	unknown: "?",
 	off: "–",
 	not_set_up: "–"
-}, sh = class extends N {
+}, ch = class extends N {
 	static {
 		this.properties = {
 			hass: { attribute: !1 },
@@ -17354,7 +17380,7 @@ var rh = class {
 		};
 	}
 	constructor() {
-		super(), this.textsFor = "", this.feed = new rh(this), this.narrow = !1, this.open = /* @__PURE__ */ new Set(), this.texts = null;
+		super(), this.textsFor = "", this.feed = new ih(this), this.narrow = !1, this.open = /* @__PURE__ */ new Set(), this.texts = null;
 	}
 	willUpdate() {
 		xn(this.hass);
@@ -17385,7 +17411,7 @@ var rh = class {
 	render() {
 		let e = A`<h3>${this.t("dashboard.widget.alarms.title")}</h3>`, t = this.feed.state;
 		switch (t.kind) {
-			case "loading": return A`${e}<div class="waiting" role="status">${ih}<span>${this.t("panel.loading")}</span></div>`;
+			case "loading": return A`${e}<div class="waiting" role="status">${ah}<span>${this.t("panel.loading")}</span></div>`;
 			case "not_running": return A`${e}<p class="muted">${this.t("panel.not_running")}</p>`;
 			case "error": return A`${e}<p class="error" role="alert">${this.t("panel.error", { message: t.message })}</p>`;
 			case "ready": return A`${e}${this.content(t.view)}`;
@@ -17474,7 +17500,7 @@ var rh = class {
 	}
 	checkRow(e) {
 		return A`<li class="check" data-key=${e.key}>
-      <span class="mark ${e.state}" aria-hidden="true">${oh[e.state] ?? "?"}</span>
+      <span class="mark ${e.state}" aria-hidden="true">${sh[e.state] ?? "?"}</span>
       <span class="what">
         <span class="label">${this.t(`dashboard.widget.alarms.check_${e.key}`)}</span>
         <span class="muted small">${this.checkDetail(e)}</span>
@@ -17496,7 +17522,7 @@ var rh = class {
 		return r === "not_set_up" ? n === "control" ? this.t("status.monitoring") : this.t("dashboard.widget.alarms.not_set_up") : r === "unknown" ? this.t("checks.not_known") : n === "link" ? r === "ok" ? this.t("dashboard.widget.alarms.link_ok") : [this.t("dashboard.widget.alarms.link_lost"), t(i)].filter(Boolean).join(": ") : r === "problem" && i.length ? t(i) : n === "signals" && r === "ok" ? this.t("dashboard.widget.alarms.signals_ok") : n === "boiler_fault" && r === "ok" ? this.t("dashboard.widget.alarms.boiler_fault_ok") : this.t(`dashboard.widget.alarms.state_${r}`);
 	}
 	static {
-		this.styles = [ah, o`
+		this.styles = [oh, o`
       .summary {
         display: flex;
         align-items: center;
@@ -17621,7 +17647,7 @@ var rh = class {
       }
     `];
 	}
-}, ch = class extends Am {
+}, lh = class extends jm {
 	waitingHeading() {
 		return "";
 	}
@@ -17629,17 +17655,17 @@ var rh = class {
 		if (this.load.kind !== "loading") return super.render();
 		let e = this.waitingHeading();
 		return A`${e ? A`<h3>${e}</h3>` : M}
-      <div class="waiting" role="status">${ih}<span>${this.t("panel.loading")}</span></div>`;
+      <div class="waiting" role="status">${ah}<span>${this.t("panel.loading")}</span></div>`;
 	}
 	static {
 		this.styles = o`
-    ${Am.styles}
-    ${ah}
+    ${jm.styles}
+    ${oh}
   `;
 	}
 };
-function lh(e) {
-	let { installation: t, states: n, language: r, t: i } = e, a = n[t.entities.demand_count ?? ""]?.attributes.calling_zones, o = Array.isArray(a) ? new Set(a.filter((e) => typeof e == "string")) : null, s = t.room_names ?? {}, c = e.past === !0 ? /* @__PURE__ */ new Set() : Ys(t, n), l = qn(n[t.entities.control_state ?? ""]), u = uh(e);
+function uh(e) {
+	let { installation: t, states: n, language: r, t: i } = e, a = n[t.entities.demand_count ?? ""]?.attributes.calling_zones, o = Array.isArray(a) ? new Set(a.filter((e) => typeof e == "string")) : null, s = t.room_names ?? {}, c = e.past === !0 ? /* @__PURE__ */ new Set() : Ys(t, n), l = qn(n[t.entities.control_state ?? ""]), u = dh(e);
 	return ju(e).circuits.map((e) => {
 		let a = t.circuits.find((t) => t.id === e.id), d = a?.zones ?? [], f = /* @__PURE__ */ new Map(), p = /* @__PURE__ */ new Set();
 		for (let e of d) {
@@ -17697,22 +17723,22 @@ function lh(e) {
 		};
 	});
 }
-function uh(e) {
+function dh(e) {
 	let t = e.installation.curve, n = (e) => typeof e == "number" && Number.isFinite(e);
 	return !t || !n(t.slope) || !n(t.shift) ? null : e.t("mixing.main_curve", {
 		slope: G(t.slope, e.language, 2),
 		shift: jn(t.shift, e.language, 1)
 	});
 }
-var dh = class extends ch {
+var fh = class extends lh {
 	static {
 		this.properties = {
-			...ch.properties,
+			...lh.properties,
 			texts: { state: !0 }
 		};
 	}
 	constructor() {
-		super(), this.textsFor = "", this.feed = new rh(this), this.texts = null;
+		super(), this.textsFor = "", this.feed = new ih(this), this.texts = null;
 	}
 	willUpdate() {
 		super.willUpdate();
@@ -17861,7 +17887,7 @@ var dh = class extends ch {
 			t: (e, t) => this.t(e, t),
 			stateText: (e) => t.formatEntityState?.(e) ?? e.state,
 			callReasonText: (e) => X(this.texts, "binary_sensor", "boiler_called", `state_attributes.call_reason.state.${e}`, "")
-		}, { status: r, tiles: i } = ul(n), a = e.entities, o = Xm(this.entity(a.control_setpoint), this.entity(a.control_state), H(this.entity(a.curve_water_now))), s = o ? Zm(n.t, o, e.curve, this.userLanguage, (e) => X(this.texts, "sensor", "control_state", `state_attributes.reasons.state.${e}`, "")) : "", c = this.values(e, i, o), l = Math.ceil(Fd(Ou(e), 1).width), u = Math.min(eh, Math.max($m, l));
+		}, { status: r, tiles: i } = ul(n), a = e.entities, o = Zm(this.entity(a.control_setpoint), this.entity(a.control_state), H(this.entity(a.curve_water_now))), s = o ? Qm(n.t, o, e.curve, this.userLanguage, (e) => X(this.texts, "sensor", "control_state", `state_attributes.reasons.state.${e}`, "")) : "", c = this.values(e, i, o), l = Math.ceil(Fd(Ou(e), 1).width), u = Math.min(th, Math.max(eh, l));
 		return A`
       <h3>${this.t("dashboard.widget.boiler_now.title")}</h3>
       <div class="now" style=${`--sb-drawing: ${u}px`}>
@@ -17881,7 +17907,7 @@ var dh = class extends ch {
             <h4>${this.t("dashboard.widget.boiler_now.group_boiler")}</h4>
             <div class="status">
               <span class="flame ${r.heat}" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><path d=${Qm}></path></svg>
+                <svg viewBox="0 0 24 24"><path d=${$m}></path></svg>
               </span>
               <span class="words">
                 <strong>${il(r, (e) => this.t(e))}</strong>
@@ -17907,14 +17933,14 @@ var dh = class extends ch {
             ${this.pairs(c, ["outdoor", "rooms"])}
           </section>
           </div>
-          ${this.circuitsGroup(lh(n))}
+          ${this.circuitsGroup(uh(n))}
         </div>
       </div>
     `;
 	}
 	static {
 		this.styles = o`
-    ${ch.styles}
+    ${lh.styles}
     :host {
       container: sb-now / inline-size;
     }
@@ -18136,10 +18162,10 @@ var dh = class extends ch {
     }
   `;
 	}
-}, fh = [
-	[Wf, sh],
-	[Gf, dh],
-	[Kf, class extends ch {
+}, ph = [
+	[Gf, ch],
+	[Kf, fh],
+	[qf, class extends lh {
 		waitingHeading() {
 			return this.t("curve.title");
 		}
@@ -18152,7 +18178,7 @@ var dh = class extends ch {
     ></vtherm-smart-boiler-curve>`;
 		}
 	}],
-	[qf, class extends ch {
+	[Jf, class extends lh {
 		waitingHeading() {
 			return this.t("range.heading.last_24h");
 		}
@@ -18167,9 +18193,9 @@ var dh = class extends ch {
 		}
 	}]
 ];
-for (let [e, t] of fh) customElements.get(e) || customElements.define(e, t);
+for (let [e, t] of ph) customElements.get(e) || customElements.define(e, t);
 // src/panel.ts
-var ph = Om(import.meta.url), mh = "vtherm-smart-boiler-panel", hh = [
+var mh = km(import.meta.url), hh = "vtherm-smart-boiler-panel", gh = [
 	"overview",
 	"burner",
 	"use",
@@ -18177,11 +18203,11 @@ var ph = Om(import.meta.url), mh = "vtherm-smart-boiler-panel", hh = [
 	"journal",
 	"status"
 ];
-function gh(e) {
+function _h(e) {
 	let t = e.replace(/^#/, "");
-	return hh.includes(t) ? t : "overview";
+	return gh.includes(t) ? t : "overview";
 }
-var _h = class extends N {
+var vh = class extends N {
 	static {
 		this.properties = {
 			hass: { attribute: !1 },
@@ -18194,7 +18220,7 @@ var _h = class extends N {
 		};
 	}
 	constructor() {
-		super(), this.requested = !1, this.textsFor = "", this.retry = new B(this, () => this.hass?.connection), this.ownVersion = ph, this.narrow = !1, this.load = { kind: "loading" }, this.tab = gh(location.hash), this.texts = null, this.range = tt;
+		super(), this.requested = !1, this.textsFor = "", this.retry = new B(this, () => this.hass?.connection), this.ownVersion = mh, this.narrow = !1, this.load = { kind: "loading" }, this.tab = _h(location.hash), this.texts = null, this.range = tt;
 	}
 	pickRange(e) {
 		this.range = e;
@@ -18205,7 +18231,7 @@ var _h = class extends N {
 	async showMoment(e) {
 		this.choose("overview");
 		let { start: t, end: n } = ot(this.range, Date.now(), L(this.hass));
-		e >= t && e <= n || (this.range = tt), await this.updateComplete, this.renderRoot.querySelector(Mf)?.showMoment(e);
+		e >= t && e <= n || (this.range = tt), await this.updateComplete, this.renderRoot.querySelector(Nf)?.showMoment(e);
 	}
 	t(e, t) {
 		return P(this.hass?.language, e, t);
@@ -18322,7 +18348,7 @@ var _h = class extends N {
         <h1>${this.t("panel.title")}</h1>
       </header>
       <nav class="tabs" aria-label=${this.t("tabs.label")}>
-        ${hh.map((e) => A`<button
+        ${gh.map((e) => A`<button
             class="tab ${this.tab === e ? "on" : ""}"
             aria-current=${this.tab === e ? "page" : "false"}
             @click=${() => this.choose(e)}
@@ -18332,7 +18358,7 @@ var _h = class extends N {
       </nav>
       <main>
         ${this.retry.waiting ? A`<p class="note reconnecting">${this.t("panel.reconnecting")}</p>` : M}
-        ${this.load.kind === "ready" && km(this.ownVersion, this.load.installation.page_version) ? A`<p class="stale" role="status">
+        ${this.load.kind === "ready" && Am(this.ownVersion, this.load.installation.page_version) ? A`<p class="stale" role="status">
               ${this.t("panel.stale")}
               <button class="reload" @click=${() => location.reload()}>${this.t("panel.reload")}</button>
             </p>` : M}
@@ -18441,5 +18467,5 @@ var _h = class extends N {
   `;
 	}
 };
-customElements.get("vtherm-smart-boiler-panel") || customElements.define(mh, _h);
-export { mh as PANEL_TAG, _h as SmartBoilerPanel };
+customElements.get("vtherm-smart-boiler-panel") || customElements.define(hh, vh);
+export { hh as PANEL_TAG, vh as SmartBoilerPanel };
