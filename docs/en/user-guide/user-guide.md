@@ -3773,6 +3773,9 @@ something while the rooms get no heat, such as a controller that learns, read **
   do not know as "no heat, for another reason".
 - **One code at a time.** Where several holds stand at once, **Heating held** names the first of them in
   the table's order.
+- **The least pause ends early on Heating held:** it goes off one of VT's activation delays before the
+  end, so that VT's wait and the pause end together. Heat still waits to the end: until then the
+  attribute `may_start` is `false`.
 - **Let the user pick the entity:** its entity ID can be renamed. Its unique ID cannot: the config entry's
   ID with `_heating_held`, `_boiler_called` or `_no_heat` after it, of the integration
   `vtherm_smart_boiler`.

@@ -3898,6 +3898,9 @@ ciepła**.
   „nie ma ciepła z innego powodu”.
 - **Jeden kod naraz.** Gdy jednocześnie działa kilka wstrzymań, **Grzanie wstrzymane** podaje pierwsze
   z nich w kolejności z tabeli.
+- **Najkrótsza przerwa kończy się na czujniku wcześniej:** **Grzanie wstrzymane** wyłącza się na jedno
+  opóźnienie włączenia VT przed jej końcem, żeby czekanie VT i przerwa skończyły się razem. Ciepło
+  czeka do końca: do tej chwili atrybut `may_start` jest `false`.
 - **Pozwól użytkownikowi wskazać encję:** jej identyfikator można zmienić. Unikalnego identyfikatora
   zmienić się nie da: to identyfikator wpisu konfiguracji z końcówką `_heating_held`,
   `_boiler_called` albo `_no_heat`, z integracji `vtherm_smart_boiler`.
