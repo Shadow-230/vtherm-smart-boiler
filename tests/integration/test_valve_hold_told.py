@@ -431,7 +431,7 @@ async def test_the_rooms_tool_says_so_of_a_valve_being_closed_too(rig: Rig) -> N
     expose(rig.hass, ROOM)
     assert await held_open(rig) == {ROOM: True}
     await rig.advance(NOT_CLOSED_S)  # and where it does not close
-    assert await held_open(rig) == {ROOM: True}
+    assert await held_open(rig) == {ROOM: False}  # that is the alarm's from then on
 
 
 @pytest.mark.parametrize("value", [None, False, True])

@@ -1811,8 +1811,8 @@ class RoomsTool(ReadTool):
 
 def _hold_states(ask: Ask) -> dict[str, set[str]] | None:
     """W9: by room, what its valves with a note are now (``valve_writer.HeldValve.state``, or
-    "stuck", the alarm's: one that did not close); ``None`` where the writer cannot say. Never raises: the rest of the answer does not hang on
-    it."""
+    "stuck", the alarm's: one that did not close); ``None`` where the writer cannot say. Never
+    raises: the rest of the answer does not hang on it."""
     states: dict[str, set[str]] = {}
     try:
         for held in ask.coordinator.valve_writer.shown.valves:
