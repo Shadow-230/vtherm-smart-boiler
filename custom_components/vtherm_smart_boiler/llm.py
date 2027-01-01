@@ -2087,7 +2087,7 @@ def _called_alone(call: Mapping[str, Any] | None) -> dict[str, Any]:
 def _calls_alone(ask: Ask) -> dict[str, Mapping[str, Any]] | None:
     """I16.3: whether each room calls the boiler by itself, by room, as the thresholds tile tells
     it (``zones_call_view``: the answer yes, from, above, never or unknown, and the share of its
-    demand it calls from); ``None`` where the thresholds are not picked. Never raises."""
+    demand it calls from); ``None`` without control. Never raises."""
     try:
         picked = picked_vt_thresholds(ask.coordinator.config_entry.options)
         if picked is None:
