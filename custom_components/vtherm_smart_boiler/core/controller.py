@@ -1269,7 +1269,9 @@ def _mixed_ways(
     held: that valve opens once the boiler heats, but only where one of its rooms calls for the
     water now. With none, nothing would open it, and a start counted on it would only be stopped
     again. While VT has started none of its rooms — after a restart — nothing tells who calls: a
-    burn for the rooms that goes on (``heating``) then counts it as open (R6)."""
+    burn for the rooms that goes on (``heating``) then counts it as open (R6), until ``READ_ALL_S``
+    after VT last told one of them, or after the guard's first step: a room with a dead device is
+    never started."""
     if not config.mixing:
         return {}
     now = inputs.now
@@ -1285,7 +1287,10 @@ def _mixed_ways(
         if circuit.circuit_id not in inputs.mixing_closed:
             own = group_rooms(by_id[key], groups, rooms)
             not_told = bool(own) and not any(zone.started for zone in own)
-            if key in held or (heating and not_told):
+            told_at = [state.asked[zone.zone_id][0] for zone in own if zone.zone_id in state.asked]
+            since = max(told_at, default=state.guard.started_at)
+            waits = since is None or now - min(since, now) <= READ_ALL_S + _EPSILON
+            if key in held or (heating and not_told and waits):
                 way = RoomWay.OPEN
             elif any(zone.zone_id in callers for zone in own):
                 way = RoomWay.SHUT_IDLE
