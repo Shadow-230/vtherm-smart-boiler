@@ -49,7 +49,9 @@ rules, by ``docs/en/development/plans/plan-w61-enough-flow.md`` (the owner's yes
     a burn goes on for the wait, then stops. The rest stands as without a mark: an open marked
     valve is a way for the water (rule 6b), and for W9 (``open_sum``). Short of X where the sum
     without the marks, with every relay that is on in full, would reach it, the hold is theirs
-    alone (``small_rooms``; S2): judged after rule 7 and before rule 8.
+    alone (``small_rooms``; S2): judged after rule 7 and before rule 8. For that question only, a
+    relay of a marked room that asks is taken in full whether it is on or off (``_as_called``): VT
+    may call on through its off part, and without the mark the burn would go on through it.
 
 Pure: no Home Assistant import.
 """
@@ -402,6 +404,30 @@ def _total(
     return points
 
 
+def _named_by(rooms: Iterable[GuardRoom]) -> set[str]:
+    return {opening.device_id for room in rooms for opening in room.openings}
+
+
+def _unmarked(rooms: Sequence[GuardRoom]) -> set[str]:
+    """Rule 12: the devices a room of the boiler names whose mark does not count, or has none."""
+    return _named_by(room for room in rooms if not room.outside and not room.small)
+
+
+def _as_called(rooms: Sequence[GuardRoom], devices: _Devices) -> _Devices:
+    """Rule 12, whether heating could start without the marks: the devices, each relay of a marked
+    room that asks as if it were on, but for one an unmarked room names too: no mark caps that.
+    One that cannot be read, or that the water does not reach, still counts 0."""
+    asking = [room for room in rooms if room.small and not room.outside and room.asks]
+    called = _named_by(asking) - _unmarked(rooms)
+    return {
+        key: [
+            (replace(o, on=True) if key in called and o.relay and _readable(o) else o, passes)
+            for o, passes in seen
+        ]
+        for key, seen in devices.items()
+    }
+
+
 def _capped(
     rooms: Sequence[GuardRoom],
     devices: _Devices,
@@ -415,20 +441,12 @@ def _capped(
     purpose name counts whole, but lifts no cap: such a room never calls. With a marked device open
     — a relay from the moment it is on — and no unmarked one, the sum is 0."""
 
-    def named_by(small: bool) -> set[str]:
-        return {
-            opening.device_id
-            for room in rooms
-            if not room.outside and room.small is small
-            for opening in room.openings
-        }
-
     def part(device_ids: Collection[str], on_since: Mapping[str, float] | None) -> float:
         taken = {key: seen for key, seen in devices.items() if key in device_ids}
         return _total(taken, on_since, now, opening_time)
 
-    unmarked = named_by(False)
-    marked = named_by(True) - unmarked
+    unmarked = _unmarked(rooms)
+    marked = _named_by(room for room in rooms if room.small and not room.outside) - unmarked
     if part(marked, None) <= 0.0:
         return _total(devices, relays, now, opening_time)  # nothing to cap
     others = part(unmarked, relays)
@@ -507,11 +525,13 @@ def follow_guard(
     not_known = tuple(sorted(lost))
     relays = _relays_on(previous.relays_on, devices, now)
     # Each sum as the openings count now, and with every relay that is on counted in full.
-    with_no_mark = _total(devices, relays, now, opening_time)
-    in_full_no_mark = _total(devices, None, now, opening_time)
-    counted, in_full = with_no_mark, in_full_no_mark
+    counted = with_no_mark = _total(devices, relays, now, opening_time)
+    in_full = _total(devices, None, now, opening_time)
     small_rooms = tuple(sorted({room.room_id for room in rooms if room.small and not room.outside}))
+    by_marks_alone = False
     if small_rooms:
+        could_start = _total(_as_called(rooms, devices), None, now, opening_time)
+        by_marks_alone = could_start >= start - _EPSILON
         counted = _capped(rooms, devices, relays, now, opening_time)
         in_full = _capped(rooms, devices, None, now, opening_time)
     started_at = _kept(previous.started_at, now)
@@ -541,7 +561,7 @@ def follow_guard(
         status = GuardStatus.FREE
     elif in_full >= start - _EPSILON:
         status = GuardStatus.OPENING
-    elif small_rooms and in_full_no_mark >= start - _EPSILON:
+    elif by_marks_alone:
         status = GuardStatus.SMALL_ROOMS
     else:
         lock_rooms = tuple(sorted({room.room_id for room in rooms if locks_heating(room, lost)}))
