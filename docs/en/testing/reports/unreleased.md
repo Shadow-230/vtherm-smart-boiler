@@ -12,3 +12,21 @@ go on from O18 and L79. L79 is open: no scenario covers a lost mixed water senso
 that still reports open. Z8 waits: it needs the boiler's counts to have risen on exactly one earlier
 day, which the test instance has from about the evening of 2027-01-01 to 2027-01-04. The sub-tab
 Energy has not been seen with data there.
+
+## To repeat once the limit of open valves (W61, part one) is in `qas`
+
+The scenarios whose code, or what it watches, the limit touches, taken from the plan's "J4"
+(`docs/en/development/plans/plan-w61-enough-flow.md`): OC1 to OC6 (the outdoor cut-off beside a
+decider), E3, V3, V6 and V10 (VT's activation delay), V7 to V9 (the hold of VT's "off"), V2, V11, V13
+and D8 ("Gives no heat"), E5 and E6 (E6's rule "never off while VT's helper is on" holds only with
+these options off), E7 (a circuit run by other automation), MV1 to MV9 (the claims on the water and
+the valve's closing), R1, R14, R18 and R19, B3 and the crash scenarios. No scenario looks at the
+low-flow warning: its change (10 minutes once the flame is known out) is covered by the tests in
+process alone.
+
+The new scenarios VG1 to VG6 (the limit with relays and a gateway, a restart in a hold, the lock, the
+registration through VT's reload, the limit beside a mixing valve the plugin runs, a circuit's own
+way) are not written: they wait for VT 14 as a regular release and for two things the bench lacks, a
+VT that asks a decider (V14.1) and a way to make a relay unreadable (V14.2). Those with valves in
+percent wait for the bench's percent rooms as well. Nothing of the limit has been run on the test
+Home Assistant.
