@@ -308,6 +308,7 @@ READS: dict[tuple[str, str], str] = {
         "the restart indicator the user picked: whether it can be read now (W29)"
     ),
     ("llm.py", "_own_entity_exposed"): "the plugin's own config entries",
+    ("llm.py", "_valve_name"): "the name of a valve or relay the limit counts as shut (W61)",
     # I22.2: the hot-water request — "hot water active", the signal the user picks: its changes.
     ("hot_water_request.py", "HotWaterRequest._follow"): (
         "the hot-water signal the user picks: its changes"
