@@ -252,7 +252,7 @@ a room he marked. No new note; the others stay.
 ## The long hold's repair
 
 The issue `rooms_held_long` keeps its ID, its words and its hour, and never names a marked room, however long
-it waits. Near freezing, while the tick ignores the mark, the room is named after an hour, as any other.
+it waits. *(W67 replaced this: near freezing the room is not named either.)* Near freezing, while the tick ignores the mark, the room is named after an hour, as any other.
 
 Built first with a text of its own for marked rooms, after 12 hours; taken out on 2027-01-01 by the owner:
 "Smart Boiler is not responsible for steering the heating, we steer only the boiler". The reason of the
@@ -428,7 +428,7 @@ From the critic of the code (2027-01-01); the code and the documents follow thes
    a marked relay in its off part is `HELD`, as 30 + 30 would do.
 3. **The sum a user is shown,** `GuardState.told_pct`: with `HELD` and `LOCKED` the sum with no mark, as "together 0 %"
    beside an open valve would puzzle; else the sum that counts. Control acts on `sum_pct` alone.
-4. **No notice of a marked room's long wait,** except near freezing while its mark is ignored: after an
+4. **No notice of a marked room's long wait** *(W67 replaced the exception: near freezing none either)*, except near freezing while its mark is ignored: after an
    hour, as for any other (the owner, 2027-01-01; "The long hold's repair", above).
 5. **A start after a small room's wait is the other room's call,** not "the limit let go", whose advice (a
    longer wait, a lower sum) would be wrong: kinds of its own in the history, `small` and

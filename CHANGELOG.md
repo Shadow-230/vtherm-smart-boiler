@@ -23,7 +23,8 @@ are GitHub pre-releases.
   heating back, and a lock ends. VT or Zone Boiler Demand must still call: it is no protection from
   freezing. The boiler may get hot and start often with a valve only a few percent open, and
   between about 5 and 22 % no alarm comes. Untick rooms that are always cold or kept at frost
-  protection.
+  protection. A room that lifts the limits shows in the attribute `limits_lifted_by` of **Heating
+  held**, in the diagnostics (`limits_lifted_by` and `near_freezing`) and on the card **Open valves**.
 - **Keep the last valves open until the pump stops** (needs Versatile Thermostat 14, off by default,
   advanced level): the last valves stay open until the boiler's pump stops, 20 minutes after heating
   at most, and then the plugin closes them. Only valves VT regulates in percent can have it. If Home
@@ -55,8 +56,8 @@ are GitHub pre-releases.
 - **The assistants' tools**: they tell the limit of open valves whole: its status and problem, the
   rooms that lift the limits near freezing, and what keeps the low-flow alarm from coming. They tell
   too the valves a late command may have shut, when VT's activation delay ends, each room's two
-  settings and whether it is near freezing, and the plugin's open repairs, each with its title. They
-  only read, as before.
+  settings and whether it is near freezing, and the plugin's open repairs, each with its title. The
+  journal tool gives the cause of a hold's end in words, beside the code. They only read.
 
 ### Fixed
 
@@ -72,8 +73,6 @@ are GitHub pre-releases.
 - **Mild days not checked**: the boiler diagnosis now says what is missing and, while the house is
   measured, how far that has got, such as "13 of 21 heating days". Before, it always named the same
   three inputs, and some texts told you to enter the heat loss, which the plugin only measures.
-- **The journal's stop of a hold**: the assistants' journal tool tells why the limit of open valves
-  let go in words, beside the code. Before, it gave the raw code alone.
 
 ## [0.3.3] — 2027-01-01
 

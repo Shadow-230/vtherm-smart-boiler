@@ -1030,7 +1030,8 @@ Versatile Thermostat 14. Są w niej dwie listy, z polem wyboru przy każdym poko
   celowo. Formularz odrzuca listę, która nie zostawia żadnego innego takiego pokoju: grzanie nigdy by
   nie ruszyło.
 - **Nie respektuj limitów poniżej 7 °C** — druga lista, dla
-  [zamarzania](#blisko-zamarzania-kiedy-limity-nie-obowiązują).
+  [zamarzania](#blisko-zamarzania-kiedy-limity-nie-obowiązują). Nie oferuje też pokoju ustawionego jako
+  celowo poza kotłem: taki pokój nigdy nie zdejmuje limitów.
 
 Przy pierwszej konfiguracji Versatile Thermostat nie przekazał jeszcze swoich pokoi. Zakładka mówi to
 wtedy: otwórz ustawienia ponownie za chwilę. Zakładka jest taka sama na poziomie prostym i zaawansowanym.
@@ -1120,20 +1121,22 @@ kotła ani do zaworu.
 
 Pokój, któremu bliskie jest zamarznięcie, może zdjąć limity: **ani limit otwartych zaworów, ani
 oznaczenie „za mały na samodzielne grzanie” nie wstrzymuje wtedy grzania**. To wybór dla każdego pokoju,
-w **Pokoje i limity**, na liście **Nie respektuj limitów poniżej 7 °C** (liczby są w jednostce Home
+w zakładce **Pokoje i limity**, na liście **Nie respektuj limitów poniżej 7 °C** (liczby są w jednostce Home
 Assistanta).
 
-**Co robi ten przełącznik.** Limity nie obowiązują, gdy co najmniej jeden zaznaczony pokój:
+**Co robi ten przełącznik.** Limity nie obowiązują, gdy choć jeden zaznaczony pokój spełnia wszystkie trzy warunki:
 
 - jest blisko zamarzania: odczyt poniżej 7 °C, i tak zostaje, aż odczyt wyniesie 9 °C lub więcej. Równo
   7,0 °C nie jest poniżej. Dwa stopnie różnicy sprawiają, że limity nie włączają się i nie wyłączają
   z ostatnią cyfrą termometru;
 - **prosi o ciepło**: pokój wyłączony w VT, z otwartym oknem albo na swojej wartości zadanej nie dostaje
   wody, cokolwiek zrobi kocioł, więc zdjęcie limitów nikomu by nie pomogło;
-- ma **swój zawór nie na pewno zamknięty**. Zawór na 5 % lub mniej albo w położeniu zamkniętym według VT
+- **jego własny zawór nie jest na pewno zamknięty**. Zawór na 5 % lub mniej albo w położeniu zamkniętym według VT
   liczy się jako zamknięty. Zawór otwarty, zawór, którego nie da się odczytać, i przekaźnik włączony, który
   jeszcze się otwiera, liczą się jako droga dla wody. Za zaworem mieszającym zamkniętym dla bezpieczeństwa
-  takiej drogi nie ma. Dla pokoju bez drogi limity zostają, i blokada też.
+  takiej drogi nie ma. Dla pokoju bez drogi limity zostają, i blokada też. Przekaźnik włączony, który
+jeszcze się otwiera, też zdejmuje limity: start czeka wtedy, aż się otworzy, i samo to nie utrzymuje
+palenia.
 
 Wystarczy jeden taki pokój. Na początku wszystkie pokoje są zaznaczone, więc działa to od razu po
 zapisaniu blokady. Pokój, który dodasz później, jest zaznaczony.
@@ -1912,7 +1915,7 @@ odcięcia zewnętrznego wezwania przeciwmrozowe VT są wstrzymane tak samo
 
 Limit otwartych zaworów, gdy wybrana jest blokada, jest inny. Pokój blisko zamarzania, który prosi o
 ciepło, zdejmuje go, dopóki jego własny zawór nie jest na pewno zamknięty, a pokój jest zaznaczony w
-**Pokoje i limity**: wezwanie VT przechodzi wtedy przy zbyt mało otwartych zaworach. Ten przełącznik sam
+zakładce **Pokoje i limity**: wezwanie VT przechodzi wtedy przy zbyt mało otwartych zaworach. Ten przełącznik sam
 o ciepło nie woła. Pokój niezaznaczony albo z zaworem na pewno zamkniętym nie dostaje ciepła, dopóki suma
 jest za mała, a zawór, którego nie da się odczytać, blokuje dla niego grzanie
 ([Blisko zamarzania](#blisko-zamarzania-kiedy-limity-nie-obowiązują)).
@@ -4066,7 +4069,7 @@ zamarzania (`near_freezing`) oraz czy może sam uruchomić kocioł, tak jak mów
 samodzielne grzanie. `near_freezing` jest nieznane (`null`), gdy temperatura pokoju nie jest znana od
 godziny: może być zimny.
 
-Narzędzie Boiler settings podaje też stan limitu i sumę. Podaje dwie listy z **Pokoje i limity** pod ich
+Narzędzie Boiler settings podaje też stan limitu i sumę. Podaje dwie listy z zakładki **Pokoje i limity** pod ich
 nazwami: pokoje za małe na samodzielne grzanie i pokoje, w których limity obowiązują także blisko
 zamarzania, czyli pokoje odznaczone w **Nie respektuj limitów poniżej 7 °C**. Gdy VT jest starszy niż 14
 i nic nie jest zapisane, pomija limit, jego liczby i najkrótszą przerwę: tam ich nie oferuje.
@@ -5086,7 +5089,7 @@ Zgłoszenia w Naprawach dotyczące sterowania:
 | Zgłoszenie | Znaczenie i co zrobić |
 |---|---|
 | Grzanie zablokowane (2 warianty: nie da się odczytać zaworu albo przekaźnika, albo pokój nigdy nie podaje, jak otwarte są jego zawory) | limit otwartych zaworów wstrzymuje grzanie dla pokoju, który prosi, bo nie wiadomo, czy woda ma którędy płynąć. Wymienia pokoje, zawory, obiegi, sumę teraz i sumę potrzebną. Sprawdź baterię, łącze radiowe i samo urządzenie; ciepło wraca samo. Wyjściem jest **Wyłączyć limit otwartych zaworów?**, a to, z czego rezygnujesz, mówi jego strona; nie pomaga przy zaworach, które VT reguluje sam ([4.3](#blokada-nie-da-się-odczytać-zaworu)) |
-| Grzanie zablokowane, a w pokoju jest blisko zera (2 warianty, te same dwa) | to samo, przy pokoju blisko zera, który nie zdejmuje limitów (na przykład jest odznaczony w **Pokoje i limity**): działaj od razu, rury mogą zamarznąć. Otwórz zawór ręcznie, jeśli możesz ([Blisko zamarzania](#blisko-zamarzania-kiedy-limity-nie-obowiązują)) |
+| Grzanie zablokowane, a w pokoju jest blisko zera (2 warianty, te same dwa) | to samo, przy pokoju blisko zera, który nie zdejmuje limitów (na przykład jest odznaczony w zakładce **Pokoje i limity**): działaj od razu, rury mogą zamarznąć. Otwórz zawór ręcznie, jeśli możesz ([Blisko zamarzania](#blisko-zamarzania-kiedy-limity-nie-obowiązują)) |
 | Nie da się odczytać zaworu | zaworu albo przekaźnika nie da się odczytać od 10 minut, niezależnie od tego, czy jego pokój prosi o ciepło. Limit liczy go jako zamknięty, więc grzanie może ruszyć później, a gdy taki pokój woła sam, wcale. Gaśnie, gdy da się go odczytać |
 | Pokoje od godziny czekają na ciepło: za mało otwartych zaworów | od godziny limit wstrzymuje grzanie, a wymienione pokoje są o 1 K lub więcej poniżej wartości zadanej albo ich termometru nie można ufać. Najpierw zajmij się zaworem, którego nie da się odczytać; potem obniż sumę startu, daj pokojowi większe otwarcie w VT albo wybierz **Nie, tylko alarm** |
 | Zawór trzymany otwarty dla pompy kotła się nie zamknął | 10 minut po tym, jak wtyczka kazała zaworowi się zamknąć, odczyt nadal nie mówi, że jest zamknięty. Wtyczka próbuje dalej. Sprawdź zasilanie zaworu i jego łącze radiowe albo zamknij go ręcznie. Znika, gdy zawór się zamknie albo poruszy go VT ([4.3](#trzymaj-ostatnie-zawory-otwarte-do-zatrzymania-pompy)) |

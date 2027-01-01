@@ -980,7 +980,8 @@ once **Yes, hold heating and alarm** is saved, in **Control mode**: so it needs 
   the rooms that tell how far their valves are open, but for those outside the boiler on purpose. The
   form refuses a list that leaves no other such room: heating would never start.
 - **Ignore the limits below 7 °C** — the second list, for
-  [near freezing](#near-freezing-when-the-limits-do-not-hold).
+  [near freezing](#near-freezing-when-the-limits-do-not-hold). It does not offer a room set as outside
+  the boiler on purpose either: such a room never lifts the limits.
 
 In a first setup Versatile Thermostat has not handed over its rooms yet. The tab then says so: open
 the settings again a moment later. The tab is the same at the simple and the advanced level.
@@ -1072,7 +1073,7 @@ A room that is almost freezing may lift the limits: **neither the limit of open 
 "too small to heat alone" holds heating back then**. It is a choice for each room, in **Rooms and
 limits**, in the list **Ignore the limits below 7 °C** (the numbers are in Home Assistant's unit).
 
-**What the switch does.** The limits do not hold while at least one ticked room:
+**What the switch does.** The limits do not hold while at least one ticked room meets all three:
 
 - is near freezing: it reads below 7 °C, and stays so until it reads 9 °C or more. Exactly 7.0 °C is not
   below. The two degrees between keep the limits from coming and going with the thermometer's last
@@ -1082,7 +1083,8 @@ limits**, in the list **Ignore the limits below 7 °C** (the numbers are in Home
 - has **its own valve not surely shut**. A valve at 5 % or less, or at VT's closed position, counts as
   shut. A valve that is open, a valve that cannot be read, or a relay that is on and still opening
   counts as a way for the water. Behind a mixing valve that is closed for safety there is none. For a
-  room with no way the limits stay, and a lock stays too.
+  room with no way the limits stay, and a lock stays too. A relay that is on but still opening lifts the
+  limits too: a start then waits until it has opened, and that alone does not keep a burn going.
 
 One such room is enough. All rooms are ticked at first, so it works as soon as you save the hold. The
 lists do not decide for a room you add later: it is ticked.
