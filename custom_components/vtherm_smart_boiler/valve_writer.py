@@ -206,12 +206,13 @@ async def async_tell_left(hass: HomeAssistant, entry_id: str) -> None:
 
 
 def tell_left(hass: HomeAssistant, note: HoldNote, name: str | None = None) -> None:
-    """The repair for a valve the plugin held open and cannot make sure of any more, unless it
-    reads closed. It outlives the entry, and the user dismisses it (Home Assistant's own confirm
-    dialog). Two minutes later the valve is read again, and the repair goes where it reads closed
-    by then. ``name``: the valve's last known one, for one that is gone. Never raises."""
+    """The repair for a valve the plugin held open and cannot make sure of any more. Where it reads
+    closed, or is another room's now, there is nothing to tell, and one already up goes. It
+    outlives the entry, and the user dismisses it (Home Assistant's own confirm dialog). Two minutes
+    later the valve is read again, and the repair goes where it reads closed by then. ``name``: the
+    valve's last known one, for one that is gone. Never raises."""
     try:
-        if _reads(hass, note) is ValveReads.CLOSED:
+        if _reads(hass, note) is ValveReads.CLOSED or _is_another_rooms(hass, note):
             _take_back_left(hass, note.valve)
             return
         entity = valve_entity(hass, note.valve)
@@ -248,6 +249,18 @@ def tell_left(hass: HomeAssistant, note: HoldNote, name: str | None = None) -> N
         async_call_later(hass, LOOK_AGAIN_S, job)
     except Exception:  # what follows it, and the other valves, go on
         _LOGGER.exception("Could not tell that the valve %s may be left open", note.valve)
+
+
+def _is_another_rooms(hass: HomeAssistant, note: HoldNote) -> bool:
+    """Whether the noted room has given the valve up and another thermostat drives it now: VT moves
+    it there. Where that cannot be read, it is not."""
+    try:
+        return regulates_valve(hass, note.room_id, note.valve) is False and bool(
+            thermostats_naming(hass, note.valve) - {note.room_id}
+        )
+    except Exception:
+        _LOGGER.exception("Could not read which room has the valve %s now", note.valve)
+        return False
 
 
 def _take_back_left(hass: HomeAssistant, valve: str) -> None:
@@ -902,8 +915,7 @@ class ValveWriter:
     def _work_on(self, record: _Kept, now: float) -> None:
         note = record.note
         if self._regulated(note) is False:
-            # Another room's now: VT moves it there, and nothing is left to tell.
-            self._leave(record, tell=not self._naming(note.valve) - {note.room_id})
+            self._leave(record)
             return
         entity = valve_entity(self.hass, note.valve)
         record.name = entity.name or record.name
@@ -938,11 +950,10 @@ class ValveWriter:
                 self._tasks.add(task)
                 task.add_done_callback(self._tasks.discard)
 
-    def _leave(self, record: _Kept, *, tell: bool = True) -> None:
+    def _leave(self, record: _Kept) -> None:
         """The plugin can close this valve no more: VT does not regulate it there any longer, or
         Home Assistant has it no more. The note goes, and the user is told."""
-        if tell:
-            tell_left(self.hass, record.note, record.name)
+        tell_left(self.hass, record.note, record.name)
         del self._notes[record.note.valve]
         self._save_soon()
 
