@@ -91,14 +91,14 @@ def _no_mark_counts(
     rooms: Sequence[GuardRoom],
     marked: Collection[str],
     unread_ways: Sequence[str],
-    all_read: bool,
+    settled: bool,
 ) -> bool:
     """S3: no unmarked room is left to wait for — none that VT has started names a device and tells
-    its opening (one disabled in VT never asks again), nor, until the guard has read every device
-    once, is there one VT may start yet —, or the lock's own cause stands in the rest of the house.
+    its opening (one disabled in VT never asks again), nor, until things have ``settled`` after a
+    start, is there one VT may start yet —, or the lock's own cause stands in the rest of the house.
     By the user's list: a marked room near freezing is no other room to wait for."""
     others = [room for room in rooms if not room.outside and room.room_id not in marked]
-    if not any((room.tells and room.openings) if room.started else not all_read for room in others):
+    if not any((room.tells and room.openings) if room.started else not settled for room in others):
         return True
     lost = unread_devices(rooms)
     return bool(unread_ways) or any(locks_heating(room, lost) for room in others)
@@ -113,16 +113,17 @@ def follow_small_rooms(
     *,
     unread_ways: Sequence[str],
     max_age_s: float | None,
-    all_read: bool,
+    settled: bool,
 ) -> tuple[tuple[GuardRoom, ...], dict[str, FrostWatch]]:
     """The rooms with ``GuardRoom.small`` set where their mark counts at this step, and the watch of
     each marked room, for the next step (empty while a room near freezing may not heat alone).
 
     ``previous``: the watches of the step before; ``option``: the limit, with the marked rooms; the
     ``rooms`` and their ``zones`` as they read now, by ``max_age_s``; the circuits whose way cannot
-    be read (``unread_ways``); and whether the guard had read every device before this step
-    (``all_read``). The limit off or unusable, or no room marked: the rooms as given, and no watch.
-    The same ``now`` twice gives the same answer. Never raises."""
+    be read (``unread_ways``); and whether ``READ_ALL_S`` has passed since the guard's first step
+    (``settled``): until then an unmarked room VT has not started is one to wait for. The limit off
+    or unusable, or no room marked: the rooms as given, and no watch. The same ``now`` twice
+    gives the same answer. Never raises."""
     if option is None or not option_works(option) or not option.small_rooms:
         return tuple(rooms), {}
     marked = frozenset(option.small_rooms) - {room.room_id for room in rooms if room.outside}
@@ -133,6 +134,6 @@ def follow_small_rooms(
             before = previous.get(room_id, FrostWatch())
             watches[room_id] = _follow_frost(before, by_id.get(room_id), now, max_age_s)
     counting = marked - {room_id for room_id, watch in watches.items() if watch.near}
-    if _no_mark_counts(rooms, marked, unread_ways, all_read):
+    if _no_mark_counts(rooms, marked, unread_ways, settled):
         counting = frozenset()
     return tuple(replace(room, small=room.room_id in counting) for room in rooms), watches

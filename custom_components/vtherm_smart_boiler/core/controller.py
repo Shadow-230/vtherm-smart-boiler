@@ -1461,6 +1461,13 @@ def _follow_guard(
     )
 
 
+def _settled(state: ControlState, now: float) -> bool:
+    """Whether ``READ_ALL_S`` has passed since the guard's first step: VT starts a room later only
+    where one of its devices is dead, or the room is disabled."""
+    followed_from = state.guard.started_at
+    return followed_from is not None and now - min(followed_from, now) >= READ_ALL_S - _EPSILON
+
+
 def _judge_marks(
     state: ControlState,
     inputs: ControlInputs,
@@ -1479,7 +1486,7 @@ def _judge_marks(
         inputs.now,
         unread_ways=unread_ways,
         max_age_s=config.zone_max_age_s,
-        all_read=state.guard.all_read,
+        settled=_settled(state, inputs.now),
     )
 
 
@@ -1492,8 +1499,7 @@ def _rooms_valves(
     option, now = config.valve_guard, inputs.now
     if not config.hold_last_valves and (option is None or not option.on):
         return (), {}
-    followed_from = state.guard.started_at
-    settled = followed_from is not None and now - min(followed_from, now) >= READ_ALL_S - _EPSILON
+    settled = _settled(state, now)
     zones = {zone.zone_id: zone for zone in inputs.zones}
     ways = _mixed_ways(state, inputs, config, heating)
     asked: dict[str, tuple[float, bool]] = {}
