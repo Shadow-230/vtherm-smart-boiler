@@ -492,10 +492,10 @@ def test_a_burn_a_hold_ended_is_no_failed_ignition() -> None:
     boiler lost count; with none of its own left (two is the limit) no alarm."""
     burns = short_burns(12)
     stopped = {burns[k].burn.end for k in (0, 2, 3, 5, 6, 8, 11)}
-    alarm = unstable_ignition(burns, DAY, ended_by_hold=lambda end: end in stopped)
+    alarm = unstable_ignition(burns, DAY, ended_by_hold=lambda _start, end: end in stopped)
     assert alarm.value == 5
     assert alarm.active
-    everything = unstable_ignition(burns, DAY, ended_by_hold=lambda _end: True)
+    everything = unstable_ignition(burns, DAY, ended_by_hold=lambda _start, _end: True)
     assert everything.value == 0
     assert not everything.active
 
@@ -504,18 +504,18 @@ def test_without_the_question_or_with_none_ended_by_a_hold_the_count_is_as_befor
     burns = short_burns(12)
     assert unstable_ignition(burns, DAY).value == 12
     assert unstable_ignition(burns, DAY, ended_by_hold=None).value == 12
-    assert unstable_ignition(burns, DAY, ended_by_hold=lambda _end: False).value == 12
+    assert unstable_ignition(burns, DAY, ended_by_hold=lambda _start, _end: False).value == 12
 
 
 def test_the_history_answers_which_burns_a_hold_ended() -> None:
-    """With the history's own answer: a hold began 20 s before the sixth burn went out; it and the
-    one after it (the next ended 60 s later, within two minutes of the hold's start) are not
-    failed ignitions; the others are."""
+    """With the history's own answer: a hold began 10 s into the sixth burn, 20 s before it went
+    out; that one is no failed ignition. The next burn began after the hold had, so the hold
+    says nothing of its end (W61.13): the others count."""
     history = History()
     history.held = Series([(0.0, "none"), (310.0, "held"), (330.0, "none")])
     burns = short_burns(12)
     alarm = unstable_ignition(burns, DAY, ended_by_hold=history.ended_by_hold)
-    assert alarm.value == 10
+    assert alarm.value == 11
     assert alarm.active
     plain = unstable_ignition(burns, DAY, ended_by_hold=History().ended_by_hold)
     assert plain.value == 12
