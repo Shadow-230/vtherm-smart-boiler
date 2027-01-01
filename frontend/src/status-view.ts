@@ -52,6 +52,7 @@ import { profileZone, userLocale } from "./time";
 import type { HassEntity, HomeAssistant, Installation } from "./types";
 import { attributeCelsius, differenceFromShown, entityCelsius, temperatureUnit } from "./units";
 import { secondAlone, secondAloneText } from "./second-circuit";
+import { LOCK_ALARM, valveGuard, valveLockLines } from "./valves";
 import { waterSource, waterSourceNames, waterSourceText } from "./water-source";
 import { momentLabel } from "./why";
 
@@ -374,7 +375,11 @@ export class SmartBoilerStatus extends LitElement {
     // W32: which circuits, and whose water it was, where the house has more than one.
     const named = (attribute: string, value: string) =>
       `${entityText(this.texts, "binary_sensor", alarm.key, `state_attributes.${attribute}.name`, attribute)}: ${value}`;
-    const circuits = alarm.circuits && alarm.severity !== "clear" ? named("circuits", alarm.circuits.join(", ")) : "";
+    // W61: the lock's alarm names its circuits among its own lines (below), not here.
+    const circuits =
+      alarm.circuits && alarm.severity !== "clear" && alarm.key !== LOCK_ALARM
+        ? named("circuits", alarm.circuits.join(", "))
+        : "";
     const waterOf =
       alarm.waterOf && alarm.severity !== "clear"
         ? named(
@@ -390,7 +395,9 @@ export class SmartBoilerStatus extends LitElement {
         : "";
     // W21: which outdoor sensor is silent, and the rooms VT has cut so far.
     const silence = outdoorSilenceLines((k, v) => this.t(k, v), this.hass?.states ?? {}, alarm.key, alarm.entityId);
-    const detail = [circuits, waterOf, ...silence, reason, short, limit, cause].filter(Boolean).join(" · ");
+    // W61: the rooms without heat, the valves and the circuits the lock names.
+    const lock = valveLockLines((k, v) => this.t(k, v), this.hass?.states ?? {}, alarm.key, alarm.entityId);
+    const detail = [circuits, waterOf, ...silence, ...lock, reason, short, limit, cause].filter(Boolean).join(" · ");
     return html`<li>
       <button class="row action" @click=${() => this.moreInfo(alarm.entityId)}>
         <span class="mark ${alarm.severity}" aria-hidden="true">${ICONS[alarm.severity]}</span>
@@ -518,6 +525,44 @@ export class SmartBoilerStatus extends LitElement {
       <p>${this.t(`checks.cutoff_${word}`)}</p>
       ${facts.length ? html`<p class="muted small">${facts.join(" · ")}</p>` : nothing}
       <p class="muted small">${this.t("checks.cutoff_hint")}</p>
+    </section>`;
+  }
+
+  // ----------------------------------------------------------------------- the open valves
+
+  /** W61: the limit of open valves in words — holding heating off (too few valves open), locked (a
+   * valve cannot be read), not holding, held by the outdoor cut-off instead, or not known —, with
+   * the openings together now, the sums it starts from and stops below, how many valves cannot be
+   * read, and whether heating would start were VT to call. Nothing where the limit is off
+   * (`start_above` is no number); a figure the entity does not give is left out. */
+  private valvesCard(): TemplateResult | typeof nothing {
+    const guard = valveGuard(this.entity("heating_held"));
+    if (!guard) return nothing;
+    const word =
+      guard.held === false
+        ? "open"
+        : guard.held !== true
+          ? "unknown"
+          : guard.reason === "valves_too_closed"
+            ? "holding"
+            : guard.reason === "valves_not_known"
+              ? "locked"
+              : guard.reason === "outdoor_cutoff"
+                ? "cutoff"
+                : "unknown";
+    const percent = (value: number) => this.number(value, 0);
+    const facts = [
+      guard.sum == null ? "" : this.t("checks.valves_sum", { value: percent(guard.sum) }),
+      this.t("checks.valves_start", { value: percent(guard.start) }),
+      guard.stop == null ? "" : this.t("checks.valves_stop", { value: percent(guard.stop) }),
+      guard.notKnown == null ? "" : this.t("checks.valves_not_read", { count: percent(guard.notKnown) }),
+      guard.mayStart == null ? "" : this.t(guard.mayStart ? "checks.valves_would_start" : "checks.valves_would_not_start"),
+    ].filter(Boolean);
+    return html`<section class="card" data-card="valves">
+      <div class="head"><h3>${this.t("checks.valves_title")}</h3></div>
+      <p>${this.t(`checks.valves_${word}`)}</p>
+      <p class="muted small">${facts.join(" · ")}</p>
+      <p class="muted small">${this.t("checks.valves_hint")}</p>
     </section>`;
   }
 
@@ -865,7 +910,7 @@ export class SmartBoilerStatus extends LitElement {
       <div class="grid">
         ${this.diagnosisCard()} ${this.alarmsCard()} ${this.signalsCard()}
         ${this.waterSourceCard()} ${this.boilerSetpointCard()}
-        ${this.cutoffCard()}
+        ${this.cutoffCard()} ${this.valvesCard()}
         ${this.buildingCard()} ${this.lowestWaterCard()}
       </div>
       ${confirming

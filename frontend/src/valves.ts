@@ -129,6 +129,29 @@ export function valvesHeld(
   return out;
 }
 
+/** The alarm `alarm_valves_not_known`'s key. */
+export const LOCK_ALARM = "alarm_valves_not_known";
+
+/** Under the lock's alarm: the rooms without heat, the valves and the circuits that cannot be read,
+ * as the alarm's own entity names them — one line each, only while it is on; a part that is
+ * missing, empty or of the wrong type is left out, never guessed. Empty for any other alarm. */
+export function valveLockLines(
+  t: (key: string, values?: Record<string, string>) => string,
+  states: Record<string, HassEntity>,
+  key: string,
+  entityId: string | null | undefined,
+): string[] {
+  if (key !== LOCK_ALARM || !entityId) return [];
+  const lock = valveLock(states[entityId]);
+  if (!lock) return [];
+  const lines: [string, string[]][] = [
+    ["checks.valves_lock_rooms", lock.rooms],
+    ["checks.valves_lock_valves", lock.valves],
+    ["checks.valves_lock_circuits", lock.circuits],
+  ];
+  return lines.filter(([, names]) => names.length).map(([text, names]) => t(text, { names: names.join(", ") }));
+}
+
 /** The most names told in one sentence. */
 export const NAMES_SHOWN = 3;
 

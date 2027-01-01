@@ -41,6 +41,7 @@ import { DOMAIN, circuitsFound, entityText, outdoorSilenceLines, type Localize }
 import { profileZone, userLocale } from "./time";
 import type { HassEntity, HomeAssistant, Installation } from "./types";
 import { entityCelsius, followUnit } from "./units";
+import { valveLockLines } from "./valves";
 import { factLabel, factValue, momentLabel, splitFacts, type WhyWords } from "./why";
 
 const FLAME_PATH =
@@ -359,6 +360,8 @@ export class DashboardAlarms extends LitElement {
     const id = `why-${alarm.key}`;
     // W21: which outdoor sensor is silent and the rooms VT has cut so far, told without "Why?".
     const silence = outdoorSilenceLines((k, v) => this.t(k, v), this.hass?.states ?? {}, alarm.key, alarm.entity_id);
+    // W61: the rooms without heat, the valves and the circuits the lock names.
+    const lock = valveLockLines((k, v) => this.t(k, v), this.hass?.states ?? {}, alarm.key, alarm.entity_id);
     return html`<li class="alarm ${alarm.level}" data-key=${alarm.key}>
       <div class="line">
         <span class="mark ${alarm.level}" aria-hidden="true">!</span>
@@ -369,6 +372,7 @@ export class DashboardAlarms extends LitElement {
         </button>
       </div>
       ${silence.map((line) => html`<p class="found muted small">${line}</p>`)}
+      ${lock.map((line) => html`<p class="found muted small">${line}</p>`)}
       ${open ? this.whyPart(alarm, id) : nothing}
     </li>`;
   }
