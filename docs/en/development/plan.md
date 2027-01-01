@@ -48,7 +48,6 @@ numbers are the owner's of 2026-12-28.
 | Later | — | Water-side learning (the curve's shift first, then its slope), then the forecast for slow circuits | in `plan-0.3.md` |
 | Later | W21 | One "this zone gets heat now" signal for every zone algorithm, talked over with VT's and SmartPI's authors first (its first part, the outdoor sensor's warning, is done) | in `plan-0.3.md` |
 | Later | — | No monitoring mode for the whole plugin: an off or suggest-only choice per automatic feature | in `plan-0.3.md` |
-| Later | — | After Zone Boiler Demand's release (once VTherm Fine-Grained Demand): Smart Boiler brought in line with it (the texts on VT's thresholds; the "rooms cannot call" check already stops where it is set up) | in `plan-0.3.md` |
 | Later | B0 | A bench that compares versions of the control on the simulator, probably in a repository of its own; nothing built; waits for the owner's decisions (B0); holds nothing up | [`plan-b0-bench.md`](plans/plan-b0-bench.md) |
 | Later | — | Other switches (a valve entity as the heating's switch, relay commands beyond a switch), if a user asks | in `plan-0.3.md` |
 | Later | — | Room relations as a separate plugin, smaller than Smart Boiler (from `plan-i16-long-burn.md`) | in `plan-0.3.md` |
@@ -66,6 +65,7 @@ items went out again in each release after it.
 
 | Release | Code | What | Plan |
 |---|---|---|---|
+| Next release | — | Smart Boiler brought in line with Zone Boiler Demand: where it decides, the Overview's tile shows its answer, why and what its zones ask for, in place of VT's thresholds, and the line at the top of the Overview and "Boiler now" name it; the same in the AI assistants' status tool and the diagnostics; shown only, control never reads it | in `plan-0.3.md` |
 | Next release | W61 | Part one: the boiler starts only with enough valves open — a least sum of openings, one limit to start and a lower one to stop; a lock where a valve cannot be read, with its alarm and its way out; the sensor "Heating held"; Smart Boiler as Versatile Thermostat's decider; a room calls by VT 14's rule (W59 for the rooms whose valves VT regulates); a circuit's own way for the water; the low-flow warning after 10 minutes once the flame is known out; shown on the page, in the journal, in the assistants' tools and in the diagnostics; off by default. Works only with Versatile Thermostat 14; with the tested version 13 it is not offered | [`plan-w61-enough-flow.md`](plans/plan-w61-enough-flow.md) |
 | Next release | W4 | A least pause of the boiler after heating, 3 to 10 minutes, a fixed number the user sets, off by default (the owner, 2026-12-28); counted from the step that stops heating, never stopping a burn; offered where VT asks a decider (VT 14). The least burn (W2) was dropped (the owner, 2027-01-01) | in W61's plan |
 | Next release | W59 | One rule for every house: a room calls when VT says it heats, whatever the thermostat's type and the circuit; made in most places with W32, in the rest with W61's part one | in `plan-0.3.md` |

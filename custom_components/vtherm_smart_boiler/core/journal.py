@@ -70,6 +70,9 @@ and the end still is. A relay still opening is no hold. Entries kept before W61 
 were, and so do those kept before this rule, where a change of cause was an end and a start.
 The least pause after heating (W4) is never told — there may be dozens a day —, and a hold of the
 limit that goes on after one is told from there.
+
+W9 (R41): each valve held open until the boiler's pump stops — ``VALVE_HOLD`` as its hold begins and
+``VALVE_HOLD_END`` with the cause as it ends (``core.valve_hold.Cause``); the room as the subject.
 """
 
 from __future__ import annotations
@@ -169,6 +172,10 @@ class Kind(StrEnum):
     # one more ``VALVES_HELD`` with the new cause, dated when the cause changed, and no end.
     VALVES_HELD = "valves_held"
     VALVES_HELD_END = "valves_held_end"
+    # W9 (R41): a room's valve held open for the boiler's pump, and no longer — ``subject`` the
+    # room; an end's ``cause`` why (``core.valve_hold.Cause``).
+    VALVE_HOLD = "valve_hold"
+    VALVE_HOLD_END = "valve_hold_end"
 
 
 class ValvesCause(StrEnum):
@@ -874,6 +881,13 @@ def off_hold_moved(at: float, hold_s: float, previous_s: float, source: str) -> 
     """I26.2: the hold of VT's "off" moved at ``at`` to ``hold_s`` from ``previous_s``, in
     seconds, following ``source`` (``core.off_hold.HoldSource``: default, learned, minimum)."""
     return Entry(at, Kind.VT_OFF_HOLD, (source,), value=hold_s, previous=previous_s)
+
+
+def valve_hold(at: float, room_id: str, *, begun: bool, cause: str | None) -> Entry:
+    """W9: a valve of ``room_id`` held open from ``at``, or no longer, with the ``cause``."""
+    if begun:
+        return Entry(at, Kind.VALVE_HOLD, subject=room_id)
+    return Entry(at, Kind.VALVE_HOLD_END, subject=room_id, cause=cause)
 
 
 def lowest_water_found(at: float, lowest: float | None, asked: float | None) -> Entry:

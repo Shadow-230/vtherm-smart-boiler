@@ -47,7 +47,7 @@ describe("the boiler diagnosis's reasons", () => {
     const diagnosis = entity("sensor.verdict", "worth_a_look", {
       reasons: [
         { code: "start_loss_low", kind: "fine", value: 0.004, limit: 0.01 },
-        { code: "load_unknown", kind: "missing", value: null, limit: null, detail: "estimate_only" },
+        { code: "load_unknown", kind: "missing", value: null, limit: null, detail: "house_not_measured" },
         { code: "some_condensing", kind: "info", value: 0.7, limit: 0.5, upper: 0.9 },
         { code: "frequent_starts", kind: "problem", value: 4.2, limit: 3 },
         { code: "odd", kind: "something else" },
@@ -57,7 +57,7 @@ describe("the boiler diagnosis's reasons", () => {
     expect(diagnosisReasons(diagnosis)).toEqual([
       { code: "frequent_starts", kind: "problem", value: 4.2, limit: 3 },
       { code: "some_condensing", kind: "info", value: 0.7, limit: 0.5, upper: 0.9 },
-      { code: "load_unknown", kind: "missing", value: null, limit: null, detail: "estimate_only" },
+      { code: "load_unknown", kind: "missing", value: null, limit: null, detail: "house_not_measured" },
       { code: "start_loss_low", kind: "fine", value: 0.004, limit: 0.01 },
     ]);
   });

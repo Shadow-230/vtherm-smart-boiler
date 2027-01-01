@@ -41,7 +41,7 @@ import { DOMAIN, circuitsFound, entityText, outdoorSilenceLines, type Localize }
 import { profileZone, userLocale } from "./time";
 import type { HassEntity, HomeAssistant, Installation } from "./types";
 import { entityCelsius, followUnit } from "./units";
-import { valveLockLines } from "./valves";
+import { roomsHeldOpen, valveLockLines } from "./valves";
 import { factLabel, factValue, momentLabel, splitFacts, type WhyWords } from "./why";
 
 const FLAME_PATH =
@@ -635,7 +635,8 @@ export interface CircuitNow {
   fed: string;
   state: CircuitState;
   active: boolean;
-  rooms: { name: string; calls: boolean | null }[];
+  /** `heldOpen` (W9): no call, but a valve of it is held open for the boiler's pump; absent else. */
+  rooms: { name: string; calls: boolean | null; heldOpen?: true }[];
   /** I28.5: a mixing valve the plugin runs that needs the user's eye — closed for safety, not
    * closing, a write that failed — in words; absent otherwise. */
   warning?: string;
@@ -663,14 +664,18 @@ export function circuitsNow(inputs: LiveInputs): CircuitNow[] {
   const calling = states[installation.entities.demand_count ?? ""]?.attributes.calling_zones;
   const callingZones = Array.isArray(calling) ? new Set(calling.filter((z): z is string => typeof z === "string")) : null;
   const names = installation.room_names ?? {};
+  // W9: read only now — a past moment does not hold which valves were held open.
+  const heldRooms = inputs.past === true ? new Set<string>() : roomsHeldOpen(installation, states);
   const drives = mixingNow(states[installation.entities.control_state ?? ""]);
   const main = mainCurveWords(inputs);
   return schematicView(inputs).circuits.map((drawn) => {
     const circuit = installation.circuits.find((c) => c.id === drawn.id);
     const zones = circuit?.zones ?? [];
     const rooms = new Map<string, boolean | null>();
+    const held = new Set<string>();
     for (const zone of zones) {
       const name = names[zone.entity_id] ?? zone.entity_id;
+      if (heldRooms.has(zone.entity_id)) held.add(name);
       const calls = callingZones ? callingZones.has(zone.entity_id) : null;
       const before = rooms.get(name);
       rooms.set(name, before === true || calls === true ? true : (calls ?? before ?? null));
@@ -707,7 +712,12 @@ export function circuitsNow(inputs: LiveInputs): CircuitNow[] {
       fed,
       state: drawn.state,
       active: drawn.active,
-      rooms: [...rooms].map(([name, calls]) => ({ name, calls })),
+      // A room with another thermostat that calls, calls.
+      rooms: [...rooms].map(([name, calls]) => ({
+        name,
+        calls,
+        ...(held.has(name) && calls !== true ? { heldOpen: true as const } : {}),
+      })),
       ...(warning ? { warning } : {}),
       ...(figures ? { figures } : {}),
       ...(setting.water ? { setting: setting.water } : {}),
@@ -917,7 +927,9 @@ export class DashboardBoilerNow extends WidgetView {
                     (room) => html`<li class=${room.calls ? "calls" : ""}>
                       ${room.calls ? html`<span class="dot" aria-hidden="true"></span>` : nothing}${room.name}${room.calls
                         ? html`<span class="calls-word"> · ${this.t("dashboard.widget.boiler_now.room_calls")}</span>`
-                        : nothing}
+                        : room.heldOpen
+                          ? html`<span class="held-open"> · ${this.t("schematic.held_open")}</span>`
+                          : nothing}
                     </li>`,
                   )
                 : html`<li class="muted">${this.t("dashboard.widget.boiler_now.no_rooms")}</li>`}

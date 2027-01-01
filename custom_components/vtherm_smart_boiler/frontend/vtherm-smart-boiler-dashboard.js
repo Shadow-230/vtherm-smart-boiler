@@ -459,6 +459,7 @@ var de = {
 		room: {
 			title: "This room and the boiler",
 			calling: "Calls for heat now",
+			held_open: "No, held open for the pump",
 			counted: "Counted by VT's central boiler",
 			circuit: "Circuit",
 			water: "Water for this room",
@@ -567,6 +568,7 @@ var de = {
 		room: {
 			title: "Ten pokój i kocioł",
 			calling: "Woła o ciepło teraz",
+			held_open: "Nie, zawór otwarty dla pompy",
 			counted: "Liczony przez kocioł centralny VT",
 			circuit: "Obieg",
 			water: "Woda dla tego pokoju",

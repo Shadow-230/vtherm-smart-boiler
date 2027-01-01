@@ -2515,9 +2515,9 @@ instrukcji.
   minimalna to połowa obciążenia projektowego lub więcej albo kocioł szybko taktuje; „dobra
   kondensacja” zależy od paliwa; diagnoza z mniej niż 21 dni z ogrzewaniem jest wstępna (wartości
   i ich źródła: §7, wartości stałe; decyzja właściciela z 2026-11-30). Sprawdzenie obciążenia
-  liczy się tylko przy wpisanym albo pewnie zmierzonym modelu budynku (pewność co najmniej 0.5);
-  oszacowanie z domyślnych wartości orientacyjnych jest tak oznaczone i niczego nie rozstrzyga
-  (S-17). Wpisane obciążenie projektowe zawsze wygrywa ze zmierzonym, i teksty o tym mówią.
+  liczy się tylko wtedy, gdy straty ciepła i próg grzania są oba pewnie zmierzone (pewność co
+  najmniej 0.5): domyślna wartość orientacyjna niczego nie rozstrzyga (S-17), a o domu niczego się
+  nie wpisuje (I14.11). Do tego czasu diagnoza mówi, czego brakuje i jak daleko jest pomiar.
 - „W porządku” tylko przy co najmniej 3 z 4 zrobionych sprawdzeniach — 2 z 3 dla kotła
   niekondensacyjnego (tymczasowe); w innym razie „za mało danych”, z ich liczbą (S-32).
   Znaleziony problem daje „warto się przyjrzeć”, choćby sprawdzeń było mało.
@@ -2768,7 +2768,7 @@ było ogrzewanie.
   sterowanie trzyma kocioł przez zapis, §7), a sterowanie potem przywraca kocioł; opcje o tym mówią
   (tak jak zbudowano; K4 może to zawęzić do zapisów, które dotykają sterowania, Z4-08); 11 — ograniczona nauka obejmuje to, czego używa
   sterowanie, a model budynku zasila tylko monitor i jest widoczny i można go zresetować; 12 —
-  wpisane obciążenie projektowe zawsze wygrywa; 19 — wybór strefy przyjmuje tylko klimaty VT,
+  wpisane obciążenie projektowe zawsze wygrywa (do I14.11: odtąd o domu niczego się nie wpisuje); 19 — wybór strefy przyjmuje tylko klimaty VT,
   sprawdzane po stronie serwera (ostrzeżenie o strefach, których kocioł nie zasila, skreślono 2026-10-10, §9); 20 — diagnostyka działa dla wpisu z błędem konfiguracji.
 
 ## 12. Wydanie

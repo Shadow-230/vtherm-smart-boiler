@@ -438,6 +438,7 @@ export class SmartBoilerOverview extends LitElement {
             <vtherm-smart-boiler-vt-thresholds
               .hass=${this.hass}
               .installation=${this.installation}
+              .past=${this.isPast()}
             ></vtherm-smart-boiler-vt-thresholds>
           </section>`
         : nothing}

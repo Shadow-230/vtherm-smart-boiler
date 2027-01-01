@@ -107,7 +107,11 @@ ROWS: list[tuple[str, Any, Any]] = [
     ("window rule: within 30 min", critical_zone.WARMING_S, 1800.0),
     ("window rule: back within 0.3 K", critical_zone.BACK_K, 0.3),
     ("window rule: a reading a minute", critical_zone.READING_S, 60.0),
-    ("low-flow warning after 5 min", alarms.LOW_FLOW_HOLD_S, 300.0),
+    # The owner, 2027-01-01: 3 minutes while the burner burns, 5 from the flame going out (or with
+    # the flame never known), and 8 of the whole stretch at the latest.
+    ("low-flow warning after 3 min while the burner burns", alarms.LOW_FLOW_BURNING_S, 180.0),
+    ("low-flow warning after 5 min from the flame out", alarms.LOW_FLOW_HOLD_S, 300.0),
+    ("low-flow warning after 8 min at the latest", alarms.LOW_FLOW_LONGEST_S, 480.0),
     ("recognition period at most 10 min", zone_watch.RECOGNITION_S, 600.0),
     ("recognition grace 10 min", zone_watch.GRACE_S, 600.0),
     ("relay out of reach 5 min", relay.RELAY_UNREACHABLE_S, 300.0),
@@ -338,6 +342,8 @@ ROWS: list[tuple[str, Any, Any]] = [
     ("held valves: closed again", valve_hold.CLOSE_AGAIN_S, (60.0, 120.0, 300.0, 600.0)),
     ("held valves: then every 30 min", valve_hold.CLOSE_EVERY_S, 1800.0),
     ("held valves: the alarm after 10 min", valve_hold.STUCK_S, 600.0),
+    # 2027-01-01 (rule 6b): with every device read and shut it holds at 3 minutes, not at W.
+    ("valve guard: all shut holds after 3 min", valve_guard.SHUT_HOLD_S, 180.0),
 ]
 
 

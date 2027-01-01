@@ -83,6 +83,7 @@ from .config_flow import (
     page_fields,
     panel_fields,
     picked_vt_thresholds,
+    rooms_to_hold,
     section_shown,
     stored_curve,
 )
@@ -97,10 +98,12 @@ from .control_config import (
 )
 from .coordinator import gas_source
 from .core.alarms import AlarmKind
+from .core.boiler_call import CallReason
 from .core.building import MIN_FIT_DAYS, MIN_KNOWN_DAYS, MIN_OUTDOOR_SPREAD_K
 from .core.controller import ControlMode, circuit_group, fallback_setpoint
 from .core.curve import CURVE_BEND, slope_of
 from .core.day_starts import StartsMean, recent_starts
+from .core.diagnosis import LoadMissing
 from .core.installation import CircuitControl, DhwType, MixingDrive, MixingTarget
 from .core.journal import option_fields
 from .core.parameters import PARAMETER_DEFS, ParameterKey, Source
@@ -109,6 +112,7 @@ from .core.signature import Comparison, SignatureFit
 from .core.valve_guard import shown_sum
 from .core.water import WaterChoice
 from .core.water_source import MAIN_GROUP, WaterSource
+from .core.zone_boiler_demand import DemandNow
 from .entity import (
     code_text,
     cutoff_attributes,
@@ -128,7 +132,13 @@ from .sensor import (
     verdict_attributes,
 )
 from .units import shown_kind, shown_unit, system_unit, to_shown
-from .vtherm_link import read_vt_thresholds
+from .vtherm_link import (
+    any_handed_over,
+    holds_thermostats,
+    read_vt_thresholds,
+    read_zone_boiler_demand,
+    vt_holds_valves,
+)
 from .websocket_api import (
     NOT_RUNNING,
     PRESSURE_ALARMS,
@@ -573,7 +583,9 @@ class BoilerStatusTool(ReadTool):
         "low-flow alarm tells of a pump that pushes against shut valves): held, whether "
         "the plugin itself keeps the rooms' heat back now (true, false, or null, not known — "
         "never read null as false); reason (the least pause after heating, too few valves open, "
-        "a valve that cannot be read, or the outdoor cut-off); heat_wanted, whether anyone asks "
+        "a valve that cannot be read, the outdoor cut-off, or only_held_valves: Versatile "
+        "Thermostat would call for nothing but valves the plugin keeps open for the pump, so no "
+        "room goes without heat it wants); heat_wanted, whether anyone asks "
         "for the heat the hold keeps back (true, false, or null, not known); may_start, "
         "whether heating would start if VT called; the sum now (openings_sum), the sum a "
         "start needs (start_above) and the one it stops below (stop_below); the valves that "
@@ -596,6 +608,27 @@ class BoilerStatusTool(ReadTool):
         "no call would start the boiler (true, false, or null, not known "
         "— never read null as false); ends_at, when it ends (ISO time, null while it is not "
         "running). While it holds a call back the reason is least_pause. "
+        "hold_last_valves, in control, keeps the last open valves open after heating until the "
+        "boiler's pump stops, at most 20 minutes, and then closes them itself: on (whether the "
+        "setting is on); can_act (false: in this installation it never holds a valve, whatever "
+        "the setting; null: not known yet, Versatile Thermostat has told no room) with "
+        "cannot_act_because: vt_older_than_14 (or not loaded), bypass (a bypass or low-loss header "
+        "is ticked, so the water has a way), no_flame_signal (nothing tells that the boiler "
+        "heated), no_fitting_valve (no room with a valve that Versatile Thermostat regulates in "
+        "percent, straight from the boiler or behind a fixed valve); held_count and held, the "
+        "valves kept open now or being closed (room and valve null where not exposed), since "
+        "when, closing (told to close, not read closed yet) and did_not_close (10 minutes after "
+        "that: the radiator may stay warm). A room with a held valve does not call for heat, "
+        "though its valve is open. "
+        "zone_boiler_demand, in control, only where the plugin Zone Boiler Demand is set up (null: "
+        "it is not): it decides zone by zone whether the boiler heats, in place of Versatile "
+        "Thermostat's two thresholds: decides (false: it does not decide now, control or reason "
+        "says why, and the thresholds do, but with control taken another plugin does, and with "
+        "not_configured nobody may; null: it cannot be read), heat (its answer), reason (its own "
+        "code), and for its zones that call by power the watts they ask for together "
+        "(asked_power_w), from which they start the boiler (starts_from_w: Versatile "
+        "Thermostat's power threshold, null: off or not known) and below which their call ends "
+        "(ends_below_w); zones_counting, how many zones count. "
         "Use it for 'is the boiler heating?', 'why does control not run?', 'how hot is the "
         "water?', 'what is the pressure?'. "
         "null means not known now (not linked, or not reported lately); control null: the "
@@ -668,6 +701,7 @@ def _control(ask: Ask) -> dict[str, Any] | None:
     mode = status.mode.value
     no_heat = status.no_heat
     no_heat_reason = None if no_heat.reason is None else no_heat.reason.value
+    demand = read_zone_boiler_demand(ask.hass)
     return {
         "on": status.enabled,
         "state": mode,
@@ -687,9 +721,9 @@ def _control(ask: Ask) -> dict[str, Any] | None:
         ],
         "heat_call": status.boiler_called,
         "heat_call_reason": status.call_reason,
-        "heat_call_reason_text": ask.text(
-            "binary_sensor", "boiler_called", "call_reason", status.call_reason
-        ),
+        "heat_call_reason_text": _call_reason_text(ask, status.call_reason, demand),
+        # The owner, 2027-01-01: what Zone Boiler Demand says, where it is set up.
+        "zone_boiler_demand": _demand_told(demand),
         "rooms_calling": status.demand_count,
         # I12.9: "Gives no heat" — ``None`` while it cannot be told, control off included — and its
         # reason; W64: whether the boiler's own pauses count yet, ``None`` with the switch off and
@@ -708,6 +742,8 @@ def _control(ask: Ask) -> dict[str, Any] | None:
         "valve_guard": _valve_guard_now(ask, control),
         # W4: the least pause after heating, and whether it runs now.
         "least_pause": _least_pause_now(control),
+        # W9: the last valves held open until the boiler's pump stops, and those held now.
+        "hold_last_valves": _hold_last_valves_now(ask, control),
         "water_asked": ask.temperature(status.target),
         "water_confirmed": ask.temperature(status.confirmed_setpoint),
         "curve_water_now": ask.temperature(
@@ -728,6 +764,33 @@ def _control(ask: Ask) -> dict[str, Any] | None:
             "value": ask.temperature(status.setpoint_probe_value),
         },
         "boiler_lowest_water": ask.temperature(status.boiler_lowest_water),
+    }
+
+
+def _call_reason_text(ask: Ask, reason: str | None, demand: DemandNow | None) -> str | None:
+    """Why the boiler is not called, in words. Where Zone Boiler Demand decides and asks for no
+    heat, the page's sentence that names it, in place of VT's thresholds."""
+    if reason == CallReason.BELOW_THRESHOLD and demand is not None and demand.heat is False:
+        said = ask.page_text("status.stands_zone_boiler_demand")
+        if said is not None:
+            return said
+    return ask.text("binary_sensor", "boiler_called", "call_reason", reason)
+
+
+def _demand_told(demand: DemandNow | None) -> dict[str, Any] | None:
+    """What Zone Boiler Demand says of the boiler now; ``None`` where it is not set up. No zone is
+    named: only how many count."""
+    if demand is None:
+        return None
+    return {
+        "decides": demand.decides,
+        "heat": demand.heat,
+        "control": demand.control,
+        "reason": demand.reason,
+        "asked_power_w": demand.asked_w,
+        "starts_from_w": demand.start_w,
+        "ends_below_w": demand.end_w,
+        "zones_counting": demand.zones,
     }
 
 
@@ -828,7 +891,8 @@ def _valve_guard_now(ask: Ask, control: Any) -> dict[str, Any]:
     itself keeps the rooms' heat back now, whether or not VT calls — ``None`` while that is not
     known (before control's first step, after a failed one, while it waits for data), never
     false then — with its ``reason`` (the least pause after heating, too few valves open, a valve
-    that cannot be read, or the outdoor cut-off) and its text. ``may_start``: whether VT's call
+    that cannot be read, the outdoor cut-off, or only valves the plugin holds open for the pump
+    (W9) left to call) and its text. ``may_start``: whether VT's call
     would heat the rooms now (``None``: not known, or control does not set the heating). The sum
     of the openings, the sum a start needs and the one heating stops below are whole percent,
     ``None`` while the limit is off or not known. ``not_known``: the valves that cannot be read,
@@ -900,6 +964,55 @@ def _least_pause_now(control: Any) -> dict[str, Any]:
         "minutes": option.minutes if usable else None,
         "waits": (None if not status.held_known else until is not None) if usable else False,
         "ends_at": _moment(until) if usable else None,
+    }
+
+
+def _hold_last_valves_now(ask: Ask, control: Any) -> dict[str, Any]:
+    """W9: the last valves held open until the boiler's pump stops. ``on``: the setting;
+    ``can_act``: whether this installation lets it hold a valve, on or off — ``None`` while VT has
+    told no room —, and ``cannot_act_because`` with each thing that stands in its way;
+    ``held_count`` and ``held``: the valves held open now or still being closed, as "Valve held
+    open" shows them, a valve and its room each named only where that entity is exposed to the
+    assistant."""
+    coordinator = ask.coordinator
+    installation, link = coordinator.config.installation, coordinator.link
+    because = []
+    if not vt_holds_valves(ask.hass):
+        because.append("vt_older_than_14")
+    if installation.boiler.bypass:
+        because.append("bypass")
+    if (
+        Signal.FLAME not in coordinator.config.signals
+        and control.options.write_path is not WritePath.RELAY
+    ):
+        because.append("no_flame_signal")
+    rooms = link.openings([*link.rooms(), *sorted(installation.outside_zones)])
+    told = any(room.tells for room in rooms) or (
+        any_handed_over(ask.hass) and holds_thermostats(ask.hass)
+    )
+    fits = bool(rooms_to_hold(installation, rooms))
+    if told and not fits:
+        because.append("no_fitting_valve")
+    held = [valve for valve in control.status.held_valves.valves if valve.state != "left"]
+    return {
+        "on": control.options.loop.control.hold_last_valves,
+        "can_act": False if because else True if fits else None,
+        "cannot_act_because": because,
+        "held_count": len(held),
+        "held": [
+            {
+                "room": link.zone_name(valve.room_id)
+                if _exposed(ask.hass, ask.assistant, valve.room_id)
+                else None,
+                "valve": _valve_name(ask, valve.valve)
+                if _exposed(ask.hass, ask.assistant, valve.valve)
+                else None,
+                "since": _moment(valve.since),
+                "closing": valve.state == "closing",
+                "did_not_close": valve.stuck,
+            }
+            for valve in held
+        ],
     }
 
 
@@ -1089,6 +1202,8 @@ class JournalTool(ReadTool):
         "after it has held two minutes, and once more where its cause changes and the new one "
         "has stood two minutes; valves_held_end, once, with how long it held, duration_s; at "
         "most 24 a day are kept — this is the plugin's own limit, never 'VT does not call'), "
+        "a valve kept open for the boiler's pump (valve_hold) and the end of that with its cause "
+        "(valve_hold_end), the room named only where its thermostat is exposed, "
         "alarms raised, changed and cleared with their evidence, settings saved with each field "
         "they changed, before and after (an entity named only where it is exposed to this "
         "assistant; the MQTT topics only as changed). Use it for 'why did the boiler stop?', "
@@ -1140,6 +1255,8 @@ _ALARM_KINDS = frozenset({"alarm_on", "alarm_changed", "alarm_off"})
 _CUTOFF_KINDS = frozenset({"cutoff_start", "cutoff_end"})
 # W34: a measured building value reset, and the reset undone (``core.journal.Kind``).
 _BUILDING_KINDS = frozenset({"building_reset", "building_restored"})
+# W9: a valve held open for the boiler's pump, and its end, each about a room.
+_VALVE_HOLD_KINDS = frozenset({"valve_hold", "valve_hold_end"})
 # The journal's kinds whose value and the one before are a temperature (°C as kept) — the water,
 # or the outdoor value the cut-off acted on (W33, its threshold too) —, and the one whose are
 # seconds — the hold of VT's "off" (I26.2): never a temperature, whatever Home Assistant's unit.
@@ -1255,7 +1372,12 @@ def _entry(ask: Ask, stored: Mapping[str, Any]) -> dict[str, Any]:
             told["previous"] = previous
     if threshold is not None:
         told["threshold"] = threshold
-    if subject is not None:
+    if kind in _VALVE_HOLD_KINDS:
+        # W9: the subject is a room, which only an exposed thermostat may name.
+        if subject is not None and _exposed(ask.hass, ask.assistant, subject):
+            told["subject"] = subject
+            told["subject_name"] = ask.coordinator.link.zone_name(subject)
+    elif subject is not None:
         told["subject"] = subject
         if kind in _ALARM_KINDS:
             told["subject_name"] = ask.name("binary_sensor", subject)
@@ -1351,6 +1473,8 @@ def _verdict(ask: Ask) -> dict[str, Any]:
         told = {**reason, "text": ask.text("sensor", "verdict", "reasons", reason["code"])}
         if "detail" in reason:
             told["detail_text"] = ask.text("sensor", "verdict", "detail", reason["detail"])
+            if (measuring := _measuring(ask, reason["detail"])) is not None:
+                told["measuring"] = measuring
         if "cause" in reason:
             told["cause_text"] = ask.text("sensor", "verdict", "cause", reason["cause"])
         reasons.append(told)
@@ -1368,6 +1492,34 @@ def _verdict(ask: Ask) -> dict[str, Any]:
         "days_under_control": attributes["days_under_control"],
         "monitoring_since": attributes["monitoring_since"],
         "sizing": attributes["sizing"],
+    }
+
+
+# The details of the load check that wait for the house to be measured, with the values each waits
+# for (``LoadMissing``), as the page's card knows them.
+_HOUSE_WAITS: dict[str, tuple[ParameterKey, ...]] = {
+    LoadMissing.HOUSE: (ParameterKey.LOSS_COEFFICIENT, ParameterKey.HEATING_THRESHOLD),
+    LoadMissing.HEAT_LOSS: (ParameterKey.LOSS_COEFFICIENT,),
+    LoadMissing.HEATING_THRESHOLD: (ParameterKey.HEATING_THRESHOLD,),
+}
+
+
+def _measuring(ask: Ask, detail: str) -> dict[str, Any] | None:
+    """How far the measuring has got that the check of the mild days waits for, as the page's card
+    tells it: of two values the one with the fewer heating days. ``None`` where the check waits
+    for something else, or before the first analysis."""
+    early = {} if ask.data is None else ask.data.early
+    values = [early[key] for key in _HOUSE_WAITS.get(detail, ()) if key in early]
+    if not values:
+        return None
+    slowest = min(values, key=lambda value: value.days)
+    return {
+        "heating_days": slowest.days,
+        "heating_days_needed": MIN_KNOWN_DAYS,
+        "outdoor_spread": ask.difference(slowest.spread, 1),
+        "outdoor_spread_needed": ask.difference(MIN_OUTDOOR_SPREAD_K, 1),
+        "outdoor_spread_unit": shown_unit("K", ask.system),
+        "waits_for": slowest.waits_for.value,
     }
 
 
@@ -1763,8 +1915,9 @@ class SettingsTool(ReadTool):
         "unit, its default and whether it differs; source: "
         "yours (stored), default, or measured (the building's values). worked_out: values the "
         "plugin reads or works out, each with where it comes from (vt: Versatile Thermostat's "
-        "own settings; vt_off_hold_default, _learned, _minimum or _none: how long control holds "
-        "VT's off — the default, learned from how soon the rooms called again over the last "
+        "own settings, where vt_device_threshold is only a reserve if Zone Boiler Demand decides, "
+        "see the status tool; vt_off_hold_default, _learned, _minimum or _none: how long control "
+        "holds VT's off — the default, learned from how soon the rooms called again over the last "
         "week, the shortest, or none, followed at once; outdoor_cutoff_status and "
         "outdoor_cutoff_outdoor: the outdoor cut-off's status now — holding, below, "
         "no_live_reading, invalid or off — and the outdoor value it reads; "
@@ -1772,7 +1925,9 @@ class SettingsTool(ReadTool):
         "free, opening, held, locked, invalid or off — and the sum of the valves' openings in "
         "percent; least_pause_ends_at: when the least pause after heating ends, ISO time, none "
         "while it does not run). The setting control.valve_guard reads false for the low-flow "
-        "alarm only, true where the limit of open valves holds heating too. An entity is named "
+        "alarm only, true where the limit of open valves holds heating too; "
+        "control.hold_last_valves does something only where the status tool's "
+        "hold_last_valves says can_act. An entity is named "
         "only where it is "
         "exposed to this assistant; the MQTT "
         "top topic and node say only set or empty. Use it for 'how is the boiler set up?', "

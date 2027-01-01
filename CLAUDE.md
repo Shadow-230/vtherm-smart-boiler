@@ -515,12 +515,17 @@ Each topic lives only in its file; do not copy it here.
   whether it is loaded, the user's own devices VT names through `entry_infos` (the room
   thermometer, the window sensor; the rooms' valves and relays, for the low-flow warning, W62, and
   for the limit of open valves, which holds the boiler's heating: off by default, the owner's word of
-  2026-12-31 and 2027-01-01, W61 — read, never written; the outdoor sensor, for the warning that
+  2026-12-31 and 2027-01-01, W61 — read, never written, but for one thing: the closing VT asked for
+  and the plugin put off until the boiler's pump stops, W9, off by default, the owner's word of
+  2027-01-01; `valve_writer.py` is the only module that writes a room's valve, never wider than it
+  stands; the outdoor sensor, for the warning that
   it has gone silent only, never for control, the owner, 2026-12-28, W21), the helper VT's central
   boiler commands, and Home
   Assistant's registries (an entity's area, a relay's platform); and VT's two central-boiler thresholds from
   the number entities the user picks (I14.12), for the analyses and the advice only, never for
-  control (the owner's exception of 2026-12-01, `plan-i16-long-burn.md`). What the API lacks is asked of VT's author,
+  control (the owner's exception of 2026-12-01, `plan-i16-long-burn.md`); and another plugin's entity,
+  Zone Boiler Demand's heat call, found by its unique ID, shown on the page and told by the assistants'
+  tools and the diagnostics only, never for control (the owner, 2027-01-01). What the API lacks is asked of VT's author,
   not worked round (`docs/en/development/plans/plan-i12-vtherm-api.md`, second part). Nothing is kept
   that nothing uses.
 - Detect capabilities (`hasattr`, import in `try`); VT, `vtherm_api` and SmartPI change fast and
@@ -622,9 +627,14 @@ Each topic lives only in its file; do not copy it here.
   a plugin decided. Auto-TPI skips a cycle only where VT's boiler was on at no moment of the
   room's heating phase. In 14.0.0-beta1 a room whose valve VT regulates calls for the boiler only
   with the mode heat or cool, its head not off, the valve really open and a share above 0; up to 13.1.1
-  every active device counted. The same pre-releases ask a feature manager before each write of
-  such a valve (`async_before_valve_write`), which W9 is planned on
-  (`research/2026-12-31-plan-w61/vt14-facts.md`).
+  every active device counted. VT asks a feature manager before each write of
+  such a valve (`async_before_valve_write`) and tells it after (`async_after_valve_command`), 13.0.2
+  already: W9 is built on it. Answered "the plugin writes it", VT 14.0.0-beta1 leaves the valve as it
+  stands, remembers it as closed, counts the room as not calling and asks no more until it wants the
+  valve open; 13.0.2 goes on counting the open valve, so there W9 is not offered. A room switched off
+  writes nothing and asks nothing; a thermostat just started asks with the cause "startup" first; the
+  question is cancelled after 10 s (run on 14.0.0-beta1's own code, W9.1, 2027-01-01:
+  `tests/integration/test_vendor_valve_hook.py`; `research/2026-12-31-plan-w61/vt14-facts.md`).
   VT 12.0.0 needs `vtherm_api` 0.14.1 (released 2026-12-02) and Home Assistant 2026.10.4, removed
   the over_climate's "Follow underlying temp change" from its core (a plugin now), and announces
   that the core features already moved to plugins leave the core in early 2027 (auto-start/stop,

@@ -24,6 +24,11 @@ from .test_control import Rig, add_current_entry, options, set_up
 
 # The five keys of the ``control`` section (the plan's "The settings").
 SWITCH = "valve_guard"
+# The form's choice for the first key (2027-01-01: a choice of two, where it was a switch); what is
+# stored stays a bool, ``False`` for the first, ``True`` for the second.
+ALARM_ONLY = "alarm_only"
+HOLD_AND_ALARM = "hold_and_alarm"
+CHOICES = (ALARM_ONLY, HOLD_AND_ALARM)
 START = "valve_guard_start"
 STOP = "valve_guard_stop"
 OPENING = "valve_guard_opening_min"
@@ -39,6 +44,15 @@ OWN_WAY_ENTITY = "own_way_entity"
 
 # The placeholders "Control mode"'s description has without the guard: what the notes are not.
 OTHER_PLACEHOLDERS = {"waits", "cutoff_hint", "guide", "pause_min", "pause_max"}
+
+
+def choice(on: Any) -> Any:
+    """What the form answers for the limit where the test means ``on``: a bool becomes its choice
+    (``True``: hold and alarm, ``False``: alarm only); anything else is left as it is, so a test of
+    an answer that is neither passes it through."""
+    if isinstance(on, bool):
+        return HOLD_AND_ALARM if on else ALARM_ONLY
+    return on
 
 
 def asks_decider(monkeypatch: pytest.MonkeyPatch, answer: bool) -> None:
@@ -113,7 +127,10 @@ def abort_open(rig: Rig) -> None:
 async def try_mode(rig: Rig, *, save: bool = True, **answered: Any) -> Tried:
     """ "Control mode" answered with what it shows and ``answered`` — each field only once the form
     shows it, as a user fills in the fields a first answer reveals — and, where the form takes
-    it, "Save and finish". A refusal leaves nothing open."""
+    it, "Save and finish". A refusal leaves nothing open. The limit's own field is answered in the
+    form's words: a bool given for it is turned into its choice (``choice``)."""
+    if SWITCH in answered:
+        answered = {**answered, SWITCH: choice(answered[SWITCH])}
     manager = rig.hass.config_entries.options
     result = await open_mode(rig)
     try:

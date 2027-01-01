@@ -19,7 +19,7 @@ import type { HeatState, LiveInputs } from "./live";
 import { isMixing, mixingFor, mixingNow } from "./mixing";
 import { outdoorCutoff } from "./status";
 import type { CircuitInfo, HassEntity } from "./types";
-import { heatCallReason, valvesHeld, type ValvesHeld } from "./valves";
+import { heatCallReason, roomsHeldOpen, valvesHeld, type ValvesHeld } from "./valves";
 
 /** R1: on, off, not known, not picked. */
 export type Reading = "on" | "off" | "unknown" | "none";
@@ -44,6 +44,8 @@ export type CircuitState =
   | "no_room"
   | "rooms_unknown"
   | "heat_unknown"
+  // W9: no room on it calls, and the plugin holds a valve of one open for the boiler's pump.
+  | "held_open"
   | "none";
 
 /** W33: VT calls and the outdoor cut-off holds heating off (the Heat call's reason
@@ -61,10 +63,14 @@ export interface BranchesNow {
 
 export interface CircuitHeat {
   id: string;
-  /** R3's rules 1–5; "unknown" for every circuit while rooms are not known. */
+  /** R3's rules 1–5; "unknown" for every circuit while rooms are not known. W9: "open" too with a
+   * valve held open for the boiler's pump (`heldOpen`). */
   open: Open;
   /** R3's branches; a circuit of one kind: its kind's = `open`, the other "closed". */
   branches: BranchesNow;
+  /** W9: the branches open only for valves held for the boiler's pump: the water flows there, but
+   * no room takes heat. Only now, and only where there is one. */
+  heldOpen?: Record<Kind, boolean>;
   /** A mixing valve the plugin closed for safety that closes (R3 rule 1). */
   safetyClosed: boolean;
   state: CircuitState;
@@ -103,7 +109,8 @@ export interface BoilerNow {
    * few valves open, a valve that cannot be read, or a relay still opening (the Heat call's
    * reasons `valves_too_closed`, `valves_not_known`, `valves_opening`), with the figures the
    * states give (`valves.ts`). W4: the same field tells the least pause after heating (`least_pause`,
-   * no figures), the plugin's other hold. `null` for any other reason. */
+   * no figures), the plugin's other hold; W9: and that only valves held open for the pump would
+   * call (`only_held_valves`, no figures). `null` for any other reason. */
   valves: ValvesHeld | null;
   burner: Burner;
   valve: ValveSide;
@@ -489,17 +496,36 @@ export function boilerNow(inputs: LiveInputs, live: boolean): BoilerNow {
     return unknownRooms != null && !roomsOn(info).some((room) => unknownRooms.includes(room.id));
   }
 
+  // W9: a valve held open for the boiler's pump lets the water through, though its room calls no
+  // more. Only now, and with the rooms known; a room on two circuits is left out, as its valve may
+  // be on either.
+  const heldRooms = live && roomsKnown ? roomsHeldOpen(installation, inputs.states) : new Set<string>();
+  function withHeld(info: CircuitInfo, rooms: Rooms): Rooms & { heldOpen?: Record<Kind, boolean> } {
+    const held = rooms.safetyClosed ? [] : roomsOn(info).filter((room) => heldRooms.has(room.id) && !split(room));
+    const only = (kind: Kind) => rooms.branches[kind] !== "open" && held.some((room) => room.kind === kind);
+    const heldOpen = { radiator: only("radiator"), floor: only("floor") };
+    if (!heldOpen.radiator && !heldOpen.floor) return rooms;
+    const branch = (kind: Kind): Open => (heldOpen[kind] ? "open" : rooms.branches[kind]);
+    return { ...rooms, open: "open", branches: { radiator: branch("radiator"), floor: branch("floor") }, heldOpen };
+  }
+
   const seen = new Set<string>();
   const circuits: CircuitHeat[] = [];
   for (const info of infos) {
     if (seen.has(info.id)) continue;
     seen.add(info.id);
-    const rooms = roomsOf(info);
-    const state = circuitStateOf(burner, valve, pump, rooms.open, roomsKnown);
+    const called = roomsOf(info);
+    const rooms = withHeld(info, called);
+    // By the rooms that call; where none does, a valve held open says why its circuit is open.
+    const state =
+      rooms.heldOpen && called.open === "closed"
+        ? "held_open"
+        : circuitStateOf(burner, valve, pump, called.open, roomsKnown);
     circuits.push({
       id: info.id,
       open: rooms.open,
       branches: rooms.branches,
+      ...(rooms.heldOpen ? { heldOpen: rooms.heldOpen } : {}),
       safetyClosed: rooms.safetyClosed,
       state,
       heated: state === "heat",
