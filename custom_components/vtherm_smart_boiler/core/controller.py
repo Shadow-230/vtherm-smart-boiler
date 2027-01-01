@@ -610,6 +610,8 @@ class ControlInputs:
     # recognition period runs. ``target_ready``: the write target can take it — until it can,
     # nothing is written.
     restored_command: BoilerCommand | None = None
+    # W61 (R6): whether the rooms were heated under it; ``None``: not known, its heating decides.
+    restored_rooms: bool | None = None
     target_ready: bool = True
     # Boiler protection (Y1): the boiler has reported its own fault that stops it for five
     # minutes — the control unit holds it on its clock; an unknown fault counts as none.
@@ -1190,11 +1192,15 @@ def _passing_now(inputs: ControlInputs, config: ControlConfig) -> CircuitsPassin
 
 def _heated_rooms(state: ControlState, inputs: ControlInputs) -> bool:
     """Whether a burn for the rooms runs as the step begins: the last step heated them, or a restart
-    gives its "heat" again, so that one goes on between the two sums (R6)."""
+    gives that burn again, so that it goes on between the two sums (R6). What was stored with the
+    command says whether it was for the rooms: a second circuit may heat alone with the boiler's
+    own heating off, and a circuit that passes the guard heats no room (R8)."""
     if state.controlling:
         return state.heats_rooms
     restored = inputs.restored_command
-    return restored is not None and restored.ch_enable
+    if restored is None:
+        return False
+    return restored.ch_enable if inputs.restored_rooms is None else inputs.restored_rooms
 
 
 def _follow_guard(
@@ -1407,7 +1413,8 @@ def _nothing_new(
     decision follows."""
     now, demand = inputs.now, calls.demand
     if recognition:
-        return _keep_under_guard(state, now, _held(state, inputs), calls)
+        heated = _heated_rooms(state, inputs)
+        return _keep_under_guard(state, now, _held(state, inputs), calls, heated)
     if inputs.restored_command is not None and not state.controlling and not inputs.target_ready:
         # The recognition period ended while the restored command still waited for its write
         # target: nothing new this step — the owed hand-back goes first; the next step
@@ -1420,25 +1427,28 @@ def _nothing_new(
 
 
 def _keep_under_guard(
-    state: ControlState, now: float, held: BoilerCommand | None, calls: _Calls
+    state: ControlState,
+    now: float,
+    held: BoilerCommand | None,
+    calls: _Calls,
+    heated: bool,
 ) -> tuple[ControlState, ControlDecision]:
     """The recognition period with the guard of open valves (W61): a "heat" kept goes on until the
     valves are too closed or locked — one that was for a circuit that passes alone, until the guard
     holds at all —, and beyond only for a circuit that passes, while it asks. Then it is "off", as
     for a fault, and stays off to the period's end. The guard is named where it turned a "heat"
-    off, and else as in the heating decision (``_heat_wanted``)."""
-    passing_only = (
-        held is not None and held.ch_enable and state.controlling and not state.heats_rooms
-    )
+    off, and else as in the heating decision (``_heat_wanted``). ``heated``: what is kept heated
+    the rooms (``_heated_rooms``)."""
+    passing_only = held is not None and held.ch_enable and not heated
     stops = calls.guard in GUARD_STOPS or (passing_only and calls.guard is GuardStatus.OPENING)
     if held is None or not stops:
-        return _keep(state, now, held)
+        return _keep(state, now, held, heated=heated)
     if held.ch_enable and calls.passing:
         return _keep(state, now, held, because=Reason.CIRCUIT_ASKS)
     because = _GUARD_REASON[calls.guard]
     turned_off = (
         held.ch_enable
-        or state.heats_rooms
+        or heated
         or not _HOLD_REASONS.isdisjoint(state.reasons)
         or _heat_wanted(calls)
     )
@@ -1448,12 +1458,18 @@ def _keep_under_guard(
 
 
 def _keep(
-    state: ControlState, now: float, held: BoilerCommand | None, *, because: Reason | None = None
+    state: ControlState,
+    now: float,
+    held: BoilerCommand | None,
+    *,
+    heated: bool = False,
+    because: Reason | None = None,
 ) -> tuple[ControlState, ControlDecision]:
     """The recognition period: nothing new is decided. The command held before goes on, with
-    its keep-alives; without one nothing is written. ``because``: what comes before that, the
-    rooms' heat ended by it — the boiler's own fault (Y1) and the guard of open valves (W61), the
-    command given as "off", or a circuit that passes the guard, for which alone "heat" goes on."""
+    its keep-alives; without one nothing is written. ``heated``: it heated the rooms.
+    ``because``: what comes before that, the rooms' heat ended by it — the boiler's own fault (Y1)
+    and the guard of open valves (W61), the command given as "off", or a circuit that passes the
+    guard, for which alone "heat" goes on."""
     fault = because is Reason.BOILER_FAULT
     reasons: tuple[Reason, ...] = (Reason.ZONES_RECOGNITION,)
     if because is not None:
@@ -1465,7 +1481,6 @@ def _keep(
     if fault:
         mode = ControlMode.BOILER_FAULT
     target = state.target if state.controlling else held.setpoint
-    heats_rooms = state.heats_rooms if state.controlling else held.ch_enable
     kept = replace(
         state,
         mode=mode,
@@ -1474,7 +1489,7 @@ def _keep(
         target=target,
         reasons=reasons,
         last_step_at=now,
-        heats_rooms=because is None and heats_rooms,
+        heats_rooms=because is None and heated,
     )
     return kept, ControlDecision(mode, held, reasons=reasons, target=target)
 

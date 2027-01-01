@@ -1542,6 +1542,7 @@ class ControlUnit:
         # was taken with, as the last run stored them; and whether the boiler link has reported
         # since the start (a restore waits for it without declaring a loss, X2).
         self._restore_command: BoilerCommand | None = None
+        self._restore_rooms: bool | None = None  # W61: whether it heated the rooms
         self._restore_pending = False
         self._taken_with: object = None
         self._link_seen = False
@@ -2194,6 +2195,7 @@ class ControlUnit:
                 self._stopped_by_blocker = True  # the session carried over, ended by a blocker
             return
         self._restore_command = BoilerCommand(command.heating, self._within_limits(command))
+        self._restore_rooms = command.rooms
         self._restore_pending = True
         if carry is not None and carried:
             self._restore_carry = (carry.t0, carry.window_s)
@@ -5480,6 +5482,7 @@ class ControlUnit:
             # not reported since the start: no loss is declared meanwhile (X2).
             link_unreported=restoring and not self._link_seen,
             restored_command=self._restore_command if restoring else None,
+            restored_rooms=self._restore_rooms if restoring else None,
             target_ready=self._target_ready(),
             read_back_known=self._read_back_known(),
             flame=snapshot.flag(Signal.FLAME, coordinator.max_age(Signal.FLAME)),
@@ -5741,10 +5744,18 @@ class ControlUnit:
         """The last command after a write went through: heating on/off as commanded and the
         setpoint as written. What did not get through keeps its earlier value; a heating state
         never known is not stored. A probe's value is no command (W32): the request stands, as the
-        guard keeps it. Stored at once when it matters (``remember_command``)."""
-        if not (setpoint_ok or heating_ok):
-            return
+        guard keeps it. Stored at once when it matters (``remember_command``), and with no write
+        where the rooms alone began or ceased to be heated (W61)."""
         previous = self._last_command
+        if not (setpoint_ok or heating_ok):
+            if previous is None:
+                return
+            rooms = self._rooms_heated(out, previous.heating)
+            if not out.blocked and rooms != previous.rooms:
+                self._last_command = replace(previous, rooms=rooms)
+                self._command_stored = self._last_command
+                await self._coordinator.async_save_control_now()
+            return
         if setpoint_ok and out.setpoint is not None:
             probing = out.setpoint.kind is WriteKind.PROBE
             setpoint: float | None = (
@@ -5760,11 +5771,22 @@ class ControlUnit:
             heating = None if previous is None else previous.heating  # its write failed
         if heating is None:
             return
-        command, save_now = remember_command(self._command_stored, heating, setpoint, now)
+        command, save_now = remember_command(
+            self._command_stored, heating, setpoint, now, self._rooms_heated(out, heating)
+        )
         self._last_command = command
         if save_now:
             self._command_stored = command
             await self._coordinator.async_save_control_now()
+
+    def _rooms_heated(self, out: LoopOutput, heating: bool) -> bool | None:
+        """W61 (R6): whether the rooms are heated by the command the boiler has (``heating``), as
+        this step decided it; as last remembered where the step gave none, or one that did not get
+        through."""
+        command = out.decision.command
+        if command is not None and command.ch_enable == heating:
+            return self._session.loop.control.heats_rooms
+        return None if self._last_command is None else self._last_command.rooms
 
     async def _async_write(
         self, kind: str, write: Callable[[], Awaitable[None]], now: float, action: WriteAction
@@ -6963,7 +6985,9 @@ class ControlUnit:
             save = True
         last = self._last_command
         if last is None or last.heating != written:
-            command, save_now = remember_command(self._command_stored, written, None, now)
+            command, save_now = remember_command(
+                self._command_stored, written, None, now, self._rooms_heated(out, written)
+            )
             self._last_command = command
             if save_now:
                 self._command_stored = command

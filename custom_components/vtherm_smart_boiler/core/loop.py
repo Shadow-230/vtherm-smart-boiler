@@ -530,14 +530,21 @@ class LastCommand:
     """The last command given to the boiler: heating on/off as commanded and the setpoint as
     written (after the ramp; ``None`` before one got through), with when it was written. Kept
     across a restart so the next start can give it again (decision 3) or, for a relay, its
-    state."""
+    state. ``rooms`` (W61, R6): whether the rooms were heated then
+    (``ControlState.heats_rooms``); ``None`` where an earlier version stored it."""
 
     heating: bool
     setpoint: float | None
     at: float
+    rooms: bool | None = None
 
     def as_dict(self) -> dict[str, bool | float | None]:
-        return {"heating": self.heating, "setpoint": self.setpoint, "at": self.at}
+        return {
+            "heating": self.heating,
+            "setpoint": self.setpoint,
+            "at": self.at,
+            "rooms": self.rooms,
+        }
 
 
 def _finite(raw: object) -> float:
@@ -547,27 +554,35 @@ def _finite(raw: object) -> float:
 
 
 def parse_last_command(raw: object) -> LastCommand:
-    """A stored last command; anything else raises ``ValueError`` or ``TypeError``."""
+    """A stored last command; anything else raises ``ValueError`` or ``TypeError`` — but a
+    ``rooms`` that is no flag, which reads as not known."""
     if not isinstance(raw, Mapping):
         raise TypeError("the last command is not a mapping")
     heating = raw.get("heating")
     if not isinstance(heating, bool):
         raise ValueError(f"heating is not a flag: {heating!r}")
-    setpoint = raw.get("setpoint")
+    setpoint, rooms = raw.get("setpoint"), raw.get("rooms")
     return LastCommand(
-        heating, None if setpoint is None else _finite(setpoint), _finite(raw.get("at"))
+        heating,
+        None if setpoint is None else _finite(setpoint),
+        _finite(raw.get("at")),
+        rooms if isinstance(rooms, bool) else None,
     )
 
 
 def remember_command(
-    stored: LastCommand | None, heating: bool, setpoint: float | None, now: float
+    stored: LastCommand | None,
+    heating: bool,
+    setpoint: float | None,
+    now: float,
+    rooms: bool | None = None,
 ) -> tuple[LastCommand, bool]:
     """The last command after a write went through, and whether it is to be stored at once
     against the one last stored at once (``stored``): a first command, heating switched on or
-    off, or a setpoint at least ``LAST_COMMAND_SAVE_K`` from it — so a ramp's small steps are
-    stored at once only as they add up."""
-    command = LastCommand(heating, setpoint, now)
-    if stored is None or stored.heating != heating:
+    off, the rooms heated or no more (``rooms``), or a setpoint at least ``LAST_COMMAND_SAVE_K``
+    from it — so a ramp's small steps are stored at once only as they add up."""
+    command = LastCommand(heating, setpoint, now, rooms)
+    if stored is None or (stored.heating, stored.rooms) != (heating, rooms):
         return command, True
     if stored.setpoint is None or setpoint is None:
         return command, stored.setpoint != setpoint
