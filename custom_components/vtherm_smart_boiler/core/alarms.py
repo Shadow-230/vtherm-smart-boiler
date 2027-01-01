@@ -1062,7 +1062,8 @@ def low_flow(
     The warning comes once the flame (``flame``) has burned for ``LOW_FLOW_BURNING_S`` of the
     stretch without a break, or been out, or never known, for ``LOW_FLOW_HOLD_S``
     (``_low_flow_phase``), or the stretch has lasted ``LOW_FLOW_LONGEST_S`` whatever the flame did
-    (W61, R14). Once given it stays to the end of its stretch, whatever the flame does.
+    (W61, R14). Once given it stays to the end of its stretch, whatever the flame does. A burn that
+    long is told also where it is found over only at this step, as when control's hold ended it.
 
     A zone's way is ``ZoneState.water_path`` (W62): a valve's own opening or a relay's on or off,
     never VT's share (``valve_open``). Only fresh zones count. A way known to stand above
@@ -1117,9 +1118,15 @@ def low_flow(
         since = previous.since
         given = previous.active is True
         same = previous
+    burned, burned_since = _low_flow_phase(same, since, None, now)  # the phase up to this step
     burning, phase_since = _low_flow_phase(same, since, flame, now)
     wait = LOW_FLOW_BURNING_S if burning else LOW_FLOW_HOLD_S
-    active = given or now - phase_since >= wait or now - since >= LOW_FLOW_LONGEST_S
+    active = (
+        given
+        or (burned is True and now - burned_since >= LOW_FLOW_BURNING_S)
+        or now - phase_since >= wait
+        or now - since >= LOW_FLOW_LONGEST_S
+    )
     level = Level.WARNING if active else None
     return Alarm(
         kind,
