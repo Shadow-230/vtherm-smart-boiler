@@ -16,7 +16,10 @@ from .const import (
     CAP_NOT_RELEASED_ISSUE,
     CONTROL,
     DOMAIN,
+    ROOMS_HELD_LONG_ISSUE,
     UNREADABLE_ISSUE,
+    VALVE_OPENING_LOST_ISSUE,
+    VALVES_NOT_KNOWN_ISSUE,
     has_control_section,
     owes_hand_back,
     stored_flag,
@@ -1599,6 +1602,10 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         CUTOFF_ON_ISSUE,  # W33: the outdoor cut-off on by default after the upgrade
         CUTOFF_INVALID_ISSUE,  # W33: the stored outdoor cut-off cannot be used
         VALVE_GUARD_INVALID_ISSUE,  # W61: the stored guard of open valves cannot be used
+        # W61 (R11): its lock for an opening not read, an opening lost, rooms held for an hour.
+        VALVES_NOT_KNOWN_ISSUE,
+        VALVE_OPENING_LOST_ISSUE,
+        ROOMS_HELD_LONG_ISSUE,
         CAP_NOT_RELEASED_ISSUE,  # a modulation cap an earlier version may have left (W18)
         # P-94: the installation's warnings (Y3), and the setup left unfinished (I14.4).
         *(f"{INSTALLATION_ISSUE}_{code.value}" for code in INSTALLATION_WARNINGS),
