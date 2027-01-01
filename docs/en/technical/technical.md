@@ -173,8 +173,8 @@ so that VT does not learn from cycles that cannot heat (section 3, "The limit of
   calls, I13.1; a regulated-valve room counts by `core.demand.zone_calls`, as for the water, other
   rooms by `zone_wants_heat`; both need a share above 0 from a valve-regulated room that is not on
   "auto", VT 14's own rule), with its reason — VT's central boiler not calling, hot water, a boiler
-  fault, the outdoor cut-off, the limit of open valves (`valves_too_closed`, `valves_not_known`),
-  the least pause after heating (`least_pause`), or the plugin unable to vouch for heat; off during VT's activation delay (I21.3), except the
+  fault, the outdoor cut-off, the limit of open valves (`valves_too_closed`, `small_rooms_wait`,
+  `valves_not_known`), the least pause after heating (`least_pause`), or the plugin unable to vouch for heat; off during VT's activation delay (I21.3), except the
   delay that follows a hold of the plugin's own: there it stays on (`NoHeat.gap`), also through
   at most 60 s of "VT does not call" between the two. Mapped from control's decision at each step; unavailable while control is off; its last
   value kept while a start's blockers alone stand, whatever control decides, but for a hand-back
@@ -902,7 +902,7 @@ how it is built.
   (`room_asks`), its `way` behind a mixing valve the plugin runs, and whether VT has started it —
   adds the openings up in percent points and gives a `GuardState`: `off`, `invalid` (a stored value
   cannot be used: it holds nothing), `free`, `opening` (only a relay's opening time is waited for),
-  `held` (valves too shut) or `locked` (a room that asks has an opening that cannot be read, or
+  `held` (valves too shut), `small_rooms` (below) or `locked` (a room that asks has an opening that cannot be read, or
   never tells one). In a burn two clocks run: `below_since` against the set wait, and `shut_since`
   against `SHUT_HOLD_S` (3 minutes), which runs only while every device is read, every room names one
   and tells it, all are shut and no bypass is ticked; the first to end holds. Both are kept through
@@ -913,14 +913,33 @@ how it is built.
   (`follow_lock`), a valve or relay lost for 10 minutes (`follow_lost`) and rooms held for an hour
   (`follow_long_hold`). `boiler_decider.py` is the decider, below. There is no module of its own
   for the openings: they are read in `vtherm_link.py`.
+- **Rooms too small to heat alone** (W66; `core/small_rooms.py`, pure). `follow_small_rooms` judges at
+  each step which of the marks of `GuardConfig.small_rooms` count, and sets `GuardRoom.small`. None
+  counts where no unmarked room names a device and tells its opening (until `GuardState.all_read`, one
+  VT has not started counts as there), or where the lock's own cause stands in the rest of the house: an
+  unmarked room that locks (`locks_heating`), or a circuit's way that cannot be read. With
+  `small_frost_alone` a room's `FrostWatch` follows whether it is near freezing: below
+  `SMALL_FROST_BELOW` (7 °C) until `SMALL_FROST_RELEASE` (9 °C), and after `UNKNOWN_HOLD_S` (an hour)
+  with no reading that tells; only a trusted thermometer says it is not. The mark of a room that is near
+  does not count. The watches stand in `ControlState.small_frost`, in memory only, and a new session
+  keeps them. `_judge_marks` in `core/controller.py` calls it after each reading of the rooms, before the
+  guard. `follow_guard` then caps the sum (`_capped`): `min` of the marked devices' sum and the unmarked
+  ones', added to the latter; 0 while a marked device is open and no unmarked one is; a device that
+  both name is unmarked; rooms outside the boiler on purpose (`GuardRoom.outside`) add theirs and lift no
+  cap. The status `small_rooms` stands between `opening` and `locked`: the sum with no mark and every
+  relay in full would reach the start. For that question alone a relay of a marked room that asks counts
+  in full also while it is off (`_as_called`), as VT may call on through its off part. `sum_pct` is the
+  capped sum, `all_pct` the one with no mark (`None` where no mark counts), and `small_rooms` names the
+  rooms whose mark counts. The 3 minutes of `shut_since`, the relays' times and W9's `open_sum` do not
+  know the marks.
 - **Where it stands in a step.** `ControlUnit._inputs` reads the openings only while the limit, or the
   option that holds valves open (W9), is on (else nothing more is read than without it) and, for each circuit run by other automation that
   has its own way for the water, the entity that says whether that way is open (`read_way_open`).
   In `decide` (`core/controller.py`) the guard is followed at every step, control on or off, after
   the outdoor cut-off and before `stopped`. "Heating" for it is `ControlState.heats_rooms` — heat
   commanded for any cause but a circuit that passes the guard — while the plugin controls, else a
-  kept "heat" restored at a restart. Each of the three holds (`held`, `locked`, `opening`) ends the
-  holds through VT's delay (I23) and VT's "off" (I26). `held` and `locked` also end the rooms' claims
+  kept "heat" restored at a restart. Each of the four holds (`held`, `small_rooms`, `locked`, `opening`)
+  ends the holds through VT's delay (I23) and VT's "off" (I26). All but `opening` also end the rooms' claims
   on the water, as the cut-off does; `opening`, an ordinary start, ends them only beside a circuit
   that passes the limit.
 - **Who wins** (`_want_heat`, one function for both paths). The first row that applies decides:
@@ -939,7 +958,7 @@ how it is built.
   Zone Boiler Demand or another plugin holds the place, also lastingly
   (`ControlInputs.rooms_decide`).
 - **What it gives out.** `ControlDecision.held` (`HeldReason`: `valves_too_closed`,
-  `valves_not_known`, `least_pause`, `outdoor_cutoff`, `only_held_valves`), `may_start` and `heat_wanted`; in `ControlStatus` also
+  `small_rooms_wait`, `valves_not_known`, `least_pause`, `outdoor_cutoff`, `only_held_valves`), `may_start` and `heat_wanted`; in `ControlStatus` also
   `guard`, `held_known` (false before the first step and after a failed one) and `lock`. The binary
   sensor `heating_held` ("Heating held"; `binary_sensor.py`) is on while `held` is set, off while
   nothing is held, and unavailable while `held_known` is false; only `reason` is recorded beside it,
@@ -955,8 +974,10 @@ how it is built.
   the entry), whose
   text is one of four: `valves_not_known`, `valves_never_told` (only rooms that never tell an
   opening are named), each also with `_frost` where a room is near freezing; and the event `vtherm_smart_boiler_valve_lock`. The warnings `valve_opening_lost` and
-  `rooms_held_long` are repairs that cannot be fixed. The Heat call's and Control state's reasons
-  add `valves_too_closed`, `valves_not_known` and `valves_opening`. The low-flow alarm
+  `rooms_held_long` are repairs that cannot be fixed; the second shows the text
+  `rooms_held_long_small`, with the marked rooms' names in `small`, where the mark of one of its rooms
+  counts now, its ID and its hour staying. The Heat call's and Control state's reasons
+  add `valves_too_closed`, `small_rooms_wait`, `valves_not_known` and `valves_opening`. The low-flow alarm
   (`core/alarms.low_flow`) has clocks of its own, apart from the limit's: 3 minutes of the flame on
   without a break (`LOW_FLOW_BURNING_S`), 5 from its going out or with it never known
   (`LOW_FLOW_HOLD_S`), 8 of the whole stretch whatever the flame does (`LOW_FLOW_LONGEST_S`). The
@@ -1010,8 +1031,9 @@ how it is built.
   (the sensor is not in the timeline, so today's figures would be false). It adds the card "Open valves" to the checks, the alarm to the alarms, the two
   journal kinds and the split's `hold`. The assistants' status tool gives `control.valve_guard`
   (`on`, `held`, `heat_wanted`, `reason`, `may_start`, `openings_sum`, `start_above`, `stop_below`,
-  `not_known`, `locked_rooms`, `locked_circuits`); the flat readings and the journal's kinds have
-  the new names. Diagnostics hold a section `valve_guard`.
+  `not_known`, `locked_rooms`, `locked_circuits`, `small_rooms` and `small_rooms_count`, both `null`
+  while the limit is off); with `small_rooms_wait` the page and the journal give no figures; the flat readings and the journal's kinds have
+  the new names. Diagnostics hold a section `valve_guard`, with `small_rooms` and `all_pct`.
 
 **The least pause after heating (W4; `core/least_times.py`).** Once the plugin has turned heating
 off, nothing starts before the pause is over; off by default. The rules and what the user sees are
@@ -1246,6 +1268,14 @@ Also in the configuration:
   a wait too short for the opening time (`advised_wait_min`: that time and 7 minutes, 10 to 15). It
   also says where the low-flow alarm cannot come: no signal of the pump or of active heating, rooms
   that never tell an opening, hot water without a signal; and where neither is needed: a bypass.
+- The rooms too small to heat alone (W66): `valve_guard_small_rooms`, a list of climate entities, and
+  `valve_guard_small_frost`, on where nothing is stored (`GUARD_SMALL_KEYS`), in the control section.
+  They never make the guard unusable: what names no room is left out and only logged
+  (`unusable_small_rooms`), and only a stored `false` switches the tick off. Shown only while the hold is
+  chosen, the tick only once a room is marked; hidden, what is stored stays. The form refuses a list that
+  leaves no other room of the boiler that tells its opening (`valve_guard_small_rooms_never`), unless
+  nothing was changed. While the hold is on, a marked room is followed when renamed and named when
+  removed. No migration.
 
 **The comfort correction is not offered** (the owner's decision of 2026-12-08): principle 13's
 bounded learning above the curve, with its trim below it. Its code is inert behind
@@ -1765,7 +1795,8 @@ control taking the boiler and handing it back (or, at a settings save, keeping i
 `kept_at_save`), the heat call on and off, the water setpoint written — its first value, then each change of at least 1 K from the value last journaled — a
 circuit's need holding the water, the hold of VT's "off" when its length changes (`vt_off_hold`, I26.2), the
 limit of open valves keeping wanted heat back (`valves_held`, with its cause, the sum and the sum needed,
-told once the hold has stood 2 minutes; a change of cause is one more `valves_held`; `valves_held_end`, once,
+told once the hold has stood 2 minutes, or 30 with the cause `small_rooms`, `SMALL_ROOMS_TOLD_S`, and
+then with no sums; a change of cause is one more `valves_held`; `valves_held_end`, once,
 with how long), a room's valves held open for the pump (W9: `valve_hold`, `valve_hold_end` with its cause;
 at most `VALVES_PAIRS_PER_DAY`, 24, such pairs a day, counted apart from the limit's), a
 circuit behind a mixing valve the plugin runs (I28.5: `mixing_target`, its target while control
