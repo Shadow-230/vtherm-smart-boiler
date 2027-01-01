@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import random
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import Any
 
 import pytest
@@ -1319,7 +1319,7 @@ async def test_on_with_nothing_held_the_boiler_gets_the_same(
     rig: Rig, relay: FakeRelay, monkeypatch: pytest.MonkeyPatch, path: str, guard: bool | None
 ) -> None:
     """The option on and no valve held all day: step by step the boiler and the sensors are those
-    of a house without it; only "Heating held" may be there where it was not, and off."""
+    of a house without it, "Heating held" with them: there and off, where no other hold is on."""
     vt_holds(monkeypatch, True)
     plain = await play(rig, path, relay, monkeypatch, guard=guard, hold_last_valves=...)
     on = await play(rig, path, relay, monkeypatch, guard=guard, hold_last_valves=True)
@@ -1328,6 +1328,4 @@ async def test_on_with_nothing_held_the_boiler_gets_the_same(
     assert not any(ONLY in step.reasons for step in on.told)
     if guard is None:
         assert {step.held for step in on.told} == {"off"}
-        assert [replace(step, held=None) for step in on.told] == plain.told
-    else:
-        assert on.told == plain.told
+    assert on.told == plain.told

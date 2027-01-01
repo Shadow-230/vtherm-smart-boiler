@@ -473,18 +473,21 @@ async def test_no_row_of_the_sensor_leaves_the_series_empty(rig: Rig, recorded: 
     assert not history(rig).held_back(t0 - 2 * HOUR + 10)
 
 
-async def test_with_both_options_off_no_sensor_exists_and_no_row_is_read(
+async def test_with_every_hold_off_an_earlier_hold_is_still_read(
     rig: Rig, recorded: Recorder
 ) -> None:
-    """No "Heating held" entity (the limit and the cut-off off): rows of an entity ID it would have
-    had are not read, no hold is made up from them, and nothing crashes."""
+    """The limit and the cut-off were on and held heat, and are off now: "Heating held" is there all
+    the same, and the hold of that day is read as it was — no hold is made up after it."""
     await begin(rig, guard=False, cutoff=False)
+    entity = rig.entity("binary_sensor", "heating_held")
     await unload(rig)
     t0 = now()
-    row(recorded, "binary_sensor.boiler_heating_held", t0 - 2 * HOUR, "on")
+    row(recorded, entity, t0 - 3 * HOUR, "on", {"reason": "outdoor_cutoff"})
+    row(recorded, entity, t0 - 2 * HOUR, "off", {"reason": None})
     await again(rig, copy=False)
-    assert [v for t, v in plain(rig) if t < t0 - 60] == []
-    assert not history(rig).held_back(t0 - 2 * HOUR + 10)
+    assert [v for t, v in plain(rig) if t < t0 - 60] == ["shown", "none"]
+    assert history(rig).held_back(t0 - 2.5 * HOUR)
+    assert not history(rig).held_back(t0 - HOUR)
 
 
 async def test_a_gap_after_the_copy_is_read_for_the_sensor_too(
