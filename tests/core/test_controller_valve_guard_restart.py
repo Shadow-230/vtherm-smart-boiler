@@ -36,7 +36,13 @@ from .test_controller_mixing import CONFIG as MIXED_HOUSE
 from .test_controller_mixing import room as mixed_room
 from .test_controller_mixing import step as mixed_step
 from .test_controller_second_circuit import EMS_ESP, ESPHOME
-from .test_controller_valve_guard_rooms import floor_alone, mixed_rooms
+from .test_controller_valve_guard_rooms import (
+    first_heat,
+    floor_alone,
+    mixed_rooms,
+    relay_step,
+    times_to,
+)
 from .valve_guard_support import (
     GUARD,
     PATHS,
@@ -684,3 +690,38 @@ def test_a_kept_heat_with_no_flag_is_a_burn_a_relay_opening_does_not_stop(config
     steps = [kept_relay(0.0, True), kept_relay(10.0, False), kept_relay(20.0, False)]
     _state, decisions = run(steps, cfg)
     assert all(d.command == kept for d in decisions)
+
+
+# --- 4. VT's delay last told is the guard's opening time, where VT tells none now -----------------
+# The input ``vt_delay_told_s`` carries it; ``vt_delay_s`` (VT's delay now, for I23 and the rest)
+# stays None while VT holds no thermostat.
+
+
+@PATHS
+@pytest.mark.parametrize(("told", "expected"), [(120.0, 120.0), (300.0, 300.0), (900.0, 300.0)])
+def test_the_delay_last_told_is_the_opening_time_while_vt_tells_none_now(
+    config, told, expected
+) -> None:
+    """R2: VT holds no thermostat (its delay now: none), the delay last told was 2 or 5 minutes, or
+    more (at most 5 minutes count): the relay's start comes then, not at the field's 3 minutes."""
+    cfg = with_guard(config, opening_min=3)
+    steps = [relay_step(t, 0.0, vt_delay_s=None, vt_delay_told_s=told) for t in times_to(expected)]
+    assert first_heat(steps, cfg) == expected
+
+
+@PATHS
+def test_the_delay_vt_tells_now_goes_before_the_one_last_told(config) -> None:
+    """Both given: the delay told now is the opening time; the older one is not looked at."""
+    steps = [relay_step(t, 0.0, vt_delay_s=120.0, vt_delay_told_s=300.0) for t in times_to(120.0)]
+    assert first_heat(steps, config) == 120.0
+
+
+@PATHS
+@pytest.mark.parametrize(
+    "told", [None, 0.0, -30.0, float("nan"), float("inf"), "120", True], ids=repr
+)
+def test_a_delay_last_told_that_is_no_usable_number_leaves_the_field(config, told) -> None:
+    """Wrong input: none, 0, negative, NaN, infinite, a text or a flag is no time: T is the field's
+    3 minutes, the boiler starts then — not at once and not never."""
+    steps = [relay_step(t, 0.0, vt_delay_s=None, vt_delay_told_s=told) for t in times_to(180.0)]
+    assert first_heat(steps, config) == 180.0

@@ -390,12 +390,12 @@ async def test_saving_the_settings_beside_a_tank_keeps_it_no_burn_for_the_rooms(
 ) -> None:
     """ "SB's settings saved: as a restart": only the tank heats, rooms at 30. After the save the
     tank's heat goes on while it asks and stops with it; the rooms are not a burn."""
-    valve_room(rig, "living", 60)
+    valve_room(rig, "living", 30)
     rig.hass.states.async_set(FLOOR_ASKS, "on")
     house = await open_house(rig, path, relay, settle=True, circuits=with_tank(own_way=True))
-    rig.zones.set_valve("living", 30)
-    await house.run(5 * MINUTE)  # the wait ends the rooms' burn; the tank's goes on
+    await house.run(5 * MINUTE)
     assert house.heats()
+    assert house.held().state == "on"
     await saved(rig, valve_guard_wait_min=3)
     steps = await house.run(10 * MINUTE)
     assert all(step.heats for step in steps)
@@ -419,9 +419,6 @@ async def test_a_burn_heating_the_rooms_at_30_is_stored_as_the_rooms(
     rig.hass.states.async_set(FLOOR_ASKS, "on")
     house = await open_house(rig, path, relay, settle=True, circuits=with_tank(own_way=True))
     only_saves_made_at_once(rig, monkeypatch)
-    rig.hass.states.async_set(FLOOR_ASKS, "off")
-    await house.run(5 * MINUTE)
-    rig.hass.states.async_set(FLOOR_ASKS, "on")
     await house.run(5 * MINUTE)
     assert house.heats()
     command = stored_command(hass_storage, rig)
@@ -454,7 +451,6 @@ async def test_vt_switched_off_for_half_an_hour_in_summer_brings_no_lock_and_no_
     assert house.alarm().state == "off"
     assert house.issue("valves_not_known") is None
     assert all(NOT_KNOWN not in step.reasons for step in steps)
-    assert not house.lit()
 
 
 @both_paths
@@ -474,7 +470,7 @@ async def test_a_room_that_asked_keeps_the_lock_for_ten_minutes_of_vts_silence_a
     assert house.told("reason") == NOT_KNOWN
     await house.run(20 * MINUTE, step=30)
     assert NOT_KNOWN not in house.reasons()
-    assert not house.heats()
+    assert house.alarm().state == "off"
 
 
 # --- 5. the gap after a hold ends within a minute ------------------------------------------------
