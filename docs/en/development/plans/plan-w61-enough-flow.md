@@ -587,7 +587,7 @@ The third pull request: the sooner alarm and W9, 2027-01-01.
 26. **W9.1, VT 14.0.0-beta1's own code:** every fact the rules build on holds. VT 13.0.2 has the same hook and asks as well; only its count differs, so W9 is still not offered there. VT closes a valve also with no room temperature known, and asks a new thermostat's open valve with the cause "startup" first; SB answers nothing to either.
 27. **The end of the pump's run without a believed signal** (R37): 5 minutes from the later of SB's stop and the burner going out. A signal lost for up to a minute still counts as it last read.
 28. **No share told after a crash** (the table after R41) is taken as "VT wants it shut" only after the longer of 5 minutes and the room's cycle and a minute: VT tells the share at each cycle's start.
-29. **A room not known** counts as one that calls: nothing is held beside it, and SB turns no heating off for held valves alone (R33, R40).
+29. **A room not known** counts as one that calls: SB turns no heating off for held valves alone beside it (R40), and without the guard nothing is held there (R33). With the guard a valve is held all the same: its opening counts for nothing, so the guard ends the heating after its wait at the latest, and until then the water has a way.
 30. **Nobody wants heat while only held rooms call** (R40): the time is no held heat in the history, so I26's samples stay clean.
 31. **The alarm keeps silent beside a circuit with its own way:** while a circuit run by other automation, ticked "Has its own way for the water", asks and its way is not read shut, the water has a way, so the rooms' shut valves are not judged (the reason `circuit_own_way`). And with a bypass or a header ticked rule 6b is left out: no alarm comes there.
 32. **VT's questions may overlap:** the newer one rules, and an older one still waiting is answered "written by the plugin", or VT's older value would land last. A valve is held only where the last thing VT told of it was an opening: after a hold that was refused or has ended VT opens it again first. A valve two thermostats name is never held.
@@ -596,6 +596,9 @@ The third pull request: the sooner alarm and W9, 2027-01-01.
 35. **R40 acts only where every room is known** and none calls or wants heat; not in the recognition period, nor while VT's helper is unknown.
 36. **The sensor and the alarm exist** where the option is on with a VT that lets valves be held, and where an earlier run left a note; also with a bypass ticked, though nothing is held there.
 37. **While VT reloads** neither the guard nor W9 can be switched on in the settings: the form says to try again in a moment.
+38. **A valve that does not close in 10 minutes** is the alarm's from then on: its room counts as held no longer, for the boiler's call (R40, "20 minutes at most") nor for the sensor, which SmartPI may use as a disturbance.
+39. **A thermostat that regulates the noted valve no more** (its kind changed, another valve picked) ends the note: SB never writes a valve VT does not regulate; where it does not read closed, a notice says so. The same notice comes for a valve gone for 10 minutes, and where no control runs to tell the alarm.
+40. **VT's one decider place** is asked for only where SB may have something to answer: not for W9 alone beside a bypass.
 
 ## Steps
 
