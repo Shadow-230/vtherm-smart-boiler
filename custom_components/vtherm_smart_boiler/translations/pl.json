@@ -41,7 +41,7 @@
           "valve_guard": "Kocioł rusza dopiero, gdy zawory pokoi są razem dość otwarte. Nie zastępuje obejścia. Pokój, który woła sam, a otwiera się za mało albo jego zaworu nie da się odczytać, nie dostanie ciepła, także w mróz.",
           "valve_guard_start": "Otwarcia wszystkich zaworów razem, w procentach. Otwarty przekaźnik to 100. Wybierz nie więcej, niż może się otworzyć pokój, który ma móc wołać sam.",
           "valve_guard_stop": "Poniżej tej sumy grzanie staje, gdy minie ustawiony tu czas czekania. Co najmniej 10 mniej niż pierwsza liczba; na początek mniej więcej połowa.",
-          "valve_guard_opening_min": "Przekaźnik to otwarty zawór dopiero po takim czasie od włączenia. Używany tylko, gdy opóźnienie załączenia kotła w Versatile Thermostat to 0; inaczej liczy się tamto, do 5 minut. Siłowniki termiczne: 3 do 5 minut.",
+          "valve_guard_opening_min": "Przekaźnik to otwarty zawór dopiero po takim czasie od włączenia. Używany tylko, gdy opóźnienie włączenia kotła w Versatile Thermostat to 0; inaczej liczy się tamto, do 5 minut. Siłowniki termiczne: 3 do 5 minut.",
           "valve_guard_wait_min": "Jak długo suma może być poniżej drugiej liczby, zanim grzanie stanie. Przy przekaźnikach 10 minut: krócej to dużo więcej startów. Przy zaworach w procentach wystarczą 2 minuty."
         }
       },
@@ -645,7 +645,7 @@
           "valve_guard": "Kocioł rusza dopiero, gdy zawory pokoi są razem dość otwarte. Nie zastępuje obejścia. Pokój, który woła sam, a otwiera się za mało albo jego zaworu nie da się odczytać, nie dostanie ciepła, także w mróz.",
           "valve_guard_start": "Otwarcia wszystkich zaworów razem, w procentach. Otwarty przekaźnik to 100. Wybierz nie więcej, niż może się otworzyć pokój, który ma móc wołać sam.",
           "valve_guard_stop": "Poniżej tej sumy grzanie staje, gdy minie ustawiony tu czas czekania. Co najmniej 10 mniej niż pierwsza liczba; na początek mniej więcej połowa.",
-          "valve_guard_opening_min": "Przekaźnik to otwarty zawór dopiero po takim czasie od włączenia. Używany tylko, gdy opóźnienie załączenia kotła w Versatile Thermostat to 0; inaczej liczy się tamto, do 5 minut. Siłowniki termiczne: 3 do 5 minut.",
+          "valve_guard_opening_min": "Przekaźnik to otwarty zawór dopiero po takim czasie od włączenia. Używany tylko, gdy opóźnienie włączenia kotła w Versatile Thermostat to 0; inaczej liczy się tamto, do 5 minut. Siłowniki termiczne: 3 do 5 minut.",
           "valve_guard_wait_min": "Jak długo suma może być poniżej drugiej liczby, zanim grzanie stanie. Przy przekaźnikach 10 minut: krócej to dużo więcej startów. Przy zaworach w procentach wystarczą 2 minuty."
         }
       },
@@ -1389,9 +1389,9 @@
         "guard_note_never_tells": "Pokoje, które nigdy nie mówią, jak bardzo są otwarte ich zawory; wołając same, nie dostaną ciepła: {rooms}.",
         "guard_note_reach": "Pokoje, których zawory razem nie osiągną {start}, więc wołając same, nie dostaną ciepła: {rooms}.",
         "guard_note_reach_unread": "Pokoje, których największego otwarcia zaworu nie udało się odczytać, liczone jako w pełni otwarte: {rooms}.",
-        "guard_note_time_vt": "Przekaźnik liczy się jako otwarty, gdy jest włączony tak długo, jak opóźnienie załączenia kotła w VT: {minutes} min, liczone najwyżej 5.",
+        "guard_note_time_vt": "Przekaźnik liczy się jako otwarty, gdy jest włączony tak długo, jak opóźnienie włączenia kotła w VT: {minutes} min, liczone najwyżej 5.",
         "guard_note_time_vt_short": "Poniżej 2 minut to opóźnienie mało chroni przy przekaźnikach: siłowniki termiczne potrzebują 3 do 5.",
-        "guard_note_time_own": "Opóźnienie załączenia kotła w VT to 0 albo nie jest znane, więc przekaźnik liczy się jako otwarty po {minutes} min od włączenia, jak ustawiono tutaj.",
+        "guard_note_time_own": "Opóźnienie włączenia kotła w VT to 0 albo nie jest znane, więc przekaźnik liczy się jako otwarty po {minutes} min od włączenia, jak ustawiono tutaj.",
         "guard_note_short_cycle": "Pokoje, których cykl VT nie jest dłuższy niż czas otwierania ({minutes} min): ich przekaźnik liczy się tylko, gdy jest włączony przez cały cykl: {rooms}.",
         "guard_note_wait_short": "Przy przekaźnikach czekanie krótsze niż {minutes} minut daje dużo więcej startów."
       }

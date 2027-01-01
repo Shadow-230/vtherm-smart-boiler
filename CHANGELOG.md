@@ -13,22 +13,19 @@ are GitHub pre-releases.
 - **The boiler's own pauses**: with the advanced setting "Count the boiler's own pauses", **Gives no
   heat** is also on while the boiler waits with its pump standing. Off by default. Set SmartPI 1.2.1
   or later, hot-water heating and a water sensor in each room first: the user guide tells how.
-- **Start only with enough valves open**: with Versatile Thermostat 14 and this option in Control
-  mode, the boiler starts only once the openings of the rooms' valves add up to the start sum (50 %
-  by default), and stops when they stay below the stop sum (25 %) for the wait set. A valve that
-  cannot be read counts as closed and locks heating with no time limit, in frost too: an alarm and
-  a repair issue name it, and the repair can switch the option off. Off by default. Choose the sums
-  by the user guide, and switch on availability in the integration that brings your valves. The
-  sensor **Heating held** shows when the plugin holds heat back, and a circuit that asks by an
-  entity can be ticked "Has its own way for the water" to pass the limit.
+- **Start only with enough valves open** (needs Versatile Thermostat 14, off by default): the
+  boiler starts only once the rooms' valves are together open enough, 50 % by default, and stops
+  below 25 %. A valve that cannot be read counts as closed and can lock heating with no time limit,
+  in frost too; a repair issue names it and can switch the option off. Read the user guide before
+  you switch it on.
+- **Heating held**: a sensor that is on while the plugin holds heat back, by the outdoor cut-off
+  or the limit of open valves. It works on any VT version where control is set up and one of the
+  two is on.
 
 ### Changed
 
-- **Versatile Thermostat 14**: the plugin takes VT's one place for saying whether its boiler may
-  heat, where control is set up and the outdoor cut-off or the limit of open valves is on, and
-  Zone Boiler Demand is not enabled. VT then waits its activation delay anew after a hold, and its Auto-TPI no
-  longer learns from cycles the cut-off left without heat. VT allows one such plugin, so another
-  one that wants the place is refused; where Zone Boiler Demand is installed, pick **Heating
+- **Versatile Thermostat 14**: the plugin tells VT when it holds heat back, so Auto-TPI no longer
+  learns from those cycles. Only one plugin can do this: with Zone Boiler Demand, pick **Heating
   held** in its settings, where it offers that.
 - **A room's call**: a room whose valve VT regulates in percent counts as calling only while the
   share VT gives it is above 0, as in VT 14, also with VT 13. Before, such a room at 0 could light
@@ -49,9 +46,9 @@ are GitHub pre-releases.
 ### Fixed
 
 - **Why the boiler does not heat**: **Heat call**, **Control state** and **Gives no heat** name a
-  hold of the plugin's own (the outdoor cut-off, the limit of open valves) as the reason only while
-  VT would call. Before, the cut-off was named where VT's own thresholds would not have called
-  either.
+  hold of the plugin's own (the outdoor cut-off, the limit of open valves) as the reason while VT
+  would call, or a held circuit asks; a lock is always named. Before, the cut-off was named where
+  VT's own thresholds would not have called either.
 - **Blocked control**: AI assistants name what keeps control from running, and why an alarm cannot
   be judged. On the VTherm Dashboard's Overview, Control needs a look then, and when it gave the
   boiler back. Before, it was shown as fine.
