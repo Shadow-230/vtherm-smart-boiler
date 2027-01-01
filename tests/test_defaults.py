@@ -400,7 +400,61 @@ ROWS: list[tuple[str, Callable[[], Any], Any]] = [
         lambda: automatic_limit(Rhythm(), FRESHNESS_FLOOR_S, DIAGNOSTIC_CAP_S),
         None,
     ),
+    # W61 — the guard of open valves: off; switched on with nothing else stored it starts at a
+    # sum of 50, stops below 25, counts 3 minutes for a relay actuator and waits 2 minutes before
+    # the stop (10 where a room has a relay: the form gives that start value, see
+    # tests/integration/test_valve_guard_settings.py)
+    ("valve guard: off (parser)", lambda: _guard_reads_off(), True),
+    ("valve guard: off, nothing judged (parser)", lambda: _guard_parsed(False)[1], None),
+    ("valve guard: on starts at a sum of 50", lambda: _guard_on().start, 50),
+    ("valve guard: on stops below a sum of 25", lambda: _guard_on().stop, 25),
+    ("valve guard: a relay actuator opens in 3 min", lambda: _guard_on().opening_min, 3),
+    ("valve guard: the wait before the stop 2 min", lambda: _guard_on().wait_min, 2),
+    ("valve guard: the stored defaults' switch", lambda: _guard_defaults("valve_guard"), False),
+    ("valve guard: the stored defaults' start", lambda: _guard_defaults("valve_guard_start"), 50),
+    ("valve guard: the stored defaults' stop", lambda: _guard_defaults("valve_guard_stop"), 25),
+    (
+        "valve guard: the stored defaults' opening time",
+        lambda: _guard_defaults("valve_guard_opening_min"),
+        3,
+    ),
+    (
+        "valve guard: the stored defaults' wait",
+        lambda: _guard_defaults("valve_guard_wait_min"),
+        2,
+    ),
+    ("valve guard: the bare section holds no problem", lambda: _guard_problem(), None),
 ]
+
+
+def _guard_parsed(on: bool) -> tuple[Any, Any]:
+    """The guard as control reads it from a section that stores its switch and nothing else of it,
+    and the problem the options name (``None``: none)."""
+    section = {"write_path": WritePath.OPENTHERM_GW.value, "valve_guard": on}
+    parsed = parse_control(section, INSTALLATION, None)
+    return parsed.loop.control.valve_guard, parsed.valve_guard_problem
+
+
+def _guard_reads_off() -> bool:
+    """Off, whether control holds no guard or one marked off (the parser's own choice)."""
+    guard = _guard_parsed(False)[0]
+    return guard is None or guard.on is False
+
+
+def _guard_on() -> Any:
+    guard = _guard_parsed(True)[0]
+    assert guard is not None
+    return guard
+
+
+def _guard_defaults(key: str) -> Any:
+    from custom_components.vtherm_smart_boiler import control_config
+
+    return control_config.GUARD_DEFAULTS[key]
+
+
+def _guard_problem() -> Any:
+    return BARE.valve_guard_problem
 
 
 def _stored_slope() -> float:
