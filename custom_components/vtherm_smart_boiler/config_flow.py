@@ -1190,15 +1190,11 @@ def _stored_small(options: Mapping[str, Any]) -> list[str]:
     return list(stored_small_rooms(_mapping(options.get(CONTROL))))
 
 
-def _small_offered(
-    options: Mapping[str, Any], given: Mapping[str, Any], view: GuardView
-) -> list[str]:
+def _small_offered(options: Mapping[str, Any], view: GuardView) -> list[str]:
     """W66: the rooms that may be marked as too small to heat alone: the boiler's own that tell an
-    opening, and those stored, a room that is gone too, until it is unpicked. None — the field is
-    not shown — unless the guard is shown and heating is held: also with an older VT put back, as
-    the marks stored act there too."""
-    if not guard_shown(options, given, view) or not _guard_on(options, given):
-        return []
+    opening, and those stored, a room that is gone too, until it is unpicked. Asked only where the
+    guard is shown and heating is held: also with an older VT put back, as the marks stored act
+    there too."""
     rooms = [r.room_id for r in view.rooms if r.tells and r.room_id not in view.outside]
     return list(dict.fromkeys([*rooms, *_stored_small(options)]))
 
@@ -1214,7 +1210,7 @@ def _small_never(options: Mapping[str, Any], answers: Mapping[str, Any], view: G
     """W66: whether the rooms marked leave none of the boiler's that tells its opening, so heating
     could never start. Judged only while VT holds its rooms, and only where the list or the choice
     of the hold is another than the one stored: a form confirmed unchanged is taken."""
-    if not view.handed_over or not _small_offered(options, answers, view):
+    if not view.handed_over or not _small_offered(options, view):
         return False
     picked = frozenset(_small_picked(options, answers))
     if _stored_guard_on(options) and picked == frozenset(_stored_small(options)):
@@ -1286,7 +1282,7 @@ def _guard_fields(
     for key, step, unit in asked:
         value = _guard_value(options, given, key, view)
         fields[vol.Required(key, default=value)] = _number(*GUARD_BOUNDS[key], step, unit)
-    offered = _small_offered(options, given, view)
+    offered = _small_offered(options, view)
     if not offered:
         return fields
     picked = [room for room in _small_picked(options, given) if room in offered]
