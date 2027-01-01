@@ -218,21 +218,105 @@ async def test_a_valve_lost_that_gone_from_home_assistant_is_a_hold_not_known(ri
     assert [e["cause"] for e in told(rig)] == ["not_known"]
 
 
-async def test_a_change_of_cause_in_a_told_hold_is_an_end_and_a_start_at_the_same_moment(
+async def test_a_change_of_cause_in_a_told_hold_is_one_more_start_after_two_minutes_no_end(
+    rig: Rig,
+) -> None:
+    """The hold stays one hold: the new cause is told as one more start, dated when it changed,
+    once it has stood two minutes — and no end comes between."""
+    await hold_told(rig)
+    changed = now(rig)
+    rig.zones.set_valve("living", "unavailable")
+    await rig.advance(100, step=20)
+    assert kinds_told(rig) == [START]  # not yet two minutes
+    await rig.advance(300, step=20)
+    assert held_state(rig) == ("on", "valves_not_known")
+    assert kinds_told(rig) == [START, START]
+    first, second = told(rig)
+    assert (first["cause"], second["cause"]) == ("too_closed", "not_known")
+    assert second["at"] == pytest.approx(changed, abs=20.0)
+    assert second["at"] < now(rig) - 100.0
+
+
+async def test_the_one_end_tells_the_cause_last_told_and_the_time_from_the_first_start(
     rig: Rig,
 ) -> None:
     await hold_told(rig)
+    began = told(rig)[0]["at"]
     rig.zones.set_valve("living", "unavailable")
-    await rig.advance(400, step=20)
-    assert held_state(rig) == ("on", "valves_not_known")
-    assert kinds_told(rig) == [START, END, START]
-    first, end, second = told(rig)
-    assert (first["cause"], end["cause"], second["cause"]) == (
-        "too_closed",
-        "too_closed",
-        "not_known",
-    )
-    assert end["at"] == second["at"]
+    await rig.advance(300, step=20)
+    assert kinds_told(rig) == [START, START]
+    rig.zones.set_valve("living", 70)
+    await rig.advance(60, step=20)
+    assert held_state(rig)[0] == "off"
+    assert kinds_told(rig) == [START, START, END]
+    end = told(rig)[2]
+    assert end["cause"] == "not_known"
+    assert end["duration"] == pytest.approx(end["at"] - began, abs=2.0)
+    assert end["duration"] > 300
+
+
+async def test_a_stop_after_a_told_change_ends_with_the_cause_told_and_the_time_from_the_first(
+    rig: Rig,
+) -> None:
+    """Switching control off after the change was told: the start, the one more start, the one
+    end (at the stop) with the new cause."""
+    await hold_told(rig)
+    began = told(rig)[0]["at"]
+    rig.zones.set_valve("living", "unavailable")
+    await rig.advance(200, step=20)
+    await rig.switch(False)
+    assert kinds_told(rig) == [START, START, END]
+    end = told(rig)[2]
+    assert end["cause"] == "not_known"
+    assert end["duration"] == pytest.approx(end["at"] - began, abs=2.0)
+
+
+async def test_a_stop_before_the_change_was_told_ends_with_the_cause_told(rig: Rig) -> None:
+    await hold_told(rig)
+    rig.zones.set_valve("living", "unavailable")
+    await rig.advance(60, step=20)
+    await rig.switch(False)
+    assert kinds_told(rig) == [START, END]
+    assert told(rig)[1]["cause"] == "too_closed"
+
+
+async def test_a_restart_after_a_told_change_tells_a_new_hold_and_counts_the_starts_told(
+    rig: Rig,
+) -> None:
+    """A stop after a told change, control on again: a new hold begins, told after two minutes;
+    the two starts told before still count toward the day's 24."""
+    await hold_told(rig)
+    rig.zones.set_valve("living", "unavailable")
+    await rig.advance(200, step=20)
+    await rig.switch(False)
+    await rig.advance(60, step=20)
+    await rig.switch(True)
+    await rig.advance(200, step=20)
+    assert kinds_told(rig) == [START, START, END, START]
+
+
+async def test_a_cause_that_comes_back_before_it_was_told_tells_nothing(rig: Rig) -> None:
+    await hold_told(rig)
+    rig.zones.set_valve("living", "unavailable")
+    await rig.advance(60, step=20)
+    rig.zones.set_valve("living", 30)
+    await rig.advance(300, step=20)
+    assert held_state(rig) == ("on", "valves_too_closed")
+    assert kinds_told(rig) == [START]
+
+
+async def test_a_cause_flickering_every_30_seconds_for_an_hour_tells_one_start_and_no_more(
+    rig: Rig,
+) -> None:
+    await hold_told(rig)
+    for step in range(120):
+        rig.zones.set_valve("living", "unavailable" if step % 2 == 0 else 30)
+        await rig.advance(30, step=10)
+    assert kinds_told(rig) == [START]
+    rig.zones.set_valve("living", 70)
+    await rig.advance(60, step=20)
+    assert kinds_told(rig) == [START, END]
+    assert told(rig)[1]["cause"] == "too_closed"
 
 
 async def test_a_change_of_cause_before_the_start_was_told_is_no_end(rig: Rig) -> None:
@@ -285,16 +369,24 @@ async def test_the_cutoffs_hold_is_no_valve_entry(rig: Rig) -> None:
 
 
 async def test_the_journal_tells_the_valves_only_while_the_sensor_says_so(rig: Rig) -> None:
-    """Valves too closed on a warm day, the cut-off on: whichever holds, the journal follows what
-    "Heating held" shows — the limit's entries only where its reason is a valve's."""
+    """Valves too closed on a warm day, the cut-off on: both hold, the reason is the limit's and
+    a start is told (the cut-off's own entries come beside it)."""
     rig.outdoor = 25.0
     rig.live()
     await house(rig, 30, outdoor_cutoff=True)
     await rig.advance(400, step=20)
-    state, reason = held_state(rig)
-    assert state == "on"
-    told_valves = bool(told(rig))
-    assert told_valves == (reason in ("valves_too_closed", "valves_not_known"))
+    assert held_state(rig) == ("on", "valves_too_closed")
+    assert kinds_told(rig) == [START]
+    assert told(rig)[0]["cause"] == "too_closed"
+
+
+async def test_a_sum_of_49_6_is_told_as_49(rig: Rig) -> None:
+    """The figure of the journal is the sum rounded down, as every other place shows it."""
+    await house(rig, "49.6")
+    await rig.advance(200, step=20)
+    assert held_state(rig) == ("on", "valves_too_closed")
+    [start] = told(rig)
+    assert start["value"] == 49
 
 
 # --- control off, handed back, a reload ----------------------------------------------------
