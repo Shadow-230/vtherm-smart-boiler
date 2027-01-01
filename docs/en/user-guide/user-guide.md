@@ -52,6 +52,9 @@ How the plugin is built is described in the [technical documentation](../technic
   boiler and asks you to update VT. VT 10.6.5 shows itself as 10.6.4 in Home Assistant, which
   the plugin accepts. VT 10.6.5 itself needs `vtherm_api` 0.9.0.
 - The `vtherm_api` library, 0.9.0 or later. Home Assistant installs it with VT and the plugin.
+- **Versatile Thermostat 14 or later** for **Start only with enough valves open**
+  ([4.3](#start-only-with-enough-valves-open)); with an older VT the option is not offered. The rest of the plugin
+  needs no more than the version above.
 - **A boiler that Home Assistant can read**, through any integration that shows its signals as
   entities: for example the OpenTherm Gateway (OTGW), EMS-ESP or an ESPHome OpenTherm controller.
   A boiler with only on/off room-thermostat terminals can be monitored and switched by a relay.
@@ -611,13 +614,18 @@ boiler stays with its own control or its thermostat.
       - VT's central boiler waits its activation delay;
       - the boiler reports a fault;
       - VT calls but the outdoor cut-off holds heating off
-        ([The outdoor cut-off](#the-outdoor-cut-off)).
+        ([The outdoor cut-off](#the-outdoor-cut-off));
+      - too few valves open (`valves_too_closed`), a valve cannot be read and heating is locked
+        (`valves_not_known`), or a valve is still opening (`valves_opening`)
+        ([Start only with enough valves open](#start-only-with-enough-valves-open)).
     - Unknown while it does not control the boiler (control off, blocked, handed back) or cannot
       tell yet.
     - It stays on while heating is held through VT's activation delay.
     - Its attributes show the rooms calling and when VT's activation delay ends.
   - **Calling for heat** — the rooms calling now, which they are, and the circuits they are on. A
-    room whose valve VT regulates counts while the valve is open, also where its head says idle.
+    room whose valve VT regulates counts while the valve is open, also where its head says idle,
+    but not while the share VT gives it is 0 (VT 14's rule, which the plugin follows with VT 13
+    too).
   - The event `vtherm_smart_boiler_boiler_call`, fired when the call changes and when VT's
     central boiler begins to wait its activation delay, for your automations (`entry_id`,
     `boiler_called`, `call_reason`, `activation_at`).
@@ -679,6 +687,8 @@ alarm: the last hour):
   where the rooms' call stands in for the helper;
 - **lit again** — VT kept calling and the boiler stopped and lit again by itself (while control
   heats, a pause of VT's shorter than 2 minutes, the hold's default, counts as calling);
+- **after the limit of open valves let go** (`hold`) — the start came right after a hold of
+  **Start only with enough valves open** ended ([Start only with enough valves open](#start-only-with-enough-valves-open));
 - **after hot water** — hot water ran just before;
 - **after the boiler's interface restarted** — the start after the stop a restart of the gateway
   or another interface made, as its restart indicator shows ([5.3](#53-the-gateway-topology)),
@@ -695,10 +705,258 @@ A trigger with more than half of the starts names the likely cause, with what to
 | The water warmer than the rooms take | the heating curve may be set too high |
 | The boiler's own restarts, the load not known | either of the two above; the house's heat loss, once known, tells which |
 | Right after hot water | nothing to change for heating |
+| The limit of open valves stops heating and lets go again | lengthen **Wait before the stop**, or lower **Start from a sum of**, in **Control mode**; with relays wait one cycle or more |
 | The boiler's interface restarts | nothing to change in VT or the boiler: look at the interface's power supply and connection |
 
 The journal's entry for the warning or the alarm shows it under **Why** ([4.12](#412-the-smart-boiler-page-and-cards)),
 with each start and how it was told. The sensor **Diagnosis**'s starts rows say the same.
+
+#### Start only with enough valves open
+
+A boiler that starts while the rooms' valves are nearly shut pushes its water through a few small
+openings. It runs hot, stops at once and starts again. This option keeps the boiler from starting
+until the valves of all rooms together are open enough. It is off by default.
+
+- **What it is for.** Fewer starts against shut valves, and less heat lost in a boiler that runs
+  hot with nowhere for its water to go. It protects the boiler and the pump, not the comfort of
+  one room.
+- **What it does.** It adds up the openings of all the rooms' valves, in percent points: two
+  valves open 20 % each make 40. A relay on which a room's valve runs counts as 100 once it has
+  been on for the opening time (below), and as 0 when it is off. Then:
+  - **To start**, the sum must reach **Start from a sum of**. Until then heating is held, whatever
+    VT calls for. After any stop the same sum is asked for again.
+  - **While it heats**, the boiler goes on as long as the sum stays at or above **Stop below a
+    sum of**. Its own relights do not ask for the start sum again.
+  - **To stop**, the sum must stay below **Stop below a sum of** for the time set in **Wait
+    before the stop**. Heating then goes off. A dip shorter than that changes nothing.
+  - A valve that is almost shut counts as 0: one at or below VT's own closed position, or at or
+    below 5 %. Otherwise six rooms at a "closed" of 10 % would make 60.
+  - A valve that cannot be read counts as closed, at once ([The lock](#the-lock-a-valve-that-cannot-be-read)).
+  - A device two rooms name counts once. Hot water is never held.
+- **What it is not.**
+  - No flow is measured. The sum says how far the valves are open, not how much water passes.
+  - It does not take over the boiler's own protection: its minimum flow, its pump's run-on and its
+    limits stay the boiler's.
+  - It is not a bypass. Where the boiler has an overflow or bypass valve, or the house has a low-loss
+    header with pumps of their own, water always has a way and you probably do not need it. The
+    form says so where **Bypass or low-loss header** is ticked under **Heating**.
+  - It does not open any valve. Valves stay VT's.
+- **What it needs.** Versatile Thermostat 14 or later. With an older VT the option is not offered:
+  the form does not show it, and a value stored before a VT was put back keeps acting and can be
+  switched off. The room's call, the low-flow warning and the reasons, below, do not need VT 14.
+  The form refuses the option where no room tells how far its valves are open (a relay, or a valve
+  VT regulates in percent), as the limit could never be met.
+- **Which rooms count.** Every room whose valve VT regulates in percent, by the opening it reports;
+  every room on a relay, by the relay's state (an inverted relay is read as inverted); a circuit
+  run by other automation that asks through its rooms, by their valves. A room outside the boiler
+  on purpose counts too: water does flow there. A room whose thermostat head never tells its
+  opening counts for nothing ([Rooms that never tell their opening](#rooms-that-never-tell-their-opening)).
+
+**The settings.** In the settings, **Control mode**, switch on **Start only with enough valves
+open**. Its fields then show:
+
+| Setting | Default | Range | Risk |
+|---|---|---|---|
+| **Start from a sum of** | 50 % | 20 to 100 %, in steps of 5 | Too low: the boiler starts against shut valves, and the limit protects little. Too high: a lone room that opens its valve only a little never gets heat. |
+| **Stop below a sum of** | 25 % | 5 % up to 10 below the start sum, in steps of 5 | Too high: the boiler stops while a room still needs heat, and starts again. Too low: it goes on against nearly shut valves. |
+| **Opening time of a relay's actuator** (only where a room has a relay) | 3 min | 0 to 10 min, in steps of 1 | Too short: a relay counts as open before the valve is. Too long: the rooms wait longer for the boiler. |
+| **Wait before the stop** | 10 min where a room has a relay, else 2 min | 1 to 15 min, in steps of 1 | Too short with relays: many more starts. Too long: the boiler goes on a while against shut valves. |
+
+The form refuses a start sum outside its range, a stop sum less than 10 below it, and a time outside
+its range. It warns, without refusing, of a wait shorter than the opening time, or under 10
+minutes with relays. It also names, and does not refuse: rooms whose valves together cannot reach
+the start sum; rooms that never tell their opening; rooms whose VT cycle is not longer than the
+opening time (their relay counts only when on through the whole cycle); circuits that ask by an
+entity and are not ticked **Has its own way for the water**; and which opening time counts. The
+wait's first value is set when you switch the option on, and does not follow a relay room you add
+later.
+
+**The opening time of a relay.** A valve on a relay opens slowly: a thermal actuator takes 3 to 5
+minutes. The time the plugin waits is VT's own activation delay for the boiler where that is
+above 0, counted up to 5 minutes. Where VT's delay is 0 or not known, it is the field **Opening
+time of a relay's actuator**, and the form shows that field only then. A relay that has been on for
+less than the time never starts the boiler alone: with 3 minutes, a share under 30 % of a
+10-minute cycle does not.
+
+**How to choose them.** In small steps:
+
+1. List the rooms that must be able to call the boiler alone, and find out in VT how far their
+   valve can open. The start sum must not be higher than the least of these, or such a room never
+   gets heat.
+2. With valves in percent, pick a **start sum of 30 to 50 %**. Do not go above 50 % until the
+   rooms have learned: SmartPI opens a valve further while a room stays cold, but not while it
+   knows that there is no heat. So while heating is held, the valves open only as the rooms cool.
+3. Pick the **stop sum** at about half of the start sum, rounded to 5 and at least 10 below it.
+4. Pick the **wait**: 2 minutes with valves in percent, 10 minutes with relays.
+5. With relays only, the start sum makes no difference: one open relay is 100, so any start sum
+   from 20 to 100 % is met by one relay. What matters is the time. Set VT's activation delay for
+   the boiler to the time the actuators need, 3 to 5 minutes. It is then the opening time here too.
+   VT's cycles should be 10 minutes or longer.
+6. Save, and look at the result for a few days: the sensor **Heating held** ([below](#the-sensor-heating-held)),
+   the journal, and whether a room waits for heat.
+
+A worked example, with invented numbers: a flat has five rooms with valves in percent, and SmartPI in
+each. The bathroom must be able to call alone, and its valve can open to 100 %. The other valves
+can open to 60 % at most. So the start sum is 40 %: it is within the 30 to 50 % of step 2 and below
+the most every room can open. The stop sum is 20 %, half of 40, and at least 10 below it. The wait is 2
+minutes. Two rooms calling, each at 20 %, make 40, and the boiler starts. If the openings then
+fall to 15 % together and stay there for 2 minutes, heating goes off. Had the bathroom's valve
+been able to open only to 30 %, the start sum of 40 would leave it cold when it calls alone: the
+form names such a room.
+
+**A low sum protects less, a high sum may leave a small room cold.** At a start sum of 20 %
+almost any one room starts the boiler, and it may again run against a nearly shut valve. At 100 % no
+room that opens less than fully can call alone. Frost calls are held too: a room near freezing
+that can never reach the sum gets no heat from this boiler, so keep the sum within what such a
+room can open.
+
+#### The lock: a valve that cannot be read
+
+A valve whose opening is not known counts as closed. The rule is the cautious one for the boiler.
+But while a room that asks for heat has such a valve, and the sum falls short, heating is held
+and stays held: **with no time limit, and in frost too**. The hold ends by itself once the opening
+can be read and the sum is enough, or once other valves together reach the start sum, or once no
+such room asks. This is a hold of its own, called a lock, and it is shown with its own reason.
+
+Where the sum would reach the start sum if every relay that is on counted in full, there is no
+lock: a relay is still opening, and the start only waits.
+
+- **The alarm and the repair.** Once the lock has stood for 2 minutes (after a start, not before
+  10 minutes have passed), the binary sensor **Heating locked: a valve cannot be read** turns on,
+  a repair issue appears and the event `vtherm_smart_boiler_valve_lock` fires, with `type` `start`
+  or `end`, the rooms, the valves, the circuits, the sum and the start sum. The repair names the
+  rooms without heat, the valves and relays that cannot be read, the circuits whose way cannot be
+  read, the sum now and the sum needed. It has its own words where a room is near freezing
+  (**Heating is locked and a room is near freezing**). The alarm goes once everything it names
+  can be read for 2 minutes without a break, or once the lock has been away for 10 minutes. So a
+  head that comes and goes does not repeat it at every cycle.
+- **First, look at the device.** Check the battery, the radio link and the device itself. Where you
+  can, open the valve by hand. Once it can be read and the valves are open enough, heating comes
+  back by itself.
+- **The way out.** The repair has a confirm button: **Switch the limit of open valves off?** The
+  page tells what you give up: heating then starts as soon as VT calls, also with too few valves
+  open, and the boiler may get too little water, run hot and start often. It acts within seconds,
+  and the limit stays off until you switch **Start only with enough valves open** on again in the
+  settings. It does not help with valves VT regulates itself: VT does not call for them while it
+  cannot read them. Closing the window keeps the limit.
+- **A warning before the lock.** A valve or relay that cannot be read for 10 minutes gets a repair
+  issue of its own, **A valve cannot be read**, whether or not its room asks for heat now.
+- **A long wait.** After an hour in which the plugin held heating while the same room asked for it
+  and stayed 1 K or more below its setpoint, the repair issue **Rooms have waited an hour for
+  heat: too few valves open** names the rooms. It says what helps: see to an unreadable valve
+  first, or lower the start sum, or give the room a larger opening in VT, or switch the option off.
+  A plugin that detects failed room heating reads a room's share and temperature, not this hold:
+  it may report a room held for long as failed, and VT then stops Auto-TPI there.
+- **If the plugin is unloaded or removed,** its hold ends with it, and VT heats as usual, also
+  against shut valves.
+- **Switch on "availability".** A radio valve that has gone silent often keeps its last value in
+  Home Assistant, and so is never noticed as lost. In the integration that brings your valves (for
+  a Zigbee network, its availability setting), switch availability on, so that a lost valve shows
+  as unavailable. Otherwise the limit counts the old value as the truth.
+
+#### Rooms that never tell their opening
+
+A room whose head is a plain climate entity, and not a valve VT regulates in percent or a relay,
+tells no opening. The plugin cannot tell whether water can flow through it, so it counts for
+nothing. Called alone, such a room gets no heat while the option is on. Other rooms whose valves
+are open enough start the boiler, and then it heats too. The repair issue **Heating is locked: a
+room never tells how far its valves are open** says so, with the same way out, and points to the
+settings, not to an integration. The alarm keeps its name. What to do: switch the option off, or
+change such a room to a head whose opening VT regulates in percent, or to a relay.
+
+#### A circuit with its own way for the water
+
+A circuit run by other automation and asking by its entity (a hot water tank or a fan heater, say)
+has a way for its water that the plugin does not see: its valve is not among the rooms'. So by
+default it is held like the rooms and waits for the valves to open: a tank stays cold while the
+rooms' valves are shut. Under **Circuits**, in the circuit's form:
+
+- Tick **Has its own way for the water** where its valve is surely open while it asks. Its request
+  then passes the limit, and the boiler heats for it at once. The rooms still need the start sum
+  for their own start meanwhile.
+- You may also pick **Its way is open**, a `binary_sensor`, `switch`, `input_boolean` or `valve`.
+  The request then passes only while that is on or open. Anything else, also "opening", is not
+  open. If it cannot be read, the request waits, and the lock's alarm names the circuit.
+
+A circuit that asks only through its rooms has no tick and does not pass.
+
+#### The sensor Heating held
+
+With control set up and the limit or the outdoor cut-off on, the binary sensor **Heating held**
+(`binary_sensor.boiler_heating_held` for an entry named "Boiler") shows whether the plugin itself
+keeps heat back.
+
+- **On:** were VT to call now, no heat would come, because the plugin holds it back: too few valves
+  open, a valve that cannot be read, or the outdoor cut-off. It does not look at whether VT calls,
+  nor at the flame.
+- **Off:** nothing is held back. So also while only a relay is still opening, in a burn with a sum
+  between the stop sum and the start sum, with control off or handed back, and at a fault of the
+  boiler.
+- **Unavailable:** the plugin does not know: before its first step after a start, and after a step
+  that failed.
+
+Its attributes: `reason` (`valves_too_closed`, `valves_not_known` for the lock, or
+`outdoor_cutoff`; none while off), `may_start` (whether heating would start now if VT called;
+`false` also at a boiler fault, while a relay opens and in the last moments before a pause's
+end), `start_above` and `stop_below` (the two sums; none where the limit is off), `openings_sum`
+(the sum now, rounded down, so it never reads as the start sum while the plugin still waits) and
+`openings_not_known` (how many valves count as 0 because they cannot be read).
+
+The sensor is not "the boiler may start": in a burn with a sum between the two, the boiler goes on.
+
+**Gives no heat** is on during a hold, while a room calls or asks, with the reasons **Too few valves
+open** (`valves_too_closed`) or **A valve cannot be read: heating locked** (`valves_not_known`),
+since no heat comes. Left off, SmartPI would learn from heat that never came
+([Gives no heat](#gives-no-heat)). The price is a held integral, and a lone room that is a little
+slower to reach the start sum. It does not turn on while only a relay is still opening: the opening
+time is part of every start.
+
+**Heat call** says **Too few valves open**, **A valve cannot be read: heating locked** or **A valve
+is still opening** as the reason why it is off.
+
+#### What is told to VT
+
+Versatile Thermostat 14 asks one plugin whether its central boiler may heat. Where the plugin
+holds heat back (**Heating held** on), it answers "no" and VT's own helper stays off. It never
+says "yes", and otherwise leaves the decision to VT's thresholds. VT then waits its activation delay
+anew after a hold, and VT's Auto-TPI does not learn from cycles that gave no heat.
+
+- **One place.** VT has one such place. The plugin takes it while control is set up and the limit
+  or the outdoor cut-off is on, and Zone Boiler Demand is not set up and enabled. A third plugin
+  that wants the place is refused by VT, and is not used at the same time. The outdoor cut-off is on
+  by default, so in most houses on VT 14 Smart Boiler has the place.
+- **With Zone Boiler Demand** it is that plugin that tells VT, and Smart Boiler leaves the place
+  when Zone Boiler Demand comes, or when it is switched on. Pick the sensor **Heating held** in
+  its settings, where it offers that. Without it the boiler is held all the same, but VT's helper
+  may stay on and Auto-TPI may learn from cycles with no heat.
+- **Another plugin holds the place:** the same; the plugin holds the boiler and does not tell VT.
+  The diagnostics file says who tells VT.
+- **After a save of the settings** VT's own thresholds decide for a few seconds. No start comes
+  meanwhile, as the boiler is held.
+
+**VT before 14** asks no plugin: the limit is not offered there, and the sensor and the answer to
+VT do not exist for it. Nothing else changes for VT 13.
+
+#### What every room gets, with no option on
+
+- **A room's call by VT 14's rule.** A room whose valve VT regulates in percent, outside the
+  "auto" mode, counts as asking for heat only while the share VT gives it is above 0. VT 14 does
+  the same, and the plugin follows it with VT 13 too. So such a room at a share of 0 does not light
+  the boiler through a circuit run by other automation, and does not turn **Gives no heat** on.
+- **The low-flow warning.** After the burner stops, with the flame known to be out, the pump runs on
+  for a while. The warning waits 10 minutes for that, so that an ordinary run-on does
+  not warn. While the burner burns, or the flame is not known, it keeps its 5 minutes.
+- **Better reasons.** **Heat call**, **Control state** and **Gives no heat** name the reason where a
+  hold of the plugin's own, and not VT, keeps the heat back.
+
+#### The limit beside floor heating and mixing valves
+
+A floor circuit on a mixing valve the plugin runs counts by its valve as it stands. Where the valve
+is closed for safety, it counts 0 for going on and for a start: no water passes, and a start would only
+be stopped again. Closed because no room claims water, it counts 0 while the boiler heats, and as it
+stands for a start where a room of the circuit calls. A floor with slow valves (a relay with a
+thermal actuator) needs the opening time above. Floors need a start sum no higher than what the
+floor rooms can open, as they often call alone.
 
 ### 4.4 The water temperature
 
@@ -1072,7 +1330,10 @@ thermostat, or VT's central mode "Frost protection": VT then makes a cold room c
 boiler turns the helper on, and the plugin heats as for any other call. So keep VT's central
 boiler on the helper. "Stopped" in VT means nobody heats, a cold room included. Above the outdoor
 cut-off's threshold, VT's frost calls are held off too
-([The outdoor cut-off](#the-outdoor-cut-off)). While control
+([The outdoor cut-off](#the-outdoor-cut-off)). The same holds for **Start only with enough valves
+open**, where it is on: a room near freezing that cannot open its valve far enough gets no heat,
+and a valve that cannot be read locks heating in frost too
+([Start only with enough valves open](#start-only-with-enough-valves-open)). While control
 does not hold the boiler and nothing else heats, the alarm "handed back while a room is near
 freezing" tells you of a room below 5 °C ([Safety and hand-back](#6-safety-and-hand-back)).
 
@@ -1124,9 +1385,10 @@ calls does so only for a moment.
   vents (kitchen, bathroom, dryer, the boiler's flue), and not in a heated or warm space. A
   sensor in the sun reads several degrees high and holds heating off on a cool day
   ([literature](../specification/literature.md)).
-- **VT's self-learning (Auto-TPI).** Under the cut-off VT's central boiler is still on, so
-  Auto-TPI counts those cycles as heated and may learn from cycles that gave no heat. Best
-  switch its learning off in warm weather.
+- **VT's self-learning (Auto-TPI).** With VT before 14, VT's central boiler is still on under the
+  cut-off, so Auto-TPI counts those cycles as heated and may learn from cycles that gave no heat.
+  Best switch its learning off in warm weather. From VT 14 the plugin tells VT that its boiler gives
+  no heat ([What is told to VT](#what-is-told-to-vt)), and Auto-TPI leaves those cycles out.
 - **What it shows.** The attribute `outdoor_cutoff` of **Control state** is one of `off`,
   `holding`, `below`, `no_live_reading` and `invalid`. `holding` stays so while control does not
   run the boiler; only its text in Home Assistant then says it would hold. `no_live_reading`
@@ -1497,6 +1759,10 @@ A circuit is the part of the heating fed one way, picked as its **Circuit type**
   - Without a mixer — a pump alone does not cool the water —: a floor there needs its highest
     water and a curve of its own or a fixed temperature, and that highest water caps the
     boiler's water for the whole house. A wrong "Yes" can send too hot water into a floor.
+  - Where **Start only with enough valves open** is on and the circuit asks by an entity, its
+    request waits for the open valves like a room's, unless it has **Has its own way for the
+    water** ticked, with **Its way is open** if you pick one ([A circuit with its own way for the
+    water](#a-circuit-with-its-own-way-for-the-water)).
 - **Mixing valve run by the plugin** — a circuit behind a motorised mixing valve, most often
   underfloor heating. The plugin works out the circuit's own water and drives the valve
   ([below](#a-circuit-behind-a-mixing-valve)).
@@ -1944,7 +2210,7 @@ option needs Home Assistant 2026.11 or later.
 With control set up, the binary sensor **Gives no heat** (`binary_sensor.boiler_gives_no_heat`
 for an entry named "Boiler") is on while a room VT counts calls for heat and the boiler gives
 none. A room whose valve VT regulates counts while the valve is open, also where its head says
-idle, so the sensor may be on with `vt_not_calling`. It is off while the boiler does give heat, as far as the plugin drives it. While no room
+idle, but not while the share VT gives it is 0; so the sensor may be on with `vt_not_calling`. It is off while the boiler does give heat, as far as the plugin drives it. While no room
 calls, it is off: no room misses heat, and a zone algorithm can learn from the rest. Its attribute
 `reason` says why it is on:
 
@@ -1954,6 +2220,9 @@ calls, it is off: no room misses heat, and a zone algorithm can learn from the r
 - **The boiler reports a fault** (`boiler_fault`);
 - **The outdoor cut-off holds central heating off** (`outdoor_cutoff`) — VT calls, but it is
   warmer outdoors than the threshold ([The outdoor cut-off](#the-outdoor-cut-off));
+- **Too few valves open** (`valves_too_closed`) and **A valve cannot be read: heating locked**
+  (`valves_not_known`) — a room calls or asks, and the plugin holds heating back by **Start only
+  with enough valves open** ([Start only with enough valves open](#start-only-with-enough-valves-open));
 - **The plugin cannot vouch for heat** (`handed_back`) — it handed the boiler back (an alarm, a
   lost boiler link), control is blocked, another controller has the boiler, or VT's decision is
   unknown;
@@ -2027,7 +2296,9 @@ itself; use the sensor as follows.
 
 - **Auto-TPI** (VT 10.6.5): VT already skips Auto-TPI's learning while its central boiler is off,
   in thermostats marked "used by the central boiler" — so "VT not calling" and its activation
-  delay need nothing. For hot water, a boiler fault or a hand-back VT offers no clean pause: its
+  delay need nothing. From VT 14 the plugin's own holds (the outdoor cut-off, the limit of open
+  valves) reach Auto-TPI too, as the plugin tells VT ([What is told to VT](#what-is-told-to-vt)).
+  For hot water, a boiler fault or a hand-back VT offers no clean pause: its
   action `set_auto_tpi_mode` wipes what Auto-TPI learned by default and rewrites the thermostat's
   settings, so it is not a pause to automate.
 
@@ -2299,7 +2570,7 @@ above.
 | Use | Gas per degree-day and the degree-days, the last 12 weeks' gas per degree-day, and the change against yesterday, cause by cause. A value not known says why. Told in full below the table. |
 | Analyses | Three sub-tabs: the burner's heating starts, day by day over the last 4 weeks and by hour; the energy signature; and diagnostics: the interface's restarts, the boiler's failed ignitions and flame losses. Told in full below the table. |
 | Journal | What the plugin decided and why, over the time range picked at its top — the last 24 h unless you pick another, at most the last 14 days (below). Told in full below the table. |
-| Status and alarms | The boiler diagnosis, the boiler's outputs against what the house needs, the outdoor cut-off card, every alarm, the signals' health, the building values, and the minimum flow temperature for mild weather. Told in full below the table. |
+| Status and alarms | The boiler diagnosis, the boiler's outputs against what the house needs, the outdoor cut-off card, the open valves card, every alarm, the signals' health, the building values, and the minimum flow temperature for mild weather. Told in full below the table. |
 
 **Use, in full.**
 
@@ -2404,6 +2675,10 @@ The Journal shows:
 - the heat call;
 - each time the outdoor cut-off starts and stops holding central heating off, with the outdoor
   temperature, the threshold and why it stopped;
+- each time the limit of open valves starts and stops holding heating back — too few valves open,
+  or a valve that cannot be read — with the openings together, the sum needed and, at the end, how
+  long it held. A hold whose cause changes is one hold: one more start with the new cause after 2
+  minutes, and one end;
 - the water setpoint written (changes of 1 °C or more);
 - a circuit's need;
 - the water of a circuit behind a mixing valve while control drives it (its first value, then
@@ -2452,6 +2727,10 @@ evidence is kept at the event only, on the newest 100 entries, and is in the dia
 - The card **Outdoor cut-off**, shown while the cut-off is on. It says whether it holds central
   heating off now, with its threshold, band, the outdoor value, where that comes from and since
   when.
+- The card **Open valves**, shown where **Start only with enough valves open** is on. It says
+  whether heating waits, is locked by a valve that cannot be read, is held by the outdoor cut-off
+  instead, or is not held, with the openings together, the start and stop sums, how many valves
+  cannot be read, and whether heating would start now if VT called.
 - Every alarm, the active ones first, each opening its history. One that cannot be judged says why,
   and a trend says how many readings it has and needs. One that does not apply here — the
   hysteresis drift where the burns end with VT's call, or a circuit's water too hot where no
@@ -2507,6 +2786,11 @@ evidence is kept at the event only, on the newest 100 entries, and is in the dia
 - Where VT calls and the outdoor cut-off holds central heating off, the line says so, with the
   threshold and the outdoor temperature where it knows them ([The outdoor
   cut-off](#the-outdoor-cut-off)).
+- Where the limit of open valves holds heating while VT or a room calls, the line says so too:
+  **Heating waits: openings together 30 %, 50 % needed to start**, **Heating is locked: a valve
+  cannot be read** with the valves named where the alarm names them, or **Heating starts once the
+  valve is open**. The alarm **Heating locked: a valve cannot be read** shows the same names in
+  the VTherm Dashboard's alarm widget ([Start only with enough valves open](#start-only-with-enough-valves-open)).
 - Tiles for the water setpoint, flow, return, outdoor, flame and how many rooms call, as the plugin
   counts them: each room once, named as the plugin names it. Two thermostats a parent thermostat
   drives are one room, under the parent's name.
@@ -2911,7 +3195,7 @@ as on the page, after confirming.
 **On each VT thermostat's overview**, the widget **This room and the boiler** shows:
 
 - whether the room calls for heat now (for a room whose valve VT regulates, an open valve counts,
-  also where its head says idle);
+  also where its head says idle, but not at a share of 0);
 - that VT's central boiler counts it;
 - its circuit;
 - whether it needs heat most in its circuit;
@@ -3061,7 +3345,14 @@ was last told (°C or %) and the drive's state. It also tells which of the six r
 run by position (`rule`, as in Control state), and whether the valve is closed for safety or does
 not close.
 
-The Boiler journal tool also lists the outdoor cut-off's starts and stops, and each settings save
+The Boiler status tool also tells the limit of open valves (`valve_guard`): whether the plugin
+holds the rooms' heat back now, the reason, whether heating would start if VT called, the sum of the
+openings, the start and stop sums, the valves that cannot be read and the rooms and circuits
+without heat, named only where they are exposed to the assistant. The Boiler settings tool tells
+its status and the sum, too.
+
+The Boiler journal tool also lists the limit's starts and stops, the outdoor cut-off's starts and
+stops, and each settings save
 with each field it changed, before and after, a temperature in Home Assistant's unit.
 
 For each circuit behind a mixing valve, the Heating curve tool tells whether its water is fixed or
@@ -3832,7 +4123,7 @@ Alarms from the monitor. They inform; the plugin keeps heating.
 | Frequent starts | the alarm: more starts in the last hour than the limit — 12, or 60 ÷ (your boiler's anti-cycling time + 2 min) where you give that time, never above 12; a warning: more than 6 an hour over the last 3 hours. It names the trigger of the starts and the likely cause ([4.3](#43-when-heating-goes-on-and-off)) | check VT's cycle (10–15 min for gas, at least 20 for oil), VT's thresholds and activation delay, the curve and the limits — as its cause says |
 | Unstable ignition | 3 or more heating burns lost within a minute of ignition in one call for heat (within 15 minutes where the call is not known), hot-water draws not counted. The evidence for this rule is weak. Where you map the boiler's own counts of failed starts or of a flame signal too low (advanced, Boiler signals), the rule uses those counts instead. It then gives an alarm at a rise of 3 or more on either in a day — or of your boiler's ignition tries, where you give them. With those counts it also warns for a rise on 2 or more of the last 7 days | have it checked |
 | Heating hysteresis drifting | the boiler's on/off band drifts over time: by more than 3 °C from the last day to days 4–8 before (a fault). Or it drifts over weeks — the last week's daily medians against those of the 3 weeks ending 3 weeks before, by more than 3 °C or twice the usual day-to-day scatter. That is a slow drift: about 1 °C a week shows. Its attribute says which. It is measured on the burner's own pauses while heat is asked for; where the burns end with VT's call — as under the plugin's control — such pauses hardly ever come, and it shows "does not apply" instead of staying unknown. While it cannot be judged, it says how many pauses it has and needs | have it checked |
-| Low flow: valves closed, pump running | the pump runs and every room's way for the water has been closed (5 % open or less) for 5 minutes. Where the pump runs on for longer than that after the burner, the warning may come more often. A valve counts by its own opening; a room on a relay is closed while its relay is off. If a room cannot be read, another one that is open clears the warning, and so does the pump's stop; otherwise the warning keeps its last state for an hour, then is unknown. A room whose thermostat head gives no valve opening turns the warning off for the whole house | check valves or bypass; where water has another way, tick **Bypass or low-loss header** |
+| Low flow: valves closed, pump running | the pump runs and every room's way for the water has been closed (5 % open or less) for 5 minutes while the burner burns or its flame is not known, and for 10 minutes once the flame is known to be out: the pump's ordinary run-on after a stop does not warn. Once given, the warning stays to the end of its stretch. A valve counts by its own opening; a room on a relay is closed while its relay is off. If a room cannot be read, another one that is open clears the warning, and so does the pump's stop; otherwise the warning keeps its last state for an hour, then is unknown. A room whose thermostat head gives no valve opening turns the warning off for the whole house | check valves or bypass; where water has another way, tick **Bypass or low-loss header** |
 | Circuit water too hot | flow above the circuit's alarm temperature for its time (a circuit fed straight from the boiler: not while hot water is heated). The alarm and its text name the circuit | check its maximum |
 | Long burn without warming | the burner on for 3 h — gaps of up to 30 min included, so a boiler that keeps stopping and starting counts too — and the rooms not warming. Told in full below the table. | water too cool: raise the curve; one room: that room; too hot: lower it — the curve, or on an on/off boiler its own water setting |
 | Rooms keep calling | a room calling for 6 h without the boiler resting — the same rooms below their setpoints by 0.5 °C or more — more than a room controller's normal swing — or at VT's full demand, all that time. Rooms taking turns do not count. The boiler rests when nothing asks for heat for longer than one room-control period: the longest of VT's longest cycle, 10 minutes (one cycle at 6 an hour, BRE 2017) and your boiler's anti-cycling time where you give it. A pause while heat is still asked for is the boiler cycling, not a rest. Its attributes name the rooms, and its journal entry shows each room and since when it called, and a room whose thermometer is quiet — VT's last measurement older than its thermostat's safety delay — with how long (**Why**) | the water too cool for them, or their own controllers; see the long burn's reason |
@@ -3911,6 +4202,7 @@ Control alarms are named "Control: …".
 | Control: commands often lost | 3 lost commands within 24 hours (information) |
 | No outdoor temperature (3 variants: the water follows the last reading until a given time, the last day's average, or the cold-day value; a repair issue) | neither the outdoor sensor nor the weather entity has given a temperature for 15 minutes while control runs; check both — it goes once a reading returns |
 | No outdoor temperature to trust (the same 3 variants; a repair issue) | the same, but the plugin leaves the outdoor sensor out as stuck or reading too warm, and says which; the average then rests on the weather entity alone. Check both — it goes once the weather entity reads again or the sensor can be trusted again |
+| Heating locked: a valve cannot be read | **Start only with enough valves open** holds heating, and a room that asks for heat has a valve or relay whose opening cannot be read (lost, or never told), or a circuit's "way is open" entity cannot be read. Such a valve counts as closed. It comes 2 minutes into the lock, 10 minutes after a start; the repair issue and the event `vtherm_smart_boiler_valve_lock` come with it. It goes once all it names can be read for 2 minutes, or the lock has been away for 10 ([4.3](#the-lock-a-valve-that-cannot-be-read)) |
 | Control: no sign the boiler heats | heating on for 30 minutes with no flame or rise |
 | Control: the monitor keeps failing | the plugin's monitor failed for 5 minutes; handed back |
 | Control: mixed water too hot | a circuit behind a mixing valve the plugin runs: its mixed water above the circuit's highest water temperature by 2 °C for a minute. Control closes the valve, as far as it can, until the water is back at or below it ([4.10](#a-circuit-behind-a-mixing-valve)) |
@@ -3922,6 +4214,11 @@ Repair issues about control:
 
 | Repair issue | Meaning and what to do |
 |---|---|
+| Heating is locked (2 variants: a valve or relay cannot be read, or a room never tells how far its valves are open) | the limit of open valves holds heating for a room that asks, as it cannot tell whether water can flow. It names the rooms, the valves, the circuits, the sum now and the sum needed. Check the device's battery, radio link and the device itself; heat comes back by itself. **Switch the limit of open valves off?** is the way out, and what it gives up is told on its page; it does not help with valves VT regulates itself ([4.3](#the-lock-a-valve-that-cannot-be-read)) |
+| Heating is locked and a room is near freezing (2 variants, the same two) | the same, with a room near freezing: act now, pipes may freeze. Open the valve by hand if you can |
+| A valve cannot be read | a valve or relay has not been readable for 10 minutes, whether or not its room asks for heat. The limit counts it as closed, so heating may start later, or not at all if such a room calls alone. It goes once it can be read |
+| Rooms have waited an hour for heat: too few valves open | for an hour the limit has held heating, while the rooms it names stayed 1 K or more below their setpoint, or their thermometer cannot be trusted. See to an unreadable valve first; else lower the start sum, give the room a larger opening in VT, or switch the option off |
+| The limit of open valves cannot be used | a stored switch, sum, time or wait cannot be used: the limit is off and control runs as before. Set **Start only with enough valves open** again in **Control mode**; saving clears it |
 | The boiler could not be handed back yet | its setpoint entity, heating switch or gateway does not take the hand-back. It is retried every minute; meanwhile the boiler may keep the last water temperature. Check that the device is available. Told in full below the table. |
 | Another controller took the boiler after the hand-back | an automation, a device's program or another integration holds what the plugin had set. The hand-back counts as done, and the plugin does not write there again. Where a hand-back stops heating, the boiler heats only under that controller |
 | Another controller writes to the boiler: control stepped aside | it changed the plugin's value again after the plugin wrote it back once. Stop it, then confirm **Restore control** in the repair (or switch control off and on). If it still writes, control steps aside again |
@@ -4231,6 +4528,7 @@ disabled by default.
 | Curve water now | the water the plugin's curve gives now, at the outdoor temperature the curve uses, held between the lowest and the highest water — with control off too, so you can put it on one chart beside the water your boiler runs on today. Its attributes give the slope, the shift, the bend, the lowest and highest water (no lowest where none is entered), the outdoor temperature used and its source; the ramp and a circuit's need are not in the value. **Drives the boiler** is off while control is off: the value is then a preview only. Unlike **Control flow setpoint**, it is never what the boiler got; not with a relay |
 | Heat call | on while the plugin calls the boiler for heat, off with the reason while it does not; an event fires when it changes |
 | Outdoor cut-off | only with control and the option on: on while control holds central heating off because it is warmer outdoors than the threshold. Its attributes give the status, since when, the threshold, the band, the outdoor value read and its source ([The outdoor cut-off](#the-outdoor-cut-off)) |
+| Heating held | only where control is set up and the limit of open valves or the outdoor cut-off is on: on while the plugin itself holds heat back, whether or not VT calls (too few valves open, a valve that cannot be read, or the outdoor cut-off); off while it holds nothing; unavailable while it does not know. Its attributes: `reason`, `may_start`, `start_above`, `stop_below`, `openings_sum` and `openings_not_known` ([4.3](#the-sensor-heating-held)) |
 | Gives no heat | on while a room calls for heat and the boiler gives none, with the reason, the boiler's own pauses included with the setting **Count the boiler's own pauses**; unavailable while control is off — for zone algorithms ([Gives no heat](#gives-no-heat)) |
 | Calling for heat | the rooms calling now, which they are, and the circuits they are on |
 | Control: … (binary sensors) | the control alarms: write failed or ignored, another controller, hand-back failed, boiler link lost, handed back while a room is near freezing and the others. Those of a mixing valve, and of a circuit the boiler mixes, show only where one is set |
@@ -4574,6 +4872,13 @@ limiter, with what each risks — in [4.10](#a-circuit-behind-a-mixing-valve). B
   plugin runs: control stays off until you tick it (EN 1264-4). Tick it only once the limiter is
   there.
 - **Circuit asks for heat** — unreadable, it asks nothing, and the control state says so.
+- **Has its own way for the water** — for a circuit run by other automation that asks by an
+  entity: its request passes **Start only with enough valves open**. Tick it only where its valve is
+  surely open while it asks, such as a tank's. Without it a tank stays cold while the rooms' valves
+  are shut ([A circuit with its own way for the water](#a-circuit-with-its-own-way-for-the-water)).
+- **Its way is open** — optional, with the tick: a `binary_sensor`, `switch`, `input_boolean` or
+  `valve` that is on or open while water can flow there. The request passes only then. If it cannot
+  be read, the request waits, and the lock's alarm says so.
 - **Remove this circuit** — not offered for the only one.
 
 ### 12.10 Control device
@@ -4657,8 +4962,22 @@ The relay ([5.4](#54-the-relay-onoff-boiler)):
   rooms' temperature.
 - **Cut-off band** — default 1 K, 0.5 to 3 K. Heating comes back once outdoors is this much
   below the threshold; the form refuses a point of return below 9 °C. While the cut-off holds,
-  VT's self-learning may learn from cycles with no heat: best switch that learning off in warm
-  weather.
+  VT before version 14 may learn from cycles with no heat: best switch its self-learning off in
+  warm weather. From VT 14 the plugin tells VT, and it does not.
+- **Start only with enough valves open** — off by default, and offered only with VT 14 or later.
+  The boiler starts only once the rooms' valves are together open enough; it then goes on until
+  they stay below a lower sum for the wait. A valve that cannot be read counts as closed, and
+  locks heating without a time limit, in frost too. Risk: a lone room that opens too little gets
+  no heat; a sum that is too low protects little. The four fields below show only while it is
+  ticked ([Start only with enough valves open](#start-only-with-enough-valves-open)).
+- **Start from a sum of** — default 50 %, 20 to 100 % in steps of 5. Choose no more than a room
+  that must be able to call alone can open.
+- **Stop below a sum of** — default 25 %, from 5 % up to 10 below the start sum, in steps of 5.
+- **Opening time of a relay's actuator** — default 3 min, 0 to 10; only where a room has a relay,
+  and used only where VT's activation delay for the boiler is 0 or not known (else that delay
+  counts, up to 5 minutes).
+- **Wait before the stop** — 1 to 15 min; 10 minutes where a room has a relay, else 2. With
+  relays a shorter wait means many more starts.
 
 ### 12.12 Boiler water temperature
 
@@ -5173,6 +5492,10 @@ automation on the request whose action is `script.turn_on` with your script.
 - **"Signals" is off.** Flame or flow is stale or unknown: check the boiler's integration, or the
   signal's age limit ([Fresh data](#68-fresh-data)).
 - **An alarm is on.** The [alarm table](#7-alarms-and-repair-issues) says what each means and what to do.
+- **A room calls and the boiler does not start.** Where **Start only with enough valves open** is
+  on, look at **Heating held** and its attributes: `reason`, `openings_sum` and `start_above` say
+  whether the valves are open enough or one cannot be read
+  ([4.3](#the-sensor-heating-held)).
 - **Every room heats at the same low rate, and the house cools.** VT may have put them into safety
   mode: it got no new value from the outdoor sensor or a room thermometer for its safety delay. The
   alarm "VT gets nothing new from the outdoor sensor" and its repair issue say whether it is the
