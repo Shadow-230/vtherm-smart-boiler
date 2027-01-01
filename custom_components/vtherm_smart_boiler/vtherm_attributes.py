@@ -43,6 +43,8 @@ RUNTIME_MEMBERS = (
     "last_temperature_measure",
     "hvac_off_reason",
 )
+# W9 (R34), read apart from them and for a valve held open only: VT's power shedding holds the room.
+HOLD_MEMBERS = ("is_overpowering_detected",)
 
 
 def live_zone(raw: Mapping[str, object], temperature_unit: object = "°C") -> dict[str, Any]:
