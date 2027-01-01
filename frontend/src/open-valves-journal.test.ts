@@ -7,7 +7,7 @@
 // wrong type or missing reads as not said, never a crash, never a guess. Written from the plan
 // and the contract, not from the code.
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { groupOf, type JournalEntry } from "./journal";
+import { groupOf, shownEntries, type JournalEntry } from "./journal";
 import { localize } from "./localize";
 import type { HomeAssistant, Installation } from "./types";
 
@@ -146,6 +146,88 @@ describe("the limit of open valves lets go (W61.11)", () => {
     expect(text).toContain(localize("en", "journal.valves_held_not_known"));
     expect(text).not.toMatch(/openings together/);
     expect(text).toMatch(/30 min/);
+  });
+});
+
+// A hold whose cause changes stays one hold: one more `valves_held` with its own cause, dated when
+// the cause changed, with no end between; the one end comes when the hold ends, with the cause
+// last told and how long the whole hold lasted.
+describe("a change of cause: two starts in a row, then one end (W61.11)", () => {
+  const FIRST = AT;
+  const SECOND = AT + 900;
+  const LAST = AT + 3600;
+  const run = (): JournalEntry[] => [
+    start({ at: FIRST, cause: "too_closed", value: 30, threshold: 50 }),
+    start({ at: SECOND, cause: "not_known", value: 0, threshold: 50 }),
+    end({ at: LAST, cause: "not_known", value: 55, threshold: 50, duration: 3600 }),
+  ];
+
+  it("keeps all three in the group of the calls, in order", () => {
+    const entries = run();
+    expect(entries.map(groupOf)).toEqual(["call", "call", "call"]);
+    const shown = shownEntries(entries, (FIRST - 1) * 1000, (LAST + 1) * 1000, new Set(["call"]));
+    expect(shown.map((e) => e.kind)).toEqual(["valves_held_end", "valves_held", "valves_held"]);
+    expect(shown.map((e) => e.at)).toEqual([LAST, SECOND, FIRST]);
+  });
+
+  it("tells each start with its own cause and figures, under one title", () => {
+    const [first, second] = run().map((entry) => tab().entryText(entry));
+    expect(first.title).toBe(second.title);
+    expect(first.title).toBe(localize("en", "journal.valves_held"));
+    expect(first.detail).toContain(localize("en", "journal.valves_held_too_closed"));
+    expect(first.detail).toMatch(/openings together 30 %, 50 % needed/);
+    expect(second.detail).toContain(localize("en", "journal.valves_held_not_known"));
+    expect(second.detail).not.toContain(localize("en", "journal.valves_held_too_closed"));
+    expect(second.detail).toMatch(/openings together 0 %, 50 % needed/);
+  });
+
+  it("tells the one end with the cause last told and the whole hold's duration", () => {
+    const last = tab().entryText(run()[2]);
+    expect(last.title).toBe(localize("en", "journal.valves_held_end"));
+    expect(last.detail).toContain(localize("en", "journal.valves_held_not_known"));
+    expect(last.detail).toContain(localize("en", "journal.valves_held_for", { duration: "1 h" }));
+  });
+
+  it("tells all three in Polish, the two causes apart, no raw key", () => {
+    const [first, second, last] = run().map((entry) => tab("pl").entryText(entry));
+    expect(first.detail).not.toBe(second.detail);
+    for (const text of [first, second, last]) {
+      expect(`${text.title} ${text.detail}`).not.toMatch(NEVER);
+    }
+    expect(last.detail).toMatch(/1 h/);
+  });
+
+  it("tells a change of cause with figures missing without a crash: the new cause alone", () => {
+    const changed = start({ at: SECOND, cause: "not_known", value: undefined, threshold: undefined });
+    expect(tab().entryText(changed).detail).toBe(localize("en", "journal.valves_held_not_known"));
+  });
+});
+
+// The lock's alarm stays on for a while after the lock has gone: its own text says nothing of
+// heating being locked now.
+describe("the lock's alarm, its 'about' text (W61.11)", () => {
+  const raised = { at: AT, kind: "alarm_on", subject: "alarm_valves_not_known", level: "alarm" } as unknown as JournalEntry;
+
+  it("says a valve or relay could not be read and that the limit counts it as shut, in both languages", () => {
+    const en = localize("en", "journal.about_alarm_valves_not_known");
+    const pl = localize("pl", "journal.about_alarm_valves_not_known");
+    expect(en).toMatch(/could not be read/i);
+    expect(en).toMatch(/shut/i);
+    expect(pl).toMatch(/liczy go jako zamknięty/);
+    expect(pl).not.toBe(en);
+  });
+
+  it("says nothing of heating being locked now, in either language", () => {
+    expect(localize("en", "journal.about_alarm_valves_not_known")).not.toMatch(/locked|keeps heating/i);
+    expect(localize("pl", "journal.about_alarm_valves_not_known")).not.toMatch(/zablokowan|trzyma grzanie/i);
+  });
+
+  it("tells it in the alarm's entry of the journal", () => {
+    for (const language of ["en", "pl"]) {
+      const { detail } = tab(language).entryText(raised);
+      expect(detail, language).toContain(localize(language, "journal.about_alarm_valves_not_known"));
+      expect(detail, language).not.toMatch(NEVER);
+    }
   });
 });
 

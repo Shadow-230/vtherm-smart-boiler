@@ -317,6 +317,138 @@ describe("the card's figures", () => {
   });
 });
 
+// ------------------------------------------------------------------ while nobody asks for heat
+
+// "Heating held" is on whenever the openings are below the sum to start from, whoever calls: in a
+// warm house that is the usual state. The card says "Heating waits" only while the Heat call's own
+// reason is one of the limit's; otherwise it says heating would wait if it were called now.
+describe("the card while nobody asks for heat, and while it is held for real", () => {
+  const HELD_TEXT = "Too few valves are open: heating would wait if it were called now.";
+
+  it("says 'would wait if it were called now' while the Heat call's reason is another", async () => {
+    for (const asked of ["no_demand", "below_threshold", "activation_delay", "outdoor_cutoff", "boiler_fault", "not_controlling", "waiting_data", "gremlins", "", null, 7, ["valves_too_closed"], {}, NO_REASON]) {
+      const shown = await card({ ...CLOSED }, { asked });
+      const label = asked === NO_REASON ? "no reason" : JSON.stringify(asked);
+      expect(shown.sentence, label).toBe(HELD_TEXT);
+      expect(shown.sentence, label).toBe(words("valves_held"));
+      expect(shown.sentence, label).not.toBe(words("valves_holding"));
+      expect(shown.text, label).not.toMatch(NEVER);
+    }
+  });
+
+  it("says 'Heating waits' while the reason is one of the limit's", async () => {
+    for (const asked of ["valves_too_closed", "valves_not_known", "valves_opening"]) {
+      const shown = await card({ ...CLOSED }, { asked });
+      expect(shown.sentence, asked).toBe(words("valves_holding"));
+    }
+  });
+
+  it("tells the same held state in the same figures either way", async () => {
+    for (const asked of ["no_demand", "valves_too_closed"]) {
+      const shown = await card({ ...CLOSED }, { asked });
+      expect(shown.facts, asked).toContain(words("valves_sum", "en", { value: "30" }));
+      expect(shown.facts, asked).toContain(words("valves_start", "en", { value: "50" }));
+    }
+  });
+
+  it("reads the reason from Control state where the Heat call is missing, unavailable or unknown", async () => {
+    // The Heat call's own reason says it is asked; Control state's says nobody asks.
+    for (const call of [null, "unavailable", "unknown"]) {
+      const shown = await card({ ...CLOSED }, { asked: "valves_too_closed", call, control: { call_reason: "no_demand" } });
+      expect(shown.sentence, String(call)).toBe(words("valves_held"));
+      const asks = await card({ ...CLOSED }, { asked: "no_demand", call, control: { call_reason: "valves_too_closed" } });
+      expect(asks.sentence, String(call)).toBe(words("valves_holding"));
+    }
+  });
+
+  it("reads the reason from the Heat call where it reads on or off, whatever Control state says", async () => {
+    for (const call of ["on", "off"]) {
+      const shown = await card({ ...CLOSED }, { asked: "valves_too_closed", call, control: { call_reason: "no_demand" } });
+      expect(shown.sentence, call).toBe(words("valves_holding"));
+    }
+  });
+
+  it("says the same in Polish, in plain words", async () => {
+    const quiet = await card({ ...CLOSED }, { asked: "no_demand", language: "pl" });
+    expect(quiet.sentence).toBe("Za mało otwartych zaworów: gdyby teraz zawołano o ciepło, grzanie by czekało.");
+    expect(quiet.sentence).toBe(words("valves_held", "pl"));
+    const asked = await card({ ...CLOSED }, { asked: "valves_too_closed", language: "pl" });
+    expect(asked.sentence).toBe(words("valves_holding", "pl"));
+    expect(quiet.text).not.toMatch(NEVER);
+  });
+
+  it("says the lock as locked whoever asks: the reason names a lock only where a room asks", async () => {
+    for (const asked of ["no_demand", "valves_not_known", NO_REASON]) {
+      const shown = await card({ ...CLOSED, reason: "valves_not_known", openings_not_known: 2 }, { asked });
+      expect(shown.sentence).toBe(words("valves_locked"));
+    }
+  });
+
+  it("does not turn 'held' into 'open': the sensor being on is never 'not holding'", async () => {
+    for (const asked of ["no_demand", NO_REASON, "valves_too_closed"]) {
+      expect((await card({ ...CLOSED }, { asked })).sentence).not.toBe(words("valves_open"));
+    }
+  });
+});
+
+// ------------------------------------------------ a lock with no valve that cannot be read
+
+describe("the card's lock with a count of valves not read of 0", () => {
+  const lock = (count: unknown): Record<string, unknown> => {
+    const attributes: Record<string, unknown> = { ...CLOSED, reason: "valves_not_known" };
+    if (count === undefined) delete attributes.openings_not_known;
+    else attributes.openings_not_known = count;
+    return attributes;
+  };
+  const UNREAD = "Heating is locked: the plugin cannot tell whether a valve is open.";
+
+  it("says the plugin cannot tell whether a valve is open, and leaves the count of valves out", async () => {
+    const shown = await card(lock(0));
+    expect(shown.sentence).toBe(UNREAD);
+    expect(shown.sentence).toBe(words("valves_locked_unread"));
+    expect(shown.facts).not.toMatch(/cannot be read/);
+    expect(shown.facts).toContain(words("valves_sum", "en", { value: "30" }));
+    expect(shown.facts).toContain(words("valves_start", "en", { value: "50" }));
+    expect(shown.text).not.toMatch(NEVER);
+  });
+
+  it("says it in Polish", async () => {
+    const shown = await card(lock(0), { language: "pl" });
+    expect(shown.sentence).toBe("Grzanie zablokowane: wtyczka nie wie, czy jakiś zawór jest otwarty.");
+    expect(shown.sentence).not.toBe(words("valves_locked", "pl"));
+    expect(shown.facts).not.toMatch(/nie da się odczytać/);
+  });
+
+  it("says it whoever asks for heat", async () => {
+    for (const asked of ["no_demand", NO_REASON, "valves_not_known"]) {
+      expect((await card(lock(0), { asked })).sentence, String(asked)).toBe(words("valves_locked_unread"));
+    }
+  });
+
+  it("keeps 'a valve cannot be read' and its count for one valve and for many", async () => {
+    for (const count of [1, 7]) {
+      const shown = await card(lock(count));
+      expect(shown.sentence, String(count)).toBe(words("valves_locked"));
+      expect(shown.facts, String(count)).toContain(words("valves_not_read", "en", { count: String(count) }));
+    }
+  });
+
+  it("keeps the first sentence where the count is missing, a text, not whole or below 0: no claim of 'none'", async () => {
+    for (const count of [undefined, null, "0", "abc", "", Number.NaN, -1, 0.5, true, false, [0], { n: 0 }]) {
+      const shown = await card(lock(count));
+      expect(shown.sentence, JSON.stringify(count)).toBe(words("valves_locked"));
+      expect(shown.facts, JSON.stringify(count)).not.toMatch(/cannot be read: \d/);
+      expect(shown.text, JSON.stringify(count)).not.toMatch(NEVER);
+    }
+  });
+
+  it("does not tell 'cannot tell' while the sensor is off, unavailable or holds no lock", async () => {
+    expect((await card({ ...lock(0), reason: null }, { state: "off" })).sentence).toBe(words("valves_open"));
+    expect((await card({ ...lock(0) }, { state: "unavailable" })).sentence).toBe(words("valves_unknown"));
+    expect((await card({ ...CLOSED, openings_not_known: 0 })).sentence).not.toBe(words("valves_locked_unread"));
+  });
+});
+
 // ------------------------------------------------------------------------ no card, no invention
 
 describe("the card is there only with a number for the sum to start from", () => {
@@ -455,6 +587,30 @@ describe("the lock's alarm in the Status tab's list", () => {
     expect(text).not.toContain("Rooms it is about");
     expect(text).not.toContain("Valve A");
     expect(text).not.toMatch(BAD);
+  });
+
+  it("says 'Rooms it is about', never 'Rooms without heat', also once the lock has gone and the alarm stays on", async () => {
+    // The alarm stays on for a while after the lock has gone: it names the rooms it is about, and
+    // says nothing of rooms that have no heat now.
+    const gone = await page("on", { rooms: ["Room A"], valves: [], circuits: [] });
+    expect(gone).toContain("Rooms it is about: Room A");
+    expect(gone).not.toContain("Rooms without heat");
+    const polish = await page("on", { rooms: ["Room A"], valves: [], circuits: [] }, "pl");
+    expect(polish).toContain("Pokoje, których to dotyczy: Room A");
+    expect(polish).not.toContain("Pokoje bez ciepła");
+    expect(await page("on", LOCK_ATTRIBUTES)).not.toContain("Rooms without heat");
+  });
+
+  it("has the new words in both languages, each different from the other", () => {
+    for (const key of ["valves_lock_rooms", "valves_lock_valves", "valves_lock_circuits"]) {
+      const en = localize("en", `checks.${key}`, { names: "N" });
+      const pl = localize("pl", `checks.${key}`, { names: "N" });
+      expect(en, key).toMatch(/: N$/);
+      expect(pl, key).toMatch(/: N$/);
+      expect(pl, key).not.toBe(en);
+    }
+    expect(localize("en", "checks.valves_lock_rooms", { names: "N" })).toBe("Rooms it is about: N");
+    expect(localize("pl", "checks.valves_lock_rooms", { names: "N" })).toBe("Pokoje, których to dotyczy: N");
   });
 
   it("shows no junk for the attributes of the wrong type", async () => {
