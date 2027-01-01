@@ -87,6 +87,7 @@ class Valves:
         self.now: Callable[[], float] = lambda: 0.0
         self.deaf: set[str] = set()  # takes the command, does not move
         self.slow: dict[str, float] = {}  # seconds until a writing of ours arrives and returns
+        self.radio: list[asyncio.Future[None]] = []  # the writings on their way to a slow valve
         self.refusing: set[str] = set()  # the service raises
         self.look: Callable[[str, float], None] | None = None  # looks at a writing of ours
         self.asked: list[object] = []  # the valves VT is asking for right now
@@ -122,7 +123,15 @@ class Valves:
                 self._arrives(entity, value)
                 continue
             # The radio has the command: giving up waiting for it does not call it back.
-            await asyncio.shield(asyncio.ensure_future(self._lands(entity, value, delay)))
+            landing = asyncio.ensure_future(self._lands(entity, value, delay))
+            self.radio.append(landing)
+            await asyncio.shield(landing)
+
+    async def falls_silent(self) -> None:
+        """The test is over: what is still on its way to a valve never arrives."""
+        for landing in self.radio:
+            landing.cancel()
+        await settle()
 
     async def _lands(self, entity: str, value: float, delay: float) -> None:
         await asyncio.sleep(delay)
@@ -712,7 +721,7 @@ async def finished(
     task = asyncio.ensure_future(work)
     waited = 0.0
     while True:
-        for _ in range(200):
+        for _ in range(60):
             if task.done():
                 return task.result()
             await settle()
@@ -726,6 +735,7 @@ async def finished(
 async def tear_down(house: House) -> None:
     assert house.valves.wrong == []
     house.valves.dead = True
+    await house.valves.falls_silent()
     await done(asyncio.ensure_future(house.writer.async_stop()))
     feature_manager.async_detach(house.hass, house.coordinator)
     await house.coordinator.async_shutdown()

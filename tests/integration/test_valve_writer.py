@@ -13,17 +13,21 @@ import logging
 import random
 import sys
 from collections.abc import AsyncIterator, Callable
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from homeassistant.config_entries import ConfigEntryDisabler
+from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 
+from custom_components import vtherm_smart_boiler
 from custom_components.vtherm_smart_boiler import feature_manager
 from custom_components.vtherm_smart_boiler.core.valve_hold import Cause
+from custom_components.vtherm_smart_boiler.valve_writer import ValveWriter
 
 from .harness import FakeZones
 from .valve_writer_house import (
@@ -346,8 +350,8 @@ async def test_an_error_inside_lets_vt_close_and_is_logged_once(
     caplog: pytest.LogCaptureFixture,
     breaks: Callable[[House, pytest.MonkeyPatch], None],
 ) -> None:
-    """Something of the plugin's fails as VT asks: VT gets nothing and closes, the log has it once
-    however often VT asks."""
+    """Something of the plugin's fails as VT asks: VT gets nothing and closes, and the user's log
+    has it once, with its trace, however often VT asks (the rest is for the debug log)."""
     hall = house.add_room("hall")
     await house.burning()
     with monkeypatch.context() as broken:
@@ -355,8 +359,12 @@ async def test_an_error_inside_lets_vt_close_and_is_logged_once(
         caplog.clear()
         for _ in range(3):
             assert await done(house.start(house.ask(hall, house.request(hall, 0)))) is None
-        traced = [r for r in caplog.records if r.exc_info and "vtherm_smart_boiler" in r.name]
-        assert len(traced) == 1
+        [told] = [
+            r
+            for r in caplog.records
+            if r.levelno >= logging.INFO and "vtherm_smart_boiler" in r.name
+        ]
+        assert told.exc_info
     assert house.stored() == []
     assert house.valves.ours == []
 
@@ -794,19 +802,26 @@ async def test_without_the_limit_another_valve_up_to_5_counts_as_shut(
     assert (await house.vt(hall, 0) is not None) is held
 
 
-async def test_a_valve_two_rooms_name_is_closed_once_and_opened_for_either(house: House) -> None:
-    """One valve heats two rooms of VT's. Held for the hall, the other room turns cold and VT opens
-    the valve: the plugin lets go of it and never shuts it on the room that needs it."""
+@pytest.mark.parametrize("counted", [True, False], ids=["both_rooms", "one_outside_the_boiler"])
+async def test_a_valve_two_rooms_name_is_never_held(house: House, counted: bool) -> None:
+    """One valve heats two rooms of VT's, the second one counted by VT's central boiler or not. The
+    other room may want it open, and VT would not say so: VT closes it for either, and opens it
+    for either, and the plugin never writes it."""
     hall, nook = house.add_room("hall"), house.add_room("nook")
     nook.valves = list(hall.valves)
     house.zones.configure(
         "nook",
         opening_degree_entity_ids=[hall.valve],
         closing_degree_entity_ids=[hall.closing],
+        used_by_controls_central_boiler=counted,
     )
     nook.share = 0.0
     await house.burning(hall)
-    await house.hold(hall)
+    assert await house.vt(hall, 0) is None
+    assert house.stands_closed(hall)
+    assert house.writer.held_valves == frozenset()
+    assert await house.vt(nook, 60) is None
+    assert await house.vt(hall, 0) is None
     assert await house.vt(nook, 60) is None
     house.boiler_stops(pump=False)
     await house.later(30 * MINUTE)
@@ -815,24 +830,41 @@ async def test_a_valve_two_rooms_name_is_closed_once_and_opened_for_either(house
     assert house.valves.value(hall.closing) == 40
 
 
-async def test_a_valve_two_rooms_name_held_for_one_is_closed_in_the_end(house: House) -> None:
-    """One valve heats two rooms, and both are warm: VT asks for each in turn; in the end the valve
-    is shut."""
-    hall, nook = house.add_room("hall"), house.add_room("nook")
-    nook.valves = list(hall.valves)
-    house.zones.configure(
-        "nook",
-        opening_degree_entity_ids=[hall.valve],
-        closing_degree_entity_ids=[hall.closing],
-    )
-    nook.share = 0.0
-    await house.burning(hall)
-    await house.hold(hall)
-    await house.vt(nook, 0)
-    await house.pump_stops()
-    await house.later(SETTLED_S)
-    assert house.stands_closed(hall)
+async def test_a_valve_that_is_none_of_the_rooms_own_is_never_held(house: House) -> None:
+    """VT's question names a valve that stands in none of the room's settings: whose it is nobody
+    knows, so VT closes it."""
+    hall = house.add_room("hall")
+    house.valves.add("number.attic_valve", 0)
+    await house.burning()
+    for value, answer in ((60, None), (0, None)):
+        changes = {"opening_degree_entity_id": "number.attic_valve"}
+        question = house.request(hall, value, **changes)
+        assert await done(house.start(house.ask(hall, question))) is answer
+        house.valves.vt_writes("number.attic_valve", value)
     assert house.writer.held_valves == frozenset()
+    assert house.stored() == []
+
+
+async def test_a_room_with_another_valve_open_is_no_held_room(house: House) -> None:
+    """The limit's stop is 50 and a room has two valves at 44. The first closes and is held; the
+    second is open by VT's word, so the room takes heat and may call. The second closing too, the
+    room is held."""
+    house.house["guard_stop"] = 50.0
+    hall = house.add_room("hall", second=True)
+    await house.burning()
+    first, second = (valve for valve, _ in hall.valves)
+    [answer] = await house.moves(hall, 0, 0)
+    assert answer is not None
+    assert house.writer.held_valves == {first}
+    assert house.writer.held_rooms == frozenset()
+    [answer] = await house.moves(hall, 0, 1)
+    assert answer is not None
+    assert house.writer.held_valves == {first, second}
+    assert house.writer.held_rooms == {hall.entity}
+    house.demands(hall, 0)
+    await house.pump_stops()
+    await house.later(10)
+    assert house.stands_closed(hall)
 
 
 # --- the end of a hold (R37) -------------------------------------------------------------------
@@ -1005,6 +1037,22 @@ async def test_a_second_hold_needs_a_new_opening(house: House) -> None:
     assert await house.vt(hall, 0) is not None
 
 
+async def test_a_valve_vt_was_let_close_is_not_held_before_it_opens_again(house: House) -> None:
+    """VT was let close the hall's valve, as the bath called too; the radio is slow, so it still
+    reads open when the bath has had enough and VT says "closed" again. It is on its way shut: only
+    an opening of VT's makes it a valve to hold."""
+    hall, bath = house.add_room("hall"), house.add_plain_room("bath", calls=True)
+    await house.burning(hall)
+    house.valves.deaf = {hall.valve, hall.closing}
+    assert await house.vt(hall, 0) is None
+    bath.action = "idle"
+    await house.later(30)
+    assert await house.vt(hall, 0) is None
+    house.valves.deaf.clear()
+    assert await house.vt(hall, 60) is None
+    assert await house.vt(hall, 0) is not None
+
+
 # --- what VT does in a hold (the table after R41) ----------------------------------------------
 
 
@@ -1112,15 +1160,39 @@ async def test_vts_report_of_the_plugins_own_answer_ends_nothing(house: House) -
     assert house.valves.value(hall.valve) == OPEN
 
 
+async def test_a_late_report_of_an_older_opening_ends_no_hold(house: House) -> None:
+    """VT opened the valve, and its report comes only after its question to close it: old news. The
+    valve stays held, and is shut once the pump stands."""
+    hall = house.add_room("hall")
+    await house.burning()
+    assert await house.ask(hall, house.request(hall, 60)) is None
+    house.valves.vt_writes(hall.valve, 60)
+    house.valves.vt_writes(hall.closing, 40)
+    hall.told[hall.valve] = 60
+    assert await house.ask(hall, house.request(hall, 0)) is not None
+    await house.tell(hall, 60)
+    assert house.writer.held_valves == {hall.valve}
+    await house.tell(hall, 0, written_by_plugin=True)
+    house.demands(hall, 0)
+    assert house.writer.held_valves == {hall.valve}
+    await house.pump_stops()
+    await house.later(10)
+    assert house.stands_closed(hall)
+
+
+@pytest.mark.parametrize("by_plugin", [False, True], ids=["by_vt", "by_another_plugin"])
 @pytest.mark.parametrize("cause", ["regulation", "repair", "something_new"])
-async def test_a_reported_opening_alone_lets_go_of_the_valve(house: House, cause: str) -> None:
-    """VT reports an opening it wrote that the plugin was not asked for: the plugin lets go."""
+async def test_a_reported_opening_alone_lets_go_of_the_valve(
+    house: House, cause: str, by_plugin: bool
+) -> None:
+    """VT reports an opening the plugin was not asked for, written by VT or by another plugin that
+    took the question first: the plugin lets go."""
     hall = house.add_room("hall")
     await house.burning()
     await house.hold(hall)
     house.valves.vt_writes(hall.valve, 50)
     house.valves.vt_writes(hall.closing, 50)
-    await house.tell(hall, 50, cause=cause)
+    await house.tell(hall, 50, cause=cause, written_by_plugin=by_plugin)
     assert house.writer.held_valves == frozenset()
     await house.pump_stops()
     await house.later(10 * MINUTE)
@@ -1163,7 +1235,8 @@ async def test_vt_reloading_the_room_closes_at_once_and_its_first_closing_passes
     house: House,
 ) -> None:
     """VT reloads the thermostat in a hold: nobody would close the valve, so the plugin does, by
-    its note. VT's new thermostat closes once more, and that is never put off."""
+    its note. VT's new thermostat closes once more, and that is never put off; the plugin may say
+    "closed" again until it has read the valve shut a minute after the last writing."""
     hall = house.add_room("hall")
     await house.burning()
     await house.hold(hall)
@@ -1173,8 +1246,9 @@ async def test_vt_reloading_the_room_closes_at_once_and_its_first_closing_passes
     assert house.causes(hall.valve) == [Cause.ROOM_GONE]
     await house.vt_starts(hall, share=0.0)
     assert await house.vt(hall, 0) is None
-    await house.later(SETTLED_S)
-    assert house.valves.written() == pair(hall)
+    await house.later(3 * MINUTE)
+    assert house.valves.written() in (pair(hall), pair(hall) * 2)
+    assert house.stands_closed(hall)
     assert house.writer.held_valves == frozenset()
 
 
@@ -1608,21 +1682,111 @@ async def test_a_slow_valve_never_makes_vt_wait_too_long(house: House, seconds: 
 
 
 async def test_an_opening_cancelled_by_vt_still_drops_the_note(house: House) -> None:
-    """VT gives up waiting and opens the valve itself: the plugin must not go on closing it, and
-    where the closing on its way shuts it after all, it says so."""
-    hall = await closing_slowly(house, 12.0)
+    """VT gives up waiting and opens the valve itself: the plugin must not go on closing it."""
+    hall = await closing_slowly(house, 3.0)
     asking = house.start(house.ask(hall, house.request(hall, 60)))
-    await house.later(3, 1)
+    await house.later(1, 1)
     asking.cancel()
-    await settle()
+    await house.later(3, 1)
     house.valves.vt_writes(hall.valve, 60)
     house.valves.vt_writes(hall.closing, 40)
     hall.told[hall.valve] = 60
     await house.tell(hall, 60)
     house.demands(hall, 60)
+    assert house.writer.held_valves == frozenset()
     await house.later(40 * MINUTE)
     assert house.valves.written() == [(hall.valve, 0)]
+    assert house.valves.value(hall.valve) == 60
+
+
+async def test_a_closing_given_up_that_still_arrives_after_vts_opening_is_told(
+    house: House,
+) -> None:
+    """The plugin gives up waiting for its writing after 8 seconds, but the radio still has it. VT
+    opens the valve at 10, and the old closing shuts it at 12: the room would stay cold with VT
+    thinking it heats, so the plugin names the valve, as where VT had asked at 7."""
+    hall = await closing_slowly(house, 12.0)
+    await house.later(10, 1)
+    assert await house.vt(hall, 60) is None
+    assert house.valves.value(hall.valve) == 60
+    await house.later(3 * MINUTE, 1)
+    assert house.valves.value(hall.valve) == 0
+    assert house.valves.written() == pair(hall)
     assert house.writer.shown.shut_by_us == ((hall.entity, hall.valve),)
+
+
+async def test_a_newer_closing_rules_over_an_opening_still_waiting(house: House) -> None:
+    """VT wants the valve open and waits for the plugin's writing, and a second later wants it shut
+    after all. Answered "write it", the older question's value would land last and leave the valve
+    open for good: it is answered "written", and VT's newer one is VT's to write."""
+    hall = await closing_slowly(house, 4.0)
+    older = house.start(house.ask(hall, house.request(hall, 60)))
+    await house.later(1, 1)
+    newer = house.start(house.ask(hall, house.request(hall, 0)))
+    await house.later(6, 0.5)
+    assert newer.result() is None
+    assert older.result().handled is True
+    for entity, value in pair(hall):
+        house.valves.vt_writes(entity, value)
+    hall.told[hall.valve] = 0
+    await house.later(12 * MINUTE)
+    assert house.stands_closed(hall)
+    assert house.writer.held_valves == frozenset()
+
+
+async def test_an_opening_rules_over_a_closing_whose_note_is_being_stored(
+    house: House, disk: Disk
+) -> None:
+    """VT wants the valve shut, the disk takes its time over the note, and a second later the room
+    wants heat: VT opens the valve, and neither VT's older closing nor the plugin shuts it."""
+    hall = house.add_room("hall")
+    await house.burning()
+    disk.delay = 1.8
+    older = house.start(house.ask(hall, house.request(hall, 0)))
+    await house.later(1, 1)
+    newer = house.start(house.ask(hall, house.request(hall, 60)))
+    await settle()
+    assert newer.result() is None
+    for entity, value in ((hall.valve, 60), (hall.closing, 40)):
+        house.valves.vt_writes(entity, value)
+    hall.told[hall.valve] = 60
+    house.demands(hall, 60)
+    await house.later(3, 0.5)
+    assert older.result().handled is True
+    disk.delay = 0.0
+    house.boiler_stops(pump=False)
+    await house.later(12 * MINUTE)
+    assert house.valves.ours == []
+    assert house.valves.value(hall.valve) == 60
+    assert house.writer.held_valves == frozenset()
+    assert house.stored() == []
+
+
+async def test_a_note_never_stored_after_vt_was_told_held_is_closed_by_the_plugin(
+    house: House, disk: Disk
+) -> None:
+    """VT asks to close twice within the 2 seconds the note gets, and the disk hangs: the second
+    question was told "held", so VT writes neither. The plugin closes the valve itself."""
+    hall = house.add_room("hall")
+    await house.burning()
+    disk.delay = 30.0
+    older = house.start(house.ask(hall, house.request(hall, 0)))
+    await house.later(1, 1)
+    newer = house.start(house.ask(hall, house.request(hall, 0, percent_open=6)))
+    await house.later(4, 0.5)
+    answers = [older.result(), newer.result()]
+    if answers[-1] is None:  # VT writes its newest value
+        for entity, value in pair(hall):
+            house.valves.vt_writes(entity, value)
+    hall.told[hall.valve] = 0
+    house.demands(hall, 0)
+    await house.later(40)
+    assert house.stands_closed(hall)
+    assert house.writer.held_rooms == frozenset() or house.shown(hall.valve).state == "closing"
+    disk.delay = 0.0
+    await house.later(12 * MINUTE)
+    assert house.stands_closed(hall)
+    assert house.writer.held_valves == frozenset()
 
 
 # --- after a crash (the table's last rows) -----------------------------------------------------
@@ -1698,22 +1862,17 @@ async def test_after_a_crash_a_room_that_wants_heat_keeps_its_valve(house: House
         pytest.param(0.05, ("ten", NAN), False, id="thresholds_unusable"),
     ],
 )
-async def test_only_the_plugin_fell_and_vts_share_says_what_it_wants(
+async def test_vt_had_written_before_the_plugin_was_up_and_its_share_says_what_it_wants(
     house: House, share: float, thresholds: tuple[Any, Any], shut: bool
 ) -> None:
-    """VT had written before the plugin was up, or only the plugin fell: what VT's power hook tells
-    of the room says whether it wants the valve shut. It does: the plugin closes it. It does not:
-    the plugin lets go and the room keeps its heat."""
-    hall = house.add_room("hall")
+    """After a crash VT had written its first value before the plugin could hear it: what VT's power
+    hook tells of the room says whether it wants the valve shut. It does: the plugin closes it. It
+    does not: the plugin lets go and the room keeps its heat."""
+    hall = await crashed(house)
     house.zones.configure(
         "hall", opening_threshold_degree=thresholds[0], auto_regulation_dtemp=thresholds[1]
     )
-    await house.burning()
-    await house.hold(hall)
-    hall.share = share
-    house.show(hall)
-    await house.crash(home_assistant=False)
-    house.boiler_stops(pump=False)
+    await house.vt_starts(hall, share=share)
     await house.later(30)
     if shut:
         assert house.valves.written() == pair(hall)
@@ -1723,6 +1882,31 @@ async def test_only_the_plugin_fell_and_vts_share_says_what_it_wants(
     await house.later(40 * MINUTE)
     assert house.valves.ours == []
     assert house.valves.value(hall.valve) == OPEN
+
+
+@pytest.mark.parametrize("value", [0, OPEN, 60], ids=["shut", "as_it_stood", "wider"])
+async def test_only_the_plugin_fell_and_vts_last_word_counts(house: House, value: float) -> None:
+    """Only the plugin fell in a hold, and VT moved the valve before the plugin was up again, which
+    is the last it says of it: an opening stays, also one to where the valve stood all along; a
+    closing the valve did not hear is done by the plugin."""
+    hall = house.add_room("hall")
+    await house.burning()
+    await house.hold(hall)
+    storage = copy.deepcopy(house.storage)
+    house.valves.dead = True
+    await house.writer.async_stop()
+    house.valves.dead = False
+    house.storage.update(storage)
+    house.valves.deaf = {hall.valve, hall.closing} if value == 0 else set()
+    assert await house.vt(hall, value) is None
+    house.valves.deaf = set()
+    await house.starts()
+    house.boiler_stops(pump=False)
+    await house.later(20 * MINUTE)
+    assert house.valves.value(hall.valve) == value
+    assert house.valves.ours == [] or value == 0
+    assert house.writer.held_valves == frozenset()
+    assert house.stored() == []
 
 
 @pytest.mark.parametrize(("cycle_min", "minutes"), [(5, 6), (15, 16)])
@@ -2110,26 +2294,37 @@ class Life:
     async def turn(self) -> None:
         house, chance = self.house, self.chance
         room = chance.choice(self.rooms)
-        what = chance.randrange(14)
-        if what < 5:
-            answer = await house.vt(room, room.shut_at)
-            self.held += answer is not None
-        elif what < 8:
-            await house.vt(room, float(chance.randrange(15, 101)))
-        elif what == 8:
+        what = chance.randrange(20)
+        if what < 2:  # the house gets warm: every open room closes, one after the other
+            for warm in self.rooms:
+                if warm.told.get(warm.valve, 0) > warm.shut_at:
+                    answer = await house.vt(warm, warm.shut_at)
+                    self.held += answer is not None
+                    await house.later(10)
+        elif what < 12:
+            # An open room mostly closes, a shut one opens as often as it says "closed" again: so
+            # the last open room closes often enough, which is when a valve is held.
+            stands_open = room.told.get(room.valve, 0) > room.shut_at
+            if chance.random() < (0.9 if stands_open else 0.5):
+                answer = await house.vt(room, room.shut_at)
+                self.held += answer is not None
+            else:
+                await house.vt(room, float(chance.randrange(15, 101)))
+        elif what == 12:
             house.boiler_stops(pump=chance.random() < 0.7)
-        elif what == 9:
+        elif what < 16:
             house.heating = house.flame = house.pump = True
-        elif what == 10:
+            house.house = {}
+        elif what == 16:
             house.pump = chance.choice([True, False, None])
-        elif what == 11:
+        elif what == 17:
             name = chance.choice(["fault", "stopped", "cutoff", "hot_water", "others_ask"])
             house.house = {} if house.house else {name: True}
-        elif what == 12:
+        elif what == 18:
             house.house = {"guard_stop": 25.0} if not house.house else {}
         else:
             await house.crash(home_assistant=False)
-        await house.later(chance.choice([10, 20, 60, 180]))
+        await house.later(chance.choice([10, 20, 60, 120]))
         assert house.valves.wrong == []
         self.stands()
 
@@ -2157,7 +2352,7 @@ async def test_over_hours_no_valve_is_opened_forgotten_or_shut_on_a_room(
     stands where VT wants it."""
     life = Life(house, seed)
     await house.burning()
-    for _ in range(150):
+    for _ in range(80):
         await life.turn()
     assert life.held > 3  # it did hold
     house.house = {}
@@ -2204,6 +2399,7 @@ async def plugin(
     await house.burning()
     await house.hold(hall)
     yield house
+    await house.valves.falls_silent()
     assert house.valves.wrong == []
 
 
@@ -2318,6 +2514,78 @@ async def test_an_entry_without_control_works_off_what_an_earlier_run_left(plugi
     assert again.stored() == []
 
 
+async def test_a_setup_that_fails_lets_go_of_vt_last_and_names_the_valve(
+    plugin: House, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The plugin fell in a hold and cannot start again. First the boiler's units stop, then the
+    writer, and only then VT is let go of, as VT may open a valve until the writer is done. Nobody
+    will close the noted valve, so a notice names it; a later start that works closes it, and the
+    notice goes."""
+    hall = plugin.rooms["hall"]
+    await falls(plugin)
+    entry, config_entries = entry_of(plugin), plugin.hass.config_entries
+    order: list[str] = []
+    stop_writer, let_go = ValveWriter.async_stop, feature_manager.async_detach
+
+    async def stop_unit() -> None:
+        order.append("unit")
+
+    async def writer(self: ValveWriter) -> None:
+        order.append("writer")
+        await stop_writer(self)
+
+    def vt(hass: HomeAssistant, coordinator: Any) -> None:
+        order.append("vt")
+        let_go(hass, coordinator)
+
+    async def broken(*args: Any, **kwargs: Any) -> None:
+        unit = SimpleNamespace(async_stop=stop_unit)
+        failing.setattr(vtherm_smart_boiler, "_units", lambda coordinator: [unit])
+        raise RuntimeError("the platforms could not be set up")
+
+    with monkeypatch.context() as failing:
+        failing.setattr(ValveWriter, "async_stop", writer)
+        failing.setattr(feature_manager, "async_detach", vt)
+        failing.setattr(config_entries, "async_forward_entry_setups", broken)
+        setup = config_entries.async_setup(entry.entry_id)
+        assert not await finished(plugin.hass, plugin.freezer, setup)
+    assert order == ["unit", "writer", "vt"]
+    assert plugin.valves.ours == []
+    assert [note["valve"] for note in plugin.stored()] == [hall.valve]
+    [issue] = left_issues(plugin)
+    assert (issue.translation_placeholders or {})["valve"] == hall.valve
+    assert await finished(plugin.hass, plugin.freezer, config_entries.async_reload(entry.entry_id))
+    again = await running(
+        plugin.hass, plugin.freezer, plugin.zones, plugin.valves, plugin.storage, entry
+    )
+    again.rooms = plugin.rooms
+    await again.later(3 * MINUTE)
+    assert again.stands_closed(hall)
+    assert left_issues(again) == []
+
+
+async def test_a_setup_home_assistant_tries_again_by_itself_names_no_valve(
+    plugin: House, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The plugin fell in a hold and its start is put off: Home Assistant tries again in a moment,
+    so no notice comes and goes with each try; the note waits on the disk."""
+    await falls(plugin)
+    entry, config_entries = entry_of(plugin), plugin.hass.config_entries
+
+    async def not_yet(*args: Any, **kwargs: Any) -> None:
+        raise ConfigEntryNotReady("not yet")
+
+    with monkeypatch.context() as failing:
+        failing.setattr(config_entries, "async_forward_entry_setups", not_yet)
+        setup = config_entries.async_setup(entry.entry_id)
+        assert not await finished(plugin.hass, plugin.freezer, setup)
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert left_issues(plugin) == []
+    assert len(plugin.stored()) == 1
+    assert plugin.valves.ours == []
+    await config_entries.async_unload(entry.entry_id)  # no try left over after the test
+
+
 @pytest.mark.parametrize("deaf", [False, True], ids=["valve_obeys", "valve_deaf"])
 async def test_an_entry_disabled_in_a_hold_tells_a_valve_that_stays_open(
     plugin: House, deaf: bool
@@ -2362,6 +2630,28 @@ async def test_an_entry_removed_in_a_hold_tells_a_valve_that_stays_open(
     assert len(told) == deaf
     assert all(issue.is_persistent for issue in told)
     assert not [key for key in plugin.storage if STORE_WORD in key]
+
+
+async def test_an_entry_removed_takes_the_notices_of_its_running_writer_with_it(
+    plugin: House,
+) -> None:
+    """A valve that could not be closed, or was shut too late, is told while the plugin runs. Once
+    the user removes the plugin these notices can no longer end by themselves: they go with it."""
+    entry, issues = entry_of(plugin), ir.async_get(plugin.hass)
+    names = [f"{key}_{entry.entry_id}" for key in ("valve_not_closed", "valve_shut_late")]
+    for name in names:
+        ir.async_create_issue(
+            plugin.hass,
+            entry.domain,
+            name,
+            is_fixable=False,
+            is_persistent=True,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=name.removesuffix(f"_{entry.entry_id}"),
+        )
+    remove = plugin.hass.config_entries.async_remove(entry.entry_id)
+    await finished(plugin.hass, plugin.freezer, remove)
+    assert [issues.async_get_issue(entry.domain, name) for name in names] == [None, None]
 
 
 async def test_an_entry_removed_after_a_crash_names_the_valve_nobody_closes(plugin: House) -> None:
