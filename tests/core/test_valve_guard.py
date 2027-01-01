@@ -1394,12 +1394,13 @@ def test_an_ordinary_start_is_no_lock(opening_s: float) -> None:
 
 
 def test_ten_cycles_of_a_relay_beside_a_plain_head_never_lock_with_a_long_wait() -> None:
-    """Over ten cycles, the relay on for 5 of every 10 minutes: the first start is an opening, then
-    the burn goes on through the relay's off parts (W 10 minutes) and nothing is ever a lock."""
+    """Over ten cycles, the relay on for 7 of every 10 minutes: the first start is an opening, then
+    the burn goes on through the relay's off parts of under 3 minutes (W 10 minutes; everything
+    shut for 3 minutes would hold, rule 6b) and nothing is ever a lock."""
     config = cfg(wait_min=10)
 
     def rooms_at(t: float) -> list[GuardRoom]:
-        return [room("p", tells=False), room("a", relay("r", (t - T0) % 600 < 300))]
+        return [room("p", tells=False), room("a", relay("r", (t - T0) % 600 < 420))]
 
     def heat(_t: float, st: GuardState) -> bool:
         return st.status is FREE  # VT calls all the time: the boiler heats while the guard is free

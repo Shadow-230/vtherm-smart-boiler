@@ -1152,6 +1152,44 @@ def test_a_flame_that_goes_out_after_burning_gets_five_minutes_from_the_flame_ou
     assert first_on(shorter) == 100.0 + 300.0
 
 
+def test_a_burn_of_three_minutes_that_goes_out_warns_at_that_step() -> None:
+    """The flame goes out after a burning phase of 3 minutes — at the very step the phase would
+    have warned: the warning comes at that step, though the phase is a new one, so a hold at 3:00
+    and a monitor that looks every 30 s never lose it. Second by second and every 30 s alike."""
+    run = follow_low_flow(lambda t: t < 180.0)
+    assert first_on(run) == 180.0
+    coarse = follow_low_flow(lambda t: t < 180.0, step=30.0)
+    assert first_on(coarse) == 180.0
+
+
+def test_a_flame_found_out_at_a_look_after_more_than_three_minutes_warns_at_that_look() -> None:
+    """A monitor that looked at 0 (burning) and next at 200 (out): the burning phase had lasted
+    200 s when the flame was found out — the warning at that look."""
+    first = low_flow([stretch_zone(0.0, 0.0)], True, 0.0, None, None, dhw=False, flame=True)
+    at = low_flow([stretch_zone(0.0, 200.0)], True, 200.0, None, first, dhw=False, flame=False)
+    assert at.active is True
+    short = low_flow([stretch_zone(0.0, 170.0)], True, 170.0, None, first, dhw=False, flame=False)
+    assert short.active is False  # 170 s: under the 3 minutes
+
+
+def test_a_burn_of_two_minutes_fifty_nine_that_goes_out_does_not_warn_then() -> None:
+    """2:59 is not 3 minutes: no warning at the step the flame goes out; the run-on's 5 minutes
+    count from it (at 479, inside the 8)."""
+    run = follow_low_flow(lambda t: t < 179.0)
+    assert all(alarm.active is False for t, alarm in run if t < 479.0)
+    assert first_on(run) == 479.0
+    coarse = follow_low_flow(lambda t: t < 150.0, step=30.0)
+    assert first_on(coarse) == 150.0 + 300.0
+
+
+def test_a_flame_that_goes_out_after_a_run_on_and_a_new_short_burn_does_not_warn_then() -> None:
+    """Only a burning phase of 3 minutes or more counts: out 100 s, lit 100 s, out again — a
+    phase of 100 s each time, no warning at the flame going out."""
+    run = follow_low_flow(lambda t: 100.0 <= t < 200.0)
+    assert all(alarm.active is False for t, alarm in run if t < 200.0 + 300.0 - 1)
+    assert first_on(run) == 500.0
+
+
 def test_a_flame_that_lights_after_a_run_on_gets_three_minutes_from_the_light() -> None:
     """The flame out for 2 minutes, then the burner lights over shut valves: 3 minutes from the
     light, a new phase."""
@@ -1397,16 +1435,21 @@ def test_the_phase_never_leaves_the_stretch_and_the_warning_follows_the_rule(see
                 since = None  # the stretch starts again after it
             continue
         flame = flames[int(t)]
+        went_out_late = False
         if since is None:
             since, burning, phase_since = t, flame, t
         elif flame is not None:
             if burning is None:
                 burning = flame
             elif flame != burning:
+                # The flame goes out after a burning phase of 3 minutes or more: the warning
+                # comes at this step, though the phase is a new one.
+                went_out_late = burning is True and t - phase_since >= BURNING_S
                 burning, phase_since = flame, t
         lasted = t - phase_since
         due = (
-            (burning is True and lasted >= BURNING_S)
+            went_out_late
+            or (burning is True and lasted >= BURNING_S)
             or (burning is not True and lasted >= RUN_ON_S)
             or t - since >= LONGEST_S
         )

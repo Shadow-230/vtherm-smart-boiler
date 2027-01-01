@@ -1233,9 +1233,11 @@ async def test_each_answer_is_stored_as_the_bool(
     asks_decider(monkeypatch, True)
     valves(rig)
     await running(rig, **({} if before is None else {SWITCH: before}))
+    keys_before = set(rig.entry.options["control"])
     tried = await try_mode(rig, **{SWITCH: answer})
     assert tried.saved
     control = rig.entry.options["control"]
+    assert set(control) - keys_before <= set(KEYS)  # no new option is stored anywhere
     if expected is False and SWITCH not in control:
         return  # an "off" where nothing is stored is not written
     assert control[SWITCH] is expected
@@ -1324,6 +1326,44 @@ async def test_hidden_with_an_older_vt_nothing_is_asked_and_nothing_new_is_store
     tried = await try_mode(rig, **{SWITCH: HOLD_AND_ALARM})  # not sent: the field is not shown
     assert tried.saved
     assert rig.entry.options["control"].get(SWITCH) is not True
+
+
+@pytest.mark.parametrize("hold", [True, False], ids=["hold_and_alarm", "alarm_only"])
+async def test_a_note_says_the_alarm_cannot_come_where_no_pump_signal_is_mapped(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, hold: bool
+) -> None:
+    """Neither "pump running" nor "central heating active" is mapped: the low-flow alarm has no
+    signal to go by and cannot come, and the form says so — under either choice. With one of the
+    two mapped the note is gone; with both mapped too."""
+    from custom_components.vtherm_smart_boiler.core.signals import Signal
+
+    from .harness import BOILER_ENTITIES
+
+    asks_decider(monkeypatch, True)
+    valves(rig)
+    entry = add_current_entry(rig, with_guard(options(rig.zones), **{SWITCH: hold}))
+    await set_up(rig, entry)
+    without = await notes(rig)
+    assert without.strip()
+
+    async def mapped(*signals: Signal) -> str:
+        changed = copy.deepcopy(dict(entry.options))
+        for signal in signals:
+            changed["signals"][signal.value] = BOILER_ENTITIES[signal]
+            rig.hass.states.async_set(BOILER_ENTITIES[signal], "on")
+        rig.hass.config_entries.async_update_entry(entry, options=changed)
+        await rig.hass.async_block_till_done()
+        return await notes(rig)
+
+    with_pump = await mapped(Signal.PUMP_RUNNING)
+    assert with_pump != without
+    assert len(with_pump) < len(without)
+    with_ch = await mapped(Signal.CH_ACTIVE)
+    assert with_ch == with_pump or len(with_ch) < len(without)
+    assert with_ch != without
+    both = await mapped(Signal.PUMP_RUNNING, Signal.CH_ACTIVE)
+    assert both != without
+    assert len(both) < len(without)
 
 
 def words(language: str, *path: str) -> Any:

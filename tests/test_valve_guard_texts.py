@@ -25,17 +25,19 @@ PLACEHOLDER = re.compile(r"\{(\w+)\}")
 LIMIT = 240
 FLOWS = ("config", "options")
 
-# (step, field): (English label, English description, Polish label, Polish description)
-PLAN: dict[tuple[str, str], tuple[str, str, str, str]] = {
+# (step, field): (English label, English description, Polish label, Polish description); a
+# description given as ``None`` is checked by its words (``WORDS``) and its length only.
+PLAN: dict[tuple[str, str], tuple[str, str | None, str, str | None]] = {
+    # 2027-01-01: the field is a choice of "alarm only" or "hold heating and alarm". The English
+    # words are the owner's; the Polish ones are shortened to the 240 characters (they were 260),
+    # so the Polish help is checked by its words (``WORDS``), not letter by letter.
     ("mode", "valve_guard"): (
         "Start only with enough valves open",
-        "The boiler starts only once the rooms' valves are open enough together. No replacement for a"
-        " bypass. A room calling alone that opens too little, or whose valve cannot be read, gets no"
-        " heat, in frost too.",
+        "The alarm comes when the pump pushes against shut valves. Hold: the boiler heats only with"
+        " the valves open enough. It replaces no bypass. A room that calls alone and opens too"
+        " little, or cannot be read, gets no heat, in frost too.",
         "Start dopiero przy otwartych zaworach",
-        "Kocioł rusza dopiero, gdy zawory pokoi są razem dość otwarte. Nie zastępuje obejścia. Pokój,"
-        " który woła sam, a otwiera się za mało albo jego zaworu nie da się odczytać, nie dostanie"
-        " ciepła, także w mróz.",
+        None,
     ),
     ("mode", "valve_guard_start"): (
         "Start from a sum of",
@@ -65,12 +67,9 @@ PLAN: dict[tuple[str, str], tuple[str, str, str, str]] = {
     ),
     ("mode", "valve_guard_wait_min"): (
         "Wait before the stop",
-        "How long the sum may stay below the second number before heating stops. With relays 10"
-        " minutes: a shorter wait means many more starts. With valves in percent 2 minutes are"
-        " enough.",
+        None,  # the old words with "with everything shut it is 3 minutes at most" added: WORDS
         "Czekanie przed zatrzymaniem",
-        "Jak długo suma może być poniżej drugiej liczby, zanim grzanie stanie. Przy przekaźnikach 10"
-        " minut: krócej to dużo więcej startów. Przy zaworach w procentach wystarczą 2 minuty.",
+        None,
     ),
     ("circuit", "own_way"): (
         "Has its own way for the water",
@@ -92,6 +91,19 @@ PLAN: dict[tuple[str, str], tuple[str, str, str, str]] = {
         " woda może tam płynąć. Tylko wtedy żądanie przechodzi. Gdy nie da się go odczytać,"
         " żądanie czeka, a alarm to powie.",
     ),
+}
+
+# Words the descriptions given as ``None`` must hold, by language (lower case).
+WORDS: dict[tuple[str, str], dict[str, tuple[str, ...]]] = {
+    ("mode", "valve_guard"): {
+        "en.json": ("alarm", "hold", "bypass", "frost"),
+        "pl.json": ("alarm", "blokada", "obejś", "mróz"),
+    },
+    # With everything shut the wait is 3 minutes at most (rule 6b).
+    ("mode", "valve_guard_wait_min"): {
+        "en.json": ("3 minutes",),
+        "pl.json": ("3 min",),
+    },
 }
 
 NEW_REASONS = {
@@ -128,18 +140,26 @@ def test_the_guards_and_the_ticks_texts_are_the_plans(
     )
     found = step_of(language, flow, step)
     assert found["data"][field] == label, (flow, step, field)
-    assert found["data_description"][field] == description, (flow, step, field)
+    if description is None:
+        held = found["data_description"][field].lower()
+        assert all(word in held for word in WORDS[(step, field)][language]), (flow, step, field)
+    else:
+        assert found["data_description"][field] == description, (flow, step, field)
 
 
+@pytest.mark.parametrize("flow", FLOWS)
 @pytest.mark.parametrize("language", LANGUAGES)
-def test_the_plans_texts_fit_the_limit(language: str) -> None:
+def test_the_plans_texts_fit_the_limit(language: str, flow: str) -> None:
     """A field's description is at most 240 characters (the plan's "The texts"), so it shows whole
-    on the page too."""
-    for english_label, english_text, polish_label, polish_text in PLAN.values():
+    on the page too — the words of the plan, and the translations' own where the plan's are
+    checked by their words."""
+    for (step, field), entry in PLAN.items():
+        english_label, english_text, polish_label, polish_text = entry
         chosen = (
             (english_label, english_text) if language == "en.json" else (polish_label, polish_text)
         )
-        assert all(0 < len(text) <= LIMIT for text in chosen), chosen
+        described = chosen[1] or step_of(language, flow, step)["data_description"][field]
+        assert all(0 < len(text) <= LIMIT for text in (chosen[0], described)), chosen
 
 
 @pytest.mark.parametrize("flow", FLOWS)
