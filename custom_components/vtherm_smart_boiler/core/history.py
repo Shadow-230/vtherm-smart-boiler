@@ -30,7 +30,7 @@ from bisect import bisect_right
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
-from itertools import pairwise
+from itertools import groupby, pairwise
 from typing import Any
 
 from .readings import ZONE_OPEN, ZoneState
@@ -46,6 +46,9 @@ STORED_DECIMALS = 3  # a temperature to a thousandth of a degree, an opening to 
 # and the step that recorded the hold come in any order (ours, provisional).
 HOLD_STOP_BEFORE_S = 120.0
 HOLD_STOP_AFTER_S = 10.0
+# W61: a hold beside the outdoor cut-off's shorter than this is none: read from the recorder, the
+# edges of "Heating held" and of "Outdoor cut-off" lie a fraction of a second apart, in any order.
+OWN_HOLD_LEAST_S = 1.0
 
 
 class HoldKind(StrEnum):
@@ -98,6 +101,18 @@ def _is_true(value: object) -> bool:
 def _begins(series: Series[Any], holds: Callable[[object], bool]) -> bool:
     """Whether what ``holds`` begins within the series, after its first sample."""
     return any(holds(b.value) and not holds(a.value) for a, b in pairwise(series))
+
+
+def _without_slivers(holds: Series[str], start: float, end: float) -> Series[str]:
+    """``holds`` over ``[start, end)``, each hold — any kinds, one right after the other — shorter
+    than ``OWN_HOLD_LEAST_S`` as ``NONE``."""
+    found: Series[str] = Series()
+    for held, group in groupby(holds.segments(start, end), lambda part: holds_any(part.value)):
+        parts = list(group)
+        sliver = held and parts[-1].end - parts[0].start < OWN_HOLD_LEAST_S
+        for part in parts:
+            found.append(part.start, HoldKind.NONE if sliver else part.value)
+    return found
 
 
 @dataclass
@@ -235,8 +250,9 @@ class History:
         cut-off did not hold; ``False`` where VT did not call or the cut-off held while it did;
         ``None`` where VT's call is not known (the cut-off acts only where VT calls, so a held
         cut-off tells nothing then). VT's own series where no cut-off is kept: the call as it
-        stood before the cut-off. W61: ``False`` too in any hold of ``held``, whatever VT's helper
-        says, unknown too — the plugin's own "no" turns it off."""
+        stood before the cut-off. W61: ``False`` too in any other hold of the plugin's
+        (``own_holds``), whatever VT's helper says, unknown too — the plugin's own "no" turns it
+        off. Under the cut-off its own rule stands, so a house with it alone reads as before."""
         called, cutoff = self.vt_called, self.outdoor_cutoff
         first = called.first_time
         if not self.holds_told:
@@ -246,10 +262,11 @@ class History:
             return Series((t, _heat_asked(called.value_at(t), cutoff.value_at(t))) for t in times)
         since = math.inf if first is None else first
         asked: Series[bool] = Series()
-        moments = {s.t for series in (called, self.held) for s in series}
+        own = self.own_holds(-math.inf, math.inf)
+        moments = {s.t for s in called} | {s.t for s in own}
         for t in sorted(moments | {s.t for s in cutoff if s.t >= since}):
             value = _heat_asked(called.value_at(t), cutoff.value_at(t))
-            if holds_any(self.held.value_at(t)):
+            if holds_any(own.value_at(t)):
                 value = False
             if value is not None or t >= since or len(asked):
                 asked.append(t, value)
@@ -310,7 +327,7 @@ class History:
 
     def own_holds(self, start: float, end: float) -> Series[str]:
         """``holds`` without the outdoor cut-off's: ``NONE`` wherever that held, as its own rules
-        (W33) stand there."""
+        (W33) stand there — and for a hold shorter than ``OWN_HOLD_LEAST_S``."""
         if not self.holds_told:
             return Series()
 
@@ -318,7 +335,10 @@ class History:
             kind, cutoff = values
             return HoldKind.NONE if cutoff is True else kind
 
-        return combine([self.holds(start, end), self.outdoor_cutoff], start, end, but_cutoff)
+        # A little beyond the window, so a hold cut by its edge is not taken for a short one.
+        low, high = start - OWN_HOLD_LEAST_S, end + OWN_HOLD_LEAST_S
+        told = combine([self.holds(low, high), self.outdoor_cutoff], low, high, but_cutoff)
+        return _without_slivers(told, low, high).window(start, end)
 
     def held_back(self, t: float) -> bool:
         """Whether the plugin held heating back at ``t``: by the cut-off or any other hold,
