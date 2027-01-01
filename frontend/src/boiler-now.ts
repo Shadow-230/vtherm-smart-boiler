@@ -19,6 +19,7 @@ import type { HeatState, LiveInputs } from "./live";
 import { isMixing, mixingFor, mixingNow } from "./mixing";
 import { outdoorCutoff } from "./status";
 import type { CircuitInfo, HassEntity } from "./types";
+import { valvesHeld, type ValvesHeld } from "./valves";
 
 /** R1: on, off, not known, not picked. */
 export type Reading = "on" | "off" | "unknown" | "none";
@@ -98,6 +99,11 @@ export interface BoilerNow {
   /** W33: the heat call is off for the outdoor cut-off — VT calls, the plugin holds heating off.
    * `null` for any other reason, or where the states do not say it. */
   cutoff: CutoffHeld | null;
+  /** W61: the call is off because the plugin's own limit of open valves holds heating off — too
+   * few valves open, a valve that cannot be read, or a relay still opening (the Heat call's
+   * reasons `valves_too_closed`, `valves_not_known`, `valves_opening`), with the figures the
+   * states give (`valves.ts`). `null` for any other reason. */
+  valves: ValvesHeld | null;
   burner: Burner;
   valve: ValveSide;
   /** The boiler's supply and return headers heated: burner "heating". */
@@ -213,6 +219,19 @@ function readCutoff(inputs: LiveInputs, call: Reading): CutoffHeld | null {
   const status = outdoorCutoff(control);
   if (status && status.status !== "holding") return null;
   return { threshold: status?.threshold ?? null, outdoor: status?.outdoor ?? null };
+}
+
+/** W61: the call is off because the limit of open valves holds heating off (R17's reasons). Said
+ * only where the call reads off; the figures come from "Heating held" and the lock's alarm where
+ * they hold them (`valvesHeld`), never guessed. */
+function readValves(inputs: LiveInputs, call: Reading): ValvesHeld | null {
+  if (call !== "off") return null;
+  const entities = inputs.installation.entities;
+  return valvesHeld(
+    callReason(inputs),
+    entityOf(inputs, idOf(entities, "heating_held")),
+    entityOf(inputs, idOf(entities, "alarm_valves_not_known")),
+  );
 }
 
 /** The Heat call's `call_reason` as the call was read: from the Heat call where it reads on or
@@ -514,6 +533,7 @@ export function boilerNow(inputs: LiveInputs, live: boolean): BoilerNow {
     pumpOffered: installation.pump_offered !== false,
     noHotWater,
     cutoff: readCutoff(inputs, call),
+    valves: readValves(inputs, call),
     burner,
     valve,
     heatingHeated,
