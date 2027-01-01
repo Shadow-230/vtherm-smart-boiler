@@ -115,7 +115,7 @@ def test_the_note_on_a_relays_opening_time_says_it_is_taken_as_set_where_vt_tell
         "VT's activation delay for the boiler is 0 or not known, so a relay counts as open" in notes
     )
     polish = json.dumps(texts("pl"), ensure_ascii=False)
-    assert "Opóźnienie załączenia kotła w VT to 0 albo nie jest znane" in polish
+    assert "Opóźnienie włączenia kotła w VT to 0 albo nie jest znane" in polish
 
 
 @pytest.mark.parametrize("language", LANGUAGES)

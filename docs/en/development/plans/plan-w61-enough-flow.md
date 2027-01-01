@@ -594,8 +594,8 @@ One agent a step, core first. Sizes are our estimates in changed lines, code / t
 - **W61.10 ✅ The settings,** their texts in both languages, the lists of rooms, the repair for a stored value. 250 / 450.
 - **W61.11 ✅ The page, the journal, the assistants' tools, the diagnostics;** the page built. 300 / 300.
 - **W61.12 ✅ One run on the real rules** (below, "Tests"), its result to the owner where it passes the limit named there.
-- **W61.13 The critique of code and tests,** and its fixes.
-- **W61.14 The documents** in both languages, the changelog, and their critique.
+- **W61.13 ✅ The critique of code and tests,** and its fixes.
+- **W61.14 ✅ The documents** in both languages, the changelog, and their critique.
 
 **Second pull request: the least pause**
 
