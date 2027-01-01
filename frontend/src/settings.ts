@@ -94,7 +94,7 @@ export const GROUPS: readonly { id: string; items: readonly (string | RegExp)[] 
   { id: "heating", items: ["heating", /^circuit_\d+$/, ADD_CIRCUIT] },
   { id: "hot_water", items: ["hot_water"] },
   { id: "safety", items: ["faults", "gas_power"] },
-  { id: "control", items: ["mode", "control", "control_curve", "control_behaviour", "control_alarms"] },
+  { id: "control", items: ["mode", "room_limits", "control", "control_curve", "control_behaviour", "control_alarms"] },
   { id: "other", items: [] },
 ];
 
@@ -203,6 +203,53 @@ export function seenWith(seen: Seen, item: string, form: SettingsForm): Seen {
   const before = seen[item]?.[form.step_id] ?? [];
   const names = [...before, ...form.fields.map((field) => field.name).filter((name) => !before.includes(name))];
   return { ...seen, [item]: { ...(seen[item] ?? {}), [form.step_id]: names } };
+}
+
+/** The choices each list of ticks has offered, by item, then step, then field (W67). */
+export type Offered = Record<string, Record<string, Record<string, string[]>>>;
+
+/** The choices a field offers where it is a list of ticks — a select that takes several —, their
+ * values as text; `null` for any other field. An entity picker is no list of ticks. */
+export function choicesOf(field: SettingsField): string[] | null {
+  const select = field.selector?.select as { multiple?: unknown; options?: unknown } | null | undefined;
+  if (!select || select.multiple !== true || !Array.isArray(select.options)) return null;
+  return select.options.map((option) =>
+    typeof option === "object" && option !== null && "value" in option ? String((option as { value: unknown }).value) : String(option),
+  );
+}
+
+/** The label a select gives one of its choices where its options carry labels (the rooms' names
+ * in the lists of ticks); `null` where they do not. */
+export function choiceLabel(field: SettingsField, value: unknown): string | null {
+  const select = field.selector?.select as { options?: unknown } | null | undefined;
+  if (!select || !Array.isArray(select.options)) return null;
+  for (const option of select.options) {
+    if (typeof option !== "object" || option === null) continue;
+    const found = option as { value?: unknown; label?: unknown };
+    if (String(found.value) === String(value) && typeof found.label === "string" && found.label !== "") return found.label;
+  }
+  return null;
+}
+
+/** What the page shows of each list of ticks in the named items: the choices it offers. The save
+ * sends them, so that a choice the page did not show — a room VT handed over between the page and
+ * its save — keeps the value the fresh form gives it, and is not taken as unticked. Only the lists
+ * there are: none where no item shows one. */
+export function offeredOf(items: readonly SettingsItem[], names: readonly string[]): Offered {
+  const offered: Offered = {};
+  for (const item of items) {
+    if (!names.includes(item.item)) continue;
+    for (const form of item.forms) {
+      for (const field of form.fields) {
+        const choices = choicesOf(field);
+        if (choices === null) continue;
+        offered[item.item] ??= {};
+        offered[item.item][form.step_id] ??= {};
+        offered[item.item][form.step_id][field.name] = choices;
+      }
+    }
+  }
+  return offered;
 }
 
 /** The selector Home Assistant draws a field with: its own, or one made from a plain field's

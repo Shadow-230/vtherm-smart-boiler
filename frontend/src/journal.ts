@@ -278,6 +278,7 @@ export function fieldValue(
 export const OPTION_STEPS = [
   "connection",
   "mode",
+  "room_limits",
   "interface",
   "heating",
   "hot_water",
