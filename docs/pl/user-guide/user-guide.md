@@ -990,8 +990,9 @@ dały ciepła.
 - **Po zapisie ustawień** przez kilka sekund decydują własne progi VT. Start w tym czasie nie
   przychodzi, bo kocioł jest wstrzymany.
 
-**VT starszy niż 14** nie pyta żadnej wtyczki: limit nie jest tam oferowany, a czujnik i odpowiedź
-dla VT nie istnieją. Dla VT 13 nic innego się nie zmienia.
+**VT starszy niż 14** nie pyta żadnej wtyczki, więc nic nie jest mu mówione, a limit nie jest tam
+oferowany. Czujnik **Grzanie wstrzymane** jest także przy takim VT, gdy włączone jest odcięcie
+zewnętrzne.
 
 #### Co dostaje każdy pokój, bez żadnej włączonej opcji
 
@@ -1461,7 +1462,8 @@ dni, gdy pokój woła tylko na chwilę.
 - **Samouczenie VT (Auto-TPI).** Przy VT starszym niż 14 kocioł centralny VT przy odcięciu nadal
   jest włączony, więc Auto-TPI liczy te cykle jako ogrzane i może uczyć się z cykli, które nie
   dały ciepła. W ciepłą pogodę najlepiej wyłączyć jego uczenie. Od VT 14 wtyczka mówi VT, że jego
-  kocioł nie daje ciepła ([Co jest mówione VT](#co-jest-mówione-vt)), i Auto-TPI pomija te cykle.
+  kocioł nie daje ciepła, i Auto-TPI pomija te cykle. Nie jest tak, gdy jedyne miejsce w VT ma inna
+  wtyczka albo Zone Boiler Demand nie dostał czujnika ([Co jest mówione VT](#co-jest-mówione-vt)).
 - **Co pokazuje.** Atrybut `outdoor_cutoff` w **Stanie sterowania** ma jedną z wartości: `off`,
   `holding`, `below`, `no_live_reading` albo `invalid`. `holding` zostaje, gdy sterowanie nie
   prowadzi kotła; dopiero jego tekst w Home Assistancie mówi wtedy, że wstrzymałoby.
@@ -5139,7 +5141,8 @@ Przekaźnik ([5.4](#54-przekaźnik-kocioł-włwył)):
 - **Pasmo odcięcia** — domyślnie 1 K, od 0,5 do 3 K. Grzanie wraca, gdy na zewnątrz jest o tyle
   chłodniej niż próg; formularz odrzuca punkt powrotu poniżej 9 °C. Gdy odcięcie wstrzymuje
   grzanie, VT przed wersją 14 może uczyć się z cykli bez ciepła: w ciepłe dni lepiej wyłącz jego
-  samouczenie. Od VT 14 wtyczka mówi to VT i nie uczy się on z nich.
+  samouczenie. Od VT 14 wtyczka mówi to VT i nie uczy się on z nich, poza przypadkami z
+  [Co jest mówione VT](#co-jest-mówione-vt).
 - **Start dopiero przy otwartych zaworach** — domyślnie wyłączone i oferowane tylko z VT 14 lub
   nowszym. Kocioł startuje dopiero, gdy zawory pokoi są razem dość otwarte; potem pracuje, dopóki
   nie zostaną poniżej niższej sumy przez czas czekania. Zawór, którego nie da się odczytać, liczy
