@@ -133,6 +133,7 @@ from .sensor import (
 )
 from .units import shown_kind, shown_unit, system_unit, to_shown
 from .vtherm_link import (
+    ThermostatRole,
     any_handed_over,
     holds_thermostats,
     read_vt_thresholds,
@@ -614,8 +615,11 @@ class BoilerStatusTool(ReadTool):
         "the setting; null: not known yet, Versatile Thermostat has told no room) with "
         "cannot_act_because: vt_older_than_14 (or not loaded), bypass (a bypass or low-loss header "
         "is ticked, so the water has a way), no_flame_signal (nothing tells that the boiler "
-        "heated), no_fitting_valve (no room with a valve that Versatile Thermostat regulates in "
-        "percent, straight from the boiler or behind a fixed valve); held_count and held, the "
+        "heated), no_fitting_valve (every room has one of these: a relay or a head that regulates "
+        "itself; a thermostat of another kind than Versatile Thermostat's over climate with direct "
+        "valve control; a circuit with a mixing valve the plugin runs, one the boiler mixes itself "
+        "or one run by other automation; no circuit, or outside the boiler on purpose); held_count "
+        "and held, the "
         "valves kept open now or being closed (room and valve null where not exposed), since "
         "when, closing (told to close, not read closed yet) and did_not_close (10 minutes after "
         "that: the radiator may stay warm). A room with a held valve does not call for heat, "
@@ -1762,7 +1766,9 @@ class RoomsTool(ReadTool):
         "Versatile Thermostat sees it for the boiler: its role (room: counted by VT's central "
         "boiler; parent: over other thermostats; outside: not counted), whether it calls for "
         "heat now, its heating circuits and whether it is the room that needs heat most there, "
-        "its shortfall below its setpoint (negative above it), and its window; water, only where "
+        "its shortfall below its setpoint (negative above it), and its window; held_open: the "
+        "plugin keeps a valve of the room open for the boiler's pump, or is closing it itself, so "
+        "that valve is open though the room does not call (null: not known); water, only where "
         "a circuit has water of its own: what the room's water follows (main_curve, own_curve or "
         "fixed) — whose water the boiler gives now is the boiler status tool's water_source. Use "
         "it for 'which room keeps the boiler on?'. Temperatures in temperature_unit."
@@ -1770,6 +1776,7 @@ class RoomsTool(ReadTool):
 
     def answer(self, ask: Ask, args: dict[str, Any]) -> dict[str, Any]:
         link = ask.coordinator.link
+        states = _hold_states(ask)
         rooms = []
         for entity_id in link.thermostats():
             if not _exposed(ask.hass, ask.assistant, entity_id):
@@ -1783,6 +1790,7 @@ class RoomsTool(ReadTool):
                     "entity_id": entity_id,
                     "role": view["role"],
                     "calling": view["calling"],
+                    "held_open": _held_open(states, entity_id, view["role"]),
                     "circuits": [
                         {"name": circuit["name"], "needs_heat_most": circuit["critical"]}
                         for circuit in view["circuits"]
@@ -1799,6 +1807,32 @@ class RoomsTool(ReadTool):
                 }
             )
         return {"temperature_unit": ask.system, "rooms": rooms}
+
+
+def _hold_states(ask: Ask) -> dict[str, set[str]] | None:
+    """W9: by room, what its valves with a note are now (``valve_writer.HeldValve.state``);
+    ``None`` where the writer cannot say. Never raises: the rest of the answer does not hang on
+    it."""
+    states: dict[str, set[str]] = {}
+    try:
+        for held in ask.coordinator.valve_writer.shown.valves:
+            states.setdefault(held.room_id, set()).add(held.state)
+    except Exception:
+        _LOGGER.exception("Could not read which valves are held open")
+        return None
+    return states
+
+
+def _held_open(states: Mapping[str, set[str]] | None, room_id: str, role: str) -> bool | None:
+    """W9: whether the plugin holds a valve of the room open, or is closing one itself. ``None``,
+    not known: the writer cannot say, an earlier run left a valve that is not judged yet, or VT
+    holds no such thermostat now."""
+    if states is None:
+        return None
+    found = states.get(room_id, set())
+    if found - {"left"}:
+        return True
+    return None if found or role == ThermostatRole.UNKNOWN else False
 
 
 class HotWaterTool(ReadTool):
