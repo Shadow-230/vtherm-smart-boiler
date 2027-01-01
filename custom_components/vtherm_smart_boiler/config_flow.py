@@ -1302,7 +1302,8 @@ def mode_schema(
     connection's and the hot water's now. ``answers``: the form's so far — a mode chosen may
     reveal the "off" setpoint (A2). W33: the outdoor cut-off where a control mode is picked, at
     both levels (``_cutoff_fields``) — a mode chosen, or the switch turned on, reveals its
-    fields (A2)."""
+    fields (A2). W61: the guard of open valves after it (``_guard_fields``), where ``view`` says
+    the running VT asks a decider, or one is stored; ``None``: VT read as asking none."""
     given = answers or {}
     modes = modes_offered(options)
     fields: dict[Any, Any] = {}
@@ -1682,7 +1683,7 @@ def apply_mode(options: dict[str, Any], user_input: dict[str, Any]) -> None:
     an entry made before the connection question keeps the class it has, which no connection
     decides. I15.4: the "off" setpoint where the form shows it, in the control section as
     before; hidden, the one stored is kept (A3). W33: the outdoor cut-off likewise
-    (``apply_cutoff``)."""
+    (``apply_cutoff``); W61: so is the guard of open valves (``apply_guard``)."""
     boiler = dict(_stored_boiler(options))
     boiler[CONTROL_MODE] = user_input[CONTROL_MODE]
     connection = stored_connection(options)
