@@ -59,7 +59,6 @@ from .valve_guard_house import (
     lose,
     obeying_vt,
     open_house,
-    quiet,
     valve_room,
     with_tank,
 )
@@ -87,7 +86,7 @@ def burn_of(
     def write(rig: Rig, entry: MockConfigEntry) -> None:
         command: dict[str, Any] = {
             "heating": heating,
-            "setpoint": None if relays or not heating else 45.0,
+            "setpoint": None if relays else 45.0,
             "at": START.timestamp(),
         }
         if rooms is not None:
