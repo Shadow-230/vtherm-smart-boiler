@@ -1043,7 +1043,7 @@
     "device": "Próg liczby urządzeń: {value}. To tylko rezerwa, gdy Zone Boiler Demand nie odpowiada.",
     "aside": "Zone Boiler Demand teraz nie decyduje; decydują progi VT.",
     "taken": "Zone Boiler Demand teraz nie decyduje.",
-    "unseen": "Zone Boiler Demand jest ustawiony, ale jego odpowiedzi nie da się teraz odczytać. Gdy jej nie daje, decydują progi VT."
+    "unseen": "Zone Boiler Demand jest ustawiona, ale jej odpowiedzi nie da się teraz odczytać. Gdy jej nie daje, decydują progi VT."
   },
   "why": {
     "show": "Dlaczego",
@@ -1130,7 +1130,7 @@
     "finding_mixed": "Brak jednej przyczyny",
     "advice": "Na co spojrzeć",
     "advice_vt_setup": "Podnieś w VT próg urządzeń albo mocy, ustaw opóźnienie załączenia albo wydłuż cykl pomieszczeń — zobacz kafelek „Progi VT” w zakładce Przegląd.",
-    "advice_vt_calls": "Ustaw w VT opóźnienie załączenia albo wydłuż cykl pomieszczeń. Z Zone Boiler Demand mniej startów da też wyższy próg albo większa histereza w jego ustawieniach.",
+    "advice_vt_calls": "Ustaw w VT opóźnienie załączenia albo wydłuż cykl pomieszczeń. Z Zone Boiler Demand mniej startów da też wyższy próg albo większa histereza w jej ustawieniach.",
     "advice_boiler_minimum": "Kocioł może tylko włączać się i wyłączać, gdy dom potrzebuje mniej niż jego najmniejszy płomień. W VT nie ma czego zmieniać.",
     "advice_water": "Palnik gaśnie sam, na temperaturze wody: krzywa grzewcza może być ustawiona za wysoko.",
     "advice_water_main_curve": "Na wodzie krzywej głównej palnik gaśnie sam, na temperaturze wody: krzywa główna może być ustawiona za wysoko.",
@@ -1138,7 +1138,7 @@
     "advice_restarts": "Albo najmniejszy płomień kotła przewyższa potrzeby domu, albo woda jest cieplejsza, niż pomieszczenia odbierają. Rozstrzygną to straty ciepła domu, gdy będą znane.",
     "advice_hot_water": "Dla ogrzewania nie ma czego zmieniać.",
     "advice_holds": "„Start dopiero przy otwartych zaworach” wstrzymuje grzanie i znów je zwalnia. Wydłuż „Czekanie przed zatrzymaniem” albo obniż „Start od sumy” w Trybie sterowania. Przy przekaźnikach czekaj co najmniej jeden cykl.",
-    "advice_pauses": "Kocioł rusza znów, gdy tylko skończy się najkrótsza przerwa, więc VT wzywa prawie bez przerwy. Dłuższa przerwa oszczędza więcej startów. Spójrz też na progi i opóźnienie załączenia kotła centralnego VT albo, jeśli używasz Zone Boiler Demand, na jego ustawienia.",
+    "advice_pauses": "Kocioł rusza znów, gdy tylko skończy się najkrótsza przerwa, więc VT wzywa prawie bez przerwy. Dłuższa przerwa oszczędza więcej startów. Spójrz też na progi i opóźnienie załączenia kotła centralnego VT albo, jeśli używasz Zone Boiler Demand, na jej ustawienia.",
     "advice_unknown": "Przy większości startów nie było widać wezwania VT ani ciepłej wody.",
     "advice_mixed": "Zobacz starty poniżej.",
     "window": "Starty liczone z",
