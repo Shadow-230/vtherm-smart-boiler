@@ -205,6 +205,41 @@ describe("without Zone Boiler Demand: today's tile", () => {
   });
 });
 
+// W66 (docs/en/development/plans/plan-w66-small-rooms.md): among the rooms that cannot start the
+// boiler alone, one the user marked as too small to heat alone is told by its mark.
+describe("a room marked as too small to heat alone", () => {
+  const SAID: Record<string, string> = { en: "only with others (your mark)", pl: "tylko z innymi (Twoje oznaczenie)" };
+  const shown = async (zone: Record<string, unknown>, language = "en") => {
+    const zones = [{ ...ROOM_X, ...zone }];
+    const { root, element } = await mount({
+      language, installation: installation({ zone_boiler_demand: null, zones_call: { devices: 2, power_w: 400, zones } }),
+    });
+    const text = textOf(root);
+    element.remove();
+    return text;
+  };
+
+  it.each(["en", "pl"])("is told by the mark and with its wait, whatever VT's answer (%s)", async (language) => {
+    for (const answer of ["yes", "from", "above", "never"]) {
+      const text = await shown({ answer, from_percent: answer === "from" || answer === "above" ? 54 : null, marked: true }, language);
+      expect(text, answer).toContain("Room X");
+      expect(text, answer).toContain(SAID[language]);
+      expect(text, answer).not.toContain("54 %");
+      expect(text, answer).not.toMatch(RAW);
+    }
+  });
+
+  it("is told as today without a mark or from an older plugin, and not at all where VT's answer is not known", async () => {
+    for (const marked of [false, undefined, null, "yes"]) {
+      const text = await shown({ answer: "from", from_percent: 54, marked });
+      expect(text, String(marked)).toContain("54 %");
+      expect(text, String(marked)).not.toContain(SAID.en);
+      expect(await shown({ answer: "yes", marked }), String(marked)).not.toContain("Room X");
+    }
+    expect(await shown({ answer: "unknown", marked: true })).not.toContain("Room X");
+  });
+});
+
 describe("where Zone Boiler Demand decides", () => {
   it("says Heat where it says on, and No heat where it says off, under its own title", async () => {
     const on = await mount({ zbd: entity(HEAT_CALL, "on", ACTIVE_ON) });

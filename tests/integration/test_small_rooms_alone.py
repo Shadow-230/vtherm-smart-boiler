@@ -22,6 +22,9 @@ import pytest
 from homeassistant.helpers import issue_registry as ir
 from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.vtherm_smart_boiler.diagnostics import async_get_config_entry_diagnostics
+from custom_components.vtherm_smart_boiler.websocket_api import installation_view
+
 from .small_rooms_support import SMALL_FROST, SMALL_ROOMS
 from .test_control import Rig, rig, start  # noqa: F401  (the rig fixture comes with them)
 from .test_llm import answer, expose, exposure
@@ -136,6 +139,59 @@ async def test_where_no_mark_of_the_room_acts_it_is_told_as_today(
 ) -> None:
     await loop_raised(rig, **control)
     assert list(all_issues(rig)) == [issue_id(rig)]
+
+
+# --- the rooms VT's thresholds tile lists ---------------------------------------------------------
+
+
+async def listed(rig: Rig) -> dict[str, tuple[str, bool]]:
+    """Each room's answer and whether it is told as marked: by the page's command, and the same by
+    the diagnostics, in which no room's entity stands."""
+    assert rig.entry is not None
+    view = json.loads(json.dumps(installation_view(rig.hass, rig.entry.runtime_data)))
+    zones = {
+        zone["entity_id"]: (zone["answer"], zone["marked"]) for zone in view["zones_call"]["zones"]
+    }
+    result = await async_get_config_entry_diagnostics(rig.hass, rig.entry)
+    told = result["zones_call"]["zones"]
+    assert not set(told) & set(zones)
+    kept = [(zone["call"]["answer"], zone["marked"]) for zone in told.values()]
+    assert sorted(kept) == sorted(zones.values())
+    return zones
+
+
+@pytest.mark.parametrize("marks", [[FLOOR], [LIVING], [LIVING, FLOOR], [], ["climate.gone"]])
+async def test_each_room_tells_whether_it_is_marked_beside_vts_own_answer(
+    rig: Rig, marks: list[str]
+) -> None:
+    """The floor loop can never call, the living room from a share: both answers stay VT's own, mark
+    or no mark."""
+    floor_loop(rig)
+    await start(rig, **PICKED, **GUARD, **{SMALL_ROOMS: marks})
+    assert await listed(rig) == {
+        FLOOR: ("never", FLOOR in marks),
+        LIVING: ("from", LIVING in marks),
+    }
+
+
+@pytest.mark.parametrize(
+    "change", [{"valve_guard": False}, {"valve_guard_start": "high"}], ids=repr
+)
+async def test_no_room_is_told_as_marked_while_the_limit_holds_nothing(
+    rig: Rig, change: dict[str, Any]
+) -> None:
+    floor_loop(rig)
+    await start(rig, **{**MARKED, **change})
+    assert {marked for _answer, marked in (await listed(rig)).values()} == {False}
+
+
+async def test_a_mark_ignored_near_freezing_is_still_told_in_the_list(rig: Rig) -> None:
+    """The tile goes by the user's list: a word that came and went with the cold would puzzle."""
+    floor_loop(rig)
+    rig.zones.set("floor", hvac_action="heating", on_percent=1.0, current_temperature=5.0)
+    await start(rig, **MARKED)
+    await rig.advance(120)
+    assert (await listed(rig))[FLOOR] == ("never", True)
 
 
 # --- the answer in the evidence of frequent starts ------------------------------------------------

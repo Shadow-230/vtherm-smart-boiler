@@ -162,6 +162,44 @@ describe("the rooms that cannot start the boiler alone", () => {
     expect(roomsThatWaited(roomsNotAlone(judged({ devices: 2, power_w: 800, zones: today }))).waited).toHaveLength(1);
   });
 
+  // W66 (docs/en/development/plans/plan-w66-small-rooms.md): a room the user marked as too small to
+  // heat alone does not start the boiler alone, whatever VT's thresholds say of it.
+  it("lists a marked room as marked, with no share, under those that never call", () => {
+    const marked = [
+      zone("Porch", "above", { from_percent: 99 }),
+      zone("Wc", "from", { from_percent: 54, marked: true, day: wait, week: wait }),
+      zone("Bath", "yes", { marked: true }),
+      zone("Cellar", "never", { marked: true }),
+      zone("Attic", "never", { marked: false }),
+      zone("Office", "yes", { marked: false }),
+      zone("Hall", "unknown", { marked: true }),
+    ];
+    const rows = roomsNotAlone(judged({ devices: 2, power_w: 800, zones: marked }));
+    expect(rows.map((row) => [row.name, row.answer, row.fromPercent])).toEqual([
+      ["Attic", "never", null],
+      ["Bath", "marked", null],
+      ["Cellar", "marked", null],
+      ["Wc", "marked", null],
+      ["Porch", "above", 99],
+    ]);
+    expect([rows[3].daySeconds, rows[3].weekSeconds]).toEqual([4000, 4000]); // its wait stays told
+  });
+
+  it("takes only a plain yes for a mark: none from an older plugin, and nothing odd", () => {
+    for (const odd of [undefined, null, false, "true", "yes", 1, [], {}]) {
+      const zones_call = {
+        devices: 2,
+        power_w: 800,
+        zones: [
+          zone("Bath", "yes", { marked: odd as unknown as boolean }),
+          zone("Wc", "from", { from_percent: 54, marked: odd as unknown as boolean }),
+        ],
+      };
+      const rows = roomsNotAlone(judged(zones_call));
+      expect(rows.map((row) => [row.name, row.answer, row.fromPercent]), String(odd)).toEqual([["Wc", "from", 54]]);
+    }
+  });
+
   it("says how much of each wait VT's activation delay leaves out, only where it leaves some", () => {
     expect(waitDelay(judged({ devices: 2, power_w: 800, activation_delay_s: 600, zones }))).toBe(600);
     expect(waitDelay(judged({ devices: 2, power_w: 800, activation_delay_s: 0, zones }))).toBeNull();
