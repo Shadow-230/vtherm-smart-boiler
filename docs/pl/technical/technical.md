@@ -943,7 +943,7 @@ mówi, jak to jest zbudowane.
   wtyczki i opóźnienie włączenia VT, do 5 minut z niego) i `shown_sum` (suma zaokrąglona w dół, jedna liczba,
   której używa każde miejsce, które ją pokazuje). `core/valve_watch.py` też jest czysty: alarm
   blokady (`follow_lock`), zawór lub przekaźnik zgubiony na 10 minut (`follow_lost`) i pokoje
-  wstrzymane przez godzinę, a te, których oznaczenie się liczy (W66), przez 12 (`follow_long_hold`,
+  wstrzymane przez godzinę, a oznaczone, które nie są blisko zamarzania (W66), przez 12 (`follow_long_hold`,
   `long_held`, `LONG_HOLD_SMALL_S`). `boiler_decider.py` to decydent, niżej. Otwarcia
   nie mają osobnego modułu: są czytane w `vtherm_link.py`.
 - **Pokoje za małe na samodzielne grzanie** (W66; `core/small_rooms.py`, czysty). `follow_small_rooms`
@@ -965,7 +965,7 @@ mówi, jak to jest zbudowane.
   prosi, liczy się w pełni także wtedy, gdy jest wyłączony (`_as_called`), bo VT może wołać dalej przez
   jego wyłączoną część. `sum_pct` to suma ograniczona, `all_pct` suma bez oznaczeń (`None`, gdy żadne się
   nie liczy), a `small_rooms` wymienia pokoje, których oznaczenie się liczy. Sterowanie działa według
-  `sum_pct`; użytkownik widzi `told_pct`: `all_pct` przy statusie `held`, inaczej `sum_pct`. 3 minuty `shut_since`, czasy
+  `sum_pct`; użytkownik widzi `told_pct`: `all_pct` przy statusie `held` albo `locked`, inaczej `sum_pct`. 3 minuty `shut_since`, czasy
   przekaźników i `open_sum` z W9 nie znają oznaczeń.
 - **Gdzie stoi w kroku.** `ControlUnit._inputs` czyta otwarcia tylko przy włączonym limicie albo
   opcji, która trzyma zawory otwarte (W9) (inaczej nie czyta się nic więcej niż bez niego) oraz, dla każdego obiegu prowadzonego przez inną
@@ -2073,7 +2073,7 @@ termostat. **Stan bieżący** sterowania albo sygnału ma, jak dotąd, własną 
 | `valve_not_closed_<entry>` | stan bieżący | zawór trzymany otwarty dla pompy (W9) nie czyta się jako zamknięty 10 minut po pierwszym zapisie zamknięcia; ostrzeżenie, nie do naprawienia; znika, gdy zawór się zamknie albo VT go ruszy |
 | `valve_shut_late_<entry>` | stan bieżący | spóźniony zapis wtyczki mógł zamknąć zawór, który VT już otworzył (W9); ostrzeżenie, nie do naprawienia; znika, gdy zawór się ruszy |
 | `held_valve_left_<valve>` | trwałe | wtyczka trzymała ten zawór otwarty i nie ma już jak go dopilnować, a zawór nie czytał się jako zamknięty (W9): wpis wyłączono, usunięto albo nie dał się uruchomić na dobre; zaworu od 10 minut nie ma w Home Assistancie; VT już go nie reguluje; albo sterowanie milczy, więc nie ma kto podnieść alarmu. Po jednym na zawór, ostrzeżenie; do naprawienia, ale potwierdzenie tylko je zamyka (`ConfirmRepairFlow`). Przetrwa wpis; znika, gdy 2 minuty później zawór czyta się jako zamknięty albo gdy znika jego notatka |
-| `valve_opening_lost`, `rooms_held_long` | stan bieżący | zawór lub przekaźnik nieodczytywalny przez 10 minut; pokoje wstrzymane przez godzinę przez limit, a pokój za mały na samodzielne grzanie przez 12, gdy prosiły o ciepło i były o 1 K lub więcej poniżej nastawy; nie do naprawienia, znikają, gdy minie przyczyna, i przy wyładowaniu |
+| `valve_opening_lost`, `rooms_held_long` | stan bieżący | zawór lub przekaźnik nieodczytywalny przez 10 minut; pokoje wstrzymane przez godzinę przez limit, a pokój za mały na samodzielne grzanie, który nie jest blisko zamarzania, przez 12, gdy prosiły o ciepło i były o 1 K lub więcej poniżej nastawy; nie do naprawienia, znikają, gdy minie przyczyna, i przy wyładowaniu |
 | `reactions_removed`, `vt_settings_moved`, `frost_moved_to_vt` | informacja o aktualizacji | mówiona raz przy aktualizacji, już trwała, zostaje do usunięcia wpisu; żadna z reguł jej nie zmienia |
 
 ## 7. Testowanie
