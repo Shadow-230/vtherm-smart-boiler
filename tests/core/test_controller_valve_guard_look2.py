@@ -294,7 +294,8 @@ def unread_steps(times, kept, request_at, *, rooms=False, percent=30.0, ways=Non
         kw = {"circuit_requests": request_at(t)}
         if ways is not None:
             kw["circuit_ways"] = ways(t)
-        steps.append(kept_step(t, percent, kept, rooms, starting=t <= until, **kw))
+        opening = percent(t) if callable(percent) else percent  # a function: the valves change
+        steps.append(kept_step(t, opening, kept, rooms, starting=t <= until, **kw))
     return steps
 
 
@@ -395,6 +396,130 @@ def test_a_request_that_flips_between_unread_and_on_never_writes_off_in_the_peri
     late = [t for t in seen if t >= 620.0]
     assert all(off(seen[t]) for t in late if flips(t)["tank"] is None)
     assert any(heats(seen[t]) for t in late if flips(t)["tank"] is True)
+
+
+# --- 2. a request lost again after it passed, and the rooms' valves meanwhile ---------------------
+
+LONG_START = 1300.0  # Home Assistant goes on starting: the ten minutes bind, not the period
+
+
+def open_between(start: float, end: float):
+    """The rooms' valves: 30 of 50 (held), open at 60 (the guard free) from ``start`` to ``end``."""
+    return lambda t: 60.0 if start <= t <= end else 30.0
+
+
+@WITH_KEPT
+@pytest.mark.parametrize("until", [590.0, LONG_START], ids=["period_ends", "long_start"])
+@pytest.mark.parametrize("lost", ["request", "way"])
+def test_a_request_read_on_and_then_lost_for_good_keeps_the_heat_ten_minutes_at_most(
+    config, kept, until, lost
+) -> None:
+    """Outcome 1: the tank passed ("on", way open), then its request (or the way's entity) cannot be
+    read for good: the heat goes on to ten minutes after the first step, or the period's end, and
+    then it is off."""
+    if lost == "request":
+        tank, request = TANK, (lambda t: {"tank": True if t <= 60.0 else None})
+        ways = None
+    else:
+        tank, request = TANK_WAY, (lambda t: TANK_ASKS)
+        ways = lambda t: {"tank": True if t <= 60.0 else None}  # noqa: E731
+    steps = unread_steps(grid(LONG_START, TEN_MIN), kept, request, ways=ways, until=until)
+    seen = decisions_of(steps, with_tanks(config, tank))
+    assert all(heats(d) for t, d in seen.items() if t <= min(until, 598.0))
+    assert all(off(d) for t, d in seen.items() if t >= 602.0)
+
+
+@WITH_KEPT
+def test_a_request_lost_again_is_off_once_the_rooms_had_the_heat_too(config, kept) -> None:
+    """Outcome 2: "on", then the rooms' valves open (the guard free) for some steps, then shut again
+    with the request unread: off at that step — the heat was the rooms' as well — and an unread
+    request never brings it back in the period."""
+    steps = unread_steps(
+        grid(590.0),
+        kept,
+        lambda t: {"tank": True if t <= 200.0 else None},
+        percent=open_between(70.0, 200.0),
+    )
+    seen = decisions_of(steps, with_tanks(config, TANK))
+    assert all(heats(d) for t, d in seen.items() if t <= 200.0)
+    assert all(off(d) for t, d in seen.items() if t >= 210.0)
+
+
+@WITH_KEPT
+@pytest.mark.parametrize("read_as", ["request_off", "way_shut"])
+def test_a_tank_read_off_while_the_rooms_had_the_heat_is_no_tank_burn_any_more(
+    config, kept, read_as
+) -> None:
+    """Outcomes 3 and 4: unread, then read "off" (or its way read shut) while the rooms' valves are
+    open and VT's call keeps the heat; then the valves shut and the request (or way) is unread
+    again: no heat for the tank any more — off as the guard holds."""
+    if read_as == "request_off":
+        tank = TANK
+
+        def request(t):
+            return {"tank": False if 70.0 <= t <= 200.0 else None}
+
+        ways = None
+    else:
+        tank = TANK_WAY
+
+        def request(t):
+            return TANK_ASKS
+
+        def ways(t):
+            return {"tank": False if 70.0 <= t <= 200.0 else None}
+
+    steps = unread_steps(grid(590.0), kept, request, ways=ways, percent=open_between(70.0, 200.0))
+    seen = decisions_of(steps, with_tanks(config, tank))
+    assert all(heats(d) for t, d in seen.items() if t <= 200.0)
+    assert all(off(d) for t, d in seen.items() if t >= 210.0)
+    # Held for the valves; a way entity unread locks the same way (R5).
+    assert seen[590.0].guard.status in (GuardStatus.HELD, GuardStatus.LOCKED)
+
+
+@WITH_KEPT
+@pytest.mark.parametrize(
+    "pattern",
+    [
+        lambda t: None,
+        lambda t: False if int(t) // 10 % 2 else None,
+        lambda t: None if int(t) // 10 % 2 else False,
+    ],
+    ids=["unread", "off_unread_off", "unread_off_unread"],
+)
+def test_heat_written_off_once_is_not_brought_back_by_an_unread_request(
+    config, kept, pattern
+) -> None:
+    """Outcome 5: the request reads "off" at 70 s and the heat is written off; an unread request —
+    or one flipping off, unread, off — never brings it back in the period."""
+
+    def request(t):
+        if t <= 60.0:
+            return {"tank": None}
+        return {"tank": False if t <= 70.0 else pattern(t)}
+
+    steps = unread_steps(grid(590.0), kept, request)
+    seen = decisions_of(steps, with_tanks(config, TANK))
+    assert all(heats(d) for t, d in seen.items() if t <= 60.0)
+    assert all(off(d) for t, d in seen.items() if t >= 70.0)
+
+
+@WITH_KEPT
+def test_with_two_tanks_the_one_that_passed_reading_off_leaves_the_heat_to_the_unread_one(
+    config, kept
+) -> None:
+    """Outcome 6: one tank passes and then reads "off" while the other is unread: the heat goes on
+    within the ten minutes, and not beyond. Both read "off": off at that step."""
+    one = lambda t: {"tank": t <= 60.0, "tank_b": None}  # noqa: E731
+    steps = unread_steps(grid(LONG_START, TEN_MIN), kept, one, until=LONG_START)
+    seen = decisions_of(steps, with_tanks(config, TANK, TANK_B))
+    assert all(heats(d) for t, d in seen.items() if t <= 598.0)
+    assert all(off(d) for t, d in seen.items() if t >= 602.0)
+    both = lambda t: {"tank": t <= 60.0, "tank_b": None if t <= 60.0 else False}  # noqa: E731
+    steps = unread_steps(grid(590.0), kept, both)
+    seen = decisions_of(steps, with_tanks(config, TANK, TANK_B))
+    assert all(heats(d) for t, d in seen.items() if t <= 60.0)
+    assert all(off(d) for t, d in seen.items() if t >= 70.0)
 
 
 @WITH_KEPT
