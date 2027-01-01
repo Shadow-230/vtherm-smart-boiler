@@ -66,7 +66,8 @@ Order of precedence, checked on every tick:
    mixes itself included, and only such a circuit still sets the water. VT's "on" counts as never
    applied, so no hold of VT's "off" follows. Too closed or locked ends the claims on the water
    and VT's holds at once, as at "Stopped"; a relay still opening leaves the claims, but beside such
-   a circuit: that is an ordinary start, as VT's activation delay is. In the recognition period a
+   a circuit: that is an ordinary start, as VT's activation delay is. The comfort correction is
+   frozen while the guard holds, as while the cut-off does (8). In the recognition period a
    "heat" kept goes on until the guard is too closed or locked; then it is "off" to the period's
    end.
 8. The outdoor cut-off (W33, the owner's decisions of 2026-12-16 and 2026-12-18;
@@ -2509,20 +2510,20 @@ def _correction(
     """The comfort correction for this water decision, within its firm band (bounded learning),
     the rises and the trims within the last day, and rule 3's baseline. ``held``: a cap or a
     clip holds the setpoint — no rise and no deeper trim; ``floored``: a lower limit does — no
-    deeper trim. Frozen — no move either way — while hot water runs or the outdoor cut-off holds
-    (W33); no move away from 0 while the weather is extreme or unknown (rule 5), while every step
-    back towards 0 passes — the rooms satisfied or too warm, a room short or 70 % open below the
-    curve, rule 3's step back —, the cautious side (M1 of the part-2 check); moving away from 0
-    only while the starts are known and do not rise, stepping back while they do (rule 3). From 0
-    the rise comes first; with no rise, the trim (I13.3)."""
+    deeper trim. Frozen — no move either way — while hot water runs, or the outdoor cut-off (W33) or
+    the guard of open valves (W61) holds; no move away from 0 while the weather is extreme or
+    unknown (rule 5), while every step back towards 0 passes — the rooms satisfied or too warm, a
+    room short or 70 % open below the curve, rule 3's step back —, the cautious side (M1 of the
+    part-2 check); moving away from 0 only while the starts are known and do not rise, stepping
+    back while they do (rule 3). From 0 the rise comes first; with no rise, the trim (I13.3)."""
     now = inputs.now
     rises, trims = _within_day(state.rises, now), _within_day(state.trims, now)
     if not config.comfort_correction:
         return 0.0, rises, trims, None
     baseline = state.starts_baseline
-    if inputs.dhw is True or state.cutoff.holding:
-        # Frozen while hot water runs, and while the outdoor cut-off holds heating off (W33):
-        # rooms short then say nothing of the curve.
+    if inputs.dhw is True or state.cutoff.holding or state.guard.holding:
+        # Frozen while hot water runs, and while the outdoor cut-off (W33) or the guard of open
+        # valves (W61) holds heating off: rooms short then say nothing of the curve.
         return state.correction, rises, trims, baseline
     extreme = extreme_weather(
         state.outdoor_seen, _outdoor_reading(inputs), now, config.curve.design_outdoor
