@@ -216,8 +216,8 @@ użytkownik ustawi w Home Assistancie, może czytać dane wtyczki przez jej narz
        a gdy inne pokoje są wyłączone, nie dostaje ciepła. Obie listy są w zakładce „Pokoje i limity” (niżej).
 
        **Blisko zamarzania** (W67), **wybór użytkownika dla każdego pokoju, na początku włączony dla
-       każdego**: pokój, który jest poniżej 7 °C, aż wróci do 9 °C, prosi o ciepło i ma swój zawór nie na
-       pewno zamknięty, zdejmuje limity: żadne oznaczenie się nie liczy, a ani wstrzymanie przez limit,
+       każdego**: pokój, który jest poniżej 7 °C, aż wróci do 9 °C, prosi o ciepło, a jego własny zawór
+       nie jest na pewno zamknięty, zdejmuje limity: żadne oznaczenie się nie liczy, a ani wstrzymanie przez limit,
        ani blokada nie wstrzymują grzania. VT albo Zone Boiler Demand nadal muszą wołać: wtyczka nie chroni
        przed zamarznięciem. Powód: oznaczenie i limit chronią kocioł, a zimny pokój nie jest ich sprawą;
        właściciel, 2027-01-01. Cena: kocioł może się przegrzewać i często startować przy zaworze otwartym
