@@ -46,6 +46,7 @@ from custom_components.vtherm_smart_boiler.core.valve_watch import (
     LOCK_TOLD_S,
     LONG_HOLD_K,
     LONG_HOLD_S,
+    LONG_HOLD_SMALL_S,
     OPENING_LOST_S,
     LockCause,
     LockWatch,
@@ -1095,6 +1096,40 @@ def test_a_clock_set_back_counts_the_hour_from_now() -> None:
     assert h.walk(now + 30.0, now + LONG_HOLD_S - 30.0, wr()) == ()
     assert h.step(now + LONG_HOLD_S - 1.0, wr()) == ()
     assert h.step(now + LONG_HOLD_S, wr()) == ("a",)
+
+
+def test_a_room_too_small_to_heat_alone_is_told_after_twelve_hours() -> None:
+    """W66: its usual wait is no warning. The mark counting now decides: taken off, or lifted near
+    freezing, the same wait is told at once, as its hour is long over; the other room's hour stays
+    an hour."""
+    assert LONG_HOLD_SMALL_S == 12 * HOUR
+    h = Hour()
+    h.walk(0.0, LONG_HOLD_S, wr("bath"), wr("hall"))
+    assert long_held(h.state, LONG_HOLD_S, ("bath",)) == ("hall",)
+    assert long_held(h.state, LONG_HOLD_S) == ("bath", "hall")
+    h.walk(LONG_HOLD_S + 30.0, 12 * HOUR, wr("bath"), wr("hall"))
+    assert long_held(h.state, 12 * HOUR - 1.0, ("bath",)) == ("hall",)
+    assert long_held(h.state, 12 * HOUR, ("bath",)) == ("bath", "hall")
+    assert long_held(h.state, 12 * HOUR, ("bath", "hall")) == ("bath", "hall")
+
+
+def test_heat_sends_the_small_rooms_twelve_hours_away_too() -> None:
+    h = Hour()
+    h.walk(0.0, 11 * HOUR, wr("bath"))
+    h.step(11 * HOUR + 30.0, wr("bath"), heating=True)
+    start = 11 * HOUR + 60.0
+    h.walk(start, start + 12 * HOUR, wr("bath"))
+    assert long_held(h.state, start + 12 * HOUR - 1.0, ("bath",)) == ()
+    assert long_held(h.state, start + 12 * HOUR, ("bath",)) == ("bath",)
+
+
+@pytest.mark.parametrize("names", [(), ("gone",), ("bath", "bath"), frozenset({"bath"})])
+@pytest.mark.parametrize("now", [*JUNK_TIMES, 0.0, 13 * HOUR])
+def test_small_rooms_unknown_or_named_twice_raise_nothing(names: Any, now: Any) -> None:
+    """Negative: a name nobody waits under tells nothing of it, and frees no other room."""
+    state = LongHold({"bath": 0.0, "hall": math.nan}, {"bath": 0.0}, None)
+    told = long_held(state, now, names)
+    assert told == (("bath",) if now == 13 * HOUR else ())
 
 
 @pytest.mark.parametrize("now", JUNK_TIMES)
