@@ -1,5 +1,6 @@
 """W66 (``docs/en/development/plans/plan-w66-small-rooms.md``, S5): what a stored list of small
-rooms, or a stored tick, that cannot be used does to the boiler.
+rooms, or (W67, F7) a stored list of rooms that keep the limits near freezing, that cannot be
+used does to the boiler; W66's old tick is read by nobody.
 
 Written from the plan, not from the code. Whatever is stored, the limit of open valves itself goes
 on and no repair issue comes up: losing the boiler's protection for a bad list would be worse. Each
@@ -21,13 +22,15 @@ import pytest
 from homeassistant.config_entries import ConfigEntryState
 
 from .guard_support import issue
-from .small_rooms_support import SMALL_FROST, WAIT_REASON, small_house
+from .small_rooms_support import WAIT_REASON, small_house
 from .test_control import Rig, rig  # noqa: F401
 from .valve_guard_house import MINUTE, TOO_CLOSED, asking, quiet
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
 BATH = "climate.fake_bath"
+# W67 (F7): the rooms that keep the limits near freezing; W66's tick is read by nobody now.
+KEPT, OLD_TICK = "valve_guard_frost_kept", "valve_guard_small_frost"
 # Past the relay's opening time of 3 minutes: with no mark that counts, the bathroom has started.
 OPEN = 5 * MINUTE
 
@@ -101,34 +104,63 @@ async def test_each_stored_list_and_whether_the_bathroom_may_heat_alone(
     house.only_own_calls()
 
 
+def told_of_exceptions(caplog: pytest.LogCaptureFixture) -> list[str]:
+    """The plugin's own lines on the list of rooms that keep the limits near freezing."""
+    return [
+        record.getMessage()
+        for record in caplog.records
+        if "vtherm_smart_boiler" in record.name
+        and record.levelno >= logging.WARNING
+        and "near freezing" in record.getMessage().lower()
+    ]
+
+
 @pytest.mark.parametrize(
-    ("stored", "alone"),
+    ("stored", "alone", "log"),
     [
-        (None, True),
-        (True, True),
-        ("off", True),
-        ("", True),
-        (0, True),
-        (math.nan, True),
-        ([False], True),
-        (False, False),
+        (None, True, False),  # never written: every room lifts the limits near freezing
+        ([], True, False),
+        ([BATH], False, False),  # the bathroom keeps them: its mark holds as on any day
+        (["climate.gone"], True, False),  # a room that is no more: nothing to keep
+        (BATH, True, True),  # a text is no list: no exception, and it is told
+        (7, True, True),
+        (True, True, True),
+        (math.nan, True, True),
+        ({BATH: True}, True, True),
+        ([None, 7, "", BATH], False, True),  # the rest counts
+        (["Bathroom"], True, True),
     ],
     ids=repr,
 )
-async def test_each_stored_tick_and_whether_the_bathroom_heats_near_freezing(
-    rig: Rig, caplog: pytest.LogCaptureFixture, stored: Any, alone: bool
+async def test_each_stored_exception_list_and_whether_the_bathroom_heats_near_freezing(
+    rig: Rig, caplog: pytest.LogCaptureFixture, stored: Any, alone: bool, log: bool
 ) -> None:
-    """Only a stored "no" keeps the mark below 7 °C; anything else gives the room its heat. A wrong
-    tick leaves no room out, so nothing is logged of the list."""
+    """W67 (F7): below 7 °C a marked room that asks lifts the limits unless it is on the list of
+    rooms that keep them; a list that cannot be used names none (the room lifts them) and the
+    limit itself goes on."""
 
     def cold() -> None:
         asking(rig, "bath", 1.0, current_temperature=6.0, temperature=20.0)
 
-    house = await small_house(rig, more=cold, **{SMALL_FROST: stored})
+    house = await small_house(rig, more=cold, **{KEPT: stored})
     await house.run(OPEN)
     assert house.heats() is alone
     assert house.lit() is alone
+    assert bool(told_of_exceptions(caplog)) is log
     assert told_in_log(caplog) == []
+    assert issue(rig) is None
+
+
+async def test_the_old_tick_is_read_by_nobody(rig: Rig) -> None:
+    """W66's stored "no" near freezing no longer keeps the mark (no migration): the room lifts
+    the limits unless it is on the exception list."""
+
+    def cold() -> None:
+        asking(rig, "bath", 1.0, current_temperature=6.0, temperature=20.0)
+
+    house = await small_house(rig, more=cold, **{OLD_TICK: False})
+    await house.run(OPEN)
+    assert house.heats()
     assert issue(rig) is None
 
 
@@ -136,7 +168,7 @@ async def test_each_stored_tick_and_whether_the_bathroom_heats_near_freezing(
 async def test_with_the_limit_off_neither_is_read_and_nothing_is_logged(
     rig: Rig, caplog: pytest.LogCaptureFixture, stored: Any
 ) -> None:
-    house = await small_house(rig, marked=stored, guard=False, **{SMALL_FROST: "off"})
+    house = await small_house(rig, marked=stored, guard=False, **{KEPT: stored})
     await house.run(OPEN)
     assert house.heats()
     assert told_in_log(caplog) == []

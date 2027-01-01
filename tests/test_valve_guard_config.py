@@ -404,7 +404,11 @@ def test_the_bounds_are_the_plans() -> None:
 # ``docs/en/development/plans/plan-w66-small-rooms.md``, S5: a bad list or tick never puts the limit
 # itself out of use: losing the boiler's protection for it would be worse.
 
-SMALL_ROOMS, SMALL_FROST = "valve_guard_small_rooms", "valve_guard_small_frost"
+# W67 (``plan-w67-limits-near-freezing.md``, F7): the tick "also near freezing" is gone, with no
+# migration; its old key is read by nobody. The exception list takes its place: the rooms that KEEP
+# the limits near freezing (none stored: every room may lift them).
+SMALL_ROOMS, KEPT = "valve_guard_small_rooms", "valve_guard_frost_kept"
+OLD_TICK = "valve_guard_small_frost"
 BATH, WC = "climate.bath", "climate.wc"
 
 
@@ -416,26 +420,40 @@ def left_out(**keys: Any) -> bool:
 def test_the_two_small_rooms_keys_are_their_own() -> None:
     """The five keys, their defaults and bounds stay as they are; the two are beside them."""
     assert control_config.VALVE_GUARD_SMALL_ROOMS == SMALL_ROOMS
-    assert control_config.VALVE_GUARD_SMALL_FROST == SMALL_FROST
-    assert not {SMALL_ROOMS, SMALL_FROST} & set(GUARD_KEYS)
+    assert control_config.VALVE_GUARD_FROST_KEPT == KEPT
+    assert not hasattr(control_config, "VALVE_GUARD_SMALL_FROST")  # the tick is gone
+    assert not {SMALL_ROOMS, KEPT} & set(GUARD_KEYS)
     assert set(GUARD_DEFAULTS) == set(GUARD_KEYS)
 
 
-def test_an_entry_that_stores_neither_has_no_marks_and_the_tick_on() -> None:
-    """No migration: an entry from before W66 reads as today."""
+def test_an_entry_that_stores_neither_has_no_marks_and_no_exceptions() -> None:
+    """No migration: an entry from before reads as none marked and every room lifting the limits
+    near freezing (no exception)."""
     guard = parsed(**on())
     assert guard.small_rooms == ()
-    assert guard.small_frost_alone is True
+    assert guard.frost_kept == ()
     assert guard == GuardConfig()
     assert not left_out(**on())
 
 
-def test_a_stored_list_and_tick_are_read() -> None:
-    guard = parsed(**on(**{SMALL_ROOMS: [WC, BATH], SMALL_FROST: False}))
+def test_a_stored_list_and_exception_list_are_read() -> None:
+    keys = on(**{SMALL_ROOMS: [WC, BATH], KEPT: [WC]})
+    guard = parsed(**keys)
     assert guard.small_rooms == (BATH, WC)  # sorted
-    assert guard.small_frost_alone is False
-    assert problem_of(**on(**{SMALL_ROOMS: [WC, BATH], SMALL_FROST: False})) is None
-    assert not left_out(**on(**{SMALL_ROOMS: [WC, BATH], SMALL_FROST: False}))
+    assert guard.frost_kept == (WC,)
+    assert problem_of(**keys) is None
+    assert not left_out(**keys)
+
+
+@pytest.mark.parametrize("stored", [False, True, None, "off", 0, math.nan, [], "climate.bath"])
+def test_the_old_tick_is_read_by_nobody(stored: Any) -> None:
+    """W66's tick stored in an entry changes nothing: the marks stay, no exception appears."""
+    keys = on(**{SMALL_ROOMS: [BATH], OLD_TICK: stored})
+    guard = parsed(**keys)
+    assert guard.small_rooms == (BATH,)
+    assert guard.frost_kept == ()
+    assert problem_of(**keys) is None
+    assert not left_out(**keys)
 
 
 @pytest.mark.parametrize(
@@ -532,36 +550,45 @@ def test_an_entry_home_assistant_takes_for_an_entity_id_counts(entry: str) -> No
 
 
 @pytest.mark.parametrize(
-    ("stored", "alone"),
+    ("stored", "kept"),
     [
-        (True, True),
-        (None, True),
-        ("off", True),
-        ("false", True),
-        ("", True),
-        (0, True),
-        (0.0, True),
-        (math.nan, True),
-        ([], True),
-        ({}, True),
-        (False, False),
+        (None, ()),  # as never written: every room lifts the limits near freezing
+        ([], ()),
+        ("climate.bath", ()),  # a text is no list, though it names a room
+        ("", ()),
+        (7, ()),
+        (True, ()),
+        (math.nan, ()),
+        ({BATH: True}, ()),
+        ([None, BATH], (BATH,)),
+        ([7, BATH, 3.5, True], (BATH,)),
+        (["", "  ", BATH], (BATH,)),
+        ([[BATH]], ()),
+        ([WC, BATH, WC], (BATH, WC)),  # sorted, each once
+        (["Bathroom", WC], (WC,)),  # no entity ID: left out
     ],
     ids=repr,
 )
-def test_only_a_stored_false_switches_the_tick_off(stored: Any, alone: bool) -> None:
-    """S5: anything else leaves the room its heat near freezing, and the limit goes on."""
-    keys = on(**{SMALL_ROOMS: [BATH], SMALL_FROST: stored})
+def test_a_bad_exception_list_loses_its_entries_and_never_the_limit(
+    stored: Any, kept: tuple[str, ...]
+) -> None:
+    """W67 (F7): like the small list: no list, no exceptions; an entry that names no room is left
+    out and the rest counts. The limit goes on with its numbers and no problem is named."""
+    keys = on(**{KEPT: stored, VALVE_GUARD_START: 60, VALVE_GUARD_STOP: 30})
     guard = parsed(**keys)
-    assert guard.small_frost_alone is alone
-    assert guard.small_rooms == (BATH,)
+    assert isinstance(guard, GuardConfig)
+    assert guard.on is True
+    assert (guard.start, guard.stop) == (60, 30)
+    assert guard.frost_kept == kept
+    assert isinstance(guard.frost_kept, tuple)  # the diagnostics redact lists and tuples
     assert problem_of(**keys) is None
-    assert not left_out(**keys)  # said of the list alone
+    assert status(**keys) is not GuardStatus.INVALID
 
 
 @pytest.mark.parametrize("switch", [None, False])
 @pytest.mark.parametrize("stored", [[BATH], "climate.bath", [None, 7]], ids=repr)
 def test_with_the_limit_off_neither_is_read(switch: Any, stored: Any) -> None:
-    keys = {VALVE_GUARD: switch, SMALL_ROOMS: stored, SMALL_FROST: "off"}
+    keys = {VALVE_GUARD: switch, SMALL_ROOMS: stored, KEPT: stored}
     assert parsed(**keys) is None
     assert parse_valve_guard(keys) == (None, None)
     assert not left_out(**keys)
@@ -574,17 +601,28 @@ def test_a_good_list_does_not_save_a_number_that_cannot_be_used() -> None:
     assert problem_of(**keys) is not None
 
 
-def test_the_list_and_the_tick_swapped_lose_the_marks_alone() -> None:
-    """Each under the other's key: no marks, the tick on, the limit as it was."""
-    keys = on(**{SMALL_ROOMS: False, SMALL_FROST: [BATH]})
+def test_the_two_lists_swapped_each_keep_only_what_is_theirs() -> None:
+    """Mixed up: a list under the other's key is read as that key's, and a flag as none."""
+    keys = on(**{SMALL_ROOMS: False, KEPT: [BATH]})
     guard = parsed(**keys)
-    assert (guard.small_rooms, guard.small_frost_alone) == ((), True)
+    assert (guard.small_rooms, guard.frost_kept) == ((), (BATH,))
     assert problem_of(**keys) is None
+    keys = on(**{SMALL_ROOMS: [BATH], KEPT: True})
+    guard = parsed(**keys)
+    assert (guard.small_rooms, guard.frost_kept) == ((BATH,), ())
+
+
+def test_the_same_room_in_both_lists_is_read_in_both() -> None:
+    """Contradictory but harmless here: control (not the parser) decides what a small room that
+    keeps the limits does; the parser keeps each list as it is stored."""
+    guard = parsed(**on(**{SMALL_ROOMS: [BATH], KEPT: [BATH]}))
+    assert guard.small_rooms == (BATH,)
+    assert guard.frost_kept == (BATH,)
 
 
 def test_the_small_rooms_are_no_advanced_keys_and_keep_control_at_a_save() -> None:
     """As the limit's own five: not reset by "restore defaults", no hand-back at a save."""
-    assert not {SMALL_ROOMS, SMALL_FROST} & set(CONTROL_ADVANCED_KEYS)
+    assert not {SMALL_ROOMS, KEPT} & set(CONTROL_ADVANCED_KEYS)
     for path in WritePath:
         for owed in (False, True):
-            assert not {SMALL_ROOMS, SMALL_FROST} & set(fixed_keys(path, owed=owed))
+            assert not {SMALL_ROOMS, KEPT} & set(fixed_keys(path, owed=owed))

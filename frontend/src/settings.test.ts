@@ -34,14 +34,26 @@ function item(name: string, state: SettingsItem["state"] = "ok", forms: Settings
 
 describe("the groups", () => {
   it("hold the options flow's items in five groups, in the menu's order", () => {
-    const items = ["level", "connection", "interface", "heating", "hot_water", "faults", "gas_power", "wired_thermostat", "circuit_1", "circuit_2", "add_circuit", "control", "mode", "control_curve", "control_behaviour", "control_alarms"].map((name) => item(name));
+    const items = ["level", "connection", "interface", "heating", "hot_water", "faults", "gas_power", "wired_thermostat", "circuit_1", "circuit_2", "add_circuit", "control", "mode", "room_limits", "control_curve", "control_behaviour", "control_alarms"].map((name) => item(name));
     expect(groupsOf(items).map((group) => [group.id, group.items.map((found) => found.item)])).toEqual([
       ["boiler", ["level", "connection", "interface", "wired_thermostat"]],
       ["heating", ["heating", "circuit_1", "circuit_2", "add_circuit"]],
       ["hot_water", ["hot_water"]],
       ["safety", ["faults", "gas_power"]],
-      ["control", ["control", "mode", "control_curve", "control_behaviour", "control_alarms"]],
+      // W67: the tab "Rooms and limits" is the control group's, right after the control mode.
+      ["control", ["control", "mode", "room_limits", "control_curve", "control_behaviour", "control_alarms"]],
     ]);
+  });
+
+  it("put the tab 'Rooms and limits' in the control group and never in a group of its own", () => {
+    const groups = groupsOf([item("level"), item("mode"), item("room_limits")]);
+    expect(groups.map((group) => group.id)).not.toContain("other");
+    expect(groups.find((group) => group.id === "control")?.items.map((found) => found.item)).toEqual(["mode", "room_limits"]);
+  });
+
+  it("say the tab is off with its group where the control mode is off, as its neighbours are", () => {
+    const states = groupsOf([item("level"), item("mode", "off"), item("room_limits")]);
+    expect(states.find((group) => group.id === "control")?.state).toBe("off");
   });
 
   it("hide nothing the options flow shows: an item none names goes to a group of its own", () => {

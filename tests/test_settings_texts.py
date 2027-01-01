@@ -96,6 +96,17 @@ def test_every_form_says_in_two_sentences_what_it_is_for() -> None:
             assert len(SENTENCE_END.findall(own)) <= 2, (flow, step)
 
 
+@pytest.mark.parametrize("flow", FLOWS)
+def test_the_tab_rooms_and_limits_is_short_with_no_excuse(flow: str) -> None:
+    """W67: both fields' descriptions are within the limit, the placeholders' names counted,
+    with no entry of ``LONGER`` to excuse them; the tab says in two sentences what it is for."""
+    step = SOURCE[flow]["step"]["room_limits"]
+    for field in ("valve_guard_small_rooms", "valve_guard_frost_rooms"):
+        assert field not in LONGER
+        assert 0 < len(step["data_description"][field]) <= FIELD_TEXT_MAX, field
+    assert 1 <= len(SENTENCE_END.findall(step["description"])) <= 2
+
+
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_the_options_forms_open_with_the_state_now(language: str) -> None:
     """I15.4's state line stays first wherever the options had it; the setup has none."""

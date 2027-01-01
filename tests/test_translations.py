@@ -1032,15 +1032,24 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
     relay_room = RoomOpenings("climate.a", True, (Opening("switch.x", relay=True, on=True),), 100.0)
     # W4: and, at the advanced level, the least pause after heating switched on (its length). W9:
     # and the last valves held open, with a VT that lets them be held and a room whose valve it
-    # regulates. W66: and a room marked as too small to heat alone, which brings its tick.
+    # regulates. (W67: the rooms too small to heat alone, and the rooms that ignore the limits near
+    # freezing, are the tab "Rooms and limits"'s, not this form's.)
     regulated_room = RoomOpenings("climate.b", True, regulated=True)
     guarded = flow.mode_schema(
         {**full, "level": "advanced"},
         None,
-        {"valve_guard": True, "least_pause": True, "valve_guard_small_rooms": ["climate.a"]},
+        {"valve_guard": True, "least_pause": True},
         flow.GuardView(offered=True, holds_valves=True, rooms=(relay_room, regulated_room)),
     )
     fields["mode"] |= {str(m) for m in guarded.schema}
+    # W67: the tab "Rooms and limits", both its fields, where VT names rooms to offer.
+    fields["room_limits"] = {
+        str(m)
+        for m in flow.room_limits_schema(
+            {**full, "level": "advanced"},
+            flow.GuardView(offered=True, holds_valves=True, rooms=(relay_room, regulated_room)),
+        ).schema
+    }
     # W9: the guard's field is a choice of two words, its own selector.
     for validator in guarded.schema.values():
         config = getattr(validator, "config", {})
@@ -1175,8 +1184,8 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
     # T4: "Control mode"'s note where the stored mode waits for the connection's device file.
     # W33: the monitor's measured heating threshold, a hint under "Control mode".
     selectors.setdefault(flow.MODE_NOTE, set()).update(
-        (flow.WAITS_FOR_DEVICE_FILE, flow.OUTDOOR_CUTOFF_HINT)
-    )
+        (flow.WAITS_FOR_DEVICE_FILE, flow.OUTDOOR_CUTOFF_HINT, flow.LIMITS_NO_ROOMS)
+    )  # W67: and the tab "Rooms and limits"'s sentence for no rooms now
     selectors[flow.MODE_NOTE] |= _guard_notes(flow)
     return fields, selectors
 
@@ -1282,6 +1291,15 @@ def _unused_keys(texts: dict) -> list[str]:
             step, part = parts[2], parts[3]
             no_step = not hasattr(flows[section], f"async_step_{step}")
             no_field = part in ("data", "data_description") and parts[4] not in fields.get(step, ())
+            # W67: the label of the stored exception list has no form field on purpose: the
+            # assistants and the journal name the list by it.
+            if (section, step, part, parts[4:5]) == (
+                "options",
+                "room_limits",
+                "data",
+                ["valve_guard_frost_kept"],
+            ):
+                no_field = False
             no_menu = part == "menu_options" and not _mentioned(parts[4], literals, patterns)
             if no_step or no_field or no_menu:
                 unused.append(key)

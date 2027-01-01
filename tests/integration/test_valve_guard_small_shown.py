@@ -22,8 +22,8 @@ import pytest
 from custom_components.vtherm_smart_boiler.core.history import HoldKind
 from custom_components.vtherm_smart_boiler.core.signals import Signal
 
+from .room_limits_support import FROST_KEPT
 from .small_rooms_support import (
-    SMALL_FROST,
     SMALL_ROOMS,
     WAIT_REASON,
     climates,
@@ -229,11 +229,12 @@ def nothing_of_the_bathroom(result: dict[str, Any]) -> None:
 
 
 async def test_the_download_tells_the_marks_redacted(rig: Rig) -> None:
-    house = await small_house(rig, **{SMALL_FROST: False})
+    house = await small_house(rig)
     await house.run(5 * MINUTE)
     result = await dumped(rig)
     found = guard_of(result)
-    assert found["settings"]["small_frost_alone"] is False
+    assert "small_frost_alone" not in found["settings"]  # W67: the tick is gone
+    assert list(found["settings"]["frost_kept"]) == []
     [marked] = found["settings"]["small_rooms"]
     assert marked.startswith("entity_")
     assert set(found["state"]) == STATE_KEYS
@@ -241,14 +242,18 @@ async def test_the_download_tells_the_marks_redacted(rig: Rig) -> None:
     assert found["state"]["small_rooms"] == [marked]  # the same room under the same name
     assert found["state"]["sum"] == 0
     assert found["state"]["all_pct"] == 100
-    assert found["state"]["small_near_freezing"] == []
+    assert found["state"]["limits_lifted_by"] == []
+    assert found["state"]["near_freezing"] == []
     assert (found["held"], found["held_known"], found["may_start"]) == (WAIT_REASON, True, False)
     nothing_of_the_bathroom(result)
 
 
-async def test_a_mark_near_freezing_counts_no_more_in_the_state(rig: Rig) -> None:
-    """The setting still names the room, and so does the list of those near freezing, redacted the
-    same; the rooms whose mark counts do not. Warm again it is the other way round."""
+async def test_a_room_that_lifts_the_limits_is_told_redacted_and_no_mark_counts_then(
+    rig: Rig,
+) -> None:
+    """The setting names the room, and so do the lists of those near freezing and of those that
+    lift the limits, redacted the same; the marks that count are none. Warm again it is the other
+    way round."""
     house = await small_house(rig)
     asking(rig, "bath", 1.0, current_temperature=5.0, temperature=20.0)
     await house.run(5 * MINUTE)
@@ -256,7 +261,8 @@ async def test_a_mark_near_freezing_counts_no_more_in_the_state(rig: Rig) -> Non
     found = guard_of(result)
     [marked] = found["settings"]["small_rooms"]
     assert marked.startswith("entity_")
-    assert found["state"]["small_near_freezing"] == [marked]
+    assert found["state"]["near_freezing"] == [marked]
+    assert found["state"]["limits_lifted_by"] == [marked]
     assert list(found["state"]["small_rooms"]) == []
     assert found["state"]["all_pct"] is None
     assert found["state"]["status"] == "free"
@@ -264,16 +270,21 @@ async def test_a_mark_near_freezing_counts_no_more_in_the_state(rig: Rig) -> Non
     asking(rig, "bath", 1.0, current_temperature=9.0, temperature=20.0)
     await house.run(MINUTE)
     state = guard_of(await dumped(rig))["state"]
-    assert (state["small_near_freezing"], list(state["small_rooms"])) == ([], [marked])
+    assert (state["near_freezing"], state["limits_lifted_by"]) == ([], [])
+    assert list(state["small_rooms"]) == [marked]
 
 
-async def test_with_the_tick_off_no_room_is_told_near_freezing(rig: Rig) -> None:
-    house = await small_house(rig, **{SMALL_FROST: False})
+async def test_a_room_that_keeps_the_limits_is_near_freezing_and_lifts_nothing(rig: Rig) -> None:
+    """All rooms are followed, those on the list too, so the download tells them."""
+    house = await small_house(rig, **{FROST_KEPT: ["climate.fake_bath"]})
     asking(rig, "bath", 1.0, current_temperature=3.0, temperature=20.0)
     await house.run(5 * MINUTE)
-    state = guard_of(await dumped(rig))["state"]
-    assert state["small_near_freezing"] == []
-    assert len(state["small_rooms"]) == 1
+    found = guard_of(await dumped(rig))
+    [kept] = found["settings"]["frost_kept"]
+    assert kept.startswith("entity_")
+    assert found["state"]["near_freezing"] == [kept]
+    assert found["state"]["limits_lifted_by"] == []
+    assert len(found["state"]["small_rooms"]) == 1
 
 
 async def test_the_diagnostics_keep_both_sums_where_too_few_valves_are_open(rig: Rig) -> None:
@@ -348,17 +359,21 @@ async def test_an_exposed_room_is_named_and_the_wait_told_in_words(rig: Rig) -> 
     never_says_vt_does_not_call(await status(rig))
 
 
-async def test_near_freezing_the_status_counts_no_mark_and_the_settings_name_the_room(
+async def test_near_freezing_the_status_counts_no_mark_and_names_who_lifts_the_limits(
     rig: Rig,
 ) -> None:
     """The status gives the rooms whose mark counts now, the settings tool the whole list."""
     house = await assisted(rig, show_bath=True)
     assert (await guard(rig))["small_rooms_count"] == 1
+    assert (await guard(rig))["limits_lifted_by_count"] == 0
     asking(rig, "bath", 1.0, current_temperature=5.0, temperature=20.0)
     await house.run(5 * MINUTE)
     found = await guard(rig)
     assert (found["small_rooms"], found["small_rooms_count"]) == ([], 0)
     assert (found["held"], found["reason"]) == (False, None)
+    assert found["limits_lifted_by_count"] == 1
+    [lifted] = found["limits_lifted_by"]
+    assert "bath" in lifted.lower()
     rows = settings_of(await answer(rig.hass, "settings"))
     assert "bath" in json.dumps(rows[f"control.{SMALL_ROOMS}"]["value"])
 
@@ -393,36 +408,25 @@ async def test_with_the_limit_off_the_marks_are_null(rig: Rig) -> None:
     assert (found["small_rooms"], found["small_rooms_count"]) == (None, None)
 
 
-async def test_the_settings_tool_gives_both_settings(rig: Rig) -> None:
-    """The list names an exposed room; the tick reads on, as the plugin runs it, where rooms are
-    marked and nothing is stored."""
+async def test_the_settings_tool_gives_the_list_and_no_tick_any_more(rig: Rig) -> None:
+    """The list names an exposed room. W67: the tick of W66 is gone, and nothing of it is told."""
     await assisted(rig, show_bath=True)
     rows = settings_of(await answer(rig.hass, "settings"))
     marked = rows[f"control.{SMALL_ROOMS}"]
     assert marked["name"] == "Rooms too small to heat alone"
     assert "bath" in json.dumps(marked["value"])
     assert marked["source"] == "yours"
-    tick = rows[f"control.{SMALL_FROST}"]
-    assert tick["name"] == "Ignore the mark near freezing"
-    assert (tick["value"], tick["source"]) == (True, "default")
+    assert "control.valve_guard_small_frost" not in rows
 
 
 async def test_the_settings_tool_names_no_room_that_is_not_exposed(rig: Rig) -> None:
-    await assisted(rig, show_bath=False, **{SMALL_FROST: False})
+    await assisted(rig, show_bath=False, **{FROST_KEPT: ["climate.fake_bath"]})
     found = await answer(rig.hass, "settings")
     assert "fake_bath" not in json.dumps(found)
     assert "fake bath" not in json.dumps(found)
-    tick = settings_of(found)[f"control.{SMALL_FROST}"]
-    assert (tick["value"], tick["source"]) == (False, "yours")
-
-
-async def test_with_no_room_marked_the_settings_tool_says_nothing_of_the_tick_being_on(
-    rig: Rig,
-) -> None:
-    await assisted(rig, show_bath=True, marked=None)
-    rows = settings_of(await answer(rig.hass, "settings"))
-    tick = rows.get(f"control.{SMALL_FROST}")
-    assert tick is None or tick["value"] is not True
+    kept = settings_of(found)[f"control.{FROST_KEPT}"]
+    assert kept["name"] == "Rooms that keep the limits near freezing"
+    assert kept["source"] == "yours"
 
 
 async def test_the_journal_tool_tells_the_cause_without_figures(rig: Rig) -> None:
