@@ -43,8 +43,8 @@ Pure: no Home Assistant import.
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from enum import StrEnum
 
 from .readings import ZoneState
@@ -305,12 +305,47 @@ def _water_passes(room: GuardRoom, heating: bool, asking_circuits: Iterable[str 
     return True
 
 
+# Each device with its readings, and whether the water reaches it in each room naming it.
+type _Devices = Mapping[str, Sequence[tuple[Opening, bool]]]
+
+
+def _by_device(rooms: Sequence[GuardRoom], heating: bool) -> _Devices:
+    asking_circuits = {room.circuit for room in rooms if _claims(room) and room.circuit is not None}
+    devices: dict[str, list[tuple[Opening, bool]]] = {}
+    for room in rooms:
+        passes = _water_passes(room, heating, asking_circuits)
+        for opening in room.openings:
+            devices.setdefault(opening.device_id, []).append((opening, passes))
+    return devices
+
+
+def _opening_time(opening_s: object) -> float:
+    """The actuators' opening time as given, seconds; the default where it cannot be used."""
+    number = _finite(opening_s)
+    return OPENING_DEFAULT_MIN * MINUTE if number is None or number < 0.0 else number
+
+
+def _total(
+    devices: _Devices, relays: Mapping[str, float] | None, now: float, opening_time: float
+) -> float:
+    """The sum (rules 2 to 4): each device once, at its lower reading. ``relays``: from when each
+    relay that is on counts its opening time; ``None``: every one counts in full."""
+    points = 0.0
+    for device_id, seen in devices.items():
+        on_since = None if relays is None else relays.get(device_id)
+        relay_open = relays is None or (
+            on_since is not None and now - on_since >= opening_time - _EPSILON
+        )
+        points += min(_points(o, relay_open) if passes else 0.0 for o, passes in seen)
+    return points
+
+
 def _relays_on(
-    previous: GuardState, devices: Mapping[str, Sequence[tuple[Opening, bool]]], now: float
+    seen_on: Iterable[tuple[str, float]], devices: _Devices, now: float
 ) -> dict[str, float]:
     """Rule 3: each relay that reads on, and from when it counts its opening time. A last change
     later than now tells nothing: the step that first saw it on counts."""
-    seen = dict(previous.relays_on)
+    seen = dict(seen_on)
     relays: dict[str, float] = {}
     for device_id, readings in devices.items():
         if not all(opening.relay and opening.on is True for opening, _ in readings):
@@ -354,34 +389,13 @@ def follow_guard(
     problem = guard_problem(start, stop, config.opening_min, wait_min)
     if problem is not None or start is None or stop is None or wait_min is None:
         return GuardState(status=GuardStatus.INVALID, since=since(GuardStatus.INVALID))
-    opening_time = _finite(opening_s)
-    if opening_time is None or opening_time < 0.0:
-        opening_time = OPENING_DEFAULT_MIN * MINUTE
-
-    # Each device with its readings, and whether the water reaches it in each room naming it.
-    asking_circuits = {room.circuit for room in rooms if _claims(room) and room.circuit is not None}
-    devices: dict[str, list[tuple[Opening, bool]]] = {}
-    for room in rooms:
-        passes = _water_passes(room, heating, asking_circuits)
-        for opening in room.openings:
-            devices.setdefault(opening.device_id, []).append((opening, passes))
+    opening_time = _opening_time(opening_s)
+    devices = _by_device(rooms, heating)
     not_known = tuple(
         sorted(key for key, seen in devices.items() if not all(_readable(o) for o, _ in seen))
     )
-    relays = _relays_on(previous, devices, now)
-
-    def total(in_full: bool) -> float:
-        """The sum; ``in_full``: with every relay that is on counted as open."""
-        points = 0.0
-        for device_id, seen in devices.items():
-            on_since = relays.get(device_id)
-            relay_open = in_full or (
-                on_since is not None and now - on_since >= opening_time - _EPSILON
-            )
-            points += min(_points(o, relay_open) if passes else 0.0 for o, passes in seen)
-        return points
-
-    counted = total(in_full=False)
+    relays = _relays_on(previous.relays_on, devices, now)
+    counted = _total(devices, relays, now, opening_time)
     started_at = _kept(previous.started_at, now)
     handed_over = all(room.started or room.openings for room in rooms)
     all_read = (
@@ -402,7 +416,7 @@ def follow_guard(
     lock_rooms: tuple[str, ...] = ()
     if free:
         status = GuardStatus.FREE
-    elif total(in_full=True) >= start - _EPSILON:
+    elif _total(devices, None, now, opening_time) >= start - _EPSILON:
         status = GuardStatus.OPENING
     else:
         lost = frozenset(not_known)
@@ -434,3 +448,50 @@ def follow_guard(
         all_read=all_read,
         relays_on=tuple(sorted(relays.items())),
     )
+
+
+def _as_it_stands(opening: Opening, told: Mapping[str, float]) -> Opening:
+    """A device for ``open_sum``: one the plugin holds as any other, and a valve at the opening VT
+    last told where that is lower than its reading."""
+    percent, number = _finite(opening.percent), _finite(told.get(opening.device_id))
+    if opening.relay or percent is None or number is None or not _readable(opening):
+        return replace(opening, held=False)
+    return replace(opening, held=False, percent=min(percent, number))
+
+
+def open_sum(
+    rooms: Sequence[GuardRoom],
+    now: float,
+    *,
+    heating: bool,
+    relays_on: Iterable[tuple[str, float]] | None,
+    opening_s: float = 0.0,
+    without: Collection[str] = (),
+    told: Mapping[str, float] | None = None,
+) -> float:
+    """The sum of the openings for W9 (``core.valve_hold``): how far the valves would stay open.
+    Counted as ``follow_guard`` counts it, but for three things. A valve the plugin holds open
+    counts as it stands: R10 keeps it from the guard alone. A device in ``without`` counts nothing.
+    A valve in ``told`` — what VT last wrote to it, or is about to, percent points — counts at the
+    lower of that and its reading, as a slow head still reads open. For a valve held open VT's
+    "closed" is no such number: the caller leaves it out of ``told``.
+
+    ``relays_on``: ``GuardState.relays_on``, with ``now`` by the clock of the guard's step;
+    ``None``, the guard off: every relay that is on counts in full. Never raises."""
+    taken = [
+        replace(
+            room,
+            openings=tuple(
+                _as_it_stands(opening, told or {})
+                for opening in room.openings
+                if opening.device_id not in without
+            ),
+        )
+        for room in rooms
+    ]
+    devices = _by_device(taken, heating)
+    relays: dict[str, float] | None = None
+    if relays_on is not None:
+        known = [(device_id, at) for device_id, at in relays_on if _finite(at) is not None]
+        relays = _relays_on(known, devices, now)
+    return _total(devices, relays, now, _opening_time(opening_s))
