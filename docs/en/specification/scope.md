@@ -1299,8 +1299,8 @@ How control decides (principle 12):
   - *The sum.* Each valve counts at its own opening, in percent: two valves at 20 % are 40. A valve
     at or below 5 %, or at or below the position VT leaves it at when closed, counts 0. A device two
     rooms name counts once. A relay counts 100 once it has been on for the opening time of its
-    actuator, and 0 at once when it goes off. That time is VT's activation delay for the boiler
-    where it is above 0, at most 5 minutes of it; else the plugin's own field. A valve that cannot be
+    actuator, and 0 at once when it goes off. That time is the longer of the plugin's own field and
+    VT's activation delay for the boiler, at most 5 minutes of it. A valve that cannot be
     read counts 0 at once. Behind a mixing valve the plugin runs, the rooms count 0 while that valve
     is closed for safety, and count for a start where one of them calls.
   - *Start and stop.* Heating starts only with the sum at the start number or above, also after a
@@ -1412,8 +1412,8 @@ How control decides (principle 12):
   through the wait for VT's delay and 30 s at most (above). While VT waits — its event said so
   and the helper is still off — "off" carries the reason `activation_delay` and when the delay
   ends. The delay the plugin carried over from VT (decision 5) went at I12.8. Two things follow from
-  W61: the delay, where it is above 0, is also the opening time by which the limit of open valves
-  counts a relay (at most 5 minutes of it); and after a hold VT was told of, VT waits it anew.
+  W61: the delay, where it is longer than the plugin's own field, is also the opening time by which
+  the limit of open valves counts a relay (at most 5 minutes of it); and after a hold VT was told of, VT waits it anew.
 - The water temperature follows the curve on the effective outdoor temperature, within the
   limits, and changes at the ramp's rate, in K per minute, at every step. The ramp is skipped
   for installation limits — the highest water temperature, a circuit, the boiler — where the
@@ -2006,7 +2006,7 @@ in K, as stored; shown in Home Assistant's unit, I14.13):
   switched on).
 - The limit of open valves, "Start only with enough valves open" (off by default), with the sum a
   start needs, the sum heating stops below, the opening time of a relay's actuator (asked only where
-  a room has a relay, used only where VT's activation delay is 0 or not known) and the wait before the
+  a room has a relay; VT's activation delay counts where it is longer) and the wait before the
   stop; and, at a circuit run by other automation that asks by an entity, "Has its own way for the
   water" and "Its way is open" (risks: above, and principle 12, exception 8).
 - Low-flow warning when every way for the water has been closed while the pump runs: after 5 minutes
@@ -2507,8 +2507,8 @@ Starts per hour count the hours with heating.
   running picks it up at VT's next reload, which the plugin never triggers.
 - The owner's decisions of 2027-01-01 (`docs/en/development/plans/plan-w61-enough-flow.md`): the limit
   of open valves, off by default; a valve that cannot be read counts as shut and, where no other valve
-  is open enough, locks heating with an alarm, for as long as it lasts; an actuator's opening time from
-  VT's activation delay, and a field of the plugin's where VT has none; a tick for a circuit with its
+  is open enough, locks heating with an alarm, for as long as it lasts; an actuator's opening time, the
+  longer of VT's activation delay and a field of the plugin's; a tick for a circuit with its
   own way for the water. **No minimum burn:** it would mean forcing the heating, VT's call and the
   valves open, with the boiler's own automation on top. The least pause after heating stays: off by
   default, 3 to 10 minutes from the step that stops heating, never stopping a burn.

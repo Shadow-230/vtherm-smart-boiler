@@ -892,8 +892,8 @@ how it is built.
   cannot be used: it holds nothing), `free`, `opening` (only a relay's opening time is waited for),
   `held` (valves too shut) or `locked` (a room that asks has an opening that cannot be read, or
   never tells one). Beside it: `guard_problem` (the bounds, one check for the form and for the reader
-  of stored values), `opening_time_s` (the opening time of a relay: VT's activation delay, up to 5
-  minutes of it, else the plugin's own field) and `shown_sum` (the sum rounded down, the one figure
+  of stored values), `opening_time_s` (the opening time of a relay: the longer of the plugin's own
+  field and VT's activation delay, up to 5 minutes of it) and `shown_sum` (the sum rounded down, the one figure
   every place that shows it uses). `core/valve_watch.py` is pure too: the lock's alarm
   (`follow_lock`), a valve or relay lost for 10 minutes (`follow_lost`) and rooms held for an hour
   (`follow_long_hold`). `boiler_decider.py` is the decider, below. There is no module of its own

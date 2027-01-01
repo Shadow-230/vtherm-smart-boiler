@@ -922,8 +922,8 @@ mówi, jak to jest zbudowane.
   `opening` (czeka się tylko na czas otwierania przekaźnika), `held` (zawory zbyt zamknięte) albo
   `locked` (pokój, który prosi o ciepło, ma otwarcie, którego nie da się odczytać, albo nigdy go nie
   podaje). Obok: `guard_problem` (granice, jedno sprawdzenie dla formularza i dla czytającego
-  zapisane wartości), `opening_time_s` (czas otwierania przekaźnika: opóźnienie włączenia VT, do 5
-  minut z niego, inaczej własne pole wtyczki) i `shown_sum` (suma zaokrąglona w dół, jedna liczba,
+  zapisane wartości), `opening_time_s` (czas otwierania przekaźnika: dłuższy z dwóch, własne pole
+  wtyczki i opóźnienie włączenia VT, do 5 minut z niego) i `shown_sum` (suma zaokrąglona w dół, jedna liczba,
   której używa każde miejsce, które ją pokazuje). `core/valve_watch.py` też jest czysty: alarm
   blokady (`follow_lock`), zawór lub przekaźnik zgubiony na 10 minut (`follow_lost`) i pokoje
   wstrzymane przez godzinę (`follow_long_hold`). `boiler_decider.py` to decydent, niżej. Otwarcia

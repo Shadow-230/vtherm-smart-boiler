@@ -783,8 +783,8 @@ open**. Its fields then show:
 | **Wait before the stop** | 10 min where a room has a relay, else 2 min | 1 to 15 min, in steps of 1 | Too short with relays: many more starts. Too long: the boiler goes on a while against shut valves. |
 
 The form refuses a start sum outside its range, a stop sum less than 10 below it, and a time outside
-its range. It warns, without refusing, of a wait under 10 minutes with relays, and of a VT
-activation delay under 2 minutes with relays. It also names, and does not refuse:
+its range. It warns, without refusing, of a wait under 10 minutes with relays, and of an opening
+time that counts under 2 minutes with relays. It also names, and does not refuse:
 
 - rooms whose valves together cannot reach the start sum, and rooms whose largest opening could
   not be read, which count as fully open;
@@ -798,10 +798,11 @@ The wait's first value is set when you switch the option on. It does not follow 
 add later.
 
 **The opening time of a relay.** A valve on a relay opens slowly: a thermal actuator takes 3 to 5
-minutes. The time the plugin waits is VT's own activation delay for the boiler where that is
-above 0, counted up to 5 minutes. Where VT's delay is 0 or not known, it is the field **Opening
-time of a relay's actuator**. The form shows that field wherever a room has a relay, and says
-which of the two counts. A relay that has been on for less than the time never starts the boiler
+minutes. The time the plugin waits is the longer of two: the field **Opening time of a relay's
+actuator**, and VT's own activation delay for the boiler, counted up to 5 minutes. With the field
+at 3 minutes and VT's delay at 1, it is 3 minutes; with VT's delay at 4, it is 4. They run
+together and are not added up. The form shows the field wherever a room has a relay, and says
+which of the two counts. With the field at 0, VT's delay alone counts. A relay that has been on for less than the time never starts the boiler
 alone. With 3 minutes, a room that calls alone at a share under 30 % of a 10-minute cycle waits
 until it has cooled enough to ask for more. In a 5-minute cycle it needs 60 %.
 
@@ -822,9 +823,9 @@ until it has cooled enough to ask for more. In a 5-minute cycle it needs 60 %.
 4. Pick the **stop sum** at about half of the start sum, rounded to 5 and at least 10 below it.
 5. Pick the **wait**: 2 minutes with valves in percent, 10 minutes with relays.
 6. With relays only, the start sum makes no difference: one open relay is 100, so any start sum
-   from 20 to 100 % is met by one relay. What matters is the time. Set VT's activation delay for
-   the boiler to the time the actuators need, 3 to 5 minutes. It is then the opening time here too.
-   VT's cycles should be 10 minutes or longer.
+   from 20 to 100 % is met by one relay. What matters is the time. Set the **opening time** to
+   what the actuators need, 3 to 5 minutes; motors that open in seconds need 0 or 1. VT's
+   activation delay need not be set for it, but a longer one counts. VT's cycles should be 10 minutes or longer.
 7. Save, and look at the result for a few days: the sensor **Heating held** ([below](#the-sensor-heating-held)),
    the journal, and whether a room waits for heat.
 
@@ -5051,8 +5052,8 @@ The relay ([5.4](#54-the-relay-onoff-boiler)):
   ticked ([Start only with enough valves open](#start-only-with-enough-valves-open)).
 - **Start from a sum of**, **Stop below a sum of**, **Opening time of a relay's actuator** and
   **Wait before the stop** — their defaults, ranges and risks are in the table in 4.3. The
-  opening time shows where a room has a relay. It counts only where VT's activation delay for the
-  boiler is 0 or not known; else that delay counts, up to 5 minutes.
+  opening time shows where a room has a relay. Where VT's activation delay for the boiler is
+  longer, that delay counts, up to 5 minutes of it.
 - **Least pause after heating** — off by default, advanced level, offered with VT 14 or later.
   After heating stops, nothing starts until the pause is over, a tank and frost calls included.
   Risk: rooms wait longer for heat. With it, **How long the pause lasts** — 3 to 10 minutes, 5

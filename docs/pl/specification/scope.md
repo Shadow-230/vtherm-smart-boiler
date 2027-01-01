@@ -1358,8 +1358,8 @@ Jak sterowanie podejmuje decyzje (zasada 12):
     Zawór otwarty na 5 % lub mniej albo nie szerzej niż w położeniu, w którym VT zostawia go po
     zamknięciu, liczy się jako 0. Urządzenie wskazane przez dwa pokoje liczy się raz. Przekaźnik liczy
     się jako 100, gdy jest włączony przez czas otwierania swojego siłownika, a jako 0 od razu po
-    wyłączeniu. Ten czas to opóźnienie włączenia kotła w VT, gdy jest powyżej 0, najwyżej 5 minut
-    z niego; w innym razie własne pole wtyczki. Zawór, którego nie da się odczytać, od razu liczy się
+    wyłączeniu. Ten czas to dłuższy z dwóch: własne pole wtyczki i opóźnienie włączenia kotła w VT,
+    najwyżej 5 minut z niego. Zawór, którego nie da się odczytać, od razu liczy się
     jako 0. Za zaworem mieszającym, który prowadzi wtyczka, pokoje liczą się jako 0, dopóki ten zawór
     jest zamknięty dla bezpieczeństwa, a do startu liczą się, gdy któryś z nich woła.
   - *Start i stop.* Grzanie rusza tylko przy sumie równej liczbie startu lub wyższej, także po
@@ -1477,8 +1477,8 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   czekanie, najwyżej przez opóźnienie VT i 30 s (wyżej). Gdy VT czeka — jego zdarzenie tak
   mówi, a pomocnik jest jeszcze wyłączony — „wyłączone” ma powód `activation_delay` i czas końca
   opóźnienia. Opóźnienie, które wtyczka przenosiła z VT (decyzja 5), zniknęło w I12.8. Z W61 wynikają
-  dwie rzeczy: to opóźnienie, gdy jest powyżej 0, jest też czasem otwierania, według którego limit
-  otwartych zaworów liczy przekaźnik (najwyżej 5 minut z niego); a po wstrzymaniu, o którym VT się
+  dwie rzeczy: to opóźnienie, gdy jest dłuższe niż własne pole wtyczki, jest też czasem otwierania,
+  według którego limit otwartych zaworów liczy przekaźnik (najwyżej 5 minut z niego); a po wstrzymaniu, o którym VT się
   dowiedział, VT odczekuje je od nowa.
 - Temperatura wody idzie za krzywą według efektywnej temperatury zewnętrznej, w granicach limitów,
   i zmienia się w tempie rampy, w K na minutę, przy każdym kroku. Rampa jest pomijana dla
@@ -2122,8 +2122,8 @@ jak zapisane; pokazywane w jednostce Home Assistanta, I14.13):
   włączeniu).
 - Limit otwartych zaworów, „Start dopiero przy otwartych zaworach” (domyślnie wyłączony), z sumą
   potrzebną do startu, sumą, poniżej której grzanie staje, czasem otwierania siłownika przekaźnika
-  (pytanie tylko tam, gdzie pokój ma przekaźnik; używany tylko, gdy opóźnienie włączenia w VT to 0
-  albo nie jest znane) i czekaniem przed zatrzymaniem; oraz, przy obiegu prowadzonym przez inną
+  (pytanie tylko tam, gdzie pokój ma przekaźnik; opóźnienie włączenia w VT liczy się, gdy jest
+  dłuższe) i czekaniem przed zatrzymaniem; oraz, przy obiegu prowadzonym przez inną
   automatykę, który prosi przez encję, „Ma własną drogę dla wody” i „Jego droga jest otwarta”
   (ryzyko: wyżej oraz zasada 12, wyjątek 8).
 - Ostrzeżenie o małym przepływie, gdy wszystkie drogi dla wody są zamknięte, a pompa pracuje: po
@@ -2643,7 +2643,7 @@ było ogrzewanie.
 - Decyzje właściciela z 2027-01-01 (`docs/en/development/plans/plan-w61-enough-flow.md`): limit
   otwartych zaworów, domyślnie wyłączony; zawór, którego nie da się odczytać, liczy się jako
   zamknięty, a gdy żaden inny nie jest dość otwarty, blokuje grzanie, z alarmem, na tak długo, jak to
-  trwa; czas otwierania siłownika z opóźnienia włączenia w VT, a gdy VT go nie ma, z pola wtyczki;
+  trwa; czas otwierania siłownika, dłuższy z dwóch: opóźnienie włączenia w VT i pole wtyczki;
   zaznaczenie dla obiegu z własną drogą dla wody. **Bez najkrótszego czasu palenia:** oznaczałby
   wymuszanie grzania, wezwania VT i otwartych zaworów, a do tego dochodzi własna automatyka kotła.
   Najkrótsza przerwa po grzaniu zostaje: domyślnie wyłączona, 3 do 10 minut od kroku, który
