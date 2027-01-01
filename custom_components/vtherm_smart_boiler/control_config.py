@@ -322,6 +322,11 @@ PAUSE_DEFAULTS: Mapping[str, Any] = MappingProxyType(
     {LEAST_PAUSE: False, LEAST_PAUSE_MIN: PAUSE_DEFAULT_MIN}
 )
 PAUSE_BOUNDS: tuple[float, float] = (float(PAUSE_MIN_MIN), float(PAUSE_MAX_MIN))
+# W9 (the owner's yes of 2027-01-01, R32): keep the last valves open until the boiler's pump stops —
+# the plugin then closes them itself (``core.valve_hold``) — in the control section, beside the
+# guard. Off by default: only a stored yes switches it on, anything else is off. It does nothing
+# unless the running VT lets a valve be held (``vtherm_link.vt_holds_valves``).
+HOLD_LAST_VALVES = "hold_last_valves"
 # The design outdoor temperature's bounds an earlier version's entry migration read (minor
 # version 6); nothing asks it since I14.11.
 DESIGN_OUTDOOR_BOUNDS = (-45.0, 10.0)
@@ -2942,6 +2947,7 @@ def parse_control(
         outdoor_cutoff=cutoff,
         valve_guard=valve_guard,
         least_pause=least_pause,
+        hold_last_valves=data.get(HOLD_LAST_VALVES) is True,  # W9
     )
     loop = LoopConfig(
         control=control,

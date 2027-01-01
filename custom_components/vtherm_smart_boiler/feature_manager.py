@@ -1,10 +1,13 @@
 """A VT feature manager: the channel through which VT hands each of its thermostats to the plugin
 (``vtherm_api``). It publishes nothing on VT's thermostats (I12.9, the user's decision of
-2026-11-25: the water interface went, nobody read it) and never controls. What VT tells it of
-its thermostat is kept in ``vtherm_link`` (I12.7): VT has started the thermostat (its first
-``refresh_state``, which VT calls only once the thermostat is ready), and the duty and valve
-opening VT applied (its power hook ``async_on_underlying_power``, which VT calls only on a manager
-whose ``is_configured`` is true).
+2026-11-25: the water interface went, nobody read it). What VT tells it of its thermostat is kept in
+``vtherm_link`` (I12.7): VT has started the thermostat (its first ``refresh_state``, which VT calls
+only once the thermostat is ready), and the duty and valve opening VT applied (its power hook
+``async_on_underlying_power``, which VT calls only on a manager whose ``is_configured`` is true).
+
+One question of VT's it answers (W9): before VT writes a valve it regulates, it asks. The manager
+passes that on to ``valve_writer``, which may put a closing off, with that option on and VT 14 or
+newer alone; else the answer is ``None``, and VT writes as ever.
 
 VT picks up external feature managers from the ``vtherm_api`` registry when a thermostat starts
 (research F4): a thermostat already running sees the manager only after VT's next reload, which
@@ -48,6 +51,7 @@ from .const import DOMAIN, VT_DOMAIN
 
 if TYPE_CHECKING:
     from .coordinator import SmartBoilerCoordinator
+    from .valve_writer import ValveWriter
 
 _LOGGER = logging.getLogger(__name__)
 MANAGER_NAME = DOMAIN
@@ -70,7 +74,8 @@ class RegistrationState(StrEnum):
 
 class SmartBoilerFeatureManager:
     """One per VT thermostat: keeps the thermostat VT handed over, for the plugin to read through
-    ``vtherm_api``, and what VT tells of it; publishes nothing, never controls."""
+    ``vtherm_api``, and what VT tells of it, and passes on VT's question before it writes a valve
+    (W9); publishes nothing."""
 
     def __init__(self, hass: HomeAssistant, thermostat: Any) -> None:
         self._hass = hass
@@ -91,6 +96,11 @@ class SmartBoilerFeatureManager:
             vtherm_link.unregister_thermostat(self._hass, self._thermostat)
         except Exception:  # never into VT
             _LOGGER.debug("Could not forget a VT thermostat", exc_info=True)
+        for writer in _valve_writers(self._hass):
+            try:  # W9: a valve held open there is closed now
+                writer.thermostat_gone(self._thermostat.entity_id)
+            except Exception:  # never into VT; its own clock sees that the room is gone
+                _LOGGER.debug("Could not tell of a VT thermostat gone", exc_info=True)
         return None
 
     async def refresh_state(self) -> bool:
@@ -108,6 +118,32 @@ class SmartBoilerFeatureManager:
             vtherm_link.thermostat_power(self._hass, self._thermostat, command)
         except Exception:  # never into VT
             _LOGGER.debug("Could not note a VT thermostat's power", exc_info=True)
+
+    async def async_before_valve_write(self, request: Any) -> Any:
+        """VT's question before it writes a valve it regulates (``vtherm_api`` ``valve_write.py``;
+        W9): every installation attached hears it in turn, and the first answer counts; ``None``:
+        VT writes as ever. VT waits 10 s."""
+        try:
+            vtherm_link.thermostat_valve(self._hass, self._thermostat, request)
+        except Exception:  # never into VT
+            _LOGGER.debug("Could not note what VT writes to a valve", exc_info=True)
+        for writer in _valve_writers(self._hass):
+            try:
+                decision = await writer.async_before_valve_write(self._thermostat, request)
+            except Exception:  # never into VT
+                _LOGGER.debug("Could not answer VT's question about a valve", exc_info=True)
+                continue
+            if decision is not None:
+                return decision
+        return None
+
+    async def async_after_valve_command(self, command: Any) -> None:
+        """VT's report of a valve written (``vtherm_api`` ``underlying_hooks.py``; W9)."""
+        for writer in _valve_writers(self._hass):
+            try:
+                await writer.async_after_valve_command(self._thermostat, command)
+            except Exception:  # never into VT
+                _LOGGER.debug("Could not note a valve VT wrote", exc_info=True)
 
     def restore_state(self, old_state: Any) -> None:
         return None
@@ -130,6 +166,12 @@ class SmartBoilerFeatureManager:
     @property
     def hass(self) -> HomeAssistant:
         return self._hass
+
+
+def _valve_writers(hass: HomeAssistant) -> list[ValveWriter]:
+    """W9: the valve writers of the installations attached now."""
+    shared = hass.data.get(DATA_KEY)
+    return [] if shared is None else [one.valve_writer for one in shared["coordinators"]]
 
 
 class SmartBoilerFeatureFactory:

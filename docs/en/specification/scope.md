@@ -2388,10 +2388,10 @@ are here and in the user guide.
   often below the boiler's minimum is information, a problem only where the minimum is half the
   design load or more or the boiler cycles fast; "good condensing" follows the fuel; a diagnosis
   on fewer than 21 days with heating is provisional (the values and their sources: §7, fixed
-  values; the owner's decision of 2026-11-30). The load check counts only with an entered or
-  confidently measured building model (confidence at least 0.5); an estimate from rule-of-thumb
-  defaults is marked as such and decides nothing (S-17). An entered design load always wins over
-  a measured one, and the texts say so.
+  values; the owner's decision of 2026-11-30). The load check counts only with a heat
+  loss and a heating threshold that are both measured with confidence (at least 0.5): a
+  rule-of-thumb default decides nothing (S-17), and nothing of the house is entered (I14.11).
+  Until then the diagnosis names what is missing and how far the measuring has got.
 - "Fine" only with at least 3 of 4 checks made — 2 of 3 for a non-condensing boiler
   (provisional); otherwise "not enough data", with the count (S-32). A problem found makes
   the boiler "worth a look" however few checks were made.
@@ -2623,7 +2623,7 @@ Starts per hour count the hours with heating.
   through the save, §7), and control then restores the boiler; the options say so (as built; K4
   may narrow it to saves that touch control, Z4-08); 11 — bounded learning covers what control
   uses, while the building model feeds the monitor only and is visible and resettable; 12 — an
-  entered design load always wins; 19 — the zone pick accepts only VT climates, checked on the server (the warning for zones the boiler does
+  entered design load always wins (until I14.11: nothing of the house is entered since); 19 — the zone pick accepts only VT climates, checked on the server (the warning for zones the boiler does
   not feed was struck on 2026-10-10, §9); 20 — diagnostics work for an entry in setup error.
 
 ## 12. Release

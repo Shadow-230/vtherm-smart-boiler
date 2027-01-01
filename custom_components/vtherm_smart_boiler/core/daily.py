@@ -865,8 +865,7 @@ def diagnosis_over_days(
         condensing,
         load_share,
         options,
-        # "Estimate only" where the model alone was lacking: outdoor temperatures were known.
-        load_estimate_only=rests_on.estimate_only and any(distributions),
+        load_missing=rests_on.missing(any(distributions)),
         burner_signal=burner_signal,
         mean_return=mean_return,
         min_to_design=rests_on.min_to_design,

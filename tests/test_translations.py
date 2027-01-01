@@ -693,12 +693,12 @@ def test_y2_texts_are_translated() -> None:
 
 def test_y3_texts_are_translated() -> None:
     """Y3: the heating threshold's sensor with its attributes and the source of each value
-    (P-90); the diagnosis's reasons and the "estimate only" detail (S-32, S-17, S-43); the
+    (P-90); the diagnosis's reasons and what the load check lacks (S-32, S-17, S-43); the
     two reset buttons; the installation's issues with the circuits they name (P-94); the
-    building texts saying an entered value always wins (P-92) — in every language."""
+    building values' sources (P-92) — in every language."""
     from custom_components.vtherm_smart_boiler.core.diagnosis import (
-        ESTIMATE_ONLY,
         Diagnosis,
+        LoadMissing,
         ReasonCode,
     )
     from custom_components.vtherm_smart_boiler.core.parameters import Source
@@ -737,7 +737,7 @@ def test_y3_texts_are_translated() -> None:
         assert set(diagnosis["state"]) == {d.value for d in Diagnosis}, language
         codes = {ReasonCode.CHECKS_MADE.value, ReasonCode.NO_BURNER_SIGNAL.value}
         assert codes <= _values(diagnosis, "reasons"), language
-        assert _values(diagnosis, "detail") == {ESTIMATE_ONLY}, language
+        assert _values(diagnosis, "detail") == {lacks.value for lacks in LoadMissing}, language
         for key in ("reset_heating_threshold", "reset_loss_coefficient"):
             assert texts["entity"]["button"][key]["name"], (language, key)
         for key in (
@@ -983,6 +983,11 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
         flow.GuardView(offered=True, rooms=(relay_room,)),
     )
     fields["mode"] |= {str(m) for m in guarded.schema}
+    # W9: the guard's field is a choice of two words, its own selector.
+    for validator in guarded.schema.values():
+        config = getattr(validator, "config", {})
+        if config.get("translation_key"):
+            selectors.setdefault(config["translation_key"], set()).update(config["options"])
     # I28.1: a mixing valve the plugin runs — a fixed water through a controller's target, a
     # curve through a valve's position, a floor on it with its safety limiter.
     for mixing in (
@@ -1146,6 +1151,12 @@ def _guard_notes(flow: Any) -> set[str]:
         answers = {"valve_guard": True, "valve_guard_wait_min": 1, "valve_guard_opening_min": field}
         view = flow.GuardView(offered=True, rooms=rooms, vt_delay_s=delay)
         found |= {key for key, _words in flow.guard_notes(options, answers, view)}
+    # W9: no pump signal mapped and no bypass: the alarm cannot come, with either choice.
+    bare = {key: value for key, value in options.items() if key != "boiler"} | {
+        "boiler": {"connection": "opentherm_gw", "class": "flow_setpoint", "control_mode": "full"}
+    }
+    view = flow.GuardView(offered=True, rooms=rooms, vt_delay_s=None)
+    found |= {key for key, _w in flow.guard_notes(bare, {"valve_guard": False}, view)}
     return found
 
 

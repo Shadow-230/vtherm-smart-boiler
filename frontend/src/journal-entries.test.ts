@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import {
   changeValue,
   fieldName,
+  fieldValue,
   groupOf,
   settingChanges,
   type JournalAnswer,
@@ -97,6 +98,26 @@ describe("a settings save's changes (I22.19)", () => {
     expect(changeValue([], null, EN)).toBe("not set");
     expect(changeValue({ a: "x".repeat(200) }, null, EN)).toHaveLength(80);
     expect(changeValue(1.5, "°C", { t: (key) => localize("pl", key), language: "pl" })).toBe("1,5 °C");
+  });
+
+  it("words the limit of open valves' change as the form's two choices, any other field as a value", () => {
+    const PL = { t: (key: string) => localize("pl", key), language: "pl" };
+    expect(fieldValue("control.valve_guard", true, null, EN)).toBe("yes, hold heating and alarm");
+    expect(fieldValue("control.valve_guard", false, null, EN)).toBe("no, alarm only");
+    expect(fieldValue("control.valve_guard", true, null, PL)).toBe("tak, blokada i alarm");
+    expect(fieldValue("control.valve_guard", false, null, PL)).toBe("nie, tylko alarm");
+    // another field's yes or no stays "on" or "off"; a number keeps its unit
+    expect(fieldValue("control.other_switch", true, null, EN)).toBe("on");
+    expect(fieldValue("control.other_switch", false, null, EN)).toBe("off");
+    expect(fieldValue("curve.hard_min", 30, "°C", EN)).toBe("30 °C");
+    // a stored value that is no yes or no (an older or hand-edited entry) is said as any value,
+    // never as a choice it is not, and never a crash
+    expect(fieldValue("control.valve_guard", null, null, EN)).toBe("not set");
+    expect(fieldValue("control.valve_guard", undefined, null, EN)).toBe("not set");
+    expect(fieldValue("control.valve_guard", "alarm_only", null, EN)).toBe("alarm_only");
+    expect(fieldValue("control.valve_guard", 1, null, EN)).toBe("1");
+    expect(fieldValue("control.valve_guard", Number.NaN, null, EN)).toBe("—");
+    expect(fieldValue("control.valve_guard", [true], null, EN)).toBe("on");
   });
 
   it("names a field by its section and its label in the settings, else its key", () => {

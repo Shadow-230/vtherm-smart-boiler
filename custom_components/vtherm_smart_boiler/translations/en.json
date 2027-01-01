@@ -32,7 +32,8 @@
           "valve_guard_opening_min": "Opening time of a relay's actuator",
           "valve_guard_wait_min": "Wait before the stop",
           "least_pause": "Least pause after heating",
-          "least_pause_min": "How long the pause lasts"
+          "least_pause_min": "How long the pause lasts",
+          "hold_last_valves": "Keep the last valves open until the pump stops"
         },
         "data_description": {
           "control_mode": "No default: chosen on purpose. Only the modes your connection can do are offered.",
@@ -46,7 +47,8 @@
           "valve_guard_opening_min": "A relay counts as an open valve only once on this long, or for Versatile Thermostat's activation delay for the boiler where that, at most 5 minutes of it, is longer. Thermal actuators: 3 to 5 minutes.",
           "valve_guard_wait_min": "How long the sum may stay below the second number before heating stops; with everything shut, 3 minutes at most. With relays 10 minutes: a shorter wait means many more starts. With valves in percent 2 minutes are enough.",
           "least_pause": "After heating stops the boiler waits this long. For boilers that start often, with relays or floor heating. Rooms wait longer, in frost too; fan convectors cool in minutes.",
-          "least_pause_min": "Counted from the moment heating stops. Frost calls and a tank run by other automation wait too; hot water the boiler heats itself does not. Longer: fewer starts, but rooms wait longer for heat. 3 to 10 minutes; 5 is a good start."
+          "least_pause_min": "Counted from the moment heating stops. Frost calls and a tank run by other automation wait too; hot water the boiler heats itself does not. Longer: fewer starts, but rooms wait longer for heat. 3 to 10 minutes; 5 is a good start.",
+          "hold_last_valves": "Smart Boiler closes these valves itself, up to 20 minutes after heating ends. Only valves VT regulates in percent; with relays and others a bypass is needed. If a valve does not close, an alarm names it."
         }
       },
       "interface": {
@@ -438,8 +440,8 @@
         },
         "data_description": {
           "vt_boiler_helper": "The on/off helper (input_boolean) VT's central boiler turns on and off; control waits until it is picked. Never point VT's commands at the boiler itself: two controllers would fight.",
-          "vt_device_threshold_entity": "VT's number entity for how many heating devices start the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it.",
-          "vt_power_threshold_entity": "VT's number entity for the total power that starts the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it."
+          "vt_device_threshold_entity": "VT's number entity for how many heating devices start the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it. Where Zone Boiler Demand decides, it is only a reserve.",
+          "vt_power_threshold_entity": "VT's number entity for the total power that starts the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it. Zone Boiler Demand uses it for its zones that call by power."
         }
       },
       "control_alarms": {
@@ -521,6 +523,7 @@
       "valve_guard_opening_out_of_range": "Pick an opening time from {guard_opening_min} to {guard_opening_max}.",
       "valve_guard_wait_out_of_range": "Pick a wait from {guard_wait_min} to {guard_wait_max}.",
       "least_pause_out_of_range": "Pick a pause from {pause_min} to {pause_max}.",
+      "hold_last_valves_no_rooms_yet": "Versatile Thermostat has not handed its rooms over yet. Save with this off now, and switch it on in the plugin's settings, Control mode, once the rooms are there.",
       "thermostat_setpoint_same_as_read_back": "The thermostat's own setpoint and the setpoint the boiler received are one entity: pick the thermostat's own in Boiler interface, or the boiler's in Heating.",
       "read_back_in_another_role": "One entity cannot be both a read-back — the setpoint or heating on/off the boiler received, under Heating — and another entity of the settings: a circuit's, the weather, VT's helper or threshold, or one control writes. Control would judge its writes by the wrong value. Pick a separate entity for each.",
       "setpoint_step_too_coarse": "This entity takes values in steps above {step_limit}: a rounded value would read back as ignored. Pick an entity with a finer step.",
@@ -640,7 +643,8 @@
           "valve_guard_opening_min": "Opening time of a relay's actuator",
           "valve_guard_wait_min": "Wait before the stop",
           "least_pause": "Least pause after heating",
-          "least_pause_min": "How long the pause lasts"
+          "least_pause_min": "How long the pause lasts",
+          "hold_last_valves": "Keep the last valves open until the pump stops"
         },
         "data_description": {
           "control_on": "On: the plugin controls the boiler; off: it hands the boiler back at once. Applied at “Save and finish”; if something blocks control, the control state says why.",
@@ -655,7 +659,8 @@
           "valve_guard_opening_min": "A relay counts as an open valve only once on this long, or for Versatile Thermostat's activation delay for the boiler where that, at most 5 minutes of it, is longer. Thermal actuators: 3 to 5 minutes.",
           "valve_guard_wait_min": "How long the sum may stay below the second number before heating stops; with everything shut, 3 minutes at most. With relays 10 minutes: a shorter wait means many more starts. With valves in percent 2 minutes are enough.",
           "least_pause": "After heating stops the boiler waits this long. For boilers that start often, with relays or floor heating. Rooms wait longer, in frost too; fan convectors cool in minutes.",
-          "least_pause_min": "Counted from the moment heating stops. Frost calls and a tank run by other automation wait too; hot water the boiler heats itself does not. Longer: fewer starts, but rooms wait longer for heat. 3 to 10 minutes; 5 is a good start."
+          "least_pause_min": "Counted from the moment heating stops. Frost calls and a tank run by other automation wait too; hot water the boiler heats itself does not. Longer: fewer starts, but rooms wait longer for heat. 3 to 10 minutes; 5 is a good start.",
+          "hold_last_valves": "Smart Boiler closes these valves itself, up to 20 minutes after heating ends. Only valves VT regulates in percent; with relays and others a bypass is needed. If a valve does not close, an alarm names it."
         }
       },
       "interface": {
@@ -992,8 +997,8 @@
         },
         "data_description": {
           "vt_boiler_helper": "The on/off helper (input_boolean) VT's central boiler turns on and off; control waits until it is picked. Never point VT's commands at the boiler itself: two controllers would fight.",
-          "vt_device_threshold_entity": "VT's number entity for how many heating devices start the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it.",
-          "vt_power_threshold_entity": "VT's number entity for the total power that starts the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it."
+          "vt_device_threshold_entity": "VT's number entity for how many heating devices start the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it. Where Zone Boiler Demand decides, it is only a reserve.",
+          "vt_power_threshold_entity": "VT's number entity for the total power that starts the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it. Zone Boiler Demand uses it for its zones that call by power."
         }
       },
       "control_alarms": {
@@ -1103,6 +1108,7 @@
       "valve_guard_opening_out_of_range": "Pick an opening time from {guard_opening_min} to {guard_opening_max}.",
       "valve_guard_wait_out_of_range": "Pick a wait from {guard_wait_min} to {guard_wait_max}.",
       "least_pause_out_of_range": "Pick a pause from {pause_min} to {pause_max}.",
+      "hold_last_valves_no_rooms_yet": "Versatile Thermostat has not handed its rooms over yet. Save with this off now, and switch it on in the plugin's settings, Control mode, once the rooms are there.",
       "thermostat_setpoint_same_as_read_back": "The thermostat's own setpoint and the setpoint the boiler received are one entity: pick the thermostat's own in Boiler interface, or the boiler's in Heating.",
       "read_back_in_another_role": "One entity cannot be both a read-back — the setpoint or heating on/off the boiler received, under Heating — and another entity of the settings: a circuit's, the weather, VT's helper or threshold, or one control writes. Control would judge its writes by the wrong value. Pick a separate entity for each.",
       "setpoint_step_too_coarse": "This entity takes values in steps above {step_limit}: a rounded value would read back as ignored. Pick an entity with a finer step.",
@@ -1410,7 +1416,10 @@
         "guard_note_time_own": "A relay counts as open once on for {minutes} min, as set here: VT's activation delay for the boiler, of which at most 5 min count, is not longer or not known.",
         "guard_note_time_short": "Under 2 minutes this protects little with relays: thermal actuators need 3 to 5.",
         "guard_note_short_cycle": "Rooms whose VT cycle is not longer than the opening time ({minutes} min): their relay counts only when on through the whole cycle: {rooms}.",
-        "guard_note_wait_short": "With relays and this opening time a wait under {minutes} minutes brings many more starts."
+        "guard_note_wait_short": "With relays and this opening time a wait under {minutes} minutes brings many more starts.",
+        "hold_note_no_flame": "“Keep the last valves open until the pump stops” holds no valve as long as the signal “Flame” is not set under “Heating”: without it Smart Boiler cannot tell that the boiler heated.",
+        "hold_note_seldom": "“Keep the last valves open until the pump stops” seldom acts with “No, alarm only” under “Start only with enough valves open”: it then holds a valve only where all the others are shut.",
+        "hold_note_left_out": "Rooms where no valve is ever held open for the pump: {rooms}. They have a relay or a valve VT does not regulate itself (it must be “over climate” with direct valve control), or their circuit has a mixing valve or is run by other automation."
       }
     },
     "menu_state": {
@@ -1577,7 +1586,12 @@
           "detail": {
             "name": "Detail",
             "state": {
-              "estimate_only": "The house is only roughly estimated so far: enter its heat loss or wait until it is measured"
+              "min_power_missing": "The boiler's lowest output is not given: enter it as “Minimum power” in the plugin's settings",
+              "outdoor_missing": "Too little is known of the outdoor temperature in heating weather: at least a day is needed. Check the outdoor sensor or the weather in the plugin's settings if this lasts",
+              "heat_not_known": "The house cannot be measured: “Modulation” or “Maximum power” is missing in the plugin's settings",
+              "house_not_measured": "The house's heat loss and heating threshold are missing: the plugin measures them itself and there is nothing to enter",
+              "heat_loss_not_measured": "The house's heat loss is missing: the plugin measures it itself and there is nothing to enter",
+              "heating_threshold_not_measured": "The house's heating threshold is missing: the plugin measures it itself and there is nothing to enter"
             }
           },
           "reasons_text": {
@@ -1689,7 +1703,7 @@
             "state": {
               "days": "More heating days",
               "spread": "Colder and milder days: the weather has been too even",
-              "accuracy": "Days that scatter less: the range is still too wide"
+              "accuracy": "A more certain measurement: more days help, colder and milder ones"
             }
           },
           "accuracy": {
@@ -1749,7 +1763,7 @@
             "state": {
               "days": "More heating days",
               "spread": "Colder and milder days: the weather has been too even",
-              "accuracy": "Days that scatter less: the range is still too wide"
+              "accuracy": "A more certain measurement: more days help, colder and milder ones"
             }
           },
           "early": {
@@ -1798,7 +1812,7 @@
             "name": "No estimate from power because",
             "state": {
               "boiler_min_power": "the boiler's minimum power is not entered",
-              "design_load": "the house's heat loss and heating threshold do not both count yet (entered, or measured with confidence)",
+              "design_load": "the house's heat loss and heating threshold do not both count yet (measured with confidence)",
               "curve": "no heating curve is entered",
               "min_power_not_below_load": "the minimum power is not below the house's load on the curve's design day, so the curve has no point where the boiler's lowest power covers the house",
               "not_condensing": "the boiler does not condense: take the value from its manual"
@@ -1992,7 +2006,8 @@
               "valves_too_closed": "Too few valves open",
               "valves_not_known": "A valve cannot be read: heating locked",
               "valves_opening": "A valve is still opening",
-              "least_pause": "Least pause after heating: the boiler waits"
+              "least_pause": "Least pause after heating: the boiler waits",
+              "only_held_valves": "Only valves held open for the pump would call"
             }
           },
           "reasons_text": {
@@ -2176,7 +2191,8 @@
               "valves_too_closed": "Too few valves open",
               "valves_not_known": "A valve cannot be read: heating locked",
               "valves_opening": "A valve is still opening",
-              "least_pause": "Least pause after heating: the boiler waits"
+              "least_pause": "Least pause after heating: the boiler waits",
+              "only_held_valves": "Only valves held open for the pump would call"
             }
           },
           "demand_count": {
@@ -2938,7 +2954,8 @@
               "valves_too_closed": "Too few valves open",
               "valves_not_known": "A valve cannot be read: heating locked",
               "valves_opening": "A valve is still opening",
-              "least_pause": "Least pause after heating: the boiler waits"
+              "least_pause": "Least pause after heating: the boiler waits",
+              "only_held_valves": "Only valves held open for the pump would call"
             }
           },
           "demand_count": {
@@ -3021,7 +3038,8 @@
               "valves_too_closed": "Too few valves open",
               "valves_not_known": "A valve cannot be read: heating locked",
               "outdoor_cutoff": "The outdoor cut-off holds central heating off",
-              "least_pause": "Least pause after heating: the boiler waits"
+              "least_pause": "Least pause after heating: the boiler waits",
+              "only_held_valves": "Only valves held open for the pump would call"
             }
           },
           "may_start": {
@@ -3038,6 +3056,20 @@
           },
           "openings_not_known": {
             "name": "Valves that cannot be read"
+          }
+        }
+      },
+      "valve_held": {
+        "name": "Valve held open",
+        "state_attributes": {
+          "rooms": {
+            "name": "Rooms"
+          },
+          "valves": {
+            "name": "Valves"
+          },
+          "since": {
+            "name": "Held since"
           }
         }
       },
@@ -3112,7 +3144,7 @@
             "name": "Likely cause",
             "state": {
               "vt_setup": "VT's set-up: short calls from one or two rooms start the boiler. Raise VT's device or power threshold, set its activation delay, or lengthen the rooms' cycle (the VT thresholds tile on the Smart Boiler page)",
-              "vt_calls": "VT's calls: VT starts the boiler often. Set VT's activation delay or lengthen the rooms' cycle (the VT thresholds tile on the Smart Boiler page)",
+              "vt_calls": "VT's calls: VT starts the boiler often. Set VT's activation delay or lengthen the rooms' cycle; with Zone Boiler Demand, look at its settings too",
               "boiler_minimum": "The boiler restarts on its own: its smallest flame gives more than the house needs now, so it can only switch on and off. Nothing to change in VT",
               "water": "The boiler restarts on its own: the water gets warmer than the rooms take, and the burner stops by itself. The heating curve may be set too high",
               "water_main_curve": "The boiler restarts on its own: the main curve's water gets warmer than its rooms take, and the burner stops by itself. The main curve may be set too high",
@@ -3123,7 +3155,7 @@
               "mixed": "No one cause: VT's calls, the boiler's own restarts and hot water share the starts",
               "interface_restarts": "The boiler's interface restarts: the starts come right after it restarted (its restart indicator). Nothing to change in VT or the boiler; look at the interface's power supply and connection",
               "holds": "The limit of open valves stops heating and lets go again, and the boiler starts right after. Lengthen “Wait before the stop”, or lower “Start from a sum of”, in Control mode under “Start only with enough valves open”; with relays wait one cycle or more. With everything shut it stops after 3 minutes, whatever that wait",
-              "pauses": "The boiler starts again as soon as the least pause after heating is over: VT calls almost without a break. A longer pause, “How long the pause lasts” in Control mode, saves more starts; look also at the thresholds and the activation delay of VT's central boiler"
+              "pauses": "The boiler starts again as soon as the least pause after heating is over: VT calls almost without a break. A longer pause, “How long the pause lasts” in Control mode, saves more starts; look also at the thresholds and the activation delay of VT's central boiler, or at Zone Boiler Demand's settings if you use it"
             }
           }
         }
@@ -3628,6 +3660,17 @@
           },
           "circuits": {
             "name": "Circuits whose way cannot be read"
+          }
+        }
+      },
+      "alarm_valve_not_closed": {
+        "name": "A held valve did not close",
+        "state_attributes": {
+          "rooms": {
+            "name": "Rooms"
+          },
+          "valves": {
+            "name": "Valves"
           }
         }
       }
@@ -4849,6 +4892,18 @@
     "rooms_held_long": {
       "title": "Rooms have waited an hour for heat: too few valves open",
       "description": "{rooms}: {short} or more below the set temperature, or a room whose thermometer cannot be trusted. For an hour the limit of open valves has kept heating off, as the openings together did not reach {limit} %. If a valve cannot be read, see to it first. Otherwise one of these helps: a lower start sum (“Control mode”, “Start from a sum of”), a larger opening for the room in Versatile Thermostat, or “No, alarm only” under “Start only with enough valves open”. Lower the sum only as far as the water still has a way, such as a bypass. This notice goes once the rooms get heat."
+    },
+    "valve_not_closed": {
+      "title": "A valve kept open for the boiler's pump did not close",
+      "description": "{rooms}: Smart Boiler kept {valves} open for the boiler's pump, and ten minutes after being told to close it still does not read closed. The radiator may stay warm. Smart Boiler goes on telling it to close. Check the valve's power and its radio link. This notice goes once the valve closes or Versatile Thermostat moves it."
+    },
+    "valve_shut_late": {
+      "title": "A late command may have shut a valve",
+      "description": "{rooms}: a command of Smart Boiler that reached {valves} late may have shut it after Versatile Thermostat had opened it. The room may stay cold until Versatile Thermostat moves the valve again. Change the room's temperature by a degree and back, and it will. This notice goes once the valve moves."
+    },
+    "held_valve_left": {
+      "title": "A valve may have been left open",
+      "description": "{room}: Smart Boiler was switched off or removed while it kept {valve} open for the boiler's pump, at {opening} %, and the valve did not read closed. The radiator may stay warm. Close the valve by hand, or change the room's temperature by a degree and back, so that Versatile Thermostat moves it."
     },
     "frost_moved_to_vt": {
       "title": "Frost protection is now Versatile Thermostat's alone",

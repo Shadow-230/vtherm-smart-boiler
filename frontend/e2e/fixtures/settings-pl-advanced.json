@@ -2154,7 +2154,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Próg liczby urządzeń VT",
-                "helper": "Encja liczbowa VT z liczbą grzejących urządzeń, która uruchamia kocioł. Widoczna na stronie Smart Boiler, gdzie administrator może ją zmienić; wtyczka nigdy nie decyduje na jej podstawie."
+                "helper": "Encja liczbowa VT z liczbą grzejących urządzeń, która uruchamia kocioł. Widoczna na stronie Smart Boiler, gdzie administrator może ją zmienić; wtyczka nigdy nie decyduje na jej podstawie. Gdy decyduje Zone Boiler Demand, to tylko rezerwa."
               },
               {
                 "selector": {
@@ -2175,7 +2175,7 @@
                 "required": false,
                 "optional": true,
                 "label": "Próg mocy VT",
-                "helper": "Encja liczbowa VT z łączną mocą, która uruchamia kocioł. Widoczna na stronie Smart Boiler, gdzie administrator może ją zmienić; wtyczka nigdy nie decyduje na jej podstawie."
+                "helper": "Encja liczbowa VT z łączną mocą, która uruchamia kocioł. Widoczna na stronie Smart Boiler, gdzie administrator może ją zmienić; wtyczka nigdy nie decyduje na jej podstawie. Zone Boiler Demand używa jej dla stref wołających według mocy."
               }
             ],
             "values": {

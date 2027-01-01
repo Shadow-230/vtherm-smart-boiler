@@ -110,6 +110,10 @@ export class SmartBoilerSchematic extends LitElement {
             }),
             // W32: whose water the boiler gives now, as written under those circuits.
             ...view.circuits.flatMap((c) => (c.waterNow ? [`${c.name}: ${c.waterNow.text}.`] : [])),
+            // W9: where only a valve held open for the pump lets the water through.
+            ...view.circuits.flatMap((c) =>
+              c.state === "held_open" ? [`${c.name}: ${this.t(circuitWords(c.state))}.`] : [],
+            ),
           ].join(" ")}
         >
           <svg viewBox=${box} aria-hidden="true">
@@ -170,14 +174,19 @@ export class SmartBoilerSchematic extends LitElement {
             if (label.detail != null) {
               // A circuit's name and how it is fed; a value keeps its unit on its line.
               const detail = label.detail.replace(/ (?=°)/g, " ");
-              const { waterNow } = label;
+              // There is room for one line more: a valve held open for the pump (W9) is said before
+              // whose water it is; the tooltip has both.
+              const { waterNow, heldOpen } = label;
+              const more = [...(heldOpen ? [heldOpen] : []), ...(waterNow ? [waterNow.text] : [])];
               return html`<span
-                class="text named${label.minor ? " minor" : ""}${label.small ? " small" : ""}${waterNow ? " marked" : ""}"
+                class="text named${label.minor ? " minor" : ""}${label.small ? " small" : ""}${more.length ? " marked" : ""}"
                 style=${style}
-                title=${[label.text, label.full ?? label.detail, ...(waterNow ? [waterNow.text] : [])].join("\n")}
-                ><span class="name">${label.text}</span><span class="fed">${detail}</span>${waterNow
-                  ? html`<span class="water-now" data-water-now=${waterNow.basis}>${waterNow.brief}</span>`
-                  : nothing}</span
+                title=${[label.text, label.full ?? label.detail, ...more].join("\n")}
+                ><span class="name">${label.text}</span><span class="fed">${detail}</span>${heldOpen
+                  ? html`<span class="water-now" data-held-open>${heldOpen}</span>`
+                  : waterNow
+                    ? html`<span class="water-now" data-water-now=${waterNow.basis}>${waterNow.brief}</span>`
+                    : nothing}</span
               >`;
             }
             return label.caption

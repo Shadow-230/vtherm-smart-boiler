@@ -80,6 +80,7 @@ from .core.journal import (
     settings_saved,
     start_cause,
     stopped,
+    valve_hold,
     valve_starts,
 )
 from .core.outdoor_cutoff import CutoffState
@@ -209,7 +210,7 @@ def _valves_told(status: ControlStatus, controlling: bool) -> tuple[ValvesHeld |
         return None, False
     cause = None if status.held is None else _VALVES_CAUSE.get(status.held)
     if cause is None:
-        return None, True  # the cut-off's hold has its own entries
+        return None, True  # the cut-off's hold and the valves held open have their own entries
     if status.heat_wanted is None:
         return None, False
     if not status.heat_wanted:
@@ -414,6 +415,13 @@ class Journal:
         if self._state.stopped:
             return
         self._add([off_hold_moved(at, hold_s, previous_s, source)])
+
+    def valve_hold(self, at: float, room_id: str, *, begun: bool, cause: str | None) -> None:
+        """W9: a valve of ``room_id`` held open for the boiler's pump (``begun``), or no longer,
+        with the ``cause``; nothing once the stop is journaled."""
+        if self._state.stopped:
+            return
+        self._add([valve_hold(at, room_id, begun=begun, cause=cause)])
 
     def lowest_water_found(self, at: float, lowest: float | None, asked: float | None) -> None:
         """W32: a probe found the boiler's own lowest water, ``lowest``, above the ``asked`` one

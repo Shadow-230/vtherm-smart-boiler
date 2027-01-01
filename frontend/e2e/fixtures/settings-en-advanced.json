@@ -2154,7 +2154,7 @@
                 "required": false,
                 "optional": true,
                 "label": "VT's device threshold",
-                "helper": "VT's number entity for how many heating devices start the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it."
+                "helper": "VT's number entity for how many heating devices start the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it. Where Zone Boiler Demand decides, it is only a reserve."
               },
               {
                 "selector": {
@@ -2175,7 +2175,7 @@
                 "required": false,
                 "optional": true,
                 "label": "VT's power threshold",
-                "helper": "VT's number entity for the total power that starts the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it."
+                "helper": "VT's number entity for the total power that starts the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it. Zone Boiler Demand uses it for its zones that call by power."
               }
             ],
             "values": {

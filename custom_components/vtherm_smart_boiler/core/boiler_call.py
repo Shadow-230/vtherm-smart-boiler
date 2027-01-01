@@ -4,7 +4,8 @@ VT's central boiler decides whether the boiler heats (I12); the plugin shows whe
 boiler now, with the water temperature and its safety rules on top: a zone may call while the
 boiler is not fired — VT's central boiler not calling, its activation delay running, the boiler's
 own fault, or a hold of the plugin's own: the least pause after heating (W4), the guard of open
-valves (W61), the outdoor cut-off while VT calls (W33).
+valves (W61), the outdoor cut-off while VT calls (W33), VT calling only for valves the plugin holds
+open (W9).
 
 "Called" is what the plugin commands, not proof that the boiler obeys: a write ignored, a relay
 not confirmed, are told by their own alarms. Pure logic from the control state's mode and reasons.
@@ -38,6 +39,8 @@ class CallReason(StrEnum):
     VALVES_TOO_CLOSED = "valves_too_closed"
     VALVES_NOT_KNOWN = "valves_not_known"
     VALVES_OPENING = "valves_opening"
+    # W9 (R40): VT would call, but only for valves the plugin holds open for the boiler's pump.
+    ONLY_HELD_VALVES = "only_held_valves"
     NOT_CONTROLLING = "not_controlling"  # the plugin does not decide the boiler's heating now
     WAITING_DATA = "waiting_data"  # it controls but cannot tell yet
 
@@ -72,13 +75,12 @@ def boiler_call(mode: ControlMode, reasons: Collection[Reason], calling: int) ->
     """The call from the control state: its ``mode``, its ``reasons`` and how many zones call
     now (``calling``). Heating and the fallback setpoint call — the recognition period's held
     command too; a fault, the least pause after heating while anyone calls (W4), the guard of open
-    valves holding (W61: the lock first, then the valves
-    too closed, then a relay still opening), the outdoor cut-off holding while VT calls (W33),
-    VT's activation delay, rooms calling while VT's central boiler does not, and nothing calling
-    do not, in that order;
-    the recognition period holding "off", and every zone or VT's decision unknown, cannot be told.
-    The cut-off and VT's activation delay never meet: the controller gives ``outdoor_cutoff`` only
-    with VT's helper on, and ``activation_delay`` only with it off."""
+    valves holding (W61: the lock first, then the valves too closed, then a relay still opening),
+    the outdoor cut-off holding while VT calls (W33), VT calling for held valves alone (W9), VT's
+    activation delay, rooms calling while VT's central boiler does not, and nothing calling do not,
+    in that order; the recognition period holding "off", and every zone or VT's decision unknown,
+    cannot be told. The cut-off and VT's activation delay never meet: the controller gives
+    ``outdoor_cutoff`` only with VT's helper on, and ``activation_delay`` only with it off."""
     if mode in _NOT_CONTROLLING:
         return BoilerCall(None, CallReason.NOT_CONTROLLING)
     if mode is ControlMode.WAITING_DATA:
@@ -94,6 +96,8 @@ def boiler_call(mode: ControlMode, reasons: Collection[Reason], calling: int) ->
             return BoilerCall(False, call_reason)
     if Reason.OUTDOOR_CUTOFF in reasons:
         return BoilerCall(False, CallReason.OUTDOOR_CUTOFF)
+    if Reason.ONLY_HELD_VALVES in reasons:
+        return BoilerCall(False, CallReason.ONLY_HELD_VALVES)
     if Reason.ACTIVATION_DELAY in reasons:
         return BoilerCall(False, CallReason.ACTIVATION_DELAY)
     if calling > 0:
@@ -168,9 +172,9 @@ def no_heat(
     are Home Assistant starting or VT's settings not known yet (``starting``, I12.16) and whether
     any room VT counts calls for heat now (``rooms_calling``, I13.1; ``None``: not known).
 
-    While no room calls, no room is withheld heat: off, whatever the boiler does — a zone model
-    learns from that rest (Hägglund and Åström 2000: learning held only while a controller asks
-    for an input it does not get).
+    While no room calls — one whose valve is only held open does not (W9) —, no room is withheld
+    heat: off, whatever the boiler does — a zone model learns from that rest (Hägglund and Åström
+    2000: learning held only while a controller asks for an input it does not get).
 
     Control switched off by the user: unknown — the plugin does not drive the boiler, and an "on"
     would hold a zone algorithm's learning back for as long as control stays off. Waiting for data

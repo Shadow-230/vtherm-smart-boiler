@@ -161,6 +161,7 @@ from .control_config import (
     HAND_BACK_TIMEOUT_DEFAULT_MIN,
     HAND_BACK_TIMEOUT_MIN,
     HARD_MIN_FOR,
+    HOLD_LAST_VALVES,
     INTERFACE_CONTROL_KEYS,
     LEAST_PAUSE,
     LEAST_PAUSE_MIN,
@@ -256,6 +257,7 @@ from .core.installation import (
     CircuitControl,
     EmitterType,
     HeatSource,
+    Installation,
     MixingDrive,
     MixingTarget,
     SecondDevice,
@@ -319,6 +321,7 @@ from .vtherm_link import (
     vt_climates_registered,
     vt_delay_last_told,
     vt_entity,
+    vt_holds_valves,
     vt_threshold_entities,
     zones_on_boiler_thermostat,
 )
@@ -1057,9 +1060,10 @@ class GuardView:
     those outside the boiler on purpose (``outside``) —, the rooms' names, VT's activation delay
     for the boiler, seconds, and whether VT has handed its thermostats over and holds them now: it
     does so only once the plugin's entry is set up, so a first setup knows no room, and holds none
-    while it reloads."""
+    while it reloads. ``holds_valves`` (W9): whether the running VT lets a valve be held open."""
 
     offered: bool = False
+    holds_valves: bool = False
     handed_over: bool = True
     rooms: tuple[RoomOpenings, ...] = ()
     outside: frozenset[str] = frozenset()
@@ -1448,6 +1452,125 @@ def apply_pause(options: dict[str, Any], user_input: Mapping[str, Any]) -> None:
         options[CONTROL] = control
 
 
+# --- W9: the last valves held open until the boiler's pump stops, in "Control mode" ---------------
+# One tick after the least pause, at the advanced level and only where it can act. What the form
+# names of it stands among the guard's notes (``GUARD_NOTES``).
+HOLD_ERROR = "hold_last_valves_no_rooms_yet"
+
+
+def _stored_hold_on(options: Mapping[str, Any]) -> bool:
+    """Whether the last valves are held open, as stored: only a yes is one, as control reads it."""
+    return _mapping(options.get(CONTROL)).get(HOLD_LAST_VALVES) is True
+
+
+def rooms_to_hold(
+    installation: Installation | None, rooms: Sequence[RoomOpenings]
+) -> frozenset[str]:
+    """W9 (R32): the rooms whose valves may be held open: VT regulates them, and the room's
+    circuits let one be held, by control's own rule (``control.holding_rooms``). ``None``: the
+    circuits cannot be read, so VT's word alone counts."""
+    regulated = [room.room_id for room in rooms if room.regulated]
+    if installation is None or not regulated:
+        return frozenset(regulated)
+    from .control import holding_rooms  # imported here: the running plugin imports this module
+
+    return holding_rooms(installation, regulated)
+
+
+def _rooms_to_hold(options: Mapping[str, Any], view: GuardView) -> frozenset[str]:
+    """``rooms_to_hold`` by the circuits as stored, or while being set up."""
+    try:
+        installation = EntryConfig.from_options(options, strict_control=False).installation
+    except AttributeError, ConfigError, KeyError, TypeError, ValueError:
+        installation = None  # the save's own check names options that cannot be read
+    return rooms_to_hold(installation, view.rooms) - view.outside
+
+
+def _rooms_known(view: GuardView) -> bool:
+    """Whether VT has told its rooms' valves, now or earlier in this Home Assistant run."""
+    return view.handed_over or any(room.tells for room in view.rooms)
+
+
+def hold_shown(
+    options: Mapping[str, Any], answers: Mapping[str, Any] | None, view: GuardView
+) -> bool:
+    """W9 (R32): the tick in "Control mode" only where it can act: the running VT lets a valve be
+    held, the heating water has no way of its own (a bypass or a low-loss header), and a room has
+    a valve that may be held — or VT has told no room yet. At the advanced level; one switched on
+    earlier is shown at either, to be switched off. Hidden, what is stored stays and does
+    nothing."""
+    if not cutoff_shown(options, answers) or not view.holds_valves:
+        return False
+    if not _advanced(options) and not _stored_hold_on(options):
+        return False
+    if _stored_boiler(options).get("bypass") is True:
+        return False
+    return not _rooms_known(view) or bool(_rooms_to_hold(options, view))
+
+
+def hold_errors(
+    options: Mapping[str, Any], answers: Mapping[str, Any], view: GuardView
+) -> dict[str, str]:
+    """W9: the tick newly set while VT has told no room, as in a first setup or while it reloads:
+    refused, as the guard's hold is, for nobody can tell yet whether any valve may be held."""
+    if answers.get(HOLD_LAST_VALVES) is not True or _stored_hold_on(options):
+        return {}
+    if not hold_shown(options, answers, view) or _rooms_known(view):
+        return {}
+    return {HOLD_LAST_VALVES: HOLD_ERROR}
+
+
+def _hold_fields(
+    options: Mapping[str, Any], given: Mapping[str, Any], view: GuardView
+) -> dict[Any, Any]:
+    """The tick where it is shown (``hold_shown``), off at first."""
+    if not hold_shown(options, given, view):
+        return {}
+    on = given.get(HOLD_LAST_VALVES, _stored_hold_on(options)) is True
+    return {vol.Required(HOLD_LAST_VALVES, default=on): selector.BooleanSelector()}
+
+
+def apply_hold(options: dict[str, Any], user_input: Mapping[str, Any]) -> None:
+    """The tick into the control section, where the form asked it; hidden, the stored one stays. A
+    form confirmed unchanged leaves the options as they were: an "off" where nothing is stored is
+    not written, and one in place of a stored value that is no yes or no mends it."""
+    if not cutoff_shown(options, user_input) or HOLD_LAST_VALVES not in user_input:
+        return
+    control = dict(_mapping(options.get(CONTROL)))
+    on = user_input[HOLD_LAST_VALVES] is True
+    stored = control.get(HOLD_LAST_VALVES)
+    if stored is on or (stored is None and not on):
+        return
+    options[CONTROL] = control | {HOLD_LAST_VALVES: on}
+
+
+def hold_notes(
+    options: Mapping[str, Any], answers: Mapping[str, Any] | None, view: GuardView
+) -> list[tuple[str, dict[str, str]]]:
+    """W9: what the form names of the tick, as ``guard_notes`` does for the guard — wherever the
+    tick is shown, off too: setting it shows the form no second time. Neither the flame's signal
+    nor a boiler relay the plugin switches: nothing tells that the boiler heated, so no valve is
+    ever held. The limit of open valves not holding heating: a hold is seldom. The rooms whose
+    valves are never held."""
+    given = answers or {}
+    if not hold_shown(options, given, view):
+        return []
+    notes: list[tuple[str, dict[str, str]]] = []
+    if control_path(options) != WritePath.RELAY and not _stored_signals(options).get(Signal.FLAME):
+        notes.append(("hold_note_no_flame", {}))
+    if not _guard_on(options, given):
+        notes.append(("hold_note_seldom", {}))
+    held = _rooms_to_hold(options, view)
+    left_out = [
+        view.names.get(room.room_id, room.room_id)
+        for room in view.rooms
+        if room.room_id not in held | view.outside and (room.tells or view.handed_over)
+    ]
+    if left_out:
+        notes.append(("hold_note_left_out", {"rooms": ", ".join(left_out)}))
+    return notes
+
+
 def mode_schema(
     options: Mapping[str, Any],
     control_on: bool | None = None,
@@ -1462,7 +1585,8 @@ def mode_schema(
     reveal the "off" setpoint (A2). W33: the outdoor cut-off where a control mode is picked, at
     both levels (``_cutoff_fields``) — a mode chosen, or the switch turned on, reveals its
     fields (A2). W61: the guard of open valves after it (``_guard_fields``), where ``view`` says
-    the running VT asks a decider, or one is stored; ``None``: VT read as asking none."""
+    the running VT asks a decider, or one is stored; ``None``: VT read as asking none. W4, W9: the
+    least pause and the last valves held open come last (``_pause_fields``, ``_hold_fields``)."""
     given = answers or {}
     modes = modes_offered(options)
     fields: dict[Any, Any] = {}
@@ -1480,6 +1604,7 @@ def mode_schema(
     shown_view = GuardView() if view is None else view
     fields |= _guard_fields(options, given, shown_view)
     fields |= _pause_fields(options, given, shown_view)
+    fields |= _hold_fields(options, given, shown_view)
     return vol.Schema(fields)
 
 
@@ -1857,6 +1982,7 @@ def apply_mode(options: dict[str, Any], user_input: dict[str, Any]) -> None:
     apply_cutoff(options, user_input)
     apply_guard(options, user_input)
     apply_pause(options, user_input)
+    apply_hold(options, user_input)
 
 
 def mqtt_entities(
@@ -5776,11 +5902,12 @@ class _Steps:
             if _fields_of(mode_schema(self.options, None, user_input, view)) - before:
                 return await self._async_mode_form(user_input, view=view)
             # W33: the cut-off's refusals beside the "off" setpoint's (each on its own field);
-            # W61: the guard's.
+            # W61: the guard's; W4, W9: the least pause's and the last valves'.
             errors = {
                 **cutoff_errors(self.options, user_input),
                 **guard_errors(self.options, user_input, view),
                 **pause_errors(self.options, user_input, view),
+                **hold_errors(self.options, user_input, view),
                 **self._off_setpoint_errors(user_input),
             }
             if not errors:
@@ -5802,6 +5929,7 @@ class _Steps:
         found = link.openings([*link.rooms(), *outside])
         return GuardView(
             offered=vt_asks_decider(hass),
+            holds_valves=vt_holds_valves(hass),
             handed_over=any_handed_over(hass) and holds_thermostats(hass),
             rooms=found,
             outside=frozenset(outside),
@@ -5810,9 +5938,13 @@ class _Steps:
         )
 
     async def _async_guard_notes(self, answers: Mapping[str, Any] | None, view: GuardView) -> str:
-        """W61: what the guard's form names without refusing (``guard_notes``), one line each in
-        Home Assistant's language, under the description; empty where nothing applies."""
-        notes = guard_notes(self.options, answers, view)
+        """W61: what the guard's form names without refusing (``guard_notes``), and W9's tick after
+        it (``hold_notes``), one line each in Home Assistant's language, under the description;
+        empty where nothing applies."""
+        notes = [
+            *guard_notes(self.options, answers, view),
+            *hold_notes(self.options, answers, view),
+        ]
         if not notes:
             return ""
         hass: HomeAssistant = self.hass  # type: ignore[attr-defined]
@@ -7659,6 +7791,8 @@ SETTINGS: tuple[Setting, ...] = (
     # W4: the least pause after heating, off by default.
     Setting(f"{CONTROL}.{LEAST_PAUSE}", "mode", "mode", default=PAUSE_DEFAULTS[LEAST_PAUSE]),
     Setting(f"{CONTROL}.{LEAST_PAUSE_MIN}", "mode", "mode", "min", PAUSE_DEFAULTS[LEAST_PAUSE_MIN]),
+    # W9: the last valves held open until the boiler's pump stops, off by default.
+    Setting(f"{CONTROL}.{HOLD_LAST_VALVES}", "mode", "mode", default=False),
     Setting(f"{CONTROL}.write_path", "control", "control"),
     Setting(f"{CONTROL}.setpoint_entity", "control", "control_entity", entity=True),
     Setting(f"{CONTROL}.write_type", "control", "control_entity"),

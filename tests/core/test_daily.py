@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from custom_components.vtherm_smart_boiler.core.building import LoadFit
+from custom_components.vtherm_smart_boiler.core.building import LoadFit, LoadModel
 from custom_components.vtherm_smart_boiler.core.daily import (
     KEEP_DAYS,
     DaySummary,
@@ -23,10 +23,10 @@ from custom_components.vtherm_smart_boiler.core.daily import (
     summarize_day,
 )
 from custom_components.vtherm_smart_boiler.core.diagnosis import (
-    ESTIMATE_ONLY,
     Diagnosis,
     DiagnosisOptions,
     LoadBasis,
+    LoadMissing,
     ProvisionalCause,
     ReasonCode,
     StartsMethod,
@@ -843,24 +843,25 @@ def test_the_diagnosis_counts_starts_per_hour_with_heating_and_the_condensing_sh
 
 
 @pytest.mark.parametrize(
-    ("estimate_only", "with_temperatures", "detail"),
+    ("basis", "with_temperatures", "detail"),
     [
-        (True, True, ESTIMATE_ONLY),
-        (False, True, None),  # nothing known of the model: not "estimate only"
-        (True, False, None),  # no outdoor temperatures kept: the model was not all lacking
+        (LoadBasis(None, 4.0), True, LoadMissing.HOUSE),
+        (LoadBasis(), True, LoadMissing.MIN_POWER),
+        # No outdoor temperatures kept: they come before the house, which needs them too.
+        (LoadBasis(None, 4.0), False, LoadMissing.OUTDOOR),
+        (LoadBasis(LoadModel(0.2, 15.0), 4.0), False, LoadMissing.OUTDOOR),
     ],
 )
-def test_the_load_is_estimate_only_where_only_the_model_was_lacking(
-    estimate_only: bool, with_temperatures: bool, detail: str | None
+def test_the_load_check_over_the_days_names_what_it_lacks(
+    basis: LoadBasis, with_temperatures: bool, detail: LoadMissing
 ) -> None:
-    """S-17: the load criterion says "estimate only" where the model was only an estimate and
-    the days' outdoor temperatures were known — not otherwise."""
+    """S-17: the load check over the kept days names the one input to see to first."""
     days = days_of(cycling(7), 7)
     if not with_temperatures:
         days = [replace(day, outdoor_s=None) for day in days]
-    result = diagnosis_over_days(days, WEEK, load=LoadBasis(estimate_only=estimate_only))
+    result = diagnosis_over_days(days, WEEK, load=basis)
     [load] = [r for r in result.reasons if r.code is ReasonCode.LOAD_UNKNOWN]
-    assert load.detail == detail
+    assert load.detail is detail
 
 
 def fit_days(first: int, count: int, low: float, high: float) -> list[DaySummary]:
@@ -1042,8 +1043,6 @@ def test_the_load_share_is_judged_over_the_stored_season() -> None:
     however many mild or cold days were kept, the 10 °C band weighs its 955 hours of the
     average season against the 0 °C band's 1,553. The window alone, the cold band alone: never
     below."""
-    from custom_components.vtherm_smart_boiler.core.building import LoadModel
-
     basis = LoadBasis(LoadModel(0.2, 15.0), 2.5)  # the load at the 2.5 kW minimum at 2.5 °C
     mild = [replace(day, outdoor_s=((10, DAY),)) for day in days_of(cycling(21), 21)]
     cold = [
@@ -1069,7 +1068,6 @@ def test_the_load_reason_says_its_span_and_the_breaks_name_the_lead() -> None:
     history kept go with the result, and where the rooms' control leads them the load reason
     does not say "mild days"."""
     from custom_components.vtherm_smart_boiler.core.breaks import BreakBands, Lead
-    from custom_components.vtherm_smart_boiler.core.building import LoadModel
 
     basis = LoadBasis(LoadModel(0.2, 15.0), 2.5)
     mild = [replace(day, outdoor_s=((10, DAY),)) for day in days_of(cycling(21), 21)]

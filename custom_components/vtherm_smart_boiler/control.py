@@ -176,7 +176,9 @@ from .const import (
     OPENTHERM_GW_DOMAIN,
     ROOMS_HELD_LONG_ISSUE,
     VALVE_LOCK_EVENT,
+    VALVE_NOT_CLOSED_ISSUE,
     VALVE_OPENING_LOST_ISSUE,
+    VALVE_SHUT_LATE_ISSUE,
     VALVES_NOT_KNOWN_FROST,
     VALVES_NOT_KNOWN_ISSUE,
     reloaded_options,
@@ -230,6 +232,7 @@ from .core.controller import (
     clock_due,
     clock_start,
     reset_correction,
+    stopped_by_central_mode,
 )
 from .core.curve import (
     CURVE_REFERENCE_OUTDOOR_C,
@@ -279,7 +282,7 @@ from .core.hand_back import (
     watch_foreign,
 )
 from .core.heat_sign import HeatSignSeen, HeatSignState, follow_heat_sign
-from .core.installation import EmitterType, Installation, SecondDevice
+from .core.installation import CircuitControl, EmitterType, Installation, SecondDevice
 from .core.interface_restart import (  # I22.19
     Restarted,
     RestartWatch,
@@ -318,7 +321,7 @@ from .core.mixing import (
     HOT_WATER_TAIL_S,
     SafetyCause,
 )
-from .core.off_hold import DAY, OffHold, due, evidence, follow
+from .core.off_hold import DAY, OffHold, due, evidence, follow, hold_in_force
 from .core.outdoor_cutoff import CutoffState
 from .core.probe import day_of
 from .core.readings import BoilerSnapshot, ZoneState
@@ -355,8 +358,9 @@ from .core.signal_check import (
     rejection_to_stored,
 )
 from .core.signals import Signal
-from .core.valve_guard import GuardRoom, GuardStatus, shown_sum
+from .core.valve_guard import GuardRoom, GuardStatus, opening_time_s, shown_sum
 from .core.valve_guard import GuardState as ValveGuardState
+from .core.valve_hold import HoldHouse, RunSeen
 from .core.valve_watch import (
     LONG_HOLD_K,
     LockCause,
@@ -409,12 +413,14 @@ from .units import (
     parse_binary,
     system_unit,
 )
+from .valve_writer import HeldShown, HouseSeen
 from .vtherm_link import (
     RoomOpenings,
     VtBoilerCheck,
     central_boiler_event,
     read_central_boiler_event,
     vt_central_boiler,
+    vt_holds_valves,
 )
 
 if TYPE_CHECKING:
@@ -788,15 +794,19 @@ def _kept_alarms(raw: Any) -> set[ControlAlarm]:
     return kept
 
 
-def _rooms_calling(decision: ControlDecision, control: ControlState) -> bool | None:
+def _rooms_calling(
+    decision: ControlDecision, control: ControlState, held: Collection[str]
+) -> bool | None:
     """I13.1: whether any room calls for heat now, as the count shows them (``zone_calls``: an open
     valve VT regulates counts whatever its head reports); ``None`` where no room is known. W61
     (R19): while the guard of open valves holds heating back, a room that asks in its sense counts
     too — one whose valve cannot be read does not call in VT —, and so in the least pause after
-    heating (W4), which keeps its heat back as well."""
+    heating (W4), which keeps its heat back as well. Never a room whose valve the plugin only holds
+    open (``held``; W9, R40)."""
     guard = decision.guard
     holds = guard.holding or decision.pause.pausing
-    if holds and (guard.lock_rooms or any(asks for _, asks in control.asked.values())):
+    asking = (asks and room not in held for room, (_, asks) in control.asked.items())
+    if holds and (guard.lock_rooms or any(asking)):
         return True
     demand = decision.demand
     if demand is None or demand.fresh_zones == 0:
@@ -876,6 +886,23 @@ def guard_rooms(installation: Installation, rooms: Sequence[RoomOpenings]) -> tu
             if openings or not room.openings:
                 found.append(GuardRoom(room.room_id, openings, room.tells, circuit=circuit_id))
     return tuple(found)
+
+
+def holding_rooms(installation: Installation, rooms: Sequence[str]) -> frozenset[str]:
+    """W9 (R32): the rooms whose valves may be held open for the boiler's pump, by their circuits:
+    on one or more fed straight from the boiler or behind a fixed valve, and on no other — neither
+    behind a mixing valve the plugin runs, nor on a circuit the boiler mixes itself or one of other
+    automation — nor outside the boiler on purpose."""
+    fitting = {
+        circuit.circuit_id
+        for circuit in installation.circuits
+        if circuit.control in (CircuitControl.UNMIXED_SHARED, CircuitControl.PASSIVE_FIXED)
+    }
+    listed: dict[str, set[str]] = {}
+    for zone in installation.with_rooms(rooms).zones:
+        listed.setdefault(zone.zone_id, set()).add(zone.circuit_id)
+    on_fitting = frozenset(room for room, circuits in listed.items() if circuits <= fitting)
+    return on_fitting - installation.outside_zones
 
 
 def _calling_emitters(
@@ -1114,6 +1141,9 @@ class ControlAlarm(StrEnum):
     # W61 (R11): the guard of open valves keeps heating locked, as a valve, a relay or a circuit's
     # way cannot be read (``core.valve_watch``). Information: the guard itself holds the heating.
     VALVES_NOT_KNOWN = "valves_not_known"
+    # W9 (R39, R38a): a valve the plugin held open for the boiler's pump did not close in time, or a
+    # late command of the plugin's shut one VT had opened. Information, control on or off.
+    VALVE_NOT_CLOSED = "valve_not_closed"
 
 
 # Alarms that exist on one path only (R15): the relay's on the relay path; the boiler link's and
@@ -1135,10 +1165,13 @@ _SAFETY_ALARM = {
 }
 
 
-def control_alarms_for(options: ControlOptions) -> tuple[ControlAlarm, ...]:
+def control_alarms_for(
+    options: ControlOptions, *, holds_valves: bool = False
+) -> tuple[ControlAlarm, ...]:
     """The control alarms an installation's path has (R15), a mixing valve's where it has one
-    (I28.4), that of a circuit the boiler mixes itself likewise (W32), and the lock's where the
-    guard of open valves is on (W61)."""
+    (I28.4), that of a circuit the boiler mixes itself likewise (W32), the lock's where the
+    guard of open valves is on (W61), and that of a valve held open where one may be, or one of an
+    earlier run is still to close (``holds_valves``, W9)."""
     relay = options.write_path is WritePath.RELAY
     left_out = NOT_FOR_RELAY_ALARMS if relay else RELAY_ONLY_ALARMS
     if not options.loop.control.mixing:
@@ -1148,6 +1181,8 @@ def control_alarms_for(options: ControlOptions) -> tuple[ControlAlarm, ...]:
     guard = options.loop.control.valve_guard
     if guard is None or not guard.on:
         left_out = left_out | {ControlAlarm.VALVES_NOT_KNOWN}
+    if not holds_valves:
+        left_out = left_out | {ControlAlarm.VALVE_NOT_CLOSED}
     return tuple(alarm for alarm in ControlAlarm if alarm not in left_out)
 
 
@@ -1336,6 +1371,9 @@ class ControlStatus:
     # delays earlier (R13). And the step as without the pause, for the history's ``held`` series.
     pause_until: float | None = None
     without_pause: WithoutPause | None = None
+    # W9: the valves held open for the boiler's pump and those being closed, as the valve writer
+    # has them (``ValveWriter.shown``), control on or off.
+    held_valves: HeldShown = field(default_factory=HeldShown)
 
     @property
     def confirmed_setpoint(self) -> float | None:
@@ -1387,6 +1425,12 @@ class LockTold:
         if self.never_told:
             return VALVES_NEVER_TOLD_FROST if self.frost else VALVES_NEVER_TOLD
         return VALVES_NOT_KNOWN_FROST if self.frost else VALVES_NOT_KNOWN_ISSUE
+
+
+def not_closed(shown: HeldShown) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
+    """W9 (R39, R38a): the valves that did not close in time, and those a late command of the
+    plugin's shut after VT had opened them; each after its room."""
+    return [(v.room_id, v.valve) for v in shown.valves if v.stuck], list(shown.shut_by_us)
 
 
 def _never_told(
@@ -1731,6 +1775,13 @@ class ControlUnit:
         # The rooms' valves and relays, and whether VT would call (R18), as the last step read them.
         self._openings: tuple[GuardRoom, ...] = ()
         self._vt_would_call: bool | None = None
+        # W9: the same with each room's way, as the last step followed them, by room and circuit
+        # (``None``: no step yet, or the last one failed); whether the pump's signal is believed,
+        # followed whatever the switch for the boiler's own pauses says; and whether the valve
+        # writer could not be told.
+        self._valves_followed: dict[tuple[str, str | None], GuardRoom] | None = None
+        self._pump_seen = PauseState()
+        self._valves_untold = False
 
     # --- status, listeners, storage -----------------------------------------------------
 
@@ -2487,6 +2538,8 @@ class ControlUnit:
         self._show_mixing_range({})  # the next run tells again, after its minute (W41)
         self._show_second_lost(None)  # the next run tells again, with the settings unchanged (W32)
         self._end_guard_told()  # the next run tells again, after its own times (W61)
+        for issue in (VALVE_NOT_CLOSED_ISSUE, VALVE_SHUT_LATE_ISSUE):
+            self._show_guard_issue(issue, None)  # the next run tells again, after its time (W9)
 
     async def _async_stop_hand_back(self, now: float, deadline: float) -> None:
         """The stop's own hand-back, each write capped at ``STOP_WRITE_TIMEOUT_S``. One its
@@ -3307,7 +3360,8 @@ class ControlUnit:
         self._delete_ignored_issue()  # it goes with the session (Z4-11)
         self._delete_not_shown_issue()  # and so does this one (Z4R2-03)
         self._end_heat_sign()  # and "no sign the boiler heats" (decision 2 of 0.2.3)
-        self._boiler_pause = PauseState()  # and what the pump's signal showed (W64, R5)
+        # And what the pump's signal showed (W64, R5; W9).
+        self._boiler_pause = self._pump_seen = PauseState()
 
     def _end_settled_session(self) -> None:
         """The session ends by the user's hand: the monitor's issue, or its note, goes with it
@@ -3426,11 +3480,12 @@ class ControlUnit:
                 _LOGGER.debug("Could not raise the internal error's repair issue", exc_info=True)
             self._coordinator.schedule_control_save()
             # W64: control stopped, and what a failed step saw is not known: nothing counts on.
-            self._boiler_pause = PauseState()
+            self._boiler_pause = self._pump_seen = PauseState()
             try:
                 self._end_guard_told()  # W61: handed back, the guard holds nothing
             except Exception:
                 _LOGGER.debug("Could not end what the open valves' limit tells", exc_info=True)
+            self._tell_valve_writer(None)  # W9: nothing known, so no valve is held on
             self._status = replace(
                 self._status,
                 blockers=tuple(dict.fromkeys((*self._status.blockers, "control_error"))),
@@ -3454,6 +3509,7 @@ class ControlUnit:
                 lock=None,
                 pause_until=None,
                 without_pause=None,
+                held_valves=self._coordinator.valve_writer.shown,
             )
         else:
             if self._step_failing:
@@ -3477,6 +3533,7 @@ class ControlUnit:
         decision; then the decision and its writes — a hand-back's alone, or the command's —
         the restore, the relay; then the issues and alarms that follow, and the status."""
         if not await self._async_ready_to_decide(now):
+            self._tell_valve_writer(None)
             return
         blockers = self.blockers(now)
         monitor_failed = "monitor_failed" in blockers
@@ -3543,13 +3600,18 @@ class ControlUnit:
             hot_water=self._coordinator.dhw_takes_heat(snapshot),
             writes_stopped=out.blocked,
             starting=bool(blockers) and set(blockers) <= KEPT_IN_RECOGNITION,
-            rooms_calling=_rooms_calling(out.decision, session.loop.control),
+            rooms_calling=_rooms_calling(
+                out.decision, session.loop.control, {z.zone_id for z in zones if z.valve_held}
+            ),
             pause=self._boiler_pause.holds,
             pause_waited=self._boiler_pause.waited,
             gap_over=self._gap_over(now),
         )
         self._follow_gap(now, out.decision, gives_no_heat)
         self._follow_valve_guard(now, zones, out, gives_no_heat)
+        # W9: last before the status, which shows what the writer then holds.
+        self._valves_followed = {(r.room_id, r.circuit): r for r in out.decision.rooms}
+        self._tell_valve_writer(self._house_seen(now, snapshot, zones, out, dhw))
         self._status = ControlStatus(
             configured=True,
             enabled=self.enabled,
@@ -3600,6 +3662,7 @@ class ControlUnit:
             cutoff=out.decision.cutoff,
             cutoff_holds=_holds_by_cutoff(out),
             **self._held_shown(out),
+            held_valves=self._coordinator.valve_writer.shown,
         )
 
     async def _async_follow_mixing(self, now: float, out: LoopOutput, flow: float | None) -> None:
@@ -4401,10 +4464,8 @@ class ControlUnit:
     ) -> None:
         """W64: the boiler's own pause, its pump standing (``core/boiler_pause.py``), on every
         write path, only with the user's switch on and control on. For "Gives no heat" alone:
-        no decision, write, alarm or save reads it."""
-        if not (self.enabled and self._counts_pauses()):
-            self._boiler_pause = PauseState()
-            return
+        no decision, write, alarm or save reads it. Whether the pump's signal is believed is
+        followed whatever that switch says, for the valves held open (W9)."""
         freshness = self._coordinator.freshness_limits()
         seen = PauseSeen(
             heating=out.decision.mode in _PAUSES_IN and not out.blocked,
@@ -4412,6 +4473,10 @@ class ControlUnit:
             pump=snapshot.flag(Signal.PUMP_RUNNING, freshness.get(Signal.PUMP_RUNNING)),
             dhw=dhw,
         )
+        self._pump_seen = follow_boiler_pause(self._pump_seen, seen, now)
+        if not (self.enabled and self._counts_pauses()):
+            self._boiler_pause = PauseState()
+            return
         self._boiler_pause = follow_boiler_pause(self._boiler_pause, seen, now)
 
     def _boiler_pauses_shown(self) -> str | None:
@@ -4463,6 +4528,8 @@ class ControlUnit:
             alarms.add(ControlAlarm.SECOND_CIRCUIT_LOST)  # W32: until off and on, or a save
         if self._lock_watch.on:
             alarms.add(ControlAlarm.VALVES_NOT_KNOWN)  # W61: never a session's, so no reaction
+        if any(not_closed(self._coordinator.valve_writer.shown)):
+            alarms.add(ControlAlarm.VALVE_NOT_CLOSED)  # W9: nor is this one
         return alarms
 
     def _hand_back_check(self) -> str | None:
@@ -4842,8 +4909,9 @@ class ControlUnit:
         key: str | None = None,
         fixable: bool = False,
     ) -> None:
-        """One of the guard's issues: raised, updated when what it says changes, or deleted
-        (``placeholders`` ``None``). Fixable, it is an error, else a warning."""
+        """One of the guard's issues, or of those of the valves held open (W9): raised, updated when
+        what it says changes, or deleted (``placeholders`` ``None``). Fixable, it is an error, else
+        a warning."""
         issue_id = f"{issue}_{self._coordinator.config_entry.entry_id}"
         if placeholders is None:
             if self._guard_issues.pop(issue, None) is not None:
@@ -4872,8 +4940,140 @@ class ControlUnit:
         self._long_hold = LongHold()
         self._hold_seen_at = None
         self._tell_lock_over()
-        for issue in tuple(self._guard_issues):
+        for issue in (VALVES_NOT_KNOWN_ISSUE, VALVE_OPENING_LOST_ISSUE, ROOMS_HELD_LONG_ISSUE):
             self._show_guard_issue(issue, None)
+
+    # --- the last valves held open until the boiler's pump stops (W9) ------------------------
+
+    @property
+    def holds_valves(self) -> bool:
+        """R32: "Keep the last valves open" is on and the running VT lets a valve be held."""
+        return self.options.loop.control.hold_last_valves and vt_holds_valves(self._hass)
+
+    @property
+    def _may_hold(self) -> bool:
+        """... and the heating water has no way of its own: no bypass or low-loss header."""
+        return self.holds_valves and not self._coordinator.config.installation.boiler.bypass
+
+    def hold_rooms(self) -> tuple[GuardRoom, ...]:
+        """The rooms' valves and relays as they read now, each with whether it asks and its way as
+        the last step followed them; none before the first step, nor after a failed one."""
+        followed = self._valves_followed
+        if followed is None:
+            return ()
+        rooms = []
+        for room in self._rooms_valves():
+            last = followed.get((room.room_id, room.circuit))
+            if last is not None:
+                room = replace(room, asks=last.asks, way=last.way, started=last.started)
+            rooms.append(room)
+        return tuple(rooms)
+
+    def _rooms_valves(self) -> tuple[GuardRoom, ...]:
+        """The rooms' valves and relays now, those of rooms outside the boiler on purpose too."""
+        installation = self._coordinator.config.installation
+        link = self._coordinator.link
+        outside = sorted(installation.outside_zones)
+        return guard_rooms(installation, link.openings([*link.rooms(), *outside]))
+
+    def _house_seen(
+        self,
+        now: float,
+        snapshot: BoilerSnapshot,
+        zones: Sequence[ZoneState],
+        out: LoopOutput,
+        dhw: bool | None,
+    ) -> HouseSeen:
+        """What the valve writer is told after this step. The pump only while its signal is believed
+        (``core.boiler_pause``); the boiler's own relay on the relay path."""
+        decision, control = out.decision, self._session.loop.control
+        controls = (
+            control.controlling
+            and not out.hand_back
+            and not out.blocked
+            and not self._hand_back_pending
+            and decision.mode is not ControlMode.WAITING_DATA
+        )
+        option, guard = self.options.loop.control.valve_guard, decision.guard
+        guard_on = guard.stop is not None  # the limit on, and its values usable
+        before_stop_s, opening_s = hold_in_force(self._off_hold.hold_s), 0.0
+        if option is not None and guard_on:
+            link = self._coordinator.link
+            delay = link.activation_delay()
+            before_stop_s = (option.wait_min or 0.0) * MINUTE_S
+            opening_s = opening_time_s(
+                link.delay_last_told() if delay is None else delay, option.opening_min
+            )
+        max_age = self._coordinator.freshness_limits()
+        pump = snapshot.flag(Signal.PUMP_RUNNING, max_age.get(Signal.PUMP_RUNNING))
+        return HouseSeen(
+            house=HoldHouse(
+                on=self._may_hold,
+                controls=controls,
+                fault=decision.mode is ControlMode.BOILER_FAULT,
+                stopped=stopped_by_central_mode(zones),
+                hot_water=dhw is True,
+                cutoff=decision.cutoff.holding,
+                guard_stop=guard.stop,
+                others_ask=decision.passing or (not guard_on and decision.circuits_ask),
+            ),
+            run=RunSeen(
+                heating=control.heats_rooms,
+                flame=snapshot.flag(Signal.FLAME, max_age.get(Signal.FLAME)),
+                pump=pump if self._pump_seen.believed else None,
+                relay=self._relay_seen_quietly().on if self._relay_path else None,
+                hot_water=dhw is True,
+            ),
+            before_stop_s=before_stop_s,
+            fitting=holding_rooms(
+                self._coordinator.config.installation, [zone.zone_id for zone in zones]
+            ),
+            heating=control.heats_rooms,
+            relays_on=guard.relays_on if guard_on else None,
+            opening_s=opening_s,
+            guard_now=now,
+        )
+
+    def _tell_valve_writer(self, seen: HouseSeen | None) -> None:
+        """The valve writer told of this step, or that control knows nothing (``None``); then what
+        it has to tell. Its failure changes nothing in control, and is logged once until it works
+        again. A unit that only hands back tells nothing."""
+        if self.hand_back_only or self._for_another:
+            return
+        if seen is None:
+            self._valves_followed = None
+        try:
+            self._coordinator.valve_writer.follow(seen)
+            self._tell_valves_not_closed()
+        except Exception:
+            if not self._valves_untold:
+                _LOGGER.exception("The valves held open could not be followed")
+            self._valves_untold = True
+        else:
+            self._valves_untold = False
+
+    def _tell_valves_not_closed(self) -> None:
+        """R39, R38a: the two repairs, each gone once it has no valve to name."""
+        stuck, shut_late = not_closed(self._coordinator.valve_writer.shown)
+        for issue, valves, what in (
+            (VALVE_NOT_CLOSED_ISSUE, stuck, "has not closed"),
+            (VALVE_SHUT_LATE_ISSUE, shut_late, "was shut late, after VT had opened it"),
+        ):
+            rooms, names = self.named(valves)
+            told = {"rooms": ", ".join(rooms), "valves": ", ".join(names)} if valves else None
+            if told is not None and issue not in self._guard_issues:
+                _LOGGER.warning(
+                    "A valve held open for the boiler's pump %s: %s (%s)",
+                    what,
+                    told["valves"],
+                    told["rooms"],
+                )
+            self._show_guard_issue(issue, told)
+
+    def named(self, valves: Sequence[tuple[str, str]]) -> tuple[list[str], list[str]]:
+        """Rooms and their valves by name, each once."""
+        rooms = self._coordinator.link.zone_names([room for room, _ in valves])
+        return rooms, list(dict.fromkeys(self._device_name(valve) for _, valve in valves))
 
     def _device_name(self, entity_id: str) -> str:
         """A room's valve or relay as Home Assistant names it, else its entity ID."""
@@ -5527,16 +5727,13 @@ class ControlUnit:
         wait_since = self._vt_wait_since(now)
         flow = self._flow(snapshot)
         vt_heat = self._vt_heat()
-        # W61: the rooms' valves and relays, those of rooms outside the boiler on purpose too, and
-        # whether the way of each circuit with its own is open — read only for the guard.
+        # W61: the rooms' valves and relays, and whether the way of each circuit with its own is
+        # open — read only for the guard.
         openings: tuple[GuardRoom, ...] = ()
         circuit_ways: dict[str, bool | None] = {}
+        if self._guard_on or self._may_hold:  # W9: or for the valves held open
+            openings = self._rooms_valves()
         if self._guard_on:
-            link_rooms = coordinator.link.rooms()
-            outside = sorted(config.installation.outside_zones)
-            openings = guard_rooms(
-                config.installation, coordinator.link.openings([*link_rooms, *outside])
-            )
             circuit_ways = {
                 circuit: read_way_open(self._hass, entity)
                 for circuit, entity in config.circuit_way_entities.items()

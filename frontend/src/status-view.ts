@@ -27,6 +27,7 @@ import {
   EARLY_MIN_DAYS,
   THRESHOLD_VAGUE_K,
   hasSomethingToReset,
+  houseWait,
   lowestWaterLook,
   lowestWaterWhy,
   lowestWaterWords,
@@ -39,6 +40,7 @@ import {
   windowDays,
   type AlarmInfo,
   type BreakRow,
+  type BuildingProgress,
   type BuildingValue,
   type DiagnosisBasis,
   type Localize,
@@ -206,7 +208,10 @@ export class SmartBoilerStatus extends LitElement {
                 ? entityText(this.texts, "sensor", "verdict", `state_attributes.detail.state.${reason.detail}`, "")
                 : "";
               const context = { window: windowDays(reason, reasons), method: basis?.startsMethod ?? null, day };
-              const sentence = detail || reasonSentence(reason, sizing, format, context);
+              const waits = this.waitText(houseWait(reason.detail, (key) => buildingValue(this.entity(key))));
+              const sentence = detail
+                ? [waits, `${detail}.`].filter(Boolean).join(" ")
+                : reasonSentence(reason, sizing, format, context);
               const figures = reasonFigures(reason, format, context).join(" · ");
               const cause = reasonCause(reason, format);
               return html`<li class="row">
@@ -532,18 +537,18 @@ export class SmartBoilerStatus extends LitElement {
 
   /** W61: the limit of open valves in words — holding heating off (too few valves open), locked (a
    * valve cannot be read), not holding, held by the outdoor cut-off or (W4) the least pause
-   * instead, or not known —, with
-   * the openings together now, the sums it starts from and stops below, how many valves cannot be
-   * read, and whether heating would start were VT to call. Nothing where the limit is off
-   * (`start_above` is no number); a figure the entity does not give is left out. */
+   * instead, (W9) only held valves that would call, or not known —, with the openings together
+   * now, the sums it starts from and stops below, how many valves cannot be read, and whether
+   * heating would start were VT to call. Nothing where the limit is off (`start_above` is no
+   * number); a figure the entity does not give is left out. */
   private valvesCard(): TemplateResult | typeof nothing {
     const guard = valveGuard(this.entity("heating_held"));
     if (!guard) return nothing;
     // "Heating held" is on whenever the openings are below the start sum, whoever calls: the card
     // says "waits" only while the Heat call's own reason is one of the limit's (W4: not the least
-    // pause's, which the card names instead).
+    // pause's, W9: nor held valves alone, which the card names instead).
     const callReason = valveReason(heatCallReason(this.entity("boiler_called"), this.entity("control_state")));
-    const asked = callReason != null && callReason !== "least_pause";
+    const asked = callReason != null && callReason !== "least_pause" && callReason !== "only_held_valves";
     // A lock with no valve that cannot be read: a plain head that never tells its opening, or a
     // circuit whose way cannot be read. "Valves that cannot be read: 0" is no fact to tell then.
     const unread = guard.held === true && guard.reason === "valves_not_known" && guard.notKnown === 0;
@@ -564,7 +569,9 @@ export class SmartBoilerStatus extends LitElement {
                 ? "cutoff"
                 : guard.reason === "least_pause"
                   ? "pause"
-                  : "unknown";
+                  : guard.reason === "only_held_valves"
+                    ? "only_held"
+                    : "unknown";
     const percent = (value: number) => this.number(value, 0);
     const facts = [
       guard.sum == null ? "" : this.t("checks.valves_sum", { value: percent(guard.sum) }),
@@ -639,6 +646,41 @@ export class SmartBoilerStatus extends LitElement {
     }
   }
 
+  /** The heating days so far of those a value needs; "" where the plugin does not say. */
+  private daysText({ days, daysNeeded }: BuildingProgress): string {
+    if (days == null || daysNeeded == null) return "";
+    return this.t("checks.progress_days", { days: this.number(days, 0), needed: this.number(daysNeeded, 0) });
+  }
+
+  /** The spread of those days' outdoor temperatures of the one needed; "" as above. */
+  private spreadText({ spread, spreadNeeded }: BuildingProgress): string {
+    if (spread == null || spreadNeeded == null) return "";
+    return this.t("checks.progress_spread", {
+      spread: this.spreadNumber(spread),
+      needed: this.spreadNumber(spreadNeeded),
+      unit: temperatureUnit(),
+    });
+  }
+
+  /** What the load check waits for while the house is measured: the days and the spread still
+   * short, or, with both there, a measurement that is not certain enough yet. After a reset the
+   * days from before it do not count, while the diagnosis's own count of days goes on. */
+  private waitText(value: BuildingValue | null): string {
+    const progress = value?.progress;
+    if (!progress || progress.days == null) return "";
+    const short = (have: number | null, needed: number | null) => have != null && needed != null && have < needed;
+    const parts = [
+      short(progress.days, progress.daysNeeded) ? this.daysText(progress) : "",
+      progress.waitsFor === "spread" || short(progress.spread, progress.spreadNeeded) ? this.spreadText(progress) : "",
+    ].filter(Boolean);
+    let text = "";
+    if (parts.length) text = this.t("checks.load_waits", { progress: parts.join(", ") });
+    else if (progress.waitsFor === "accuracy")
+      text = this.t("checks.load_waits_accuracy", { days: this.number(progress.days, 0) });
+    if (!text || !value?.reset) return text;
+    return `${text} ${this.t("checks.load_waits_reset", { date: this.dateText(value.reset.at) })}`;
+  }
+
   /** W34: how far the measuring of a building value has got, in words — the early threshold on
    * its own (it stands under the value in use), the rest in lines of the muted text under it.
    * Nothing where the value counts, or the plugin (an older one) does not say. */
@@ -646,24 +688,13 @@ export class SmartBoilerStatus extends LitElement {
     const progress = value.progress;
     if (!progress) return { early: "", lines: [] };
     const isLoss = key === "loss_coefficient";
-    const degrees = temperatureUnit();
     const lines: string[] = [];
     let early = "";
     const days = progress.days;
     const needed = progress.daysNeeded;
-    const daysLine =
-      days == null || needed == null
-        ? ""
-        : this.t("checks.progress_days", { days: this.number(days, 0), needed: this.number(needed, 0) });
+    const daysLine = this.daysText(progress);
     const first = this.number(EARLY_MIN_DAYS, 0);
-    const spreadLine =
-      progress.spread == null || progress.spreadNeeded == null
-        ? ""
-        : this.t("checks.progress_spread", {
-            spread: this.spreadNumber(progress.spread),
-            needed: this.spreadNumber(progress.spreadNeeded),
-            unit: degrees,
-          });
+    const spreadLine = this.spreadText(progress);
     if (isLoss) {
       if (value.early && value.value != null) {
         // The early value is in the state: its range and accuracy, then how far the days have got.
@@ -703,7 +734,7 @@ export class SmartBoilerStatus extends LitElement {
       }
     } else {
       // The threshold: the days' own estimate beside the one in use, which stays in use.
-      const unit = degrees;
+      const unit = temperatureUnit();
       if (progress.early != null) {
         const at = `${this.number(progress.early, digits)} ${unit}`;
         early =
