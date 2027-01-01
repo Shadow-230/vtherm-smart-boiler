@@ -1810,13 +1810,13 @@ class RoomsTool(ReadTool):
 
 
 def _hold_states(ask: Ask) -> dict[str, set[str]] | None:
-    """W9: by room, what its valves with a note are now (``valve_writer.HeldValve.state``);
-    ``None`` where the writer cannot say. Never raises: the rest of the answer does not hang on
+    """W9: by room, what its valves with a note are now (``valve_writer.HeldValve.state``, or
+    "stuck", the alarm's: one that did not close); ``None`` where the writer cannot say. Never raises: the rest of the answer does not hang on
     it."""
     states: dict[str, set[str]] = {}
     try:
         for held in ask.coordinator.valve_writer.shown.valves:
-            states.setdefault(held.room_id, set()).add(held.state)
+            states.setdefault(held.room_id, set()).add("stuck" if held.stuck else held.state)
     except Exception:
         _LOGGER.exception("Could not read which valves are held open")
         return None
@@ -1824,15 +1824,16 @@ def _hold_states(ask: Ask) -> dict[str, set[str]] | None:
 
 
 def _held_open(states: Mapping[str, set[str]] | None, room_id: str, role: str) -> bool | None:
-    """W9: whether the plugin holds a valve of the room open, or is closing one itself. ``None``,
+    """W9: whether the plugin holds a valve of the room open, or is closing one itself, as the
+    page tells it: one that did not close is the alarm's. ``None``,
     not known: the writer cannot say, an earlier run left a valve that is not judged yet, or VT
     holds no such thermostat now."""
     if states is None:
         return None
     found = states.get(room_id, set())
-    if found - {"left"}:
+    if found - {"left", "stuck"}:
         return True
-    return None if found or role == ThermostatRole.UNKNOWN else False
+    return None if "left" in found or role == ThermostatRole.UNKNOWN else False
 
 
 class HotWaterTool(ReadTool):
