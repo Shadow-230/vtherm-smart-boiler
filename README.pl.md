@@ -59,6 +59,8 @@ o tym sygnał pompy.
 - **Start dopiero przy otwartych zaworach** (domyślnie wyłączony, wymaga Versatile Thermostat 14):
   kocioł rusza dopiero, gdy zawory pokoi są razem dość otwarte; zawór, którego nie da się
   odczytać, liczy się jako zamknięty.
+- **Najkrótsza przerwa po grzaniu** (domyślnie wyłączona, wymaga Versatile Thermostat 14): po
+  zatrzymaniu grzania nic nie rusza przez ustawiony czas.
 - **Czujnik „Nie daje ciepła”:** mówi algorytmom pokoi, na przykład SmartPI, że kocioł nie daje
   ciepła. Liczenie także własnych postojów kotła jest domyślnie wyłączone.
 

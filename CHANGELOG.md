@@ -18,9 +18,13 @@ are GitHub pre-releases.
   below 25 %. A valve that cannot be read counts as closed and can lock heating with no time limit,
   in frost too; a repair issue names it and can switch the option off. Read the user guide before
   you switch it on.
-- **Heating held**: a sensor that is on while the plugin holds heat back, by the outdoor cut-off
-  or the limit of open valves. It works on any VT version where control is set up and one of the
-  two is on.
+- **Least pause after heating** (needs Versatile Thermostat 14, off by default, advanced level):
+  after heating stops, for any reason, nothing starts for 3 to 10 minutes, 5 when switched on. Rooms
+  wait longer, in frost too, and a tank up to 10 minutes. It never stops a burn, and hot water is
+  untouched. Many boilers already wait after a burn: look there first.
+- **Heating held**: a sensor that is on while the plugin holds heat back, by the outdoor cut-off,
+  the limit of open valves or the least pause. It works on any VT version where control is set up
+  and one of the three is on.
 
 ### Changed
 
