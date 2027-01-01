@@ -6,10 +6,13 @@ odd input: ``None``, NaN, a time set back, an empty list, a room named twice.
 
 1. The lock's alarm (``follow_lock``): on once the lock has stood for ``LOCK_TOLD_S`` without a
    break, and not before ``READ_ALL_S`` after the guard's first step. Once on it does not clear
-   because the lock went away for a few minutes: it ends only when the lock has been away for
-   ``LOCK_GONE_S`` without a break, or with the guard off. So a head or a relay that comes and
-   goes with each ten-minute cycle gives one alarm and one end. It names what the lock was: the
-   rooms that ask, their devices that cannot be read, the circuits whose way cannot be read.
+   because the lock went away for a few minutes. It ends when everything it names could be read,
+   with no lock, for ``LOCK_TOLD_S`` without a break; or when the lock has been away for
+   ``LOCK_GONE_S`` without a break; or with the guard off. So a head or a relay that comes and
+   goes with each ten-minute cycle gives one alarm and one end, a new battery ends it in two
+   minutes, and a plain thermostat, which never tells an opening, ends it only by the ten
+   minutes. It names what the lock was: the rooms that ask, their devices that cannot be read,
+   the circuits whose way cannot be read.
 2. A lost opening (``follow_lost``, ``lost_openings``): a valve or relay that cannot be read for
    ``OPENING_LOST_S`` in a row, whether or not its room asks; a device that VT stops naming, or
    that reads again, is forgotten at once.
@@ -75,12 +78,14 @@ class LockCause:
 @dataclass(frozen=True, slots=True)
 class LockWatch:
     """The alarm's state: ``on``; since when the lock has stood without a break (while on, the
-    lock that began the alarm), and since when it has been away while on; the cause last named."""
+    lock that began the alarm), and since when it has been away while on; the cause last named;
+    and, while on, since when everything it names could be read without a break."""
 
     on: bool = False
     locked_since: float | None = None
     gone_since: float | None = None
     cause: LockCause = field(default_factory=LockCause)
+    read_since: float | None = None
 
 
 def lock_cause(
@@ -111,28 +116,70 @@ def _union(*groups: Sequence[str]) -> tuple[str, ...]:
     return tuple(sorted({name for group in groups for name in group}))
 
 
+def _room_read(room: GuardRoom, guard: GuardState) -> bool:
+    """A room can be read: it tells an opening, names at least one device, and none of them is
+    one the guard cannot read."""
+    return (
+        room.tells
+        and bool(room.openings)
+        and all(opening.device_id not in guard.not_known for opening in room.openings)
+    )
+
+
+def _read(
+    cause: LockCause, guard: GuardState, rooms: Sequence[GuardRoom], unread_ways: Sequence[str]
+) -> bool:
+    """Everything ``cause`` names can be read now, with no lock. No rooms at all (VT is
+    reloading) is never read; a named room that is no longer among them counts as read."""
+    if guard.status is GuardStatus.LOCKED or not rooms:
+        return False
+    named = frozenset(cause.rooms)
+    return all(_room_read(room, guard) for room in rooms if room.room_id in named) and all(
+        circuit not in unread_ways for circuit in cause.circuits
+    )
+
+
+def _still_unread(
+    cause: LockCause, guard: GuardState, rooms: Sequence[GuardRoom], unread_ways: Sequence[str]
+) -> LockCause:
+    """What ``cause`` names and cannot be read yet: a room (still among ``rooms``) that cannot
+    tell, a device the guard cannot read, a circuit whose way cannot be read."""
+    by_id: dict[str, list[GuardRoom]] = {}
+    for room in rooms:
+        by_id.setdefault(room.room_id, []).append(room)
+    return LockCause(
+        tuple(
+            name
+            for name in cause.rooms
+            if not all(_room_read(room, guard) for room in by_id.get(name, ()))
+        ),
+        tuple(device for device in cause.devices if device in guard.not_known),
+        tuple(circuit for circuit in cause.circuits if circuit in unread_ways),
+    )
+
+
 def follow_lock(
     previous: LockWatch,
     guard: GuardState,
-    cause: LockCause,
-    readable: Collection[str],
+    rooms: Sequence[GuardRoom],
+    unread_ways: Sequence[str],
     now: float,
 ) -> LockWatch:
-    """The lock's alarm after this step: from the ``previous`` state, the guard, the cause of its
-    lock now (``lock_cause``) and the devices read at this step (``readable``).
+    """The lock's alarm after this step: from the ``previous`` state, the guard, its ``rooms`` and
+    the circuits whose way cannot be read (``unread_ways``); the cause comes from ``lock_cause``.
 
     Not yet on: the lock must stand for ``LOCK_TOLD_S`` without a break, and not before
     ``READ_ALL_S`` after the guard's first step; a break starts the count again. On: it stays
-    while the lock stands and through a break shorter than ``LOCK_GONE_S``; the guard off ends it.
-    The cause is what was named, grown with each new one; a device that reads again is taken out.
-    A reading alone does not end it early: a head that comes back for a few minutes of each cycle
-    would otherwise give an alarm per cycle. Never raises."""
+    while the lock stands and through a break. It ends once everything it names could be read,
+    with no lock, for ``LOCK_TOLD_S`` without a break (``read_since``), or once the lock has been
+    away for ``LOCK_GONE_S`` without a break, or with the guard off. While the lock stands the
+    cause is what was named that still cannot be read, with each new one. Never raises."""
     if _finite(now) is None:
         return previous
     if guard.status in (GuardStatus.OFF, GuardStatus.INVALID):
         return LockWatch()
     locked = guard.status is GuardStatus.LOCKED
-    read = frozenset(readable or ())
+    cause = lock_cause(guard, rooms, unread_ways)
     if not previous.on:
         if not locked:
             return LockWatch()
@@ -143,21 +190,26 @@ def follow_lock(
         return LockWatch(False, locked_since, None, LockCause())
     locked_since = _kept(previous.locked_since, now)
     if locked:
-        kept = tuple(device for device in previous.cause.devices if device not in read)
+        unread = _still_unread(previous.cause, guard, rooms, unread_ways)
         return LockWatch(
             True,
             locked_since,
             None,
             LockCause(
-                _union(previous.cause.rooms, cause.rooms),
-                _union(kept, cause.devices),
-                _union(previous.cause.circuits, cause.circuits),
+                _union(unread.rooms, cause.rooms),
+                _union(unread.devices, cause.devices),
+                _union(unread.circuits, cause.circuits),
             ),
         )
     gone_since = _kept(previous.gone_since, now)
     if now - gone_since >= LOCK_GONE_S:
         return LockWatch()
-    return LockWatch(True, locked_since, gone_since, previous.cause)
+    read_since: float | None = None
+    if _read(previous.cause, guard, rooms, unread_ways):
+        read_since = _kept(previous.read_since, now)
+        if now - read_since >= LOCK_TOLD_S:
+            return LockWatch()
+    return LockWatch(True, locked_since, gone_since, previous.cause, read_since)
 
 
 # --- a lost opening -------------------------------------------------------------------------
