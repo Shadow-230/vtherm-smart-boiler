@@ -2145,15 +2145,14 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             self._record_water(water_given(status.mode, status.water_source), now)
 
     def _append_hold(self, history: History, t: float, kind: HoldKind | None) -> None:
-        """W61: a sample of what the plugin held back — kept where the limit of open valves or the
-        outdoor cut-off is on, or the history holds some already: elsewhere the series stays empty
-        and every analysis reads as without it."""
+        """W61: a sample of what the plugin held back — kept where the limit of open valves, the
+        outdoor cut-off or the least pause after heating (W4) is on, or the history holds some
+        already: elsewhere the series stays empty and every analysis reads as without it."""
         if self.control is None:
             return
         control = self.control.options.loop.control
-        cutoff, guard = control.outdoor_cutoff, control.valve_guard
-        followed = (cutoff is not None and cutoff.on) or (guard is not None and guard.on)
-        if followed or len(history.held):
+        own = (control.outdoor_cutoff, control.valve_guard, control.least_pause)
+        if any(hold is not None and hold.on for hold in own) or len(history.held):
             _append(history.held, t, kind)
 
     def _keeps_heat_back(self, now: float) -> bool:
@@ -4983,15 +4982,13 @@ def _emitters(installation: Installation) -> dict[str, str]:
 def _hold_of(status: ControlStatus) -> HoldKind | None:
     """W61: what the plugin held back at this control step, as the history keeps it: nothing with
     control off, handed back, beside another controller or under the boiler's own fault
-    (``may_start``, ``held``); ``None``, not known, where "Heating held" is not."""
-    opening = (
-        status.may_start is not None
-        and status.mode is not ControlMode.BOILER_FAULT
-        and status.guard is not None
-        and status.guard.status is GuardStatus.OPENING
-    )
+    (``may_start``, ``held``); ``None``, not known, where "Heating held" is not. The least pause
+    after heating (W4) to its end, also once "Heating held" no longer shows it."""
+    acts = status.may_start is not None and status.mode is not ControlMode.BOILER_FAULT
+    opening = acts and status.guard is not None and status.guard.status is GuardStatus.OPENING
+    pausing = acts and status.pause_until is not None
     held = status.held is not None if status.held_known else None
-    return hold_kind(held, status.heat_wanted is True, opening)
+    return hold_kind(held, status.heat_wanted is True, opening, pausing)
 
 
 def _accepting_older_copy(raw: object, fingerprint: dict[str, Any]) -> dict[str, Any]:

@@ -205,6 +205,24 @@ def _read_valve_guard(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | N
     }
 
 
+def _least_pause(control: Any) -> dict[str, Any]:
+    """W4: the least pause after heating. ``settings``: the option as control reads it (``None``
+    off); ``problem``: whether a stored value cannot be used, so the pause is off; ``waits``:
+    whether it runs now (``None`` while not known: before control's first step, after a failed
+    one, while it waits for data); ``ends_at``: when it ends, ``None`` while it does not run."""
+    option = control.options.loop.control.least_pause
+    problem = control.options.least_pause_problem
+    status = control.status
+    until = status.pause_until
+    usable = option is not None and option.on and not problem
+    return {
+        "settings": None if option is None else asdict(option),
+        "problem": problem,
+        "waits": (None if not status.held_known else until is not None) if usable else False,
+        "ends_at": _moment(until),
+    }
+
+
 def _control(
     coordinator: SmartBoilerCoordinator, valve_guard: dict[str, Any] | None
 ) -> dict[str, Any] | None:
@@ -235,6 +253,10 @@ def _control(
         "outdoor_cutoff": _cutoff(control.options, status.cutoff, status.cutoff_holds),
         # W61: the limit of open valves, and who tells VT's central boiler whether it may heat.
         "valve_guard": valve_guard,
+        # W4: the least pause after heating — the option as control reads it, what makes a stored
+        # value unusable, whether it runs now and until when (``status.pause_until`` above has
+        # the same end as a timestamp).
+        "least_pause": _least_pause(control),
         "stored": stored,
         "rewrites": _rewrites(stored, dt_util.utcnow().timestamp()),
         # W32 (Q2): whether this connection may probe the boiler's setpoint; the day's probes, a

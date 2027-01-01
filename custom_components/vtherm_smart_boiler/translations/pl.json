@@ -30,7 +30,9 @@
           "valve_guard_start": "Start od sumy",
           "valve_guard_stop": "Stop poniżej sumy",
           "valve_guard_opening_min": "Czas otwierania siłownika przekaźnika",
-          "valve_guard_wait_min": "Czekanie przed zatrzymaniem"
+          "valve_guard_wait_min": "Czekanie przed zatrzymaniem",
+          "least_pause": "Najkrótsza przerwa po grzaniu",
+          "least_pause_min": "Długość przerwy"
         },
         "data_description": {
           "control_mode": "Bez wartości domyślnej: wybierasz świadomie. Pokazane są tylko tryby, które umie Twoje połączenie.",
@@ -42,7 +44,9 @@
           "valve_guard_start": "Otwarcia wszystkich zaworów razem, w procentach. Otwarty przekaźnik to 100. Wybierz nie więcej, niż może się otworzyć pokój, który ma móc wołać sam.",
           "valve_guard_stop": "Poniżej tej sumy grzanie staje, gdy minie ustawiony tu czas czekania. Co najmniej 10 mniej niż pierwsza liczba; na początek mniej więcej połowa.",
           "valve_guard_opening_min": "Przekaźnik to otwarty zawór dopiero po takim czasie od włączenia. Używany tylko, gdy opóźnienie włączenia kotła w Versatile Thermostat to 0; inaczej liczy się tamto, do 5 minut. Siłowniki termiczne: 3 do 5 minut.",
-          "valve_guard_wait_min": "Jak długo suma może być poniżej drugiej liczby, zanim grzanie stanie. Przy przekaźnikach 10 minut: krócej to dużo więcej startów. Przy zaworach w procentach wystarczą 2 minuty."
+          "valve_guard_wait_min": "Jak długo suma może być poniżej drugiej liczby, zanim grzanie stanie. Przy przekaźnikach 10 minut: krócej to dużo więcej startów. Przy zaworach w procentach wystarczą 2 minuty.",
+          "least_pause": "Po zatrzymaniu grzania kocioł czeka tyle minut. Dla kotłów, które często startują, przy przekaźnikach lub podłogówce. Pokoje czekają dłużej, także w mróz; klimakonwektory stygną w parę minut.",
+          "least_pause_min": "Liczone od chwili, gdy grzanie staje; zasobnik i wezwania w mróz też czekają. Dłużej to mniej startów, ale pokoje dłużej czekają na ciepło. Od 3 do 10 minut; na początek 5."
         }
       },
       "interface": {
@@ -516,6 +520,7 @@
       "valve_guard_stop_out_of_range": "Wybierz sumę stopu od {guard_stop_min} do {guard_stop_max}: co najmniej 10 mniej niż suma startu.",
       "valve_guard_opening_out_of_range": "Wybierz czas otwierania od {guard_opening_min} do {guard_opening_max}.",
       "valve_guard_wait_out_of_range": "Wybierz czekanie od {guard_wait_min} do {guard_wait_max}.",
+      "least_pause_out_of_range": "Wybierz przerwę od {pause_min} do {pause_max}.",
       "thermostat_setpoint_same_as_read_back": "Nastawa termostatu i nastawa odebrana przez kocioł to jedna encja: wybierz nastawę termostatu w Interfejsie kotła albo nastawę kotła w sekcji Ogrzewanie.",
       "read_back_in_another_role": "Jedna encja nie może być jednocześnie odczytem zwrotnym — nastawą albo włączeniem grzania odebranym przez kocioł, w sekcji Ogrzewanie — i inną encją ustawień: encją obiegu, pogody, pomocnikiem albo progiem VT, albo encją, którą sterowanie zapisuje. Sterowanie oceniałoby swoje zapisy po złej wartości. Wybierz osobną encję dla każdej roli.",
       "setpoint_step_too_coarse": "Ta encja przyjmuje wartości co ponad {step_limit}: zaokrąglona wartość wyglądałaby na zignorowaną. Wybierz encję o drobniejszym kroku.",
@@ -633,7 +638,9 @@
           "valve_guard_start": "Start od sumy",
           "valve_guard_stop": "Stop poniżej sumy",
           "valve_guard_opening_min": "Czas otwierania siłownika przekaźnika",
-          "valve_guard_wait_min": "Czekanie przed zatrzymaniem"
+          "valve_guard_wait_min": "Czekanie przed zatrzymaniem",
+          "least_pause": "Najkrótsza przerwa po grzaniu",
+          "least_pause_min": "Długość przerwy"
         },
         "data_description": {
           "control_on": "Włączone: wtyczka steruje kotłem; wyłączone: od razu oddaje kocioł. Działa po „Zapisz i zakończ”; gdy coś blokuje sterowanie, stan sterowania mówi dlaczego.",
@@ -646,7 +653,9 @@
           "valve_guard_start": "Otwarcia wszystkich zaworów razem, w procentach. Otwarty przekaźnik to 100. Wybierz nie więcej, niż może się otworzyć pokój, który ma móc wołać sam.",
           "valve_guard_stop": "Poniżej tej sumy grzanie staje, gdy minie ustawiony tu czas czekania. Co najmniej 10 mniej niż pierwsza liczba; na początek mniej więcej połowa.",
           "valve_guard_opening_min": "Przekaźnik to otwarty zawór dopiero po takim czasie od włączenia. Używany tylko, gdy opóźnienie włączenia kotła w Versatile Thermostat to 0; inaczej liczy się tamto, do 5 minut. Siłowniki termiczne: 3 do 5 minut.",
-          "valve_guard_wait_min": "Jak długo suma może być poniżej drugiej liczby, zanim grzanie stanie. Przy przekaźnikach 10 minut: krócej to dużo więcej startów. Przy zaworach w procentach wystarczą 2 minuty."
+          "valve_guard_wait_min": "Jak długo suma może być poniżej drugiej liczby, zanim grzanie stanie. Przy przekaźnikach 10 minut: krócej to dużo więcej startów. Przy zaworach w procentach wystarczą 2 minuty.",
+          "least_pause": "Po zatrzymaniu grzania kocioł czeka tyle minut. Dla kotłów, które często startują, przy przekaźnikach lub podłogówce. Pokoje czekają dłużej, także w mróz; klimakonwektory stygną w parę minut.",
+          "least_pause_min": "Liczone od chwili, gdy grzanie staje; zasobnik i wezwania w mróz też czekają. Dłużej to mniej startów, ale pokoje dłużej czekają na ciepło. Od 3 do 10 minut; na początek 5."
         }
       },
       "interface": {
@@ -1093,6 +1102,7 @@
       "valve_guard_stop_out_of_range": "Wybierz sumę stopu od {guard_stop_min} do {guard_stop_max}: co najmniej 10 mniej niż suma startu.",
       "valve_guard_opening_out_of_range": "Wybierz czas otwierania od {guard_opening_min} do {guard_opening_max}.",
       "valve_guard_wait_out_of_range": "Wybierz czekanie od {guard_wait_min} do {guard_wait_max}.",
+      "least_pause_out_of_range": "Wybierz przerwę od {pause_min} do {pause_max}.",
       "thermostat_setpoint_same_as_read_back": "Nastawa termostatu i nastawa odebrana przez kocioł to jedna encja: wybierz nastawę termostatu w Interfejsie kotła albo nastawę kotła w sekcji Ogrzewanie.",
       "read_back_in_another_role": "Jedna encja nie może być jednocześnie odczytem zwrotnym — nastawą albo włączeniem grzania odebranym przez kocioł, w sekcji Ogrzewanie — i inną encją ustawień: encją obiegu, pogody, pomocnikiem albo progiem VT, albo encją, którą sterowanie zapisuje. Sterowanie oceniałoby swoje zapisy po złej wartości. Wybierz osobną encję dla każdej roli.",
       "setpoint_step_too_coarse": "Ta encja przyjmuje wartości co ponad {step_limit}: zaokrąglona wartość wyglądałaby na zignorowaną. Wybierz encję o drobniejszym kroku.",
@@ -1973,7 +1983,8 @@
               "outdoor_cutoff": "Ogrzewanie wstrzymane przez odcięcie zewnętrzne: VT woła i na zewnątrz jest cieplej niż próg odcięcia",
               "valves_too_closed": "Za mało otwartych zaworów",
               "valves_not_known": "Nie da się odczytać zaworu: grzanie zablokowane",
-              "valves_opening": "Zawór jeszcze się otwiera"
+              "valves_opening": "Zawór jeszcze się otwiera",
+              "least_pause": "Najkrótsza przerwa po grzaniu: kocioł czeka"
             }
           },
           "reasons_text": {
@@ -2156,7 +2167,8 @@
               "outdoor_cutoff": "VT woła, ale odcięcie zewnętrzne wstrzymuje centralne ogrzewanie",
               "valves_too_closed": "Za mało otwartych zaworów",
               "valves_not_known": "Nie da się odczytać zaworu: grzanie zablokowane",
-              "valves_opening": "Zawór jeszcze się otwiera"
+              "valves_opening": "Zawór jeszcze się otwiera",
+              "least_pause": "Najkrótsza przerwa po grzaniu: kocioł czeka"
             }
           },
           "demand_count": {
@@ -2917,7 +2929,8 @@
               "outdoor_cutoff": "VT woła, ale odcięcie zewnętrzne wstrzymuje centralne ogrzewanie",
               "valves_too_closed": "Za mało otwartych zaworów",
               "valves_not_known": "Nie da się odczytać zaworu: grzanie zablokowane",
-              "valves_opening": "Zawór jeszcze się otwiera"
+              "valves_opening": "Zawór jeszcze się otwiera",
+              "least_pause": "Najkrótsza przerwa po grzaniu: kocioł czeka"
             }
           },
           "demand_count": {
@@ -2978,7 +2991,8 @@
               "outdoor_cutoff": "Odcięcie zewnętrzne wstrzymuje centralne ogrzewanie",
               "boiler_pause": "Kocioł sam robi przerwę, jego pompa stoi",
               "valves_too_closed": "Za mało otwartych zaworów",
-              "valves_not_known": "Nie da się odczytać zaworu: grzanie zablokowane"
+              "valves_not_known": "Nie da się odczytać zaworu: grzanie zablokowane",
+              "least_pause": "Najkrótsza przerwa po grzaniu: kocioł czeka"
             }
           },
           "boiler_pauses": {
@@ -2998,7 +3012,8 @@
             "state": {
               "valves_too_closed": "Za mało otwartych zaworów",
               "valves_not_known": "Nie da się odczytać zaworu: grzanie zablokowane",
-              "outdoor_cutoff": "Odcięcie zewnętrzne wstrzymuje centralne ogrzewanie"
+              "outdoor_cutoff": "Odcięcie zewnętrzne wstrzymuje centralne ogrzewanie",
+              "least_pause": "Najkrótsza przerwa po grzaniu: kocioł czeka"
             }
           },
           "may_start": {
@@ -4749,6 +4764,10 @@
     "valve_guard_invalid": {
       "title": "Limitu otwartych zaworów nie da się użyć",
       "description": "Dlatego limit jest nieaktywny: niczego nie wstrzymuje, a sterowanie działa jak dotąd. Zapisane: przełącznik {switch}, start {start}, stop {stop}, czas otwierania {opening}, czekanie {wait}. Otwórz ustawienia wtyczki, „Tryb sterowania”, i ustaw ponownie „Start dopiero przy otwartych zaworach”; zapis usunie to powiadomienie."
+    },
+    "least_pause_invalid": {
+      "title": "Ustawień najkrótszej przerwy nie da się użyć",
+      "description": "Dlatego przerwa jest nieaktywna: niczego nie wstrzymuje, a sterowanie działa jak dotąd. Zapisane: przełącznik {switch}, minuty {minutes}. Otwórz ustawienia wtyczki, „Tryb sterowania”, i ustaw ponownie „Najkrótsza przerwa po grzaniu”; zapis usunie to powiadomienie."
     },
     "valves_not_known": {
       "title": "Grzanie zablokowane: nie da się odczytać zaworu",

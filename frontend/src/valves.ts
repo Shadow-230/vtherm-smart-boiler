@@ -1,14 +1,17 @@
 // W61: the limit of open valves as the page tells it — the plugin's "Heating held" (its state and
 // `reason`, `may_start`, `start_above`, `stop_below`, `openings_sum`, `openings_not_known`), the
 // lock's alarm (`alarm_valves_not_known`: `rooms`, `valves`, `circuits`) and the Heat call's
-// reasons `valves_too_closed`, `valves_not_known`, `valves_opening`. Pure: a value that is
-// missing, unavailable, of the wrong type or not finite leaves its figure out and breaks nothing,
-// so an older plugin beside a newer page, and the other way round, show what they have. Nothing
-// here says "VT does not call": the limit is the plugin's own hold.
+// reasons `valves_too_closed`, `valves_not_known`, `valves_opening`. W4: the least pause after
+// heating (`least_pause`) is told beside them, in the same places, as the plugin's other hold.
+// Pure: a value that is missing, unavailable, of the wrong type or not finite leaves its figure
+// out and breaks nothing, so an older plugin beside a newer page, and the other way round, show
+// what they have. Nothing here says "VT does not call": the limit and the pause are the plugin's
+// own holds.
 import type { HassEntity } from "./types";
 
-/** The Heat call's and Control state's reasons of the limit (R17), in the order of "Who wins". */
-export const VALVE_REASONS = ["valves_not_known", "valves_too_closed", "valves_opening"] as const;
+/** The Heat call's and Control state's reasons of the plugin's own holds (R17), in the order of
+ * "Who wins": the least pause comes before the limit of open valves. */
+export const VALVE_REASONS = ["least_pause", "valves_not_known", "valves_too_closed", "valves_opening"] as const;
 export type ValveReason = (typeof VALVE_REASONS)[number];
 
 /** A reading the page can take as such: the code, else `null`. */
@@ -73,7 +76,7 @@ export function valveGuard(entity: HassEntity | undefined): ValveGuard | null {
     held: entity.state === "on" ? true : entity.state === "off" ? false : null,
     // "Heating held" never gives the relay's opening as its reason; an unknown word is no reason.
     reason:
-      code === "valves_too_closed" || code === "valves_not_known"
+      code === "valves_too_closed" || code === "valves_not_known" || code === "least_pause"
         ? code
         : a.reason === "outdoor_cutoff"
           ? "outdoor_cutoff"
@@ -99,11 +102,11 @@ export function valveLock(entity: HassEntity | undefined): ValveLock | null {
   return { rooms: namesOf(a.rooms), valves: namesOf(a.valves), circuits: namesOf(a.circuits) };
 }
 
-/** The limit holding heating off while VT or a room calls (the Heat call's reason): what it is
- * and the figures the states give, each `null` where they do not. The figures of "too few valves
- * open" only where "Heating held" is on with that very reason and the sum, where it is given, is
- * below the start sum; for the lock, the names of the valves, only where the alarm is on. `null`
- * for any other reason. */
+/** The limit (or, W4, the least pause) holding heating off while VT or a room calls (the Heat
+ * call's reason): what it is and the figures the states give, each `null` where they do not. The
+ * figures of "too few valves open" only where "Heating held" is on with that very reason and the
+ * sum, where it is given, is below the start sum; for the lock, the names of the valves, only
+ * where the alarm is on. `null` for any other reason. */
 export interface ValvesHeld {
   reason: ValveReason;
   sum: number | null;
@@ -129,7 +132,8 @@ export function valvesHeld(
     if (guard?.held === true && guard.reason === found && guard.notKnown != null) out.notKnown = guard.notKnown;
     return out;
   }
-  if (found === "valves_opening") return out;
+  // A relay still opening, or the least pause: no figure of the valves is told.
+  if (found === "valves_opening" || found === "least_pause") return out;
   const guard = valveGuard(held);
   if (guard?.held === true && guard.reason === found) {
     // A sum at or above the start sum contradicts "too few open": no figure is told then.

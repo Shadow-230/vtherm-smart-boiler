@@ -205,14 +205,17 @@ function heldWords(inputs: LiveInputs, now: BoilerNow): { text: string; skip: st
 /** W61: the plugin's own limit of open valves holds heating off while VT or a room calls — one
  * sentence, with the figures the states give: the openings together and the sum needed to start;
  * for the lock, the names of the valves that cannot be read, where the alarm names them; a relay
- * still opening, that heating starts once it is open. A figure the states do not give is left
- * out, a past moment keeps none: the plain sentence. Never "VT does not call". */
+ * still opening, that heating starts once it is open; W4: the least pause after heating, that
+ * heating waits for its end. A figure the states do not give is left out, a past moment keeps
+ * none: the plain sentence. Never "VT does not call". */
 function valvesWords(inputs: LiveInputs, now: BoilerNow): { text: string; skip: string } | null {
   const { valves } = now;
   if (!valves) return null;
   const { t, language } = inputs;
   const skip = valves.reason;
   if (valves.reason === "valves_opening") return { text: t("status.valves_opening"), skip };
+  // W4: the least pause after heating, told in the same place; it has no figures of the valves.
+  if (valves.reason === "least_pause") return { text: t("status.least_pause"), skip };
   if (valves.reason === "valves_not_known") {
     const names = namesShort(t, valves.valves);
     // No valve cannot be read (a head that never tells its opening, a circuit whose way is not

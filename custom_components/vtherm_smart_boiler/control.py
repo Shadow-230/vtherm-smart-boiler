@@ -574,6 +574,7 @@ VALVES_NEVER_TOLD_FROST = "valves_never_told_frost"
 # R20: what goes on with such a gap by itself: a hold, a relay still opening, VT's delay.
 _GAP_GOES_ON = frozenset(
     {
+        Reason.LEAST_PAUSE,
         Reason.VALVES_TOO_CLOSED,
         Reason.VALVES_NOT_KNOWN,
         Reason.VALVES_OPENING,
@@ -790,9 +791,11 @@ def _rooms_calling(decision: ControlDecision, control: ControlState) -> bool | N
     """I13.1: whether any room calls for heat now, as the count shows them (``zone_calls``: an open
     valve VT regulates counts whatever its head reports); ``None`` where no room is known. W61
     (R19): while the guard of open valves holds heating back, a room that asks in its sense counts
-    too — one whose valve cannot be read does not call in VT."""
+    too — one whose valve cannot be read does not call in VT —, and so in the least pause after
+    heating (W4), which keeps its heat back as well."""
     guard = decision.guard
-    if guard.holding and (guard.lock_rooms or any(asks for _, asks in control.asked.values())):
+    holds = guard.holding or decision.pause.pausing
+    if holds and (guard.lock_rooms or any(asks for _, asks in control.asked.values())):
         return True
     demand = decision.demand
     if demand is None or demand.fresh_zones == 0:
@@ -1325,6 +1328,10 @@ class ControlStatus:
     heat_wanted: bool | None = None
     # W61 (R11): what the lock's alarm names, while it is on.
     lock: LockCause | None = None
+    # W4: when the least pause after heating ends, while it runs and control sets the heating;
+    # ``None``: no pause. Nothing starts until then, though ``held`` ends one of VT's activation
+    # delays earlier (R13).
+    pause_until: float | None = None
 
     @property
     def confirmed_setpoint(self) -> float | None:
@@ -1582,6 +1589,9 @@ class ControlUnit:
         # since the start (a restore waits for it without declaring a loss, X2).
         self._restore_command: BoilerCommand | None = None
         self._restore_rooms: bool | None = None  # W61: whether it heated the rooms
+        # W4: when the last run turned heating off, where its store says so: the rest of the least
+        # pause is waited for, whether or not its command is given again.
+        self._restore_stop: float | None = None
         self._restore_pending = False
         self._taken_with: object = None
         self._link_seen = False
@@ -2081,6 +2091,8 @@ class ControlUnit:
         self._stored_enabled = wish
         self._last_command = field("last_command", parse_last_command, None)
         self._command_stored = self._last_command
+        last = self._last_command
+        self._restore_stop = None if last is None else last.stopped_at  # W4
         # Stored before this version's entry migration, it is read as the migration leaves a
         # section: compared with the options as they are now (G11 B), the curve's exponent from
         # the stored circuits as the migration took it (I14.11).
@@ -3436,6 +3448,7 @@ class ControlUnit:
                 may_start=None,
                 heat_wanted=None,
                 lock=None,
+                pause_until=None,
             )
         else:
             if self._step_failing:
@@ -4601,6 +4614,10 @@ class ControlUnit:
             "may_start": decision.may_start if sets else None,
             "heat_wanted": decision.heat_wanted if known else None,
             "lock": self._lock_watch.cause if self._lock_watch.on else None,
+            # W4: only where a call would heat otherwise: control on, and not waiting for data.
+            "pause_until": decision.pause.until
+            if sets and decision.may_start is not None
+            else None,
         }
 
     def _tell_decider(self, held: bool | None, now: float) -> None:
@@ -4674,8 +4691,9 @@ class ControlUnit:
     def _guard_gap(self, now: float, decision: ControlDecision, gives_no_heat: NoHeat) -> bool:
         """R11: the guard holds, or VT waits its activation delay after such a hold in the same
         gap of heat (``NoHeat.gap``); the few steps between the two, ``HOLD_BRIDGE_S`` at most,
-        belong to it. Not while the outdoor cut-off or the boiler's own fault keeps heating off
-        too: a lower limit would bring the rooms no heat then."""
+        belong to it, and so does the least pause after heating (W4) where it goes on after such a
+        hold — alone it begins no hour. Not while the outdoor cut-off or the boiler's own fault
+        keeps heating off too: a lower limit would bring the rooms no heat then."""
         if decision.cutoff.holding or decision.mode is ControlMode.BOILER_FAULT:
             self._hold_seen_at = None
             return False
@@ -4686,7 +4704,8 @@ class ControlUnit:
         if seen is None or not gives_no_heat.gap:
             self._hold_seen_at = None
             return False
-        seen = now if Reason.ACTIVATION_DELAY in decision.reasons else min(seen, now)
+        goes_on = decision.pause.pausing or Reason.ACTIVATION_DELAY in decision.reasons
+        seen = now if goes_on else min(seen, now)
         within = now - seen <= HOLD_BRIDGE_S
         self._hold_seen_at = seen if within else None
         return within
@@ -5532,6 +5551,7 @@ class ControlUnit:
             link_unreported=restoring and not self._link_seen,
             restored_command=self._restore_command if restoring else None,
             restored_rooms=self._restore_rooms if restoring else None,
+            restored_stop=self._restore_stop,  # W4: read at the run's first step alone
             target_ready=self._target_ready(),
             read_back_known=self._read_back_known(),
             flame=snapshot.flag(Signal.FLAME, coordinator.max_age(Signal.FLAME)),
@@ -5796,14 +5816,16 @@ class ControlUnit:
         setpoint as written. What did not get through keeps its earlier value; a heating state
         never known is not stored. A probe's value is no command (W32): the request stands, as the
         guard keeps it. Stored at once when it matters (``remember_command``), and with no write
-        where the rooms alone began or ceased to be heated (W61)."""
+        where the rooms alone began or ceased to be heated (W61), or where the moment of the last
+        stop changed (W4)."""
         previous = self._last_command
+        stop = self._session.loop.control.pause.stopped_at
         if not (setpoint_ok or heating_ok):
             if previous is None:
                 return
             rooms = self._rooms_heated(out, previous.heating)
-            if not out.blocked and rooms != previous.rooms:
-                self._last_command = replace(previous, rooms=rooms)
+            if not out.blocked and (rooms, stop) != (previous.rooms, previous.stopped_at):
+                self._last_command = replace(previous, rooms=rooms, stopped_at=stop)
                 self._command_stored = self._last_command
                 await self._coordinator.async_save_control_now()
             return
@@ -5823,7 +5845,7 @@ class ControlUnit:
         if heating is None:
             return
         command, save_now = remember_command(
-            self._command_stored, heating, setpoint, now, self._rooms_heated(out, heating)
+            self._command_stored, heating, setpoint, now, self._rooms_heated(out, heating), stop
         )
         self._last_command = command
         if save_now:
@@ -7037,7 +7059,12 @@ class ControlUnit:
         last = self._last_command
         if last is None or last.heating != written:
             command, save_now = remember_command(
-                self._command_stored, written, None, now, self._rooms_heated(out, written)
+                self._command_stored,
+                written,
+                None,
+                now,
+                self._rooms_heated(out, written),
+                loop.control.pause.stopped_at,
             )
             self._last_command = command
             if save_now:

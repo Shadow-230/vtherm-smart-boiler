@@ -68,6 +68,8 @@ the new cause and figures and no end; a cause that comes back before that tells 
 everything else out of the journal (provisional, K4); at the limit a change of cause is not told
 and the end still is. A relay still opening is no hold. Entries kept before W61 read as they
 were, and so do those kept before this rule, where a change of cause was an end and a start.
+The least pause after heating (W4) is never told — there may be dozens a day —, and a hold of the
+limit that goes on after one is told from there.
 """
 
 from __future__ import annotations

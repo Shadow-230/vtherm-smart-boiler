@@ -182,8 +182,9 @@ def new_session(state: LoopState, now: float, *, after_outside: float | None = N
     (W33, rule 8): it starts "not holding" only at a restart or a reload, so switching control
     on with the outdoor inside the band after it held keeps heating held off — and the guard of open
     valves (W61): how long each relay has been on, what was read since the start, and who asked
-    last, all facts about the rooms. ``after_outside``: the setpoint another controller showed when
-    the session ending now stepped aside, for the setpoint's guard alone (W32)."""
+    last, all facts about the rooms — and the least pause after heating (W4): the rest of one that
+    runs is waited for. ``after_outside``: the setpoint another controller showed when the session
+    ending now stepped aside, for the setpoint's guard alone (W32)."""
     control = state.control
     return LoopState(
         control=ControlState(
@@ -196,6 +197,7 @@ def new_session(state: LoopState, now: float, *, after_outside: float | None = N
             cutoff=control.cutoff,
             guard=control.guard,
             asked=control.asked,
+            pause=control.pause,
         ),
         setpoint=for_new_session(state.setpoint, now, after_outside=after_outside),
         switch=for_new_session(state.switch, now),
@@ -531,12 +533,15 @@ class LastCommand:
     written (after the ramp; ``None`` before one got through), with when it was written. Kept
     across a restart so the next start can give it again (decision 3) or, for a relay, its
     state. ``rooms`` (W61, R6): whether the rooms were heated then
-    (``ControlState.heats_rooms``); ``None`` where an earlier version stored it."""
+    (``ControlState.heats_rooms``); ``None`` where an earlier version stored it. ``stopped_at``
+    (W4): when the plugin last turned heating off, for the least pause after heating; ``None``
+    while it heats, with the pause off, and where an earlier version stored it."""
 
     heating: bool
     setpoint: float | None
     at: float
     rooms: bool | None = None
+    stopped_at: float | None = None
 
     def as_dict(self) -> dict[str, bool | float | None]:
         return {
@@ -544,6 +549,7 @@ class LastCommand:
             "setpoint": self.setpoint,
             "at": self.at,
             "rooms": self.rooms,
+            "stopped_at": self.stopped_at,
         }
 
 
@@ -553,9 +559,17 @@ def _finite(raw: object) -> float:
     return float(raw)
 
 
+def _stop_moment(raw: object) -> float | None:
+    """A stored ``stopped_at``: a finite number, else no stop known."""
+    try:
+        return _finite(raw)
+    except ValueError, OverflowError:
+        return None
+
+
 def parse_last_command(raw: object) -> LastCommand:
     """A stored last command; anything else raises ``ValueError`` or ``TypeError`` — but a
-    ``rooms`` that is no flag, which reads as not known."""
+    ``rooms`` that is no flag or a ``stopped_at`` that is no moment, which read as not known."""
     if not isinstance(raw, Mapping):
         raise TypeError("the last command is not a mapping")
     heating = raw.get("heating")
@@ -567,6 +581,7 @@ def parse_last_command(raw: object) -> LastCommand:
         None if setpoint is None else _finite(setpoint),
         _finite(raw.get("at")),
         rooms if isinstance(rooms, bool) else None,
+        _stop_moment(raw.get("stopped_at")),
     )
 
 
@@ -576,13 +591,16 @@ def remember_command(
     setpoint: float | None,
     now: float,
     rooms: bool | None = None,
+    stopped_at: float | None = None,
 ) -> tuple[LastCommand, bool]:
     """The last command after a write went through, and whether it is to be stored at once
     against the one last stored at once (``stored``): a first command, heating switched on or
-    off, the rooms heated or no more (``rooms``), or a setpoint at least ``LAST_COMMAND_SAVE_K``
-    from it — so a ramp's small steps are stored at once only as they add up."""
-    command = LastCommand(heating, setpoint, now, rooms)
-    if stored is None or (stored.heating, stored.rooms) != (heating, rooms):
+    off, the rooms heated or no more (``rooms``), another last stop (``stopped_at``), or a setpoint
+    at least ``LAST_COMMAND_SAVE_K`` from it — so a ramp's small steps are stored at once only as
+    they add up."""
+    command = LastCommand(heating, setpoint, now, rooms, stopped_at)
+    before = None if stored is None else (stored.heating, stored.rooms, stored.stopped_at)
+    if stored is None or before != (heating, rooms, stopped_at):
         return command, True
     if stored.setpoint is None or setpoint is None:
         return command, stored.setpoint != setpoint

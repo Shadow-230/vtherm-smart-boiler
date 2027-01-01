@@ -3,7 +3,8 @@
 VT's central boiler decides whether the boiler heats (I12); the plugin shows whether it calls the
 boiler now, with the water temperature and its safety rules on top: a zone may call while the
 boiler is not fired — VT's central boiler not calling, its activation delay running, the boiler's
-own fault, or the outdoor cut-off holding heating off while VT calls (W33).
+own fault, or a hold of the plugin's own: the least pause after heating (W4), the guard of open
+valves (W61), the outdoor cut-off while VT calls (W33).
 
 "Called" is what the plugin commands, not proof that the boiler obeys: a write ignored, a relay
 not confirmed, are told by their own alarms. Pure logic from the control state's mode and reasons.
@@ -31,6 +32,7 @@ class CallReason(StrEnum):
     BOILER_FAULT = "boiler_fault"  # the boiler reports its own fault: heating kept off
     # W33: VT's central boiler calls (its helper on) and the outdoor cut-off holds heating off.
     OUTDOOR_CUTOFF = "outdoor_cutoff"
+    LEAST_PAUSE = "least_pause"  # W4: the least pause after heating keeps the call waiting
     # W61 (R17): the guard of open valves holds heating off — the valves are too closed; a valve
     # that cannot be read locks it; a relay is still opening before a start.
     VALVES_TOO_CLOSED = "valves_too_closed"
@@ -56,8 +58,10 @@ _NOT_CONTROLLING = frozenset(
 # Every zone unknown, or the zones known and VT's decision not: nothing can ask for heat.
 _UNKNOWN = frozenset({Reason.ZONES_UNKNOWN, Reason.VT_DECISION_UNKNOWN})
 _UNDECIDED = _UNKNOWN | {Reason.ZONES_RECOGNITION}
-# W61, in the order of "Who wins": a lock names itself even where the valves are also too closed.
-_GUARD_CALL = (
+# W4 and W61, in the order of "Who wins": the pause first, then the guard, where a lock names itself
+# even where the valves are also too closed.
+_HOLD_CALL = (
+    (Reason.LEAST_PAUSE, CallReason.LEAST_PAUSE),
     (Reason.VALVES_NOT_KNOWN, CallReason.VALVES_NOT_KNOWN),
     (Reason.VALVES_TOO_CLOSED, CallReason.VALVES_TOO_CLOSED),
     (Reason.VALVES_OPENING, CallReason.VALVES_OPENING),
@@ -67,7 +71,8 @@ _GUARD_CALL = (
 def boiler_call(mode: ControlMode, reasons: Collection[Reason], calling: int) -> BoilerCall:
     """The call from the control state: its ``mode``, its ``reasons`` and how many zones call
     now (``calling``). Heating and the fallback setpoint call — the recognition period's held
-    command too; a fault, the guard of open valves holding (W61: the lock first, then the valves
+    command too; a fault, the least pause after heating while anyone calls (W4), the guard of open
+    valves holding (W61: the lock first, then the valves
     too closed, then a relay still opening), the outdoor cut-off holding while VT calls (W33),
     VT's activation delay, rooms calling while VT's central boiler does not, and nothing calling
     do not, in that order;
@@ -84,7 +89,7 @@ def boiler_call(mode: ControlMode, reasons: Collection[Reason], calling: int) ->
         return BoilerCall(True, None)
     if not _UNDECIDED.isdisjoint(reasons):
         return BoilerCall(None, CallReason.WAITING_DATA)
-    for held, call_reason in _GUARD_CALL:
+    for held, call_reason in _HOLD_CALL:
         if held in reasons:
             return BoilerCall(False, call_reason)
     if Reason.OUTDOOR_CUTOFF in reasons:
@@ -109,6 +114,8 @@ class NoHeatReason(StrEnum):
     # W64: control heats and the boiler waits by itself, its pump standing (``core.boiler_pause``)
     # — only where the user switched it on.
     BOILER_PAUSE = "boiler_pause"
+    # W4 (R19): the plugin's own least pause after heating keeps the call waiting.
+    LEAST_PAUSE = "least_pause"
     # W61 (R19): the guard of open valves holds heating off — the valves are too closed, or one
     # that cannot be read locks it.
     VALVES_TOO_CLOSED = "valves_too_closed"
@@ -131,7 +138,8 @@ class NoHeat:
 
 NO_HEAT_UNKNOWN = NoHeat(None)
 _HEAT_GIVEN = frozenset({ControlMode.HEATING, ControlMode.FALLBACK})
-_GUARD_NO_HEAT = (
+_HOLD_NO_HEAT = (
+    (Reason.LEAST_PAUSE, NoHeatReason.LEAST_PAUSE),
     (Reason.VALVES_NOT_KNOWN, NoHeatReason.VALVES_NOT_KNOWN),
     (Reason.VALVES_TOO_CLOSED, NoHeatReason.VALVES_TOO_CLOSED),
 )
@@ -191,7 +199,8 @@ def no_heat(
     cut-off does. While only a relay is still opening the last value stays. VT's activation delay
     right after a hold is on, with the last reason, also after a short "VT does not call" between
     the two; the gap ends with any "off", and where that has lasted too long (``gap_over``, the
-    caller's clock): VT's delay then is that of any start, off."""
+    caller's clock): VT's delay then is that of any start, off. The least pause after heating (W4)
+    is such a hold, to its very end."""
     if mode is ControlMode.DISABLED:
         return NO_HEAT_UNKNOWN
     if mode is ControlMode.WAITING_DATA or (starting and mode not in _ITS_OWN_AT_A_START):
@@ -208,7 +217,7 @@ def no_heat(
         if pause and rooms_calling is True and (pause_waited or previous.on is True):
             return NoHeat(True, NoHeatReason.BOILER_PAUSE)
         return NoHeat(False)
-    for held, no_heat_reason in _GUARD_NO_HEAT:
+    for held, no_heat_reason in _HOLD_NO_HEAT:
         if held in reasons:
             return NoHeat(True, no_heat_reason, gap=True)
     if Reason.VALVES_OPENING in reasons:
