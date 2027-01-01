@@ -32,6 +32,7 @@ import copy
 import math
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
+from dataclasses import field as dataclass_field
 from enum import StrEnum
 from types import MappingProxyType
 from typing import Any
@@ -51,6 +52,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
 from homeassistant.helpers.translation import async_get_translations
 
+from .boiler_decider import vt_asks_decider
 from .config import (
     ANTI_CYCLING,
     BOILER_CONTROLS_CIRCUIT,
@@ -81,6 +83,8 @@ from .config import (
     NEEDED_ENTITY,
     NEEDED_TEMPERATURE,
     OUTSIDE_BOILER,
+    OWN_WAY,
+    OWN_WAY_ENTITY,
     REQUEST_ENTITY,
     RETURN_ENTITY,
     SECOND_ACTIVE,
@@ -152,6 +156,8 @@ from .control_config import (
     CUTOFF_DEFAULTS,
     FALL_RATE,
     GATEWAY_TOPOLOGIES,
+    GUARD_BOUNDS,
+    GUARD_DEFAULTS,
     HAND_BACK_TIMEOUT_DEFAULT_MIN,
     HAND_BACK_TIMEOUT_MIN,
     HARD_MIN_FOR,
@@ -171,6 +177,11 @@ from .control_config import (
     SECOND_STATE_DOMAINS,
     SECOND_SWITCH_DOMAINS,
     TARGET_KEYS,
+    VALVE_GUARD,
+    VALVE_GUARD_OPENING_MIN,
+    VALVE_GUARD_START,
+    VALVE_GUARD_STOP,
+    VALVE_GUARD_WAIT_MIN,
     VT_DEVICE_THRESHOLD,
     VT_HELPER,
     VT_HELPER_DOMAIN,
@@ -252,6 +263,15 @@ from .core.outdoor_cutoff import RETURN_FLOOR_C, STEP, CutoffProblem, cutoff_pro
 from .core.parameters import Estimate, ParameterKey, ParameterSet, Source
 from .core.relay import TIMER_MIN_S, RelayPowerOn, RelayReports, RelayRest, RelayTimer
 from .core.signals import SIGNAL_SPECS, Signal, SignalKind
+from .core.valve_guard import (
+    GAP_PCT,
+    OPENING_DEFAULT_MIN,
+    VT_OPENING_MAX_S,
+    WAIT_DEFAULT_RELAY_MIN,
+    GuardProblem,
+    guard_problem,
+    opening_time_s,
+)
 from .core.water import WaterChoice
 from .device_template_loader import async_read_device_files
 from .mixing_drive import TARGET_DOMAINS, VALVE_DOMAINS, target_cannot_take, valve_cannot_take
@@ -277,6 +297,8 @@ from .units import (
     system_unit,
 )
 from .vtherm_link import (
+    RoomOpenings,
+    VThermLink,
     any_handed_over,
     not_counted,
     relay_of_boiler_interface,
@@ -285,6 +307,7 @@ from .vtherm_link import (
     room_name,
     rooms,
     rooms_in_area,
+    vt_activation_delay,
     vt_climates_registered,
     vt_entity,
     vt_threshold_entities,
@@ -984,10 +1007,293 @@ def _same_answer(stored: object, answer: object) -> bool:
     return isinstance(stored, int | float) and stored == answer
 
 
+# --- W61: the guard of open valves, in "Control mode" --------------------------------------------
+# The switch and its four numbers follow the cut-off's; the rooms' valves and VT's activation delay
+# are read as VT gives them (``GuardView``). ``GUARD_NOTES`` is the description's placeholder: what
+# applies now, each in the user's language (the ``mode_note`` texts).
+GUARD_NOTES = "guard_notes"
+# A VT activation delay under this protects little with relays: thermal actuators need 3 to 5
+# minutes (``docs/en/development/plans/plan-w61-enough-flow.md``, R2; the plugin's own, K4).
+GUARD_SHORT_DELAY_S = 120.0
+# W61's refusals in "Control mode", by ``GuardProblem``: the field each is shown on, and its error.
+GUARD_ERRORS: Mapping[GuardProblem, tuple[str, str]] = MappingProxyType(
+    {
+        GuardProblem.START: (VALVE_GUARD_START, "valve_guard_start_out_of_range"),
+        GuardProblem.STOP: (VALVE_GUARD_STOP, "valve_guard_stop_out_of_range"),
+        GuardProblem.OPENING: (VALVE_GUARD_OPENING_MIN, "valve_guard_opening_out_of_range"),
+        GuardProblem.WAIT: (VALVE_GUARD_WAIT_MIN, "valve_guard_wait_out_of_range"),
+    }
+)
+
+
+@dataclass(frozen=True, slots=True)
+class GuardView:
+    """What the guard's form reads of VT: whether the running VT asks a decider (the guard is
+    offered only there), each room's valves and relays as VT names them — the plugin's rooms and
+    those outside the boiler on purpose (``outside``) —, the rooms' names, and VT's activation
+    delay for the boiler, seconds."""
+
+    offered: bool = False
+    rooms: tuple[RoomOpenings, ...] = ()
+    outside: frozenset[str] = frozenset()
+    names: Mapping[str, str] = dataclass_field(default_factory=dict)
+    vt_delay_s: float | None = None
+
+    @property
+    def relay(self) -> bool:
+        """Whether a room has a relay: its actuator's opening time matters, and the wait before
+        the stop starts longer."""
+        return any(opening.relay for room in self.rooms for opening in room.openings)
+
+
+def _outside_rooms(options: Mapping[str, Any]) -> list[str]:
+    """The rooms the circuits leave outside the boiler on purpose (I14.8), as stored."""
+    return [
+        str(room)
+        for item in _circuit_list(options)
+        if isinstance(item, Mapping)
+        for room in _listed(item.get(OUTSIDE_BOILER))
+    ]
+
+
+def _stored_guard_on(options: Mapping[str, Any]) -> bool:
+    """Whether the stored guard is on."""
+    return _mapping(options.get(CONTROL)).get(VALVE_GUARD) is True
+
+
+def guard_shown(
+    options: Mapping[str, Any], answers: Mapping[str, Any] | None, view: GuardView
+) -> bool:
+    """W61: the guard of open valves in "Control mode", where the cut-off is shown and the running
+    VT asks a decider — or the guard is stored as anything but off: one stored must be shown, to
+    be switched off or mended, whatever VT is now (an older VT put back must not take the boiler's
+    protection away). Hidden, what is stored stays, and is neither read nor judged."""
+    stored = _mapping(options.get(CONTROL)).get(VALVE_GUARD)
+    return cutoff_shown(options, answers) and (
+        view.offered or (stored is not None and stored is not False)
+    )
+
+
+def _guard_default(key: str, view: GuardView) -> float:
+    """A guard number's start value: the default; the wait 10 minutes where a room has a relay."""
+    if key == VALVE_GUARD_WAIT_MIN and view.relay:
+        return float(WAIT_DEFAULT_RELAY_MIN)
+    return float(GUARD_DEFAULTS[key])
+
+
+def _stored_guard_number(options: Mapping[str, Any], key: str, view: GuardView) -> float:
+    """A guard number as the form starts from it: the one stored where it is a finite number — out
+    of range too, so the form shows what is stored and refuses it until it is fixed —, else its
+    start value."""
+    stored = _mapping(options.get(CONTROL)).get(key)
+    if isinstance(stored, bool) or not isinstance(stored, int | float) or not math.isfinite(stored):
+        return _guard_default(key, view)
+    return float(stored)
+
+
+def _guard_value(
+    options: Mapping[str, Any], given: Mapping[str, Any], key: str, view: GuardView
+) -> float:
+    """A guard number now: as answered so far, else as stored, else its start value."""
+    return float(given.get(key, _stored_guard_number(options, key, view)))
+
+
+def _guard_on(options: Mapping[str, Any], given: Mapping[str, Any]) -> bool:
+    """The switch as answered so far, else as stored (off where none)."""
+    return given.get(VALVE_GUARD, _stored_guard_on(options)) is True
+
+
+def guard_placeholders(
+    options: Mapping[str, Any], answers: Mapping[str, Any] | None, view: GuardView
+) -> dict[str, str]:
+    """The numbers "Control mode"'s errors name for the guard: each one's bounds; the stop's top
+    is the start chosen less the gap (as ``guard_problem`` asks), within the field's own."""
+    given = answers or {}
+    answered = given.get(VALVE_GUARD_START)
+    start = (
+        float(answered)
+        if isinstance(answered, int | float)
+        and not isinstance(answered, bool)
+        and math.isfinite(answered)
+        else _stored_guard_number(options, VALVE_GUARD_START, view)
+    )
+    stop_low, stop_high = GUARD_BOUNDS[VALVE_GUARD_STOP]
+    stop_high = min(stop_high, max(stop_low, start - GAP_PCT))
+    texts = {
+        "guard_start": (*GUARD_BOUNDS[VALVE_GUARD_START], "%"),
+        "guard_stop": (stop_low, stop_high, "%"),
+        "guard_opening": (*GUARD_BOUNDS[VALVE_GUARD_OPENING_MIN], "min"),
+        "guard_wait": (*GUARD_BOUNDS[VALVE_GUARD_WAIT_MIN], "min"),
+    }
+    found: dict[str, str] = {}
+    for prefix, (low, high, unit) in texts.items():
+        found[f"{prefix}_min"] = f"{number_text(low)} {unit}"
+        found[f"{prefix}_max"] = f"{number_text(high)} {unit}"
+    return found
+
+
+def guard_errors(
+    options: Mapping[str, Any], answers: Mapping[str, Any], view: GuardView
+) -> dict[str, str]:
+    """W61 (R9): the guard's answers refused, each on its own field by ``guard_problem`` alone —
+    the start or the stop outside its range or the stop too close to the start, the opening time,
+    the wait — and the switch itself, newly switched on where no room can tell its opening. Only
+    where the numbers are asked: the guard shown and switched on; hidden, the stored ones are kept
+    and never refused. The opening time is asked only where a room has a relay: without one it is
+    taken as its default."""
+    if not guard_shown(options, answers, view) or answers.get(VALVE_GUARD) is not True:
+        return {}
+    if not _stored_guard_on(options) and not any(room.tells for room in view.rooms):
+        return {VALVE_GUARD: "valve_guard_no_opening"}
+    problem = guard_problem(
+        answers.get(VALVE_GUARD_START),
+        answers.get(VALVE_GUARD_STOP),
+        answers.get(VALVE_GUARD_OPENING_MIN, OPENING_DEFAULT_MIN),
+        answers.get(VALVE_GUARD_WAIT_MIN),
+    )
+    if problem is None:
+        return {}
+    field_name, error = GUARD_ERRORS[problem]
+    return {field_name: error}
+
+
+def _guard_fields(
+    options: Mapping[str, Any], given: Mapping[str, Any], view: GuardView
+) -> dict[Any, Any]:
+    """The guard's fields where they are shown (``guard_shown``): the switch, off at first, and —
+    while it is on — the start sum (%), the stop sum (%), the actuators' opening time (min; only
+    where a room has a relay) and the wait before the stop (min), each from the answer so far,
+    else the one stored, else its start value."""
+    if not guard_shown(options, given, view):
+        return {}
+    on = _guard_on(options, given)
+    fields: dict[Any, Any] = {vol.Required(VALVE_GUARD, default=on): selector.BooleanSelector()}
+    if not on:
+        return fields
+    asked = [(VALVE_GUARD_START, 5, "%"), (VALVE_GUARD_STOP, 5, "%")]
+    if view.relay:
+        asked.append((VALVE_GUARD_OPENING_MIN, 1, "min"))
+    asked.append((VALVE_GUARD_WAIT_MIN, 1, "min"))
+    for key, step, unit in asked:
+        value = _guard_value(options, given, key, view)
+        fields[vol.Required(key, default=value)] = _number(*GUARD_BOUNDS[key], step, unit)
+    return fields
+
+
+def apply_guard(options: dict[str, Any], user_input: Mapping[str, Any]) -> None:
+    """The guard's answers into the control section, where the form asked them: the switch, and
+    the numbers only while it is on — switched off, or hidden, the stored ones stay as they are.
+    The numbers are written when the guard is switched on, whatever their value: the wait's start
+    value must not follow a relay room added later. A form confirmed unchanged leaves the options
+    as they were: an "off" where nothing is stored is not written."""
+    if not cutoff_shown(options, user_input) or VALVE_GUARD not in user_input:
+        return
+    control = dict(_mapping(options.get(CONTROL)))
+    on = user_input[VALVE_GUARD] is True
+    answers: dict[str, Any] = {VALVE_GUARD: on}
+    if on:
+        for key in (
+            VALVE_GUARD_START,
+            VALVE_GUARD_STOP,
+            VALVE_GUARD_OPENING_MIN,
+            VALVE_GUARD_WAIT_MIN,
+        ):
+            if key in user_input:
+                answers[key] = float(user_input[key])
+    changed = False
+    for key, value in answers.items():
+        stored = control.get(key)
+        if _same_answer(stored, value) or (key == VALVE_GUARD and stored is None and not value):
+            continue
+        control[key] = value
+        changed = True
+    if changed:
+        options[CONTROL] = control
+
+
+def guard_notes(
+    options: Mapping[str, Any], answers: Mapping[str, Any] | None, view: GuardView
+) -> list[tuple[str, dict[str, str]]]:
+    """W61: what the guard's form names without refusing — each a ``mode_note`` text's key with the
+    words put in it — only what applies now, and nothing with the guard off or hidden: a house
+    with a bypass or a low-loss header; circuits that ask by an entity and are not ticked; rooms
+    that never tell their opening, and rooms whose valves together cannot reach the start sum (or
+    whose largest opening could not be read) — only rooms that can call, not those outside the
+    boiler on purpose —; with a relay, which opening time counts now and the rooms whose VT cycle
+    is not longer than it, and a wait under 10 minutes."""
+    given = answers or {}
+    if not guard_shown(options, given, view) or not _guard_on(options, given):
+        return []
+    start = _guard_value(options, given, VALVE_GUARD_START, view)
+    wait = _guard_value(options, given, VALVE_GUARD_WAIT_MIN, view)
+    own = _guard_value(options, given, VALVE_GUARD_OPENING_MIN, view)
+
+    def named(rooms_: list[RoomOpenings]) -> str:
+        return ", ".join(view.names.get(room.room_id, room.room_id) for room in rooms_)
+
+    callers = [room for room in view.rooms if room.room_id not in view.outside]
+    notes: list[tuple[str, dict[str, str]]] = []
+    if _stored_boiler(options).get("bypass") is True:
+        notes.append(("guard_note_bypass", {}))
+    labels = [
+        circuit_label(item, index)
+        for index, item in enumerate(_circuit_list(options))
+        if isinstance(item, Mapping)
+        and item.get("control") == CircuitControl.SEPARATE
+        and item.get(REQUEST_ENTITY)
+        and item.get(OWN_WAY) is not True
+    ]
+    if labels:
+        notes.append(("guard_note_circuits", {"circuits": ", ".join(labels)}))
+    never = [room for room in callers if not room.tells]
+    if never:
+        notes.append(("guard_note_never_tells", {"rooms": named(never)}))
+    short = [room for room in callers if room.reach is not None and room.reach < start]
+    if short:
+        notes.append(
+            ("guard_note_reach", {"rooms": named(short), "start": f"{number_text(start)} %"})
+        )
+    unread = [room for room in callers if room.reach_unread]
+    if unread:
+        notes.append(("guard_note_reach_unread", {"rooms": named(unread)}))
+    if not view.relay:
+        return notes
+    delay = view.vt_delay_s
+    if delay is not None and delay > 0:
+        notes.append(
+            ("guard_note_time_vt", {"minutes": number_text(min(delay, VT_OPENING_MAX_S) / 60)})
+        )
+        if delay < GUARD_SHORT_DELAY_S:
+            notes.append(("guard_note_time_vt_short", {}))
+    else:
+        notes.append(("guard_note_time_own", {"minutes": number_text(own)}))
+    counting_s = opening_time_s(delay, own)
+    cycling = [
+        room
+        for room in view.rooms
+        if room.cycle_s is not None
+        and room.cycle_s <= counting_s
+        and any(opening.relay for opening in room.openings)
+    ]
+    if cycling:
+        notes.append(
+            (
+                "guard_note_short_cycle",
+                {"rooms": named(cycling), "minutes": number_text(counting_s / 60)},
+            )
+        )
+    # A wait shorter than the opening time is under 10 minutes too (the time is 10 minutes at
+    # most), so one note says both.
+    if wait < WAIT_DEFAULT_RELAY_MIN:
+        notes.append(("guard_note_wait_short", {"minutes": number_text(WAIT_DEFAULT_RELAY_MIN)}))
+    return notes
+
+
 def mode_schema(
     options: Mapping[str, Any],
     control_on: bool | None = None,
     answers: Mapping[str, Any] | None = None,
+    view: GuardView | None = None,
 ) -> vol.Schema:
     """The control mode (decisions 6, 8): the mode the connection can do, with no default.
     ``control_on``: the running entry's wish to control, shown first where control runs (I11.1);
@@ -1011,6 +1317,7 @@ def mode_schema(
             *CONTROL_BOUNDS[OFF_SETPOINT], 0.5, "°C"
         )
     fields |= _cutoff_fields(options, given)
+    fields |= _guard_fields(options, given, GuardView() if view is None else view)
     return vol.Schema(fields)
 
 
@@ -1386,6 +1693,7 @@ def apply_mode(options: dict[str, Any], user_input: dict[str, Any]) -> None:
         control = _mapping(options.get(CONTROL))
         options[CONTROL] = {**control, OFF_SETPOINT: user_input[OFF_SETPOINT]}
     apply_cutoff(options, user_input)
+    apply_guard(options, user_input)
 
 
 def mqtt_entities(
@@ -2074,6 +2382,12 @@ def circuit_schema(
         ] = _number(*CIRCUIT_BOUNDS[WATER_EXCESS], 0.5, "K")
     if REQUEST_ENTITY in shown:  # run by other automation (I8, decision F3)
         fields[_optional(REQUEST_ENTITY, given)] = _entity(_REQUEST_FILTER)
+        if OWN_WAY in shown:  # W61 (R8): off at first; ticked, the entity that says it is open
+            fields[vol.Optional(OWN_WAY, default=given.get(OWN_WAY) is True)] = (
+                selector.BooleanSelector()
+            )
+            if OWN_WAY_ENTITY in shown:
+                fields[_optional(OWN_WAY_ENTITY, given)] = _entity(_OWN_WAY_FILTER)
         if NEEDED_TEMPERATURE in shown:  # W32: until the mixer's question is answered
             fields[_optional(NEEDED_TEMPERATURE, given)] = _number(
                 *CIRCUIT_BOUNDS[NEEDED_TEMPERATURE], 1, "°C"
@@ -2378,6 +2692,10 @@ def circuit_fields(
         shown.add("fixed_temperature")
     if kind is CircuitControl.SEPARATE:  # whether it asks, and the water it needs (I8, F3)
         shown |= {REQUEST_ENTITY, NEEDED_ENTITY}
+        if circuit.get(REQUEST_ENTITY):  # W61 (R8): asking by an entity, it may have its own way
+            shown.add(OWN_WAY)
+            if circuit.get(OWN_WAY) is True:
+                shown.add(OWN_WAY_ENTITY)
         if not asked or mixer_answer(circuit) is None:
             # W32: once the mixer's question is answered, the water is the circuit's own choice;
             # the need entered before counts no longer, and is kept unasked (A3).
@@ -3002,6 +3320,8 @@ def circuit_alarm_error(circuit: Mapping[str, Any]) -> dict[str, str]:
 # I8 (decision F3): a circuit run by other automation's request — on while it asks — and the
 # water it needs, a temperature.
 _REQUEST_FILTER = {"domain": ["binary_sensor", "input_boolean", "switch"]}
+# W61 (R8): the entity that says whether such a circuit's own way for the water is open.
+_OWN_WAY_FILTER = {"domain": ["binary_sensor", "switch", "input_boolean", "valve"]}
 _NEEDED_FILTER = {"domain": ["sensor", "number", "input_number"]}
 # I28.1: a mixing valve's drive — A a controller that takes a target, B a valve that takes a
 # position.
@@ -3022,6 +3342,7 @@ _CIRCUIT_ENTITY_FIELDS: Mapping[str, EntityFilter] = {
     "flow_entity": _TEMPERATURE,
     RETURN_ENTITY: _TEMPERATURE,  # I30
     REQUEST_ENTITY: _REQUEST_FILTER,
+    OWN_WAY_ENTITY: _OWN_WAY_FILTER,
     NEEDED_ENTITY: _NEEDED_FILTER,
     **MIXING_ENTITY_FILTERS,
     **SECOND_ENTITY_FILTERS,
@@ -3068,6 +3389,7 @@ def circuit_return_error(
             "flow_entity",
             RETURN_ENTITY,
             REQUEST_ENTITY,
+            OWN_WAY_ENTITY,
             NEEDED_ENTITY,
             *MIXING_DRIVE_ENTITIES.values(),
             *_second_entities(options, other),
@@ -3119,6 +3441,7 @@ def circuit_mixing_error(
         for field in (
             "flow_entity",
             REQUEST_ENTITY,
+            OWN_WAY_ENTITY,
             NEEDED_ENTITY,
             *MIXING_DRIVE_ENTITIES.values(),
             *_second_entities(options, other),
@@ -3190,7 +3513,7 @@ def circuit_second_error(
 
 
 # What a circuit of any kind is read by.
-_CIRCUIT_READS = ("flow_entity", RETURN_ENTITY, REQUEST_ENTITY, NEEDED_ENTITY)
+_CIRCUIT_READS = ("flow_entity", RETURN_ENTITY, REQUEST_ENTITY, OWN_WAY_ENTITY, NEEDED_ENTITY)
 
 
 def circuit_reads_second_error(
@@ -4771,7 +5094,8 @@ def circuit_from_input(
     circuit: dict[str, Any] = {"id": circuit_id, "control": user_input["control"]}
     for key in (
         "name", "max_flow", "fixed_temperature", "flow_entity", RETURN_ENTITY,
-        REQUEST_ENTITY, NEEDED_TEMPERATURE, NEEDED_ENTITY, UNMIXED_UNDERFLOOR, OUTSIDE_BOILER,
+        REQUEST_ENTITY, OWN_WAY, OWN_WAY_ENTITY, NEEDED_TEMPERATURE, NEEDED_ENTITY,
+        UNMIXED_UNDERFLOOR, OUTSIDE_BOILER,
         MIXING_TARGET, MIXING_TEMPERATURE, MIXING_SLOPE, MIXING_SHIFT, MIXING_DRIVE,
         MIXING_TARGET_ENTITY, MIXING_VALVE_ENTITY, FLOOR_LIMITER, WATER_EXCESS,
         HAS_MIXER, WATER_CHOICE, WATER_SLOPE, WATER_SHIFT, WATER_TEMPERATURE,
@@ -4781,6 +5105,8 @@ def circuit_from_input(
         given = user_input if shown is None or key in shown else current
         if given.get(key) not in (None, "", []):  # I14.8: none outside, none stored
             circuit[key] = given[key]
+    if circuit.get(OWN_WAY) is False and OWN_WAY not in current:
+        del circuit[OWN_WAY]  # W61: the tick left off stores nothing where none was stored
     maximum = circuit.get("max_flow")
     if maximum is None:
         return circuit
@@ -5279,14 +5605,17 @@ class _Steps:
         revealed it (A2) and checked as "Control behaviour" checked it."""
         user_input = self._own_units(user_input)  # I14.13
         errors: dict[str, str] = {}
+        view = self._guard_view()  # W61: read once for this step
         if user_input is not None:
             draft, self._mode_draft = self._mode_draft, dict(user_input)
-            before = _fields_of(mode_schema(self.options, None, draft))
-            if _fields_of(mode_schema(self.options, None, user_input)) - before:
-                return await self._async_mode_form(user_input)
-            # W33: the cut-off's refusals beside the "off" setpoint's (each on its own field).
+            before = _fields_of(mode_schema(self.options, None, draft, view))
+            if _fields_of(mode_schema(self.options, None, user_input, view)) - before:
+                return await self._async_mode_form(user_input, view=view)
+            # W33: the cut-off's refusals beside the "off" setpoint's (each on its own field);
+            # W61: the guard's.
             errors = {
                 **cutoff_errors(self.options, user_input),
+                **guard_errors(self.options, user_input, view),
                 **self._off_setpoint_errors(user_input),
             }
             if not errors:
@@ -5296,16 +5625,54 @@ class _Steps:
                 self._mode_due = False
                 self._mode_draft = None
                 return await self._after("mode")
-        return await self._async_mode_form(self._mode_draft, errors)
+        return await self._async_mode_form(self._mode_draft, errors, view)
+
+    def _guard_view(self) -> GuardView:
+        """W61: what the guard's form reads of VT now — whether it asks a decider, the rooms' valves
+        and relays (the plugin's rooms and those outside the boiler on purpose), their names, and
+        VT's activation delay — read through ``vtherm_api`` and the link to VT only."""
+        hass: HomeAssistant = self.hass  # type: ignore[attr-defined]
+        link = VThermLink(hass)
+        outside = _outside_rooms(self.options)
+        found = link.openings([*link.rooms(), *outside])
+        return GuardView(
+            offered=vt_asks_decider(hass),
+            rooms=found,
+            outside=frozenset(outside),
+            names={room.room_id: room_name(hass, room.room_id) for room in found},
+            vt_delay_s=vt_activation_delay(hass),
+        )
+
+    async def _async_guard_notes(self, answers: Mapping[str, Any] | None, view: GuardView) -> str:
+        """W61: what the guard's form names without refusing (``guard_notes``), one line each in
+        Home Assistant's language, under the description; empty where nothing applies."""
+        notes = guard_notes(self.options, answers, view)
+        if not notes:
+            return ""
+        hass: HomeAssistant = self.hass  # type: ignore[attr-defined]
+        texts = await async_get_translations(hass, hass.config.language, "selector", [DOMAIN])
+        prefix = f"component.{DOMAIN}.selector.{MODE_NOTE}.options."
+        lines = []
+        for key, words in notes:
+            text = texts.get(f"{prefix}{key}", "")
+            for name, value in words.items():
+                text = text.replace("{" + name + "}", value)
+            lines.append(f"- {text}")
+        return "\n\n" + "\n".join(lines)
 
     async def _async_mode_form(
-        self, answers: Mapping[str, Any] | None, errors: dict[str, str] | None = None
+        self,
+        answers: Mapping[str, Any] | None,
+        errors: dict[str, str] | None = None,
+        view: GuardView | None = None,
     ) -> ConfigFlowResult:
         """The mode's form with ``answers`` so far; where the stored mode waits for the
         connection's device file (``mode_waiting``, T4), a note under its description says that
         control waits for the file, in Home Assistant's language. W33: the cut-off's degrees in
         Home Assistant's unit, and the monitor's measured heating threshold as a hint where it
-        applies (``_async_cutoff_hint``)."""
+        applies (``_async_cutoff_hint``). W61: the guard's notes and the bounds its errors name
+        (``view``: what it read of VT, ``_guard_view``)."""
+        view = self._guard_view() if view is None else view
         note = ""
         if mode_waiting(self.options) is not None:
             hass: HomeAssistant = self.hass  # type: ignore[attr-defined]
@@ -5314,12 +5681,14 @@ class _Steps:
             note = f"\n\n{texts.get(key, '')}"
         return await self._async_form(
             step_id="mode",
-            data_schema=mode_schema(self.options, self._control_on_shown(), answers),
+            data_schema=mode_schema(self.options, self._control_on_shown(), answers, view),
             errors=errors,
             description_placeholders={
                 WAITS: note,
                 CUTOFF_HINT: await self._async_cutoff_hint(),
+                GUARD_NOTES: await self._async_guard_notes(answers, view),
                 **cutoff_placeholders(self._system_unit()),
+                **guard_placeholders(self.options, answers, view),
             },
         )
 
@@ -7030,6 +7399,9 @@ SETTINGS: tuple[Setting, ...] = (
     *(Setting(f"{CIRCUITS}.{key}", "circuit", "circuit", entity=True) for key in EMITTER_LISTS),
     Setting(f"{CIRCUITS}.{OUTSIDE_BOILER}", "circuit", "circuit", entity=True),
     Setting(f"{CIRCUITS}.{REQUEST_ENTITY}", "circuit", "circuit", entity=True),
+    # W61 (R8): a circuit that asks by its entity may have its own way for the water.
+    Setting(f"{CIRCUITS}.{OWN_WAY}", "circuit", "circuit", default=False),
+    Setting(f"{CIRCUITS}.{OWN_WAY_ENTITY}", "circuit", "circuit", entity=True),
     Setting(f"{CIRCUITS}.{NEEDED_TEMPERATURE}", "circuit", "circuit", "°C"),
     Setting(f"{CIRCUITS}.{NEEDED_ENTITY}", "circuit", "circuit", entity=True),
     Setting(f"{CIRCUITS}.flow_entity", "circuit", "circuit", entity=True),
@@ -7095,6 +7467,27 @@ SETTINGS: tuple[Setting, ...] = (
         "mode",
         "K",
         CUTOFF_DEFAULTS[OUTDOOR_CUTOFF_BAND],
+    ),
+    # W61: the guard of open valves, off by default; the wait's start value is 10 minutes where a
+    # room has a relay (``_guard_default``).
+    Setting(f"{CONTROL}.{VALVE_GUARD}", "mode", "mode", default=GUARD_DEFAULTS[VALVE_GUARD]),
+    Setting(
+        f"{CONTROL}.{VALVE_GUARD_START}", "mode", "mode", "%", GUARD_DEFAULTS[VALVE_GUARD_START]
+    ),
+    Setting(f"{CONTROL}.{VALVE_GUARD_STOP}", "mode", "mode", "%", GUARD_DEFAULTS[VALVE_GUARD_STOP]),
+    Setting(
+        f"{CONTROL}.{VALVE_GUARD_OPENING_MIN}",
+        "mode",
+        "mode",
+        "min",
+        GUARD_DEFAULTS[VALVE_GUARD_OPENING_MIN],
+    ),
+    Setting(
+        f"{CONTROL}.{VALVE_GUARD_WAIT_MIN}",
+        "mode",
+        "mode",
+        "min",
+        GUARD_DEFAULTS[VALVE_GUARD_WAIT_MIN],
     ),
     Setting(f"{CONTROL}.write_path", "control", "control"),
     Setting(f"{CONTROL}.setpoint_entity", "control", "control_entity", entity=True),
