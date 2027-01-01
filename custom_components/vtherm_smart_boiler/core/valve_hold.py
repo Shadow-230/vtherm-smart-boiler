@@ -11,8 +11,10 @@ store and the writings are the caller's. The rules, by
    runs. The flame tells; not known, the boiler's own relay; not known either, the pump.
 2. The run is over (R37) once the plugin has stopped heating for the rooms and the pump has read
    off for ``PUMP_OFF_S``; where the pump is not known, ``OVERRUN_UNKNOWN_S`` after the later of
-   that stop and the burner going out. Hot water ends it at once. While the plugin heats it is
-   not over: the boiler may rest on its own thermostat, its pump running.
+   that stop and the burner going out. A pump or a burner that read on within ``PUMP_OFF_S`` and
+   is not known now still counts as on. Hot water ends the run at once, and ``AFTER_HEATING_S``
+   after that stop it is over whatever reads on. While the plugin heats it is not over: the
+   boiler may rest on its own thermostat, its pump running.
 3. A closing is put off (``may_begin``; R33) only in such a run, the pump not off, and only where
    VT's regulation asks for it, for a valve that VT was seen to open, that reads open and whose
    last closing is done. What stays open without it, the valves already held counted, must be too
@@ -41,13 +43,20 @@ Pure: no Home Assistant import. Nothing here raises on a value that cannot be us
 
 from __future__ import annotations
 
-import math
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from enum import StrEnum
 from typing import Any
 
-from .valve_guard import MINUTE, OPEN_PCT, WAIT_MAX_MIN, GuardRoom, open_sum
+from .valve_guard import (
+    _EPSILON,
+    MINUTE,
+    OPEN_PCT,
+    WAIT_MAX_MIN,
+    GuardRoom,
+    _finite,
+    open_sum,
+)
 
 # The plugin's own numbers, provisional (K4); the trials (the plan's fact 39) ran with them.
 WARM_K = 1.0  # R34: a room this much above its highest setpoint is still held
@@ -69,8 +78,8 @@ SHARE_WAIT_S = 300.0  # after a crash: no share told for this long, VT wants the
 CYCLE_MARGIN_S = 60.0
 CYCLE_MAX_S = 14400.0  # a longer cycle counts as this, so that the wait ends
 _BEFORE_STOP_MAX_S = WAIT_MAX_MIN * MINUTE  # the longest wait the settings allow
-# Equal is equal: sums, temperatures and times are compared with this slack.
-_EPSILON = 1e-9
+# An entity's greatest beyond this is none of a valve: its tolerance would make all read closed.
+_GREATEST_MAX = 10000.0
 
 
 class Cause(StrEnum):
@@ -111,17 +120,6 @@ class Cause(StrEnum):
     UNLOADED = "unloaded"
 
 
-def _finite(value: object) -> float | None:
-    """``value`` as a finite number; ``None`` for anything else (a flag, NaN, ±inf, text)."""
-    if isinstance(value, bool) or not isinstance(value, int | float):
-        return None
-    try:
-        number = float(value)
-    except OverflowError:  # an integer too large for a float
-        return None
-    return number if math.isfinite(number) else None
-
-
 def _told(value: object) -> bool | None:
     """A signal as it reads; ``None`` for anything but a flag."""
     return value if isinstance(value, bool) else None
@@ -160,9 +158,10 @@ class WaterRun:
     """The run after a step (rules 1 and 2). ``known``: any of flame, pump and relay known;
     ``burned``: a burn for the rooms was seen and its water still moves; ``stopped_at``: since when
     the plugin no longer heats for the rooms, ``None`` while it does or if it never did;
-    ``out_at``: since when the burner is out, ``None`` while it burns or nothing tells;
-    ``pump_off_since``: since when the pump reads off. ``flame_on`` and ``pump_on``: they read on
-    at this step; the pump is not known where it neither reads on nor off."""
+    ``out_at``: since when the burner is out, kept while nothing tells, ``None`` once it reads on;
+    ``pump_off_since``: since when the pump reads off. ``burner_on_at`` and ``pump_on_at``: when
+    the burner (the flame, else the relay) and the pump last read on; ``None`` once that is longer
+    ago than ``PUMP_OFF_S``."""
 
     known: bool = False
     heating: bool = False
@@ -170,8 +169,17 @@ class WaterRun:
     stopped_at: float | None = None
     out_at: float | None = None
     pump_off_since: float | None = None
-    flame_on: bool = False
-    pump_on: bool = False
+    burner_on_at: float | None = None
+    pump_on_at: float | None = None
+
+
+def _last_on(previous: float | None, reads: bool | None, now: float) -> float | None:
+    """When a signal last read on, for ``PUMP_OFF_S``: a step or two not known end no run."""
+    if reads:
+        return now
+    if previous is None or now - previous > PUMP_OFF_S + _EPSILON:
+        return None
+    return _kept(previous, now)
 
 
 def follow_run(previous: WaterRun, seen: RunSeen, now: float) -> WaterRun:
@@ -186,17 +194,20 @@ def follow_run(previous: WaterRun, seen: RunSeen, now: float) -> WaterRun:
             stopped_at = _kept(previous.stopped_at, now)
     burning = burner is True or (burner is None and pump is True)
     burned = not seen.hot_water and (previous.burned or (seen.heating and burning))
+    out_at: float | None = None
+    if burner is False or (burner is None and previous.out_at is not None):
+        out_at = _kept(previous.out_at, now)
     run = WaterRun(
         known=burner is not None or pump is not None,
         heating=seen.heating,
         burned=burned,
         stopped_at=stopped_at,
-        out_at=_kept(previous.out_at, now) if burner is False else None,
+        out_at=out_at,
         pump_off_since=_kept(previous.pump_off_since, now) if pump is False else None,
-        flame_on=flame is True,
-        pump_on=pump is True,
+        burner_on_at=_last_on(previous.burner_on_at, burner, now),
+        pump_on_at=_last_on(previous.pump_on_at, pump, now),
     )
-    return replace(run, burned=False) if run_over(run, now) else run
+    return replace(run, burned=False) if run_over(run, now) or _time_up(run, now) else run
 
 
 def run_over(run: WaterRun, now: float) -> bool:
@@ -207,7 +218,7 @@ def run_over(run: WaterRun, now: float) -> bool:
         return False
     if run.pump_off_since is not None:
         return _passed(run.pump_off_since, now, PUMP_OFF_S)
-    if run.pump_on or run.flame_on:
+    if run.pump_on_at is not None or (run.burner_on_at is not None and run.out_at is None):
         return False
     burner_out = run.out_at is None or _passed(run.out_at, now, OVERRUN_UNKNOWN_S)
     return burner_out and _passed(run.stopped_at, now, OVERRUN_UNKNOWN_S)
@@ -296,7 +307,7 @@ class ClosingAsked:
 
     valve: str
     value: float
-    regulation: bool = True
+    regulation: bool
     shut_at: float = 0.0
     least: float | None = None
     greatest: float | None = None
@@ -354,11 +365,14 @@ def _position(value: object, greatest: object) -> float | None:
 
 def tolerance(step: object, greatest: object) -> float:
     """R38: how far from the noted value still counts as it, in the entity's units: the larger of
-    its step and ``TOLERANCE_PCT`` of its greatest (100 where that is not told or unusable)."""
+    its step and ``TOLERANCE_PCT`` of its greatest (100 where that is not told or unusable). A
+    step above the greatest is no step."""
     own, top = _finite(step), _finite(greatest)
-    if top is None or top <= 0.0:
+    if top is None or not 0.0 < top <= _GREATEST_MAX:
         top = OPEN_PCT
-    return max(own or 0.0, top * TOLERANCE_PCT / 100.0)
+    if own is None or own > top:
+        own = 0.0
+    return max(own, top * TOLERANCE_PCT / 100.0)
 
 
 def may_begin(
@@ -503,14 +517,14 @@ def ended(
     guard_rooms: Sequence[GuardRoom],
     now: float,
     *,
+    guard_now: float,
     relays_on: Iterable[tuple[str, float]] | None = None,
     opening_s: float = 0.0,
     told: Mapping[str, float] | None = None,
-    guard_now: float | None = None,
 ) -> tuple[tuple[str, Cause], ...]:
     """Rule 5: the valves whose hold ends now, each with the cause, the oldest hold first.
     ``guard_rooms``, ``relays_on``, ``opening_s`` and ``told`` as in ``open_sum``; ``guard_now``:
-    now by the guard's clock, which times the relays, where it is another than ``now``'s. Never
+    now by the guard's clock, which times the relays: by another every relay would count 0. Never
     raises."""
     oldest_first = sorted(holds, key=lambda hold: (_finite(hold.held_at) or 0.0, hold.note.valve))
     held = frozenset(hold.note.room_id for hold in holds)
@@ -529,7 +543,7 @@ def ended(
             continue
         others_pct = open_sum(
             guard_rooms,
-            now if guard_now is None else guard_now,
+            guard_now,
             # Behind a mixing valve closed as no room claims its water, no water passes: the
             # guard's count for a start (rule 10 there) is no way for the pump now.
             heating=True,
@@ -629,7 +643,8 @@ def wanted_shut(
     share: object, thresholds: Iterable[object], waited_s: float, cycle_s: object = None
 ) -> bool | None:
     """Rule 8, a note found after a crash: whether VT still wants the valve shut, by the share
-    (0 to 1) it told since the start. ``True``: 0, or under the larger of the room's
+    (0 to 1) it told since the start: the one VT applied, already rounded to whole percent, never
+    the one it asked for. ``True``: 0, or under the larger of the room's
     ``thresholds`` (percent; one that cannot be used is 0); ``False``: VT has opened it, the note
     goes. None told: ``None``, wait; ``True`` once ``waited_s`` is ``SHARE_WAIT_S``, or the room's
     cycle (``cycle_s``) and ``CYCLE_MARGIN_S`` where that is longer, as VT tells the share at each

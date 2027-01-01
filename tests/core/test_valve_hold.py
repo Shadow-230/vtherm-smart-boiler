@@ -58,7 +58,6 @@ from custom_components.vtherm_smart_boiler.core.valve_hold import (
     ValveReads,
     WaterRun,
     announced_s,
-    ended,
     follow_run,
     follow_setpoint,
     highest_setpoint,
@@ -75,6 +74,9 @@ from custom_components.vtherm_smart_boiler.core.valve_hold import (
     wanted_shut,
     write_due,
     written,
+)
+from custom_components.vtherm_smart_boiler.core.valve_hold import (
+    ended as _ended,
 )
 
 MIN = 60.0
@@ -111,6 +113,11 @@ JUNK_NUMBERS: list[Any] = [
 
 
 # --- builders -------------------------------------------------------------------------------------
+
+
+def ended(*args: Any, guard_now: float | None = None, **kw: Any) -> Any:
+    """``ended`` with the guard's clock as the running one, unless a test says otherwise."""
+    return _ended(*args, guard_now=args[4] if guard_now is None else guard_now, **kw)
 
 
 def seen(
@@ -410,9 +417,9 @@ def test_out_at_by_the_relay_where_the_flame_is_not_known() -> None:
     s = Story()
     assert s.at(0, True, relay=True).out_at is None
     assert s.at(10, True, relay=False).out_at == T0 + 10
-    assert s.at(20, True, relay=None).out_at is None  # nothing tells
-    assert s.at(30, True, relay=True, pump=False).out_at is None
-    assert s.at(40, True, pump=True).out_at is None  # the pump never tells it
+    assert s.at(20, True, relay=None).out_at == T0 + 10  # nothing tells: it stays out
+    assert s.at(25, True, pump=True).out_at == T0 + 10  # the pump never tells it
+    assert s.at(30, True, relay=True, pump=False).out_at is None  # it reads on: gone
 
 
 def test_pump_off_since_is_only_while_the_pump_reads_off() -> None:
@@ -474,10 +481,11 @@ def test_a_blinking_pump_does_not_end_the_run_until_it_stays_off() -> None:
     assert s.over(1300)
 
 
-def test_a_pump_stuck_on_never_ends_the_run_by_itself() -> None:
+def test_a_pump_stuck_on_ends_the_run_only_twenty_minutes_after_the_stop() -> None:
     s = Story()
     s.heat(0, 300, flame=True, pump=True)
-    assert s.walk(300, 4000, flame=False, pump=True) is None
+    assert s.walk(300, 1499, flame=False, pump=True) is None
+    assert s.walk(1500, 4000, flame=False, pump=True) == 300 + 1200
 
 
 def test_a_pump_stuck_off_ends_the_run_at_the_latest_a_minute_after_sb_stops() -> None:
@@ -520,7 +528,8 @@ def test_the_flame_going_out_after_sbs_stop_counts_from_then() -> None:
 def test_a_flame_that_reads_on_keeps_the_run_while_the_pump_is_not_known() -> None:
     s = Story()
     s.heat(0, 300, flame=True)
-    assert s.walk(300, 5000, flame=True) is None
+    assert s.walk(300, 1499, flame=True) is None
+    assert s.walk(1500, 5000, flame=True) == 300 + 1200  # and at 20 minutes in any case
 
 
 def test_story_the_relay_path_has_no_flame_and_no_pump() -> None:
@@ -579,11 +588,120 @@ def test_a_run_with_unusable_moments_is_over_never_an_error(junk: Any) -> None:
     assert run_over(run, T0) is True
 
 
-@pytest.mark.parametrize("junk", JUNK_NUMBERS)
-def test_follow_run_with_an_unusable_clock_never_raises(junk: Any) -> None:
+@pytest.mark.parametrize("junk", [math.nan, math.inf, -math.inf])
+def test_follow_run_with_a_clock_that_is_no_finite_number_never_raises(junk: Any) -> None:
     run = follow_run(BURN, seen(False, flame=False, pump=False), junk)
     assert isinstance(run, WaterRun)
     run_over(run, junk)
+
+
+# --- the water's run: signals that hold on, drop out and come back -----------------------------
+
+
+def test_story_the_relay_path_with_the_relay_still_on_after_sbs_stop() -> None:
+    """The relay is the burner's only sign: while it reads on the run goes on past five minutes,
+    and at 20 minutes after the stop it is up in any case."""
+    s = Story()
+    s.heat(0, 600, relay=True)
+    assert s.walk(600, 1799, relay=True) is None
+    assert s.walk(1800, 3000, relay=True) == 600 + 1200
+
+
+def test_story_the_relay_path_with_the_relay_off_later_than_the_stop() -> None:
+    s = Story()
+    s.heat(0, 600, relay=True)
+    assert s.walk(600, 999, relay=True) is None
+    assert s.walk(1000, 3000, relay=False) == 1000 + 300  # five minutes from the relay going off
+
+
+OVERRUN_SIGNALS = [
+    pytest.param({"flame": True}, id="flame"),
+    pytest.param({"flame": False, "pump": True}, id="pump"),
+    pytest.param({"relay": True}, id="relay"),
+]
+
+
+def _overrun_with_a_gap(
+    steady: dict[str, Any], gap_from: float, gap_to: float, until: float
+) -> float | None:
+    """Stop at 300 with the ``steady`` signals still reading on; every signal unknown from
+    ``gap_from`` to ``gap_to``; the first second the run is over, or ``None``."""
+    s = Story()
+    s.heat(0, 300, flame=True, pump=True, relay=True)
+
+    def signals(t: float) -> dict[str, Any]:
+        return {} if gap_from <= t < gap_to else steady
+
+    return s.walk(300, until, signals=signals)
+
+
+@pytest.mark.parametrize("steady", OVERRUN_SIGNALS)
+@pytest.mark.parametrize("gap_s", [10.0, 20.0, 60.0])
+def test_a_signal_unknown_for_a_step_or_two_in_a_long_overrun_does_not_end_the_run(
+    steady: dict[str, Any], gap_s: float
+) -> None:
+    # the stop at 300; five minutes are up at 600; the gap begins just before
+    assert _overrun_with_a_gap(steady, 560.0, 560.0 + gap_s, 1499) is None
+
+
+@pytest.mark.parametrize("steady", OVERRUN_SIGNALS)
+@pytest.mark.parametrize("gap_s", [70.0, 140.0, 600.0])
+def test_a_signal_unknown_for_longer_than_a_minute_ends_the_run_where_five_minutes_are_up(
+    steady: dict[str, Any], gap_s: float
+) -> None:
+    """Last read on at 559: a minute later (620) it counts as off, and 300 s have passed since
+    the stop at 300."""
+    assert _overrun_with_a_gap(steady, 560.0, 560.0 + gap_s, 1499) == 620
+
+
+@pytest.mark.parametrize("steady", OVERRUN_SIGNALS)
+def test_a_gap_before_the_five_minutes_are_up_ends_nothing_before_them(
+    steady: dict[str, Any],
+) -> None:
+    first = _overrun_with_a_gap(steady, 310.0, 1499.0, 1499)
+    assert first is not None
+    assert first >= 600
+
+
+def test_story_flame_out_at_minute_four_one_missing_reading_at_minute_six_is_over_at_nine() -> None:
+    s = Story()
+    s.heat(0, 240, flame=True)  # SB heats for four minutes; pump not known
+
+    def signals(t: float) -> dict[str, Any]:
+        return {} if t == 360.0 else {"flame": False}
+
+    assert s.walk(240, 3000, signals=signals) == 9 * 60
+
+
+def test_story_a_pump_stuck_on_and_heating_again_hours_later_with_the_burner_off() -> None:
+    s = Story()
+    s.heat(0, 300, flame=True, pump=True)
+    assert s.walk(300, 4000, flame=False, pump=True) == 300 + 1200  # twenty minutes: over
+    assert begin(h=house(run=s.run), now=T0 + 1500) is Cause.NO_RUN
+    # hours later SB heats again, the pump still reading on, the burner known off
+    for t in range(10_000, 10_300, 10):
+        s.at(t, True, flame=False, pump=True)
+        assert not s.run.burned
+        assert begin(h=house(run=s.run), now=T0 + t) is Cause.NO_RUN
+    # the burner seen on: a burn for the rooms, and a hold may begin
+    s.at(10_300, True, flame=True, pump=True)
+    assert s.run.burned
+    assert begin(h=house(run=s.run), now=T0 + 10_300) is None
+
+
+def test_story_sb_heats_again_and_stops_without_a_burn_so_no_hold_follows() -> None:
+    s = Story()
+    s.heat(0, 300, flame=True, pump=True)
+    s.walk(300, 4000, flame=False, pump=True)
+    for t in range(10_000, 10_200, 10):
+        s.at(t, True, flame=False, pump=True)
+    s.at(10_200, False, flame=False, pump=True)
+    assert not s.run.burned
+    assert s.over(10_200)
+    assert begin(h=house(run=s.run), now=T0 + 10_200) is Cause.NO_RUN
+    assert judge_ended([hold(until=T0 + 1e9)], house(run=s.run), now=T0 + 10_200) == (
+        ("number.va", Cause.PUMP_STOPPED),
+    )
 
 
 # --- announced_s ----------------------------------------------------------------------------------
@@ -1090,6 +1208,48 @@ def test_an_unusable_step_counts_zero_and_an_unusable_greatest_counts_a_hundred(
     assert tolerance(5, junk) == pytest.approx(5.0)
     assert tolerance(1, junk) == pytest.approx(2.0)
     assert tolerance(junk, junk) == pytest.approx(2.0)
+
+
+@pytest.mark.parametrize(
+    ("step", "greatest", "expected"),
+    [
+        (1, 10_000, 200.0),  # the largest greatest that counts
+        (1, 10_000.1, 2.0),  # above it: as not told
+        (1, 1e308, 2.0),
+        (5, 1e308, 5.0),
+        (1, 100_000, 2.0),
+        (150, 100, 2.0),  # a step above the greatest is no step
+        (1e308, 100, 2.0),
+        (5, 3, 0.06),  # no step; 2 % of a greatest of 3
+        (3, 3, 3.0),  # a step equal to the greatest is one
+        (1e308, 1e308, 2.0),
+    ],
+)
+def test_the_tolerance_of_a_huge_greatest_or_a_step_above_it(
+    step: float, greatest: float, expected: float
+) -> None:
+    got = tolerance(step, greatest)
+    assert math.isfinite(got)
+    assert got == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("greatest", [10_000.1, 1e308, 1e300])
+@pytest.mark.parametrize("step", [None, 1, 1e308])
+def test_no_open_valve_ever_reads_closed_by_a_huge_greatest_or_step(
+    greatest: float, step: float | None
+) -> None:
+    n = note(closed=0.0, stood_at=50.0)
+    for opening in (30.0, 50.0, 100.0, 5.0):
+        assert judge(n, opening, step=step, greatest=greatest) is not ValveReads.CLOSED
+    assert judge(n, 60.0, step=step, greatest=greatest) is ValveReads.WIDER
+    assert begin(ask(value=0.0, step=step, greatest=greatest, reading=50.0)) is None
+
+
+def test_no_open_valve_reads_closed_by_a_step_above_the_greatest() -> None:
+    n = note(closed=0.0, stood_at=50.0)
+    assert judge(n, 30.0, step=1e6, greatest=100.0) is ValveReads.OTHER
+    assert judge(n, 50.0, step=150.0, greatest=100.0) is ValveReads.OTHER
+    assert begin(ask(value=0.0, step=150.0, greatest=100.0, reading=50.0)) is None
 
 
 # --- may_begin: the others ----------------------------------------------------------------------
@@ -2525,8 +2685,8 @@ def test_no_function_raises_for_any_mixture_of_wrong_types_and_none_of_it_puts_a
         assert highest_setpoint(trail, T0) in (None, *[s for s, _ in trail])
 
         # --- tolerance, judge, the writings ---
-        # (a greatest of 1e308 gives an infinite tolerance: reported, so only NaN is refused here)
         tol = tolerance(_pick(rnd, 1.0), _pick(rnd, 100.0))
+        assert math.isfinite(tol)
         assert tol >= 0.0
         opening = _pick(rnd, _numbers(rnd), 0.4)
         read = judge(
