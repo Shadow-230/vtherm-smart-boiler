@@ -10,6 +10,8 @@ or a reload starts afresh (nothing is stored). Every test asserts what is writte
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from custom_components.vtherm_smart_boiler.core.controller import (
@@ -203,3 +205,32 @@ def test_a_new_session_with_the_guard_off_keeps_a_state_that_holds_nothing() -> 
     assert fresh.control.guard.status is GuardStatus.OFF
     fresh, out = loop_step(fresh, inputs(80.0, 0.0), None, off_config)
     assert heats(out)
+
+
+def test_a_new_session_keeps_that_a_marked_room_is_near_freezing() -> None:
+    """W66, S4: what is known of a room too small to heat alone is a fact about the room. Read at
+    3 °C, its thermometer silent while control is switched off and on: it heats alone at once, where
+    a restart, which knows nothing of it, keeps it waiting."""
+    guard = ValveGuardConfig(small_rooms=("z",))
+    config = replace(CONFIG, control=replace(CONFIG.control, valve_guard=guard))
+
+    def alone(t: float, temperature: float | None) -> ControlInputs:
+        zones = (
+            ZoneState("z", temperature, 21.0, True, reported_at=t, valve_open=0.6),
+            ZoneState("other", 20.0, 18.0, True, reported_at=t, valve_open=0.0),
+        )
+        openings = (
+            GuardRoom("z", (Opening("z-v", percent=60.0),)),
+            GuardRoom("other", (Opening("other-v", percent=0.0),)),
+        )
+        return inputs(t, None, zones=zones, openings=openings)
+
+    state, out = loop_step(LoopState(), alone(0.0, 3.0), None, config)
+    assert heats(out)
+    fresh = new_session(state, 10.0)
+    assert fresh.control.small_frost == state.control.small_frost
+    fresh, out = loop_step(fresh, alone(20.0, None), None, config)
+    assert heats(out)
+    _restarted, out = loop_step(LoopState(), alone(20.0, None), None, config)
+    assert held_off(out)
+    assert Reason.SMALL_ROOMS_WAIT in out.decision.reasons

@@ -175,6 +175,7 @@ def test_the_fixed_numbers_and_names() -> None:
         "OPENING": "opening",
         "HELD": "held",
         "LOCKED": "locked",
+        "SMALL_ROOMS": "small_rooms",  # W66
     }
     assert {w.name: w.value for w in RoomWay} == {
         "OPEN": "open",
@@ -209,9 +210,10 @@ def test_the_defaults_are_valid_and_the_state_starts_off() -> None:
         (GuardStatus.OPENING, True),
         (GuardStatus.HELD, True),
         (GuardStatus.LOCKED, True),
+        (GuardStatus.SMALL_ROOMS, True),
     ],
 )
-def test_holding_is_opening_held_or_locked(status: GuardStatus, holding: bool) -> None:
+def test_holding_is_opening_held_locked_or_small_rooms(status: GuardStatus, holding: bool) -> None:
     assert GuardState(status=status).holding is holding
 
 
@@ -1864,7 +1866,8 @@ def test_relays_with_a_ten_minute_wait_add_no_starts_over_a_day(seed: int, cycle
 def test_heat_is_off_while_any_hold_status_and_on_only_as_free() -> None:
     """The caller's rule, in one place: ``holding`` is exactly "no heat for the rooms"."""
     for status in GuardStatus:
-        assert GuardState(status=status).holding is (status in (OPENING, HELD, LOCKED))
+        held = status in (OPENING, HELD, LOCKED, GuardStatus.SMALL_ROOMS)
+        assert GuardState(status=status).holding is held
 
 
 # --- W9.2: ``open_sum``, the guard's count without the guard's state ----------------------------
