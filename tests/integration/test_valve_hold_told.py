@@ -392,6 +392,124 @@ async def test_a_held_valve_gone_from_home_assistant_is_counted_and_not_named(ri
     assert "gone" not in json.dumps(found)
 
 
+# --- the rooms tool: whether the plugin holds a valve of the room open ----------------------------
+
+BATH = "climate.fake_bath"
+
+
+async def held_open(rig: Rig) -> dict[str, Any]:
+    """``held_open`` by room, as the rooms tool tells it, through strict JSON."""
+    found = await answer(rig.hass, "rooms")
+    json.dumps(found, allow_nan=False)
+    return {room["entity_id"]: room["held_open"] for room in found["rooms"]}
+
+
+async def both_rooms(rig: Rig) -> None:
+    await assisted(rig)
+    expose(rig.hass, ROOM)
+    expose(rig.hass, BATH)
+
+
+def writer_shows(monkeypatch: pytest.MonkeyPatch, *valves: HeldValve) -> None:
+    monkeypatch.setattr(ValveWriter, "shown", property(lambda _self: HeldShown(valves)))
+
+
+async def test_the_rooms_tool_says_whose_valve_is_held_and_whose_is_not(rig: Rig) -> None:
+    rig.zones.add("bath", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
+    await held(rig)
+    await both_rooms(rig)
+    assert await held_open(rig) == {ROOM: True, BATH: False}
+    assert await vt_asks(rig, 60) is None  # VT opens it again: the valve is VT's own
+    await rig.advance(10)
+    assert await held_open(rig) == {ROOM: False, BATH: False}
+
+
+async def test_the_rooms_tool_says_so_of_a_valve_being_closed_too(rig: Rig) -> None:
+    """It still stands open, though its room does not call."""
+    await closing(rig)
+    await assisted(rig)
+    expose(rig.hass, ROOM)
+    assert await held_open(rig) == {ROOM: True}
+    await rig.advance(NOT_CLOSED_S)  # and where it does not close
+    assert await held_open(rig) == {ROOM: True}
+
+
+@pytest.mark.parametrize("value", [None, False, True])
+async def test_with_nothing_held_the_rooms_tool_says_no(rig: Rig, value: bool | None) -> None:
+    await heats(rig, **({} if value is None else {SWITCH: value}))
+    await assisted(rig)
+    expose(rig.hass, ROOM)
+    assert await held_open(rig) == {ROOM: False}
+
+
+async def test_a_held_valve_of_a_room_not_exposed_is_not_told(rig: Rig) -> None:
+    rig.zones.add("bath", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
+    await held(rig)
+    await assisted(rig)
+    expose(rig.hass, BATH)
+    expose(rig.hass, VALVE)
+    found = await answer(rig.hass, "rooms")
+    assert [room["entity_id"] for room in found["rooms"]] == [BATH]
+    assert found["rooms"][0]["held_open"] is False
+    assert ROOM not in str(found)
+    assert VALVE not in str(found)
+
+
+async def test_a_valve_an_earlier_run_left_is_not_known_neither_yes_nor_no(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Nobody has judged yet whether it still stands open for the pump. Another valve of the same
+    room that is held is known, and so is another room."""
+    rig.zones.add("bath", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
+    await heats(rig, **{SWITCH: True})
+    await both_rooms(rig)
+    left = HeldValve(ROOM, VALVE, "left", 1.8e9)
+    writer_shows(monkeypatch, left)
+    assert await held_open(rig) == {ROOM: None, BATH: False}
+    writer_shows(monkeypatch, left, HeldValve(ROOM, "number.fake_living_valve_1", "held", 1.8e9))
+    assert await held_open(rig) == {ROOM: True, BATH: False}
+    monkeypatch.undo()
+
+
+async def test_a_writer_that_fails_makes_it_not_known_and_leaves_the_rest_of_the_rooms(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Negative: never a "no" nobody can answer for, and the answer stays whole."""
+    await held(rig)
+    await assisted(rig)
+    expose(rig.hass, ROOM)
+    before = (await answer(rig.hass, "rooms"))["rooms"][0]
+
+    def fails(_self: ValveWriter) -> HeldShown:
+        raise RuntimeError("the writer fails")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(ValveWriter, "shown", property(fails))
+        [room] = (await answer(rig.hass, "rooms"))["rooms"]
+    assert room == before | {"held_open": None}
+
+
+async def test_a_held_valve_of_a_room_gone_from_vt_adds_no_room(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Negative (missing, mixed up): a note of a room VT does not know is no room of the answer."""
+    await heats(rig, **{SWITCH: True})
+    await assisted(rig)
+    expose(rig.hass, ROOM)
+    writer_shows(monkeypatch, HeldValve(GONE_ROOM, GONE_VALVE, "held", 1.8e9))
+    assert await held_open(rig) == {ROOM: False}
+    monkeypatch.undo()
+
+
+async def test_the_rooms_tool_describes_it(rig: Rig) -> None:
+    regulated(rig)
+    await running(rig)
+    await assisted(rig)
+    description = tools(rig.hass)[f"{DOMAIN}__rooms"].description or ""
+    assert "held_open" in description
+    assert "null: not known" in description
+
+
 # --- the other tools ------------------------------------------------------------------------------
 
 
