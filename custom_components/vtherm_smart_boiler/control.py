@@ -321,6 +321,7 @@ from .core.mixing import (
     HOT_WATER_TAIL_S,
     SafetyCause,
 )
+from .core.near_freezing import told_near
 from .core.off_hold import DAY, OffHold, due, evidence, follow, hold_in_force
 from .core.outdoor_cutoff import CutoffState
 from .core.probe import day_of
@@ -4698,6 +4699,11 @@ class ControlUnit:
         limit of open valves off."""
         watches = self._session.loop.control.near_freezing
         return tuple(sorted(room for room, watch in watches.items() if watch.near))
+
+    def near_freezing_told(self, now: float) -> dict[str, bool | None]:
+        """W67: each room followed: near freezing or not by a real reading of the last hour;
+        ``None``, not known, without one. Empty with the limit of open valves off."""
+        return told_near(self._session.loop.control.near_freezing, now)
 
     @property
     def limits_lifted_by(self) -> tuple[str, ...]:

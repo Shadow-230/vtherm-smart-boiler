@@ -124,6 +124,7 @@ from .core.valve_guard import shown_sum
 from .core.water import WaterChoice
 from .core.water_source import MAIN_GROUP, WaterSource
 from .core.zone_boiler_demand import DemandNow
+from .core.zone_call import CallAnswer
 from .entity import (
     code_text,
     cutoff_attributes,
@@ -1976,11 +1977,12 @@ class RoomsTool(ReadTool):
         "limits_ignored_near_freezing (true unless the user listed it as a room that keeps the "
         "limits near freezing; a room that is always cold should); both null where the limit "
         "does not hold heating. near_freezing: the room is below 7 °C, or was and is not yet "
-        "9 °C — null where the plugin does not follow it. can_call_alone: whether the room "
+        "9 °C — null where the plugin does not follow it, and where the room's temperature has "
+        "not been known for an hour: it may be cold. can_call_alone: whether the room "
         "starts Versatile Thermostat's central boiler by itself, as the thresholds tile tells it "
         "(yes; from: from a share of its demand, can_call_alone_from_percent; above; never: it "
-        "waits for other rooms; unknown; null: Zone Boiler Demand decides, or the thresholds are "
-        "not picked). Use "
+        "waits for other rooms; only_with_others: the user marked it as too small to heat alone; "
+        "unknown; null: Zone Boiler Demand decides, or the thresholds are not picked). Use "
         "it for 'which room keeps the boiler on?'. Temperatures in temperature_unit."
     )
 
@@ -2027,9 +2029,8 @@ class RoomsTool(ReadTool):
                         if limits is not None and counted
                         else None
                     ),
-                    "near_freezing": (entity_id in near if near is not None and counted else None),
-                    "can_call_alone": None if call is None else call["answer"],
-                    "can_call_alone_from_percent": None if call is None else call["from_percent"],
+                    "near_freezing": near.get(entity_id) if counted else None,
+                    **_called_alone(call),
                 }
             )
         return {"temperature_unit": ask.system, "rooms": rooms}
@@ -2057,13 +2058,29 @@ def _room_limits(ask: Ask) -> _RoomLimits | None:
     return _RoomLimits(frozenset(guard.small_rooms), frozenset(guard.frost_kept))
 
 
-def _near_freezing(ask: Ask) -> frozenset[str] | None:
-    """W67: the rooms near freezing now; ``None`` where control is not set up or the limit does not
-    hold heating: none is followed then."""
+def _near_freezing(ask: Ask) -> dict[str, bool | None]:
+    """W67: whether each room is near freezing now, ``None`` without a real reading of the last
+    hour; empty where control is not set up or the limit does not hold heating: none is followed
+    then."""
     control = ask.coordinator.control
     if control is None or _room_limits(ask) is None:
-        return None
-    return frozenset(control.near_freezing)
+        return {}
+    return control.near_freezing_told(dt_util.utcnow().timestamp())
+
+
+# W66: the room is marked, so the mark answers in place of the thresholds.
+ONLY_WITH_OTHERS = "only_with_others"
+
+
+def _called_alone(call: Mapping[str, Any] | None) -> dict[str, Any]:
+    """One room's answer of ``_calls_alone`` as the thresholds tile shows it: a room the user
+    marked as too small to heat alone only with others, whatever share of its demand VT would call
+    from."""
+    if call is None:
+        return {"can_call_alone": None, "can_call_alone_from_percent": None}
+    if call["marked"] and call["answer"] != CallAnswer.UNKNOWN.value:
+        return {"can_call_alone": ONLY_WITH_OTHERS, "can_call_alone_from_percent": None}
+    return {"can_call_alone": call["answer"], "can_call_alone_from_percent": call["from_percent"]}
 
 
 def _calls_alone(ask: Ask) -> dict[str, Mapping[str, Any]] | None:

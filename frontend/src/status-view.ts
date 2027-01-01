@@ -601,12 +601,15 @@ export class SmartBoilerStatus extends LitElement {
     // W66: with rooms too small to heat alone no sum, start or stop is told: "together 0 %" beside
     // an open relay would puzzle.
     const figures = guard.reason !== "small_rooms_wait" && lifted == null;
+    // W67: a cold room's relay that is still opening: the limits are ignored, and heating starts
+    // within minutes, so "would not start now" beside it would only contradict.
+    const opening = lifted != null && !otherHold && guard.mayStart === false;
     const facts = [
       figures && guard.sum != null ? this.t("checks.valves_sum", { value: percent(guard.sum) }) : "",
       figures ? this.t("checks.valves_start", { value: percent(guard.start) }) : "",
       figures && guard.stop != null ? this.t("checks.valves_stop", { value: percent(guard.stop) }) : "",
       guard.notKnown == null || unread ? "" : this.t("checks.valves_not_read", { count: percent(guard.notKnown) }),
-      guard.mayStart == null ? "" : this.t(guard.mayStart ? "checks.valves_would_start" : "checks.valves_would_not_start"),
+      guard.mayStart == null || opening ? "" : this.t(guard.mayStart ? "checks.valves_would_start" : "checks.valves_would_not_start"),
     ].filter(Boolean);
     return html`<section class="card" data-card="valves">
       <div class="head"><h3>${this.t("checks.valves_title")}</h3></div>
