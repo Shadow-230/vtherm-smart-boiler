@@ -796,7 +796,9 @@ def test_nothing_restored_and_openings_not_read_yet_is_no_start(config) -> None:
         (False, True, False, True),  # SB is the decider: VT's last answer was "call"
         (False, False, True, False),  # ... and "do not call", though a room calls
         (True, False, True, False),  # a helper on and the answer "no": the answer wins
-        (None, True, True, True),  # the helper unknown, the answer known
+        # The helper cannot be read: that alone keeps heating off (decision 3) and is what the user
+        # must mend, so it is named and not the valves.
+        (None, True, True, False),
     ],
 )
 def test_a_too_closed_hold_is_named_only_where_vt_would_call(

@@ -216,7 +216,8 @@ def test_a_longer_time_in_a_burn_stops_it_only_after_the_wait(config) -> None:
     assert heats(by_time[180.0])
     assert heats(by_time[250.0])
     assert off(by_time[260.0])
-    assert by_time[260.0].guard.status is GuardStatus.HELD
+    # A relay on that would reach X once open: an opening time, no lack of open valves (rule 7).
+    assert by_time[260.0].guard.status is GuardStatus.OPENING
     _state, decisions = run([*steps, *longer], config)  # W 2 minutes: the relay counts again at 300
     assert all(heats(d) for d in decisions[18:])
 

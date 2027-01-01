@@ -434,21 +434,15 @@ def test_a_relay_whose_time_on_is_no_usable_time_counts_from_the_step_that_saw_i
     config, since
 ) -> None:
     """Wrong input: a relay's last change NaN, infinite, far before or after now, or missing. A
-    time later than now counts from now (rule 11) and one that is missing is seen on from the
-    first step: T of 3 minutes from the first step. One far before now has long been open.
-    Nothing crashes, whatever the value, and nothing heats before T but a relay long on."""
+    relay found on counts from the step that first saw it (R6), however long ago it says it was
+    switched on: T of 3 minutes from the first step. Nothing crashes, and nothing heats before."""
     boiler = (guard_room("z", relay("z-r", True, since)),)
     steps = [
         step(float(t), openings=boiler, zones=(relay_zone(float(t)),)) for t in range(0, 200, 10)
     ]
     _state, decisions = run(steps, config)
     first = next(s.now for s, d in zip(steps, decisions, strict=True) if heats(d))
-    if since == -1e12:
-        assert first == 0.0
-    elif since is None or since == 1e12:
-        assert first == 180.0
-    else:
-        assert first in (0.0, 180.0)  # NaN, inf: not told which; the safer is T from now
+    assert first == 180.0
 
 
 @PATHS

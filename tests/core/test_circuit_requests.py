@@ -232,8 +232,13 @@ def test_a_way_not_told_ignores_what_the_readings_say() -> None:
         assert found == CircuitsPassing(("tank",), ()), way
 
 
+def kind_of(value: object) -> str:
+    """A name the same in every test worker: an object's own text holds its address."""
+    return type(value).__name__
+
+
 @pytest.mark.parametrize(
-    "way", ["open", "on", "closed", 1, 0, 1.0, float("nan"), object()], ids=repr
+    "way", ["open", "on", "closed", 1, 0, 1.0, float("nan"), object()], ids=kind_of
 )
 def test_a_way_reading_of_a_wrong_kind_never_passes(way) -> None:
     """Only a True opens the guard: text, a number or NaN from a wrong reader never does."""
@@ -241,7 +246,7 @@ def test_a_way_reading_of_a_wrong_kind_never_passes(way) -> None:
     assert found.passing == ()
 
 
-@pytest.mark.parametrize("request_", ["on", 1, float("nan"), object()], ids=repr)
+@pytest.mark.parametrize("request_", ["on", 1, float("nan"), object()], ids=kind_of)
 def test_a_request_of_a_wrong_kind_never_passes(request_) -> None:
     for circuit in (TANK, TANK_WAY):
         found = circuits_passing((circuit,), {"tank": request_}, {"tank": True})

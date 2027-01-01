@@ -865,8 +865,8 @@ def test_heat_sends_the_hour_away_and_it_starts_anew_after_it() -> None:
     h.walk(0.0, 59 * MIN - 30.0, wr())
     assert h.step(59 * MIN, wr(), heating=True) == ()  # a burn
     assert h.step(59 * MIN + 30.0, wr()) == ()
-    assert h.walk(59 * MIN + 60.0, LONG_HOLD_S + 30.0, wr()) == ()  # an hour not yet
     new_end = 59 * MIN + 30.0 + LONG_HOLD_S
+    assert h.walk(59 * MIN + 60.0, new_end - 30.0, wr()) == ()  # an hour not yet
     assert h.step(new_end - 1.0, wr()) == ()
     assert h.step(new_end, wr()) == ("a",)
 

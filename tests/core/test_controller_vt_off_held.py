@@ -650,7 +650,9 @@ def test_the_outdoor_cutoff_holding_ends_the_hold_without_the_hold_reason() -> N
     assert HELD in said(held)  # no cut-off yet: the hold, as ever
     state, [after] = run([lit(30.0, vt_heat=False, **warm)], cut, state)
     assert HELD not in said(after)
-    assert NO_DEMAND in said(after)
+    # W61 (R18): a room calls, so VT would: the cut-off is what holds its heat back.
+    assert NO_DEMAND not in said(after)
+    assert Reason.OUTDOOR_CUTOFF in after.reasons
     assert after.mode is ControlMode.IDLE
     assert writes_no_on(after)
     assert state.vt_off_held is False

@@ -230,11 +230,11 @@ def test_holding_with_rooms_calling_while_vts_helper_is_off_names_the_cutoff_r18
         assert state.cutoff.status == "holding"
 
 
-def test_holding_while_vt_waits_its_delay_names_the_cutoff_beside_the_delay() -> None:
-    """VT's helper off and ``vt_delay``, rooms calling: off, ``activation_delay`` as today, and —
-    W61 R18 — ``outdoor_cutoff`` beside it, since VT would call; VT's helper then on:
-    ``outdoor_cutoff``, the delay gone, still off. With the option off: today's reasons exactly
-    (the helper on heats).
+def test_holding_while_vt_waits_its_delay_names_the_cutoff_not_the_delay() -> None:
+    """VT's helper off and ``vt_delay``, rooms calling: off, and — W61 R18 — ``outdoor_cutoff``, as
+    VT would call, in place of ``activation_delay``: no heat would come once the wait is over. VT's
+    helper then on: ``outdoor_cutoff`` still, still off. With the option off: today's reasons
+    exactly (the helper on heats).
 
     Brought along for W61: this test pinned "no ``outdoor_cutoff`` while VT waits". With
     ``vt_would_call`` False the reasons are the old ones."""
@@ -243,7 +243,7 @@ def test_holding_while_vt_waits_its_delay_names_the_cutoff_beside_the_delay() ->
     _state, decisions = run([*waiting, on])
     for d in decisions[:3]:
         assert off(d)
-        assert Reason.ACTIVATION_DELAY in d.reasons
+        assert Reason.ACTIVATION_DELAY not in d.reasons
         assert Reason.OUTDOOR_CUTOFF in d.reasons
     assert off(decisions[3])
     assert Reason.OUTDOOR_CUTOFF in decisions[3].reasons
