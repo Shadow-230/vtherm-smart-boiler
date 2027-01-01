@@ -211,10 +211,11 @@ class GuardState:
 
     @property
     def told_pct(self) -> float | None:
-        """The sum a user is shown; control acts on ``sum_pct``. Where the valves are too closed
-        with the marks or without (W66), the sum with no mark: else an open valve of a marked room
-        would stand beside "0 %"."""
-        if self.status is GuardStatus.HELD and self.all_pct is not None:
+        """The sum a user is shown; control acts on ``sum_pct``. Where the valves are too closed,
+        or an opening cannot be read, with the marks or without (W66), the sum with no mark: else
+        an open valve of a marked room would stand beside "0 %"."""
+        too_little = self.status in (GuardStatus.HELD, GuardStatus.LOCKED)
+        if too_little and self.all_pct is not None:
             return self.all_pct
         return self.sum_pct
 
