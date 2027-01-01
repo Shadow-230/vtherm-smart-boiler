@@ -837,11 +837,13 @@ class VtFollowed:
 class WithoutPause:
     """W4: a step in the least pause as it would be told without one, for the history: whether the
     pause ``began`` at it (the step turned heating off), whether the guard or the cut-off
-    ``held`` at it, and whether heat was ``wanted`` that they kept back."""
+    ``held`` at it, and whether heat was ``wanted`` that they kept back. ``circuit``: a circuit of
+    other automation asks that would be heated, on top of the cut-off too, which then holds not."""
 
     began: bool
     held: bool
     wanted: bool
+    circuit: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -1178,7 +1180,12 @@ def decide(
         plain = replace(calls, pausing=False, pause_told=False)
         else_held, _may_start = _told_of_holds(state, decision, plain, recognition)
         began = asked_heat  # a pause never runs while heat is asked for, so it began here
-        without_pause = WithoutPause(began, else_held is not None, _heat_wanted(plain))
+        limited = calls.guard in GUARD_STOPS
+        if began and limited:
+            held = else_held  # told for this one step: a history read back knows what ended it
+        circuit = calls.passing or (calls.circuits and calls.guard not in _GUARD_REASON)
+        holds = else_held is not None and (limited or not circuit)
+        without_pause = WithoutPause(began, holds, _heat_wanted(plain), circuit)
     return state, replace(
         decision,
         link_lost=link.lost,

@@ -5003,17 +5003,18 @@ def _hold_of(status: ControlStatus) -> HoldKind | None:
     """W61: what the plugin held back at this control step, as the history keeps it: nothing with
     control off, handed back, beside another controller or under the boiler's own fault
     (``may_start``, ``held``); ``None``, not known, where "Heating held" is not. The least pause
-    after heating (W4) to its end, also once "Heating held" no longer shows it — but for two kinds
+    after heating (W4) to its end, also once "Heating held" no longer shows it — but for three kinds
     of steps, told as without the pause (``ControlStatus.without_pause``): the one that ended the
     burn, whose hold, the limit's say, is what ended it — with none ``IDLE`` where nobody wants
-    heat, else ``NONE`` —, and any while the outdoor cut-off holds, whose rules stand there."""
+    heat, else ``NONE`` —, any while the outdoor cut-off holds, whose rules stand there, and any at
+    which the limit keeps wanted heat back as well."""
     acts = status.may_start is not None and status.mode is not ControlMode.BOILER_FAULT
     opening = acts and status.guard is not None and status.guard.status is GuardStatus.OPENING
     pausing = acts and status.pause_until is not None
     held = status.held is not None if status.held_known else None
     wanted = status.heat_wanted is True
     plain = status.without_pause if pausing and held is not None else None
-    if plain is not None and (plain.began or status.cutoff_holds):
+    if plain is not None and (plain.began or status.cutoff_holds or (plain.held and plain.wanted)):
         kind = hold_kind(plain.held, plain.wanted, opening)
         if kind in KEPT_BACK or status.cutoff_holds:
             return kind

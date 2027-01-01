@@ -395,9 +395,10 @@ class History:
         — by a hold, a relay's opening or the cut-off — after a quiet of ``QUIET_LEAST_S`` or more
         within it: control did not heat (``control_state``) and kept no wanted heat back. Within
         the least pause after heating (W4) after any step of it with nobody wanting heat
-        (``IDLE``), however short: that step proves the call had ended. ``None`` where there was
-        none — a hold as the burn ends only goes on with a call that never ended —, no hold is
-        told, or control's state is not known."""
+        (``IDLE``), however short: that step proves the call had ended — also where the limit held
+        between the two —; and there only heat a room or VT wants (``_called_in_pause``). ``None``
+        where there was none — a hold as the burn ends only goes on with a call that never ended
+        —, no hold is told, or control's state is not known."""
         if not self.holds_told:
             return None
 
@@ -413,17 +414,42 @@ class History:
         inputs += [self.outdoor_cutoff, self.control_state]
         quiet_from: float | None = None
         nobody = False
+        kept_from: float | None = None  # wanted heat kept back since, right after an idle step
         for part in combine(inputs, start, end, told).segments(start, end):
             if part.value in KEPT_BACK:
                 waited = quiet_from is not None and part.start - quiet_from >= QUIET_LEAST_S
-                if waited or (nobody and part.value == HoldKind.PAUSE):
-                    return part.start
+                if nobody:
+                    kept_from = part.start
+                if part.value != HoldKind.PAUSE:
+                    if waited:
+                        return part.start
+                elif waited or kept_from is not None:
+                    since = part.start if kept_from is None else kept_from
+                    called = self._called_in_pause(since, part.end)
+                    if called is not None:
+                        return called
                 quiet_from = None
-            elif part.value is None:
-                quiet_from = None
-            elif quiet_from is None:
-                quiet_from = part.start
+            else:
+                kept_from = None
+                if part.value is None:
+                    quiet_from = None
+                elif quiet_from is None:
+                    quiet_from = part.start
             nobody = part.value == HoldKind.IDLE
+        return None
+
+    def _called_in_pause(self, start: float, end: float) -> float | None:
+        """The first moment of ``[start, end)``, wanted heat kept back in the least pause (W4) from
+        ``start`` on, at which a room or VT wanted it: ``start`` itself unless a circuit run by
+        other automation asked then; else once VT's helper is on, or a room asks that did not just
+        before — one that did had not made VT call. ``None`` where the series tell neither."""
+        if not any(asks.value_at(start) is True for asks in self.circuits_asking.values()):
+            return start
+        before = math.nextafter(start, -math.inf)
+        rooms = [zone for zone in self.zones.values() if not zone.asks_at(before)]
+        for t in sorted({start, *_times_within(self._who_asks(), start, end)}):
+            if self.vt_called.value_at(t) is True or any(zone.asks_at(t) for zone in rooms):
+                return t
         return None
 
     def ended_by_hold(self, start: float, end: float) -> bool:

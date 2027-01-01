@@ -826,13 +826,15 @@ def _holds_by_cutoff(out: LoopOutput) -> bool:
     Not while control is off, handed back, latched or waiting for data, nor while another
     controller has the boiler (nothing written), the recognition period keeps the command held,
     or the boiler's own fault stops it. Not while a circuit run by other automation asks
-    (``circuit_asks``: it heats on top of the cut-off), nor at decision 3's "off" (VT's decision
-    or every zone unknown, nothing asking), which comes before the cut-off. In all those the
-    cut-off only "would hold"."""
+    (``circuit_asks``: it heats on top of the cut-off; in the least pause it waits for that alone,
+    W4), nor at decision 3's "off" (VT's decision or every zone unknown, nothing asking), which
+    comes before the cut-off. In all those the cut-off only "would hold"."""
     decision = out.decision
     command = decision.command
+    without_pause = decision.without_pause
     return (
         decision.cutoff.holding
+        and not (without_pause is not None and without_pause.circuit)
         and not out.hand_back
         and not out.blocked
         and decision.mode in _CUTOFF_ACTS_IN
