@@ -1049,8 +1049,8 @@ async def test_switched_off_no_valve_changes_what_the_boiler_is_written(
     rig: Rig, relay: FakeRelay, path: str, guard: bool | None
 ) -> None:
     """ "All of it off": with the option off, or never stored, the valves shut, lost or not told
-    give the boiler, minute by minute, the writes it gets with them open; no reason, entity,
-    notice or event of the limit's."""
+    give the boiler, minute by minute, the writes it gets with them open; no reason, alarm,
+    notice or event of the limit's, and "Heating held" stays off."""
     valve_room(rig, "living", 60)
     rig.zones.set_helper("on")
     house = await open_house(rig, path, relay, guard=guard)
@@ -1066,7 +1066,8 @@ async def test_switched_off_no_valve_changes_what_the_boiler_is_written(
         assert not any(GUARD_WORDS & set(step.reasons) for step in steps), reading
         assert {step.no_heat for step in steps} == {"off"}, reading
     assert all(part == written[0] for part in written)
-    assert not house.has("heating_held")
+    assert house.held().state == "off"
+    assert house.told("reason") is None
     assert not house.has("alarm_valves_not_known")
     assert house.events == []
     for key in ("valves_not_known", "valve_opening_lost", "rooms_held_long"):
@@ -1121,6 +1122,5 @@ async def test_a_stored_setting_that_cannot_be_used_switches_the_limit_off_and_s
     assert house.control_state().state == "heating"
     assert not GUARD_WORDS & set(house.reasons())
     assert house.issue("valve_guard_invalid") is not None
-    if house.has("heating_held"):
-        assert house.held().state == "off"
+    assert house.held().state == "off"
     assert house.events == []

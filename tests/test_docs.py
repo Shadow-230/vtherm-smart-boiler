@@ -1407,6 +1407,50 @@ def test_the_guide_names_every_entity_and_repair_issue() -> None:
     _assert_known_gaps_are_real(findings, {f"{TRANSLATIONS}/{lang}.json" for lang in LANGUAGES})
 
 
+# The binary sensors whose reasons other plugins read, each with its attribute, in the order of the
+# columns of the guide's table of codes (4.16; the owner, 2027-01-01).
+REASON_SENSORS = (
+    ("heating_held", "reason"),
+    ("boiler_called", "call_reason"),
+    ("no_heat", "reason"),
+)
+# Which of two holds the plugin names (``core/controller.py``, ``_told_of_holds``): a lock and too
+# few open valves never stand together.
+HELD_IN_ORDER = [
+    "least_pause",
+    "valves_not_known",
+    "valves_too_closed",
+    "outdoor_cutoff",
+    "only_held_valves",
+]
+
+
+@pytest.mark.parametrize("lang", LANGUAGES)
+def test_the_guide_lists_every_code_of_why_there_is_no_heat(lang: str) -> None:
+    """The table of codes is an interface for whoever reads them: each code of the three sensors
+    is there, marked under the very sensors that give it, and no other."""
+    texts = json.loads((REPO / f"{TRANSLATIONS}/{lang}.json").read_text(encoding="utf-8"))
+    sensors = texts["entity"]["binary_sensor"]
+    guide = (REPO / f"docs/{lang}/user-guide/user-guide.md").read_text(encoding="utf-8")
+    names = [sensors[key]["name"] for key, _attribute in REASON_SENSORS]
+    found = [table for table in tables(guide) if table.header[2:] == names]
+    assert len(found) == 1
+    listed = [row.cells[0].strip("`") for row in found[0].rows]
+    assert len(listed) == len(set(listed))
+    yes = {"en": "yes", "pl": "tak"}[lang]
+    assert {cell for row in found[0].rows for cell in row.cells[2:]} == {yes, "–"}
+    for column, (key, attribute) in enumerate(REASON_SENSORS, start=2):
+        told = {
+            code
+            for code, row in zip(listed, found[0].rows, strict=True)
+            if row.cells[column] == yes
+        }
+        assert told == set(sensors[key]["state_attributes"][attribute]["state"]), key
+    # "Heating held names the first of them in the table's order".
+    held = [code for code, row in zip(listed, found[0].rows, strict=True) if row.cells[2] == yes]
+    assert held == HELD_IN_ORDER
+
+
 def test_a_variants_note_of_the_guide_gives_the_number_of_repair_issues_it_names() -> None:
     _assert_none(check_guide_variants(REPO))
 

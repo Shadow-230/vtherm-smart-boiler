@@ -27,8 +27,8 @@ are GitHub pre-releases.
   first.
 - **Heating held**: a sensor that is on while the plugin holds heat back, by the outdoor cut-off,
   the limit of open valves or the least pause, or while only valves held open for the pump would
-  call. It works on any VT version where control is set up and one of the first three is on, and with
-  Versatile Thermostat 14 where valves may be held open.
+  call. It is there wherever control is set up, with any VT version, and gives the reason as a fixed
+  code. Any automation or plugin may read it: the user guide lists every code.
 
 ### Changed
 
@@ -51,6 +51,9 @@ are GitHub pre-releases.
   hold of the plugin's own (the outdoor cut-off, the limit of open valves) as the reason while VT
   would call, or a held circuit asks; a lock is always named. Before, the cut-off was named where
   VT's own thresholds would not have called either.
+- **Heat call after an error**: when control fails by an error of its own and hands the boiler back,
+  **Heat call** is unknown, with the reason that the plugin does not control the boiler. Before, it
+  kept what it showed last, "on" too.
 - **Whose water the boiler gives**: the line "Calling now" says it means the rooms on that water.
   Before, it could read as every room that calls.
 - **Mild days not checked**: the boiler diagnosis now says what is missing and, while the house is

@@ -944,8 +944,11 @@ how it is built.
   sensor `heating_held` ("Heating held"; `binary_sensor.py`) is on while `held` is set, off while
   nothing is held, and unavailable while `held_known` is false; only `reason` is recorded beside it,
   the attributes `may_start`, `start_above`, `stop_below`, `openings_sum` and `openings_not_known`
-  are not. It exists where control is set up and the limit, the cut-off or the least pause is on, or a
-  valve may be held open (`ControlUnit.holds_valves`). The control alarm
+  are not. It exists wherever control is set up, off where no hold is switched on. The codes of
+  `HeldReason`, `CallReason` and `NoHeatReason` and the unique IDs `<entry>_heating_held`,
+  `<entry>_boiler_called` and `<entry>_no_heat` are an interface other plugins read: none is renamed;
+  a new one goes into the guide's table (4.16), which `tests/test_docs.py` holds to the code. The
+  control alarm
   `VALVES_NOT_KNOWN` (`alarm_valves_not_known`, attributes `rooms`, `valves`, `circuits`; no
   reaction, no latch) is the lock's, and comes with one repair, `valves_not_known_<entry>`
   (fixable: its button stores `valve_guard: False`, "No, alarm only", in the options, which reloads

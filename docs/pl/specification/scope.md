@@ -1429,9 +1429,12 @@ Jak sterowanie podejmuje decyzje (zasada 12):
     osobne słowa.
   - *Gdzie powrót do samego alarmu nie pomaga:* przy zaworze, który reguluje sam VT. VT nie wzywa dla niego
     ciepła, dopóki nie może go odczytać, cokolwiek robi wtyczka. Zgłoszenie to mówi.
-- **„Grzanie wstrzymane”** (W61): czujnik binarny dla automatyzacji użytkownika i dla innych wtyczek,
-  obecny, gdy włączony jest limit otwartych zaworów, odcięcie zewnętrzne albo najkrótsza przerwa, albo
-  tam, gdzie wtyczka może trzymać zawór otwarty dla pompy (W9, niżej).
+- **„Grzanie wstrzymane”** (W61): czujnik binarny dla każdego, kto chce wiedzieć, dlaczego wtyczka
+  wstrzymuje ciepło: dla automatyzacji użytkownika tak samo jak dla każdej innej wtyczki (właściciel,
+  2027-01-01: jeden ogólny sposób, a nie zrobiony pod Zone Boiler Demand). Jest wszędzie tam, gdzie
+  sterowanie jest ustawione, a wyłączony, gdy żadne wstrzymanie nie jest włączone. Jego kody, tak jak
+  kody **Wezwania do grzania** i **Nie daje ciepła**, to interfejs: żaden nie zmienia nazwy ani
+  znaczenia, mogą dojść nowe. `vtherm_api` nie ma miejsca na powód: VT słyszy tylko „nie”.
   Jest włączony, gdy sama wtyczka nie dałaby pokojom ciepła, gdyby VT wezwał, bez względu na to, czy VT
   teraz woła; w ciepłym domu z zamkniętymi zaworami jest więc zwykle włączony. `reason` to
   `valves_too_closed`, `valves_not_known`, `least_pause`, `outdoor_cutoff` albo `only_held_valves`

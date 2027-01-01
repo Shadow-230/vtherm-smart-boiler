@@ -434,6 +434,58 @@ def test_coded_states_and_attributes_are_translated() -> None:
     assert _values(binary["no_heat"], "reason") == {reason.value for reason in NoHeatReason}
 
 
+def test_every_reason_of_heating_held_is_translated() -> None:
+    """Whoever reads the sensor gets the code; the user sees its text."""
+    from custom_components.vtherm_smart_boiler.core.controller import HeldReason
+
+    held = SOURCE["entity"]["binary_sensor"]["heating_held"]
+    assert _values(held, "reason") == {reason.value for reason in HeldReason}
+
+
+# The codes other plugins and automations read, as the user guide (4.16) gave them on 2027-01-01 and
+# promised they stay. A code is added here with a new reason; none is ever renamed or taken out.
+CODES_PROMISED = {
+    ("heating_held", "reason"): {
+        "least_pause",
+        "only_held_valves",
+        "outdoor_cutoff",
+        "valves_not_known",
+        "valves_too_closed",
+    },
+    ("boiler_called", "call_reason"): {
+        "activation_delay",
+        "below_threshold",
+        "boiler_fault",
+        "least_pause",
+        "no_demand",
+        "not_controlling",
+        "only_held_valves",
+        "outdoor_cutoff",
+        "valves_not_known",
+        "valves_opening",
+        "valves_too_closed",
+        "waiting_data",
+    },
+    ("no_heat", "reason"): {
+        "boiler_fault",
+        "boiler_pause",
+        "handed_back",
+        "hot_water",
+        "least_pause",
+        "outdoor_cutoff",
+        "valves_not_known",
+        "valves_too_closed",
+        "vt_not_calling",
+    },
+}
+
+
+def test_the_codes_others_read_are_never_renamed() -> None:
+    binary = SOURCE["entity"]["binary_sensor"]
+    for (sensor, attribute), codes in CODES_PROMISED.items():
+        assert codes == _values(binary[sensor], attribute), sensor
+
+
 def test_every_icon_belongs_to_an_entity() -> None:
     """An icon under a key no entity has would silently never show."""
     import json

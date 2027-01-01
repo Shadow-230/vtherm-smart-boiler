@@ -194,23 +194,23 @@ async def test_a_room_that_does_not_call_is_told_nothing(
 
 
 @both_paths
-async def test_without_the_option_the_boiler_comes_back_as_it_did_and_there_is_no_sensor(
+async def test_without_the_option_the_boiler_comes_back_as_it_did_and_nothing_is_held(
     rig: Rig, relay: FakeRelay, path: str
 ) -> None:
     """A day without the option is what it was: heat returns within the first steps, nothing is
-    held, and the sensor "Heating held" is not there."""
+    held, and the sensor "Heating held" says so."""
     valve_room(rig, "living", 60)
     rig.zones.set_helper("on")
     house = await open_house(rig, path, relay, guard=None, least_pause=False)
     await house.run(MINUTE)
     assert house.heats()
-    assert not house.has("heating_held")
+    assert house.held().state == "off"
     stopped = await stop(house, rig)
     call_again(rig)
     began = await first_heat(house, rig, 2 * MINUTE)
     assert began is not None
     assert began - stopped < 60
-    assert not house.has("heating_held")
+    assert house.held().state == "off"
     assert PAUSE not in house.reasons()
 
 

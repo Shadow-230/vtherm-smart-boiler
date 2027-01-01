@@ -1008,8 +1008,9 @@ water has a way.
 #### The sensor Heating held
 
 With control set up, the binary sensor **Heating held** (`binary_sensor.boiler_heating_held` for an
-entry named "Boiler") shows whether the plugin itself keeps heat back. It is there while the limit,
-the outdoor cut-off, the least pause or **Keep the last valves open until the pump stops** is on.
+entry named "Boiler") shows whether the plugin itself keeps heat back. It is there wherever control is
+set up, also while no option that holds heat back is on: it is then off. Any automation or plugin may
+read it ([4.16](#416-why-there-is-no-heat-for-automations-and-other-plugins)).
 
 - **On:** were VT to call now, no heat would come, because the plugin holds it back: the least
   pause, too few valves open, a valve that cannot be read, or the outdoor cut-off. Also where only
@@ -1068,7 +1069,7 @@ pause it says "no" until one of VT's activation delays before the pause ends.
 - **Another plugin holds the place:** the same; the plugin holds the boiler and does not tell VT.
   The diagnostics file says who tells VT.
 - **VT before 14** asks no plugin, so it is told nothing, and the limit is not offered there. The
-  sensor **Heating held** is there with such a VT too, where the outdoor cut-off is on.
+  sensor **Heating held** is there with such a VT too.
 
 #### The least pause after heating
 
@@ -3723,6 +3724,107 @@ it is heated, the temperatures, room names. Expose the plugin's entities only if
 **VT's own assistant.** Versatile Thermostat's own AI assistant accepts a fixed list of VT's tool
 names, so it does not use the plugin's tools yet.
 
+### 4.16 Why there is no heat, for automations and other plugins
+
+Three binary sensors say why no heat comes. Each gives the reason as a fixed code in an attribute.
+Anyone may read them: an automation, a dashboard, another plugin, a program outside Home Assistant.
+None of them is made for one plugin. They are there wherever control is set up, with any version of
+Versatile Thermostat.
+
+| Sensor | On | Off | The code is in |
+|---|---|---|---|
+| **Heating held** | the plugin itself holds heat back: were VT to call now, none would come | the plugin holds nothing back; that alone is no promise of heat | `reason`, while on |
+| **Heat call** | the plugin calls the boiler for heat | it does not call it | `call_reason`, while not on |
+| **Gives no heat** | a room calls for heat and the boiler gives none | heat comes, no room calls, or a start is under way: VT's activation delay, or a valve that is opening | `reason`, while on |
+
+**Which one to read:**
+
+- Whether the plugin holds heat back, and why: **Heating held**. It does not ask whether anyone calls.
+- Whether a call for heat would bring heat now: the attribute `may_start` of **Heating held**. Only `true`
+  means yes.
+- Why the boiler is not heating: **Heat call**.
+- When to stop something because the rooms get no heat, such as a controller that learns: **Gives no
+  heat**.
+
+**The codes:**
+
+| Code | What it means | Heating held | Heat call | Gives no heat |
+|---|---|---|---|---|
+| `least_pause` | the least pause after heating is not over | yes | yes | yes |
+| `valves_not_known` | a valve cannot be read: heating is locked | yes | yes | yes |
+| `valves_too_closed` | too few valves are open | yes | yes | yes |
+| `valves_opening` | a valve is still opening, heat comes soon | – | yes | – |
+| `outdoor_cutoff` | it is warmer outdoors than the cut-off's threshold | yes | yes | yes |
+| `only_held_valves` | only valves held open for the pump would call | yes | yes | – |
+| `no_demand` | nothing calls | – | yes | – |
+| `below_threshold` | rooms call, VT's central boiler does not | – | yes | – |
+| `vt_not_calling` | the same, as **Gives no heat** names it | – | – | yes |
+| `activation_delay` | VT waits its activation delay | – | yes | – |
+| `hot_water` | the boiler heats hot water | – | – | yes |
+| `boiler_fault` | the boiler reports a fault | – | yes | yes |
+| `boiler_pause` | the boiler pauses by itself, its pump stands | – | – | yes |
+| `handed_back` | the plugin cannot vouch for heat: the boiler is handed back, say, or control is blocked | – | – | yes |
+| `not_controlling` | the plugin does not control the boiler now | – | yes | – |
+| `waiting_data` | the plugin cannot tell yet | – | yes | – |
+
+**Rules for whoever reads them:**
+
+- **Look at the state first, then at the code.** On is on, whatever the code.
+- **"Unavailable" and "unknown" mean "not known", never "off".** What each sensor shows while the plugin
+  does not control the boiler, or cannot tell, is in the table below.
+- **The codes are the same in every language and stay the same** from version to version. Home
+  Assistant shows the user a text in their language. A new kind of hold may add a code: treat one you
+  do not know as "no heat, for another reason".
+- **One code at a time.** Where several holds stand at once, **Heating held** names the first of them in
+  the table's order.
+- **The least pause ends early on Heating held:** its code goes one of VT's activation delays before the
+  end, so that VT's wait and the pause end together. With a delay as long as the pause the code never
+  comes. Heat still waits to the end: until then the attribute `may_start` is `false`.
+- **Let the user pick the entity:** its entity ID can be renamed. Its unique ID cannot: the config entry's
+  ID with `_heating_held`, `_boiler_called` or `_no_heat` after it, of the integration
+  `vtherm_smart_boiler`.
+- Nothing has to be registered, and the plugin does not know who reads.
+
+**While the plugin does not control the boiler, or cannot tell:**
+
+| When | Heating held | Heat call | Gives no heat |
+|---|---|---|---|
+| control is switched off | off, `may_start` empty | unknown, `not_controlling` | unavailable |
+| the boiler is handed back, or control is blocked | off, `may_start` empty | unknown, `not_controlling` | on with `handed_back`; off when no room calls |
+| the boiler reports a fault | off, `may_start` is `false` | off, `boiler_fault` | on with `boiler_fault`; off when no room calls |
+| control fails by an error of its own, and the boiler is handed back | unavailable while it fails | unknown, `not_controlling` | on with `handed_back` |
+| the plugin waits for the boiler's data | unavailable | unknown, `waiting_data` | its last value |
+| no room answers, or VT's decision is not known | as usual | unknown, `waiting_data` | on with `handed_back` |
+| after a restart, while the plugin goes on with its last command | as usual | on if that command was to heat, else unknown with `waiting_data` | unavailable until Home Assistant has started |
+| Home Assistant starts, and there is no such command | off, `may_start` empty | unknown, `not_controlling` | unavailable |
+
+Versatile Thermostat itself is told only "no heat", without the reason: its plugin interface has no
+place for one ([What is told to VT](#what-is-told-to-vt)).
+
+**An example.** Tell me when a room that calls has had no heat for an hour and the plugin's own hold is
+the reason at that moment. Put your own entity in place of `binary_sensor.boiler_gives_no_heat`:
+
+```yaml
+automation:
+  - alias: "No heat for an hour, and Smart Boiler holds it back"
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.boiler_gives_no_heat
+        to: "on"
+        for: "01:00:00"
+    conditions:
+      - condition: template
+        value_template: >-
+          {{ state_attr('binary_sensor.boiler_gives_no_heat', 'reason') in
+             ['valves_too_closed', 'valves_not_known', 'outdoor_cutoff'] }}
+    actions:
+      - action: persistent_notification.create
+        data:
+          title: "No heat"
+          message: >-
+            {{ state_attr_translated('binary_sensor.boiler_gives_no_heat', 'reason') }}
+```
+
 <a id="connecting-the-boiler"></a>
 
 ## 5. Connecting the boiler
@@ -4867,7 +4969,7 @@ disabled by default.
 | Curve water now | the water the plugin's curve gives now, at the outdoor temperature the curve uses, held between the lowest and the highest water — with control off too, so you can put it on one chart beside the water your boiler runs on today. Its attributes give the slope, the shift, the bend, the lowest and highest water (no lowest where none is entered), the outdoor temperature used and its source; the ramp and a circuit's need are not in the value. **Drives the boiler** is off while control is off: the value is then a preview only. Unlike **Control flow setpoint**, it is never what the boiler got; not with a relay |
 | Heat call | on while the plugin calls the boiler for heat, off with the reason while it does not; an event fires when it changes |
 | Outdoor cut-off | only with control and the option on: on while control holds central heating off because it is warmer outdoors than the threshold. Its attributes give the status, since when, the threshold, the band, the outdoor value read and its source ([The outdoor cut-off](#the-outdoor-cut-off)) |
-| Heating held | only with control set up and the limit of open valves, the outdoor cut-off, the least pause or **Keep the last valves open until the pump stops** on. On while the plugin itself holds heat back, whether or not VT calls: the least pause, too few valves open, a valve that cannot be read, the outdoor cut-off, or only valves held open for the pump that would call. Off while it holds nothing; unavailable while it does not know. Its attributes: `reason`, `may_start`, `start_above`, `stop_below`, `openings_sum` and `openings_not_known` ([4.3](#the-sensor-heating-held)) |
+| Heating held | on while the plugin itself holds heat back, whether or not VT calls: the least pause, too few valves open, a valve that cannot be read, the outdoor cut-off, or only valves held open for the pump that would call. Off while it holds nothing; unavailable while it does not know. Its attributes: `reason`, `may_start`, `start_above`, `stop_below`, `openings_sum` and `openings_not_known` ([4.3](#the-sensor-heating-held)) |
 | Valve held open | only with control set up, **Keep the last valves open until the pump stops** on and VT 14 or later. On while a room's valve is held open for the boiler's pump, until it reads closed; off once the alarm **A held valve did not close** takes over. Its attributes: `rooms`, `valves`, `zones` and `since`. For SmartPI's **Disturbance entity (optional)** ([4.3](#keep-the-last-valves-open-until-the-pump-stops)) |
 | Gives no heat | on while a room calls for heat and the boiler gives none, with the reason, the boiler's own pauses included with the setting **Count the boiler's own pauses**; unavailable while control is off — for zone algorithms ([Gives no heat](#gives-no-heat)) |
 | Calling for heat | the rooms calling now, which they are, and the circuits they are on |

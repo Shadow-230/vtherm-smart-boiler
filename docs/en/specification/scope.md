@@ -1361,9 +1361,12 @@ How control decides (principle 12):
     always locked. The form names these rooms, and the repair has words of its own for them.
   - *Where going back to the alarm only does not help:* a valve VT itself regulates. VT does not call for it while
     it cannot read it, whatever the plugin does. The repair says so.
-- **"Heating held"** (W61): a binary sensor for the user's automations and for other plugins, there
-  while the limit of open valves, the outdoor cut-off or the least pause is on, or where the plugin may
-  hold a valve open for the pump (W9, below). It is on while the
+- **"Heating held"** (W61): a binary sensor for whoever wants to know why the plugin holds heat back,
+  the user's automations and any other plugin alike (the owner, 2027-01-01: one general way, not one
+  made for Zone Boiler Demand). It is there wherever control is set up, off where no hold is switched
+  on. Its codes, like those of **Heat call** and **Gives no heat**, are an interface: none is renamed or
+  given another meaning, new ones may come. `vtherm_api` has no place for a reason: VT hears only
+  "no". It is on while the
   plugin itself would keep the rooms' heat back were VT to call, whether or not VT calls now; so in a
   warm house with shut valves it is usually on. `reason` is `valves_too_closed`, `valves_not_known`,
   `least_pause`, `outdoor_cutoff` or `only_held_valves` (no room but held ones calls);
