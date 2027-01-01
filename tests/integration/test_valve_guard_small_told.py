@@ -26,7 +26,6 @@ from custom_components.vtherm_smart_boiler.control_config import section_as_migr
 from .small_rooms_support import (
     FROST,
     FROST_OVER,
-    SMALL_FROST,
     SMALL_ROOMS,
     WAIT_REASON,
     climates,
@@ -254,7 +253,9 @@ async def test_where_vts_own_threshold_is_not_reached_vts_reason_is_told(rig: Ri
 async def test_below_seven_degrees_the_bathroom_heats_alone_until_nine(
     rig: Rig, relay: FakeRelay, path: str
 ) -> None:
-    """Warm at first: a room first read between 7 and 9 °C counts as near freezing (S4)."""
+    """The limits are lifted below 7 °C, until 9 °C (W67): a room first read at 7 °C is not near and
+    waits by its mark; below 7 it heats alone, and goes on to 9; then the mark counts again, and a
+    reading of 7.5 °C afterwards does not lift anything."""
     vt = obeying_vt(rig)
     house = await small_house(rig, path, relay)
     house.before_step = vt.tick
@@ -279,10 +280,10 @@ async def test_below_seven_degrees_the_bathroom_heats_alone_until_nine(
 
 
 @both_paths
-async def test_with_the_tick_off_it_waits_however_cold(
+async def test_on_the_list_of_rooms_that_keep_the_limits_it_waits_however_cold(
     rig: Rig, relay: FakeRelay, path: str
 ) -> None:
-    house = await small_house(rig, path, relay, **{SMALL_FROST: False})
+    house = await small_house(rig, path, relay, kept=("bath",))
     asking(rig, "bath", 1.0, current_temperature=3.0, temperature=20.0)
     await house.run(70 * MINUTE, step=20)
     assert not house.lit()
@@ -374,36 +375,30 @@ async def test_a_mark_that_counts_not_for_a_moment_brings_no_repair(
     assert not house.lit()
 
 
-@pytest.mark.parametrize("tick", [True, False])
-async def test_near_freezing_a_marked_room_is_named_after_an_hour_as_any_other(
-    rig: Rig, tick: bool
+@pytest.mark.parametrize("kept", [False, True], ids=["lifting", "kept"])
+async def test_near_freezing_a_marked_room_is_never_named_by_the_long_hold_repair(
+    rig: Rig, kept: bool
 ) -> None:
-    """Its valve at 40 %, held either way: two hours are no warning while the mark counts. Below
-    7 °C it is ignored, so the room is named as any other, an hour after it fell there; with the
-    tick off the mark holds, and no wait is a warning."""
-    valve_room(rig, "bath", 40)
-    house = await small_house(rig, **{SMALL_FROST: tick})
+    """F6, W67: its valve at 60 %, held by its mark alone: two hours are no warning while the mark
+    counts. Below 7 °C the limits are lifted and the room heats — no hold, no repair; on the list of
+    rooms that keep the limits the mark holds, and no wait of a marked room is ever a warning, in
+    frost too."""
+    valve_room(rig, "bath", 60)
+    house = await small_house(rig, kept=("bath",) if kept else ())
     short(rig, "bath")
     await house.run(2 * HOUR, step=30)
     assert house.issue(LONG_ISSUE) is None
     asking(rig, "bath", current_temperature=5.0, temperature=21.0)
-    await house.run(58 * MINUTE, step=20)
+    await house.run(70 * MINUTE, step=20)
     assert house.issue(LONG_ISSUE) is None
-    await house.run(4 * MINUTE)
-    told = house.issue(LONG_ISSUE)
-    if tick:
-        assert told is not None
-        assert told.translation_key == LONG_ISSUE
-        assert "bath" in (told.translation_placeholders or {})["rooms"]
-        # Warm enough again for its mark to count: named no more, within a cycle of its thermostat.
-        asking(rig, "bath", current_temperature=FROST_OVER, temperature=21.0)
-        await house.run(12 * MINUTE)
-        assert house.issue(LONG_ISSUE) is None
-    else:
-        assert told is None
+    assert house.heats() is not kept
+    if kept:
+        assert not house.lit()
+        held_for_it(house)
         await house.run(HOUR, step=120)
         assert house.issue(LONG_ISSUE) is None
-    assert not house.lit()
+    else:
+        assert house.told("limits_lifted_by") == climates(rig, "bath")
 
 
 # --- the sum a user is shown ----------------------------------------------------------------------

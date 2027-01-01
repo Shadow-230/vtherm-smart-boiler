@@ -14,12 +14,15 @@ from .test_control import FakeRelay, Rig
 from .valve_guard_house import House, open_house, relay_room, valve_room
 
 SMALL_ROOMS = "valve_guard_small_rooms"
-SMALL_FROST = "valve_guard_small_frost"
-SMALL_KEYS = (SMALL_ROOMS, SMALL_FROST)
+# W67: the rooms that keep the limits near freezing (stored), and the form's field for them, which
+# is ticked the other way round (the rooms that ignore the limits). The tick W66 had is gone.
+FROST_KEPT = "valve_guard_frost_kept"
+FROST_ROOMS = "valve_guard_frost_rooms"
+SMALL_KEYS = (SMALL_ROOMS, FROST_KEPT)
 WAIT_REASON = "small_rooms_wait"
 NEVER = "valve_guard_small_rooms_never"
 
-# The marked room counts as any other below 7 °C, until it has 9 °C (the owner, 2027-01-01).
+# A room lifts the limits below 7 °C, until it has 9 °C (the owner, 2027-01-01).
 FROST, FROST_OVER = 7.0, 9.0
 
 
@@ -42,12 +45,14 @@ async def small_house(
     *,
     opening: Any = 0,
     marked: Any = ("bath",),
+    kept: tuple[str, ...] = (),
     more: Callable[[], None] | None = None,
     **settings: Any,
 ) -> House:
     """The living room's valve at ``opening``, asking for nothing; the bathroom's relay on and
-    calling. ``marked``: the rooms on the list, or, no tuple, the stored value as it is; ``more``
-    adds rooms before the plugin is set up."""
+    calling. ``marked``: the rooms on the list, or, no tuple, the stored value as it is; ``kept``:
+    the rooms that keep the limits near freezing (W67), as room names, none at first, so every room
+    lifts them; ``more`` adds rooms before the plugin is set up."""
     if "living" not in rig.zones.thermostats or not rig.zones.thermostats["living"].settings.get(
         "underlying_entity_ids"
     ):
@@ -57,7 +62,8 @@ async def small_house(
     if more is not None:
         more()
     stored = climates(rig, *marked) if isinstance(marked, tuple) else marked
-    return await open_house(rig, path, relay, **{SMALL_ROOMS: stored} | settings)
+    keeping = {FROST_KEPT: climates(rig, *kept)} if kept else {}
+    return await open_house(rig, path, relay, **{SMALL_ROOMS: stored} | keeping | settings)
 
 
 async def rename_room(rig: Rig, room: str, new: str) -> None:

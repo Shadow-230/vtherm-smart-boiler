@@ -207,30 +207,33 @@ def test_a_new_session_with_the_guard_off_keeps_a_state_that_holds_nothing() -> 
     assert heats(out)
 
 
-def test_a_new_session_keeps_that_a_marked_room_is_near_freezing() -> None:
-    """W66, S4: what is known of a room too small to heat alone is a fact about the room. Read at
-    3 °C, its thermometer silent while control is switched off and on: it heats alone at once, where
-    a restart, which knows nothing of it, keeps it waiting."""
-    guard = ValveGuardConfig(small_rooms=("z",))
-    config = replace(CONFIG, control=replace(CONFIG.control, valve_guard=guard))
+def test_a_new_session_keeps_that_a_room_is_near_freezing() -> None:
+    """W67, F1: what is known of a room is a fact about the room. Read at 3 °C, its valve at 10 %
+    (W67's F2: a way), its thermometer silent while control is switched off and on: it heats at
+    once, where a restart, which knows nothing of it, keeps it waiting for the sum."""
+    config = replace(CONFIG, control=replace(CONFIG.control, valve_guard=ValveGuardConfig()))
 
-    def alone(t: float, temperature: float | None) -> ControlInputs:
+    def cold(t: float, temperature: float | None) -> ControlInputs:
         zones = (
             ZoneState("z", temperature, 21.0, True, reported_at=t, valve_open=0.6),
             ZoneState("other", 20.0, 18.0, True, reported_at=t, valve_open=0.0),
         )
         openings = (
-            GuardRoom("z", (Opening("z-v", percent=60.0),)),
+            GuardRoom("z", (Opening("z-v", percent=10.0),)),
             GuardRoom("other", (Opening("other-v", percent=0.0),)),
         )
         return inputs(t, None, zones=zones, openings=openings)
 
-    state, out = loop_step(LoopState(), alone(0.0, 3.0), None, config)
+    state, out = loop_step(LoopState(), cold(0.0, 3.0), None, config)
     assert heats(out)
+    assert out.decision.guard.lifted_by == ("z",)
+    assert state.control.near_freezing["z"].near is True
     fresh = new_session(state, 10.0)
-    assert fresh.control.small_frost == state.control.small_frost
-    fresh, out = loop_step(fresh, alone(20.0, None), None, config)
+    assert fresh.control.near_freezing == state.control.near_freezing
+    fresh, out = loop_step(fresh, cold(20.0, None), None, config)
     assert heats(out)
-    _restarted, out = loop_step(LoopState(), alone(20.0, None), None, config)
+    assert out.decision.guard.lifted_by == ("z",)
+    _restarted, out = loop_step(LoopState(), cold(20.0, None), None, config)
     assert held_off(out)
-    assert Reason.SMALL_ROOMS_WAIT in out.decision.reasons
+    assert Reason.VALVES_TOO_CLOSED in out.decision.reasons
+    assert out.decision.guard.lifted_by == ()
