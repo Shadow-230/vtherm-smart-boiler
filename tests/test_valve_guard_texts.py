@@ -32,12 +32,12 @@ PLAN: dict[tuple[str, str], tuple[str, str, str, str]] = {
     ("mode", "valve_guard"): (
         "Start only with enough valves open",
         "The alarm comes when the pump pushes against shut valves. Hold: the boiler heats only with"
-        " the valves open enough. It replaces no bypass. A room that calls alone and opens too"
-        " little, or cannot be read, gets no heat, in frost too.",
+        " the valves open enough. It replaces no bypass. With the hold, a room calling alone that"
+        " opens too little or cannot be read stays cold, in frost too.",
         "Start dopiero przy otwartych zaworach",
-        "Alarm przychodzi, gdy pompa tłoczy w zamknięte zawory. Blokada: kocioł grzeje tylko przy"
-        " dość otwartych zaworach. Nie zastępuje obejścia. Pokój, który woła sam, a otwiera się za"
-        " mało lub nie da się odczytać, nie dostanie ciepła, też w mróz.",
+        "Alarm: gdy pompa tłoczy w zamknięte zawory. Blokada: kocioł grzeje tylko przy dość"
+        " otwartych zaworach. Nie zastępuje obejścia. Z blokadą pokój, który woła sam, a otwiera"
+        " się za mało lub nie da się odczytać, nie dostanie ciepła, też w mróz.",
     ),
     ("mode", "valve_guard_start"): (
         "Start from a sum of",
@@ -103,6 +103,29 @@ NOTE_NO_ALARM = {
     " set under “Heating”, it cannot come.",
     "pl.json": "Alarm potrzebuje sygnału „Pompa pracuje” albo „C.o. aktywne”: dopóki żadnego nie"
     " ustawiono w „Ogrzewaniu”, nie przyjdzie.",
+}
+
+# The other form notes the alarm adds (mode_note): what each says, by language; the rooms' note
+# names them, the others have no placeholder.
+NOTES = {
+    "guard_note_alarm_rooms": {
+        "en.json": "These rooms never tell how far their valves are open. As long as they are in"
+        " the list, the alarm cannot judge, so it does not come: {rooms}.",
+        "pl.json": "Te pokoje nigdy nie mówią, jak bardzo są otwarte ich zawory. Dopóki są na"
+        " liście, alarm nie może ocenić przepływu, więc nie przyjdzie: {rooms}.",
+    },
+    "guard_note_alarm_hot_water": {
+        "en.json": "Your boiler heats hot water too, so the alarm needs the signal “Hot water"
+        " (DHW) active”: as long as it is not set under “Hot water”, it does not come.",
+        "pl.json": "Kocioł grzeje też ciepłą wodę, więc alarm potrzebuje sygnału „Ciepła woda"
+        " użytkowa (c.w.u.) aktywna”: dopóki nie ustawiono go w „Ciepła woda”, nie przyjdzie.",
+    },
+    "guard_note_bypass": {
+        "en.json": "“Bypass or low-loss header” is ticked under “Heating”: such a house needs"
+        " neither this limit nor the alarm, which does not come there.",
+        "pl.json": "W „Ogrzewaniu” zaznaczono „Bypass lub sprzęgło hydrauliczne”: taki dom nie"
+        " potrzebuje ani tego limitu, ani alarmu, który tam nie przyjdzie.",
+    },
 }
 
 NEW_REASONS = {
@@ -196,6 +219,29 @@ def test_the_note_on_a_missing_pump_signal_says_what_it_needs(language: str) -> 
     note = texts(language)["selector"]["mode_note"]["options"]["guard_note_no_alarm"]
     assert note == NOTE_NO_ALARM[language]
     assert not PLACEHOLDER.findall(note)
+
+
+@pytest.mark.parametrize("note", sorted(NOTES))
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_alarms_other_form_notes_are_worded(language: str, note: str) -> None:
+    """The notes that name the rooms that never tell, the missing hot-water signal and the
+    bypass: their exact words, and only the rooms' note has a placeholder (``rooms``)."""
+    found = texts(language)["selector"]["mode_note"]["options"][note]
+    assert found == NOTES[note][language]
+    expected = {"rooms"} if note == "guard_note_alarm_rooms" else set()
+    assert set(PLACEHOLDER.findall(found)) == expected
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_low_flow_reason_of_a_circuit_with_its_own_way_is_worded(language: str) -> None:
+    """The reason ``circuit_own_way`` ("not judged": a circuit with its own way for the water
+    asks) has a text, not empty, in the low-flow alarm's reasons of both languages."""
+    found = texts(language)["entity"]["binary_sensor"]["alarm_low_flow"]
+    expected = {
+        "en.json": "A circuit with its own way for the water asks for heat",
+        "pl.json": "Obieg z własną drogą dla wody prosi o ciepło",
+    }[language]
+    assert found["state_attributes"]["reason"]["state"]["circuit_own_way"] == expected
 
 
 @pytest.mark.parametrize("language", LANGUAGES)

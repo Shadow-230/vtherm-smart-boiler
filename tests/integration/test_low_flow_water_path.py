@@ -600,3 +600,164 @@ async def test_with_a_valve_that_cannot_be_read_the_hold_waits_for_w_and_no_alar
     assert low_flow(rig).active is not True  # not judged: held as it was, never raised
     await watch(rig, 6 * MINUTE)
     assert not house.heats()
+
+
+# --- a circuit run by other automation with its own way for the water --------------------------
+
+
+async def circuit_house(
+    rig: Rig,
+    *,
+    asks: str | None = "on",
+    way: str | None = None,
+    own_way: bool = True,
+    control: bool = False,
+    opening: float = 0.0,
+) -> None:
+    """One room on a valve at ``opening`` (nobody calls through it), the pump running, the burner
+    burning, and a tank run by other automation that asks by its entity (``asks``: its state,
+    ``None``: no state) and is ticked "Has its own way for the water" (``own_way``), its way open
+    read from the entity ``way`` (its state: given as ``way``, ``None``: no entity named)."""
+    from .test_control import FLOOR_ASKS
+    from .valve_guard_house import WAY, with_tank
+
+    rig.flame = True
+    valve_room(rig, "living", opening, asks=False)
+    if asks is None:
+        rig.hass.states.async_remove(FLOOR_ASKS)
+    else:
+        rig.hass.states.async_set(FLOOR_ASKS, asks)
+    more: dict[str, Any] = {"own_way": own_way}
+    if way is not None:
+        rig.hass.states.async_set(WAY, way)
+        more["own_way_entity"] = WAY
+    entry_options = with_pump(rig)
+    entry_options["circuits"] = with_tank(**more)
+    listed = entry_options["circuits"][0]["id"]
+    entry_options["zones"] = [
+        {"entity_id": entity, "circuit": listed} for entity in rig.zones.entities.values()
+    ]
+    await set_up(rig, add_entry(rig, entry_options))
+    if control:
+        await rig.switch(True)
+
+
+both = pytest.mark.parametrize("control", [False, True], ids=["control_off", "control_on"])
+
+
+@both
+@pytest.mark.parametrize("way", [None, "on", "open"], ids=["no_entity", "on", "open"])
+async def test_a_circuit_that_asks_with_its_own_way_open_leaves_shut_rooms_unjudged(
+    rig: Rig, control: bool, way: str | None
+) -> None:
+    """Every room shut, the pump running, the burner burning, and a tank that asks has its own
+    way for the water (no entity to say otherwise, or one that says open): the water has a way,
+    no warning comes however long — not judged, and the reason says why."""
+    await circuit_house(rig, way=way, control=control)
+    await run(rig, 12 * MINUTE)
+    alarm = low_flow(rig)
+    assert alarm.active is not True
+    assert (alarm.active, alarm.reason) == (None, "circuit_own_way")
+
+
+@both
+@pytest.mark.parametrize(
+    ("asks", "way", "own_way"),
+    [
+        ("on", "off", True),  # its way is shut
+        ("on", "closed", True),
+        ("on", "opening", True),  # "opening" is not open yet
+        ("on", "unavailable", True),  # its way cannot be read
+        ("on", "unknown", True),
+        ("off", None, True),  # it does not ask
+        ("off", "on", True),
+        ("unavailable", None, True),  # its request cannot be read
+        ("unknown", None, True),
+        (None, None, True),  # its request entity is gone
+        ("on", None, False),  # it asks but is not ticked
+        ("on", "on", False),  # an entity's open way alone passes nothing
+    ],
+    ids=str,
+)
+async def test_a_circuit_that_does_not_pass_leaves_the_warning_as_before(
+    rig: Rig, control: bool, asks: str | None, way: str | None, own_way: bool
+) -> None:
+    """Its way shut, its way or request unreadable, not asking, or not ticked: judged as before —
+    the warning after 3 minutes of the burner burning, never the circuit's reason."""
+    await circuit_house(rig, asks=asks, way=way, own_way=own_way, control=control)
+    await run(rig, 2.5 * MINUTE)
+    assert low_flow(rig).active is False
+    assert low_flow(rig).reason != "circuit_own_way"
+    await run(rig, MINUTE)
+    assert low_flow(rig).active is True
+
+
+@both
+async def test_a_room_with_an_open_way_settles_it_beside_a_circuit_that_asks(
+    rig: Rig, control: bool
+) -> None:
+    await circuit_house(rig, control=control, opening=60.0)
+    await run(rig, 6 * MINUTE)
+    alarm = low_flow(rig)
+    assert (alarm.active, alarm.reason) == (False, None)
+
+
+@both
+async def test_a_pump_that_stands_still_is_off_beside_a_circuit_that_asks(
+    rig: Rig, control: bool
+) -> None:
+    await circuit_house(rig, control=control)
+    await run(rig, 6 * MINUTE, pump=False)
+    alarm = low_flow(rig)
+    assert alarm.active is False
+    assert alarm.reason != "circuit_own_way"
+
+
+@both
+async def test_a_warning_already_on_is_held_while_the_circuit_asks_and_the_wait_begins_anew(
+    rig: Rig, control: bool
+) -> None:
+    """The warning given at 3 minutes. The tank begins to ask with its way open: held (on, reason
+    ``held``), as with hot water. It stops: the warning is the same stretch's, given and still on
+    (PB-64: a warning once given stays to the end of its stretch, it is never raised afresh)."""
+    from .test_control import FLOOR_ASKS
+
+    await circuit_house(rig, asks="off", control=control)
+    await run(rig, 3.5 * MINUTE)
+    given = low_flow(rig)
+    assert given.active is True
+    rig.hass.states.async_set(FLOOR_ASKS, "on")
+    await run(rig, 2 * MINUTE)
+    held = low_flow(rig)
+    assert (held.active, held.reason) == (True, HELD)
+    rig.hass.states.async_set(FLOOR_ASKS, "off")
+    await run(rig, 2 * MINUTE)
+    after = low_flow(rig)
+    assert (after.active, after.reason) == (True, None)
+    assert after.since == given.since  # the same stretch's warning, not a new one
+
+
+async def test_a_circuit_that_stops_asking_lets_the_warning_come_again(rig: Rig) -> None:
+    from .test_control import FLOOR_ASKS
+
+    await circuit_house(rig)
+    await run(rig, 10 * MINUTE)
+    assert low_flow(rig).reason == "circuit_own_way"
+    rig.hass.states.async_set(FLOOR_ASKS, "off")
+    await run(rig, 2.5 * MINUTE)
+    assert low_flow(rig).active is False
+    await run(rig, MINUTE)
+    assert low_flow(rig).active is True
+
+
+async def test_a_way_that_closes_lets_the_warning_come_again(rig: Rig) -> None:
+    from .valve_guard_house import WAY
+
+    await circuit_house(rig, way="on")
+    await run(rig, 10 * MINUTE)
+    assert low_flow(rig).reason == "circuit_own_way"
+    rig.hass.states.async_set(WAY, "off")
+    await run(rig, 2.5 * MINUTE)
+    assert low_flow(rig).active is False
+    await run(rig, MINUTE)
+    assert low_flow(rig).active is True

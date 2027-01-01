@@ -667,9 +667,11 @@ def clean_house(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
 async def test_nothing_is_said_of_a_house_nothing_applies_to_and_the_same_with_the_guard_off(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Only what applies now; nothing with the guard off: a house with a room that cannot reach X,
-    a plain room and a bypass says nothing with the switch off — the text is the clean house's.
-    The clean house has its pump signal mapped: with none, the form says the alarm cannot come."""
+    """Only what applies now; the limit's own notes nothing with the choice "alarm only": a house
+    with a room that cannot reach X, a plain room and a bypass says only that a bypass needs
+    neither the limit nor the alarm — the text is the clean house's and that one line, none of
+    the rooms' notes. The clean house has its pump signal mapped: with none, the form says the
+    alarm cannot come."""
     from custom_components.vtherm_smart_boiler.core.signals import Signal
 
     from .harness import BOILER_ENTITIES
@@ -687,7 +689,11 @@ async def test_nothing_is_said_of_a_house_nothing_applies_to_and_the_same_with_t
     entry_options = dict(entry.options) | {"boiler": {**entry.options["boiler"], "bypass": True}}
     rig.hass.config_entries.async_update_entry(entry, options=entry_options)
     await rig.hass.async_block_till_done(wait_background_tasks=True)
-    assert await notes(rig) == quiet
+    text = await notes(rig)
+    bypass_note = words("en", "selector", "mode_note", "options", "guard_note_bypass")
+    assert bypass_note in text
+    assert " ".join(text.replace(f"- {bypass_note}", "").split()) == " ".join(quiet.split())
+    assert "never tell how far" not in text  # the alarm's note on silent rooms: none with a bypass
 
 
 async def test_a_room_whose_valves_cannot_reach_x_is_named_and_gone_once_they_can(
@@ -1427,3 +1433,186 @@ def test_the_waits_help_says_that_with_everything_shut_it_is_three_minutes_at_mo
     help_text = words(language, flow_name, "step", "mode")["data_description"][WAIT]
     assert 0 < len(help_text) <= 240
     assert "3" in help_text
+
+
+# --- the notes that say what keeps the alarm from coming (either choice) -----------------------
+
+NOTE_ROOMS, NOTE_HOT_WATER = "guard_note_alarm_rooms", "guard_note_alarm_hot_water"
+NOTE_BYPASS, NOTE_NO_PUMP = "guard_note_bypass", "guard_note_no_alarm"
+
+
+def note_words(key: str) -> str:
+    """The English words of a note, as far as they do not hold a room's name."""
+    return words("en", "selector", "mode_note", "options", key).split("{")[0].strip()
+
+
+def said(text: str, key: str) -> bool:
+    return note_words(key) in text
+
+
+async def note_house(
+    rig: Rig,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    hold: bool,
+    pump: bool = True,
+    hot_water_signal: bool = True,
+    dhw: str | None = "combi",
+    bypass: bool = False,
+    silent_rooms: tuple[str, ...] = (),
+    outside: tuple[str, ...] = (),
+    decider: bool = True,
+) -> None:
+    """A house with one room that tells its opening, ``silent_rooms`` that never do, and among them
+    those ``outside`` the boiler on purpose; the pump's signal, the hot water's and the boiler's
+    kinds as given; the guard's choice ``hold`` stored."""
+    from custom_components.vtherm_smart_boiler.core.signals import Signal
+
+    from .harness import BOILER_ENTITIES
+
+    asks_decider(monkeypatch, decider)
+    valves(rig)
+    entities = {name: rig.zones.add(name, hvac_action="idle") for name in silent_rooms}
+    entry_options = with_guard(options(rig.zones), **{SWITCH: hold})
+    signals = entry_options["signals"]
+    if pump:
+        signals[Signal.PUMP_RUNNING.value] = BOILER_ENTITIES[Signal.PUMP_RUNNING]
+    if not hot_water_signal:
+        signals.pop(Signal.DHW_ACTIVE.value, None)
+    boiler = dict(entry_options["boiler"]) | {"bypass": bypass}
+    if dhw is None:
+        boiler.pop("dhw", None)
+    else:
+        boiler["dhw"] = dhw
+    entry_options["boiler"] = boiler
+    if outside:
+        entry_options["circuits"] = [
+            STRAIGHT_CIRCUIT | {"outside_boiler": [entities[name] for name in outside]}
+        ]
+    await set_up(rig, add_current_entry(rig, entry_options))
+
+
+@pytest.mark.parametrize("hold", [False, True], ids=["alarm_only", "hold_and_alarm"])
+async def test_a_note_names_every_room_that_never_tells_its_opening(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, hold: bool
+) -> None:
+    """Rooms that never tell how far their valves are open keep the alarm from judging: each is
+    named, with either choice; the room that tells is not."""
+    await note_house(rig, monkeypatch, hold=hold, silent_rooms=("bath", "hall"))
+    text = await notes(rig)
+    assert said(text, NOTE_ROOMS)
+    for name in ("bath", "hall"):
+        assert names_room(text, rig.zones.entities[name], rig.zones.thermostats[name].name), name
+    assert not names_room(text, rig.zones.entities["living"], rig.zones.thermostats["living"].name)
+
+
+@pytest.mark.parametrize("hold", [False, True], ids=["alarm_only", "hold_and_alarm"])
+async def test_the_note_names_a_silent_room_outside_the_boiler_too(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, hold: bool
+) -> None:
+    """A room left outside the boiler on purpose does not call it, but it still keeps the alarm
+    from judging: it is named all the same (the limit's own notes leave it out)."""
+    await note_house(rig, monkeypatch, hold=hold, silent_rooms=("bath", "hall"), outside=("hall",))
+    text = await notes(rig)
+    assert said(text, NOTE_ROOMS)
+    for name in ("bath", "hall"):
+        assert names_room(text, rig.zones.entities[name], rig.zones.thermostats[name].name), name
+
+
+@pytest.mark.parametrize("hold", [False, True], ids=["alarm_only", "hold_and_alarm"])
+async def test_no_note_on_rooms_where_every_room_tells(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, hold: bool
+) -> None:
+    await note_house(rig, monkeypatch, hold=hold)
+    assert not said(await notes(rig), NOTE_ROOMS)
+
+
+@pytest.mark.parametrize("hold", [False, True], ids=["alarm_only", "hold_and_alarm"])
+@pytest.mark.parametrize(
+    ("dhw", "signal", "said_now"),
+    [
+        ("combi", False, True),  # hot water, no signal
+        ("combi", True, False),
+        ("none", False, False),  # no hot water: nothing to signal
+        (None, False, True),  # not answered: as it has hot water
+        (None, True, False),
+    ],
+    ids=["combi_no_signal", "combi_signal", "none", "unanswered_no_signal", "unanswered_signal"],
+)
+async def test_a_note_says_the_alarm_needs_the_hot_water_signal_where_there_is_hot_water(
+    rig: Rig,
+    monkeypatch: pytest.MonkeyPatch,
+    hold: bool,
+    dhw: str | None,
+    signal: bool,
+    said_now: bool,
+) -> None:
+    await note_house(rig, monkeypatch, hold=hold, dhw=dhw, hot_water_signal=signal)
+    assert said(await notes(rig), NOTE_HOT_WATER) is said_now
+
+
+@pytest.mark.parametrize("hold", [False, True], ids=["alarm_only", "hold_and_alarm"])
+async def test_a_bypass_gets_its_note_alone_and_none_of_the_alarms(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, hold: bool
+) -> None:
+    """A bypass or a low-loss header needs neither the limit nor the alarm: its note, and not
+    the alarm's three — whatever else is missing (no pump signal, a silent room, no hot water
+    signal) — with either choice."""
+    await note_house(
+        rig,
+        monkeypatch,
+        hold=hold,
+        bypass=True,
+        pump=False,
+        hot_water_signal=False,
+        silent_rooms=("bath",),
+    )
+    text = await notes(rig)
+    assert said(text, NOTE_BYPASS)
+    for key in (NOTE_ROOMS, NOTE_HOT_WATER, NOTE_NO_PUMP):
+        assert not said(text, key), key
+
+
+@pytest.mark.parametrize("hold", [False, True], ids=["alarm_only", "hold_and_alarm"])
+async def test_no_bypass_means_no_bypass_note_and_the_rest_apply(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, hold: bool
+) -> None:
+    await note_house(
+        rig, monkeypatch, hold=hold, pump=False, hot_water_signal=False, silent_rooms=("bath",)
+    )
+    text = await notes(rig)
+    assert not said(text, NOTE_BYPASS)
+    for key in (NOTE_ROOMS, NOTE_HOT_WATER, NOTE_NO_PUMP):
+        assert said(text, key), key
+
+
+@pytest.mark.parametrize("hold", [False, True], ids=["alarm_only", "hold_and_alarm"])
+async def test_a_clean_house_says_none_of_the_alarms_notes(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, hold: bool
+) -> None:
+    """Pump signal, hot-water signal and every room telling: none of the four."""
+    await note_house(rig, monkeypatch, hold=hold)
+    text = await notes(rig)
+    for key in (NOTE_ROOMS, NOTE_HOT_WATER, NOTE_NO_PUMP, NOTE_BYPASS):
+        assert not said(text, key), key
+
+
+async def test_an_older_vt_gets_no_note_of_the_alarm_with_the_choice_hidden(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Where VT asks no decider and the guard is stored off, the field is hidden and so are its
+    notes — whatever is missing."""
+    await note_house(
+        rig,
+        monkeypatch,
+        hold=False,
+        decider=False,
+        pump=False,
+        hot_water_signal=False,
+        silent_rooms=("bath",),
+    )
+    names, _values = await fields_and_values(rig)
+    assert SWITCH not in names
+    text = await notes(rig)
+    for key in (NOTE_ROOMS, NOTE_HOT_WATER, NOTE_NO_PUMP, NOTE_BYPASS):
+        assert not said(text, key), key
