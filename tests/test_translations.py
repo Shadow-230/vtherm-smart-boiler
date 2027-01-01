@@ -979,7 +979,7 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
     guarded = flow.mode_schema(
         {**full, "level": "advanced"},
         None,
-        {"valve_guard": True, "least_pause": True},
+        {"valve_guard": "hold_and_alarm", "least_pause": True},  # the form's own words
         flow.GuardView(offered=True, rooms=(relay_room,)),
     )
     fields["mode"] |= {str(m) for m in guarded.schema}
@@ -1143,7 +1143,11 @@ def _guard_notes(flow: Any) -> set[str]:
     cases = ((60.0, 3), (600.0, 3), (60.0, 1), (0.0, 0), (None, 3))
     found: set[str] = set()
     for delay, field in cases:
-        answers = {"valve_guard": True, "valve_guard_wait_min": 1, "valve_guard_opening_min": field}
+        answers = {
+            "valve_guard": "hold_and_alarm",  # the form's own words
+            "valve_guard_wait_min": 1,
+            "valve_guard_opening_min": field,
+        }
         view = flow.GuardView(offered=True, rooms=rooms, vt_delay_s=delay)
         found |= {key for key, _words in flow.guard_notes(options, answers, view)}
     return found
