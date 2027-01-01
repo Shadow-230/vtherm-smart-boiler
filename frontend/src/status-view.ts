@@ -561,29 +561,36 @@ export class SmartBoilerStatus extends LitElement {
             ? asked
               ? "holding"
               : "held"
-            : guard.reason === "valves_not_known"
-              ? unread
-                ? "locked_unread"
-                : "locked"
-              : guard.reason === "outdoor_cutoff"
-                ? "cutoff"
-                : guard.reason === "least_pause"
-                  ? "pause"
-                  : guard.reason === "only_held_valves"
-                    ? "only_held"
-                    : "unknown";
+            : guard.reason === "small_rooms_wait"
+              ? asked
+                ? "small"
+                : "small_held"
+              : guard.reason === "valves_not_known"
+                ? unread
+                  ? "locked_unread"
+                  : "locked"
+                : guard.reason === "outdoor_cutoff"
+                  ? "cutoff"
+                  : guard.reason === "least_pause"
+                    ? "pause"
+                    : guard.reason === "only_held_valves"
+                      ? "only_held"
+                      : "unknown";
     const percent = (value: number) => this.number(value, 0);
+    // W66: with rooms too small to heat alone no sum, start or stop is told: "together 0 %" beside
+    // an open relay would puzzle.
+    const figures = guard.reason !== "small_rooms_wait";
     const facts = [
-      guard.sum == null ? "" : this.t("checks.valves_sum", { value: percent(guard.sum) }),
-      this.t("checks.valves_start", { value: percent(guard.start) }),
-      guard.stop == null ? "" : this.t("checks.valves_stop", { value: percent(guard.stop) }),
+      figures && guard.sum != null ? this.t("checks.valves_sum", { value: percent(guard.sum) }) : "",
+      figures ? this.t("checks.valves_start", { value: percent(guard.start) }) : "",
+      figures && guard.stop != null ? this.t("checks.valves_stop", { value: percent(guard.stop) }) : "",
       guard.notKnown == null || unread ? "" : this.t("checks.valves_not_read", { count: percent(guard.notKnown) }),
       guard.mayStart == null ? "" : this.t(guard.mayStart ? "checks.valves_would_start" : "checks.valves_would_not_start"),
     ].filter(Boolean);
     return html`<section class="card" data-card="valves">
       <div class="head"><h3>${this.t("checks.valves_title")}</h3></div>
       <p>${this.t(`checks.valves_${word}`)}</p>
-      <p class="muted small">${facts.join(" · ")}</p>
+      ${facts.length ? html`<p class="muted small">${facts.join(" · ")}</p>` : nothing}
       <p class="muted small">${this.t("checks.valves_hint")}</p>
     </section>`;
   }

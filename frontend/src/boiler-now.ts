@@ -107,10 +107,11 @@ export interface BoilerNow {
   cutoff: CutoffHeld | null;
   /** W61: the call is off because the plugin's own limit of open valves holds heating off — too
    * few valves open, a valve that cannot be read, or a relay still opening (the Heat call's
-   * reasons `valves_too_closed`, `valves_not_known`, `valves_opening`), with the figures the
-   * states give (`valves.ts`). W4: the same field tells the least pause after heating (`least_pause`,
-   * no figures), the plugin's other hold; W9: and that only valves held open for the pump would
-   * call (`only_held_valves`, no figures). `null` for any other reason. */
+   * reasons `valves_too_closed`, `small_rooms_wait`, `valves_not_known`, `valves_opening`), with
+   * the figures the states give (`valves.ts`). W4: the same field tells the least pause after
+   * heating (`least_pause`, no figures), the plugin's other hold; W9: and that only valves held
+   * open for the pump would call (`only_held_valves`, no figures); W66: and that a room too small
+   * to heat alone waits for others (`small_rooms_wait`, no figures). `null` for any other reason. */
   valves: ValvesHeld | null;
   burner: Burner;
   valve: ValveSide;

@@ -1,8 +1,10 @@
 // W61: the limit of open valves as the page tells it — the plugin's "Heating held" (its state and
 // `reason`, `may_start`, `start_above`, `stop_below`, `openings_sum`, `openings_not_known`), the
 // lock's alarm (`alarm_valves_not_known`: `rooms`, `valves`, `circuits`) and the Heat call's
-// reasons `valves_too_closed`, `valves_not_known`, `valves_opening`. W4: the least pause after
-// heating (`least_pause`) is told beside them, in the same places, as the plugin's other hold. W9:
+// reasons `valves_too_closed`, `small_rooms_wait` (W66: rooms too small to heat alone are what
+// keeps heating off; no figures are told), `valves_not_known`, `valves_opening`. W4: the least
+// pause after heating (`least_pause`) is told beside them, in the same places, as the plugin's other
+// hold. W9:
 // so is `only_held_valves` — no room calls but those whose valves the plugin holds open for the
 // boiler's pump —, and which rooms those are (`roomsHeldOpen`).
 // Pure: a value that is missing, unavailable, of the wrong type or not finite leaves its figure
@@ -17,6 +19,7 @@ export const VALVE_REASONS = [
   "least_pause",
   "valves_not_known",
   "valves_too_closed",
+  "small_rooms_wait",
   "valves_opening",
   "only_held_valves",
 ] as const;
@@ -140,7 +143,8 @@ export function valvesHeld(
     if (guard?.held === true && guard.reason === found && guard.notKnown != null) out.notKnown = guard.notKnown;
     return out;
   }
-  // A relay still opening, the least pause, or held valves alone: no figure of the valves is told.
+  // A relay still opening, the least pause, held valves alone, or (W66) rooms too small to heat
+  // alone: no figure of the valves is told — "together 0 %" beside an open relay would puzzle.
   if (found !== "valves_too_closed") return out;
   const guard = valveGuard(held);
   if (guard?.held === true && guard.reason === found) {
