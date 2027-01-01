@@ -24,7 +24,8 @@ says there whose entity it is:
 2. ``config_entries.async_entries`` always names a domain, and VT's only where the plugin asks
    whether VT is loaded.
 3. A state's ``.attributes`` gives only Home Assistant's own attribute names (``HA_ATTRIBUTES``),
-   read at once or through one local name: never an attribute VT adds to its climates.
+   read at once or through one local name: never an attribute VT adds to its climates. The one
+   exception is the plugin's own (``OWN_ATTRIBUTES``).
 
 TB-16 (``test_vtherm_names.py``) keeps VT's names in the two link modules; this guard keeps
 VT's entities out of every module.
@@ -60,6 +61,14 @@ HA_ATTRIBUTES = frozenset(
         "unit_of_measurement",
     }
 )
+
+# An attribute of the plugin's own, read from its own entity's recorded state: the function and the
+# name, and whose it is.
+OWN_ATTRIBUTES = {
+    ("coordinator.py", "SmartBoilerCoordinator._held_recorded", "reason"): (
+        'the sensor "Heating held", its history read back from the recorder (W4)'
+    ),
+}
 
 # Where a state's attributes are read by a name not written out, or handed on whole: the
 # function, and what it reads. A name written out is still checked there.
@@ -468,7 +477,11 @@ def _attribute_problems(
             yield f"{module}:{line} {name}: a state's attributes used other than by one name"
         elif keyed and key is None and not handed_on:
             yield f"{module}:{line} {name}: a state's attribute read by a name not written out"
-        elif key is not None and key not in HA_ATTRIBUTES:
+        elif (
+            key is not None
+            and key not in HA_ATTRIBUTES
+            and (module, name, key) not in OWN_ATTRIBUTES
+        ):
             yield f"{module}:{line} {name}: reads the attribute {key!r}, not Home Assistant's"
 
 
@@ -573,6 +586,13 @@ def test_every_listed_read_is_still_there() -> None:
             "def relay_hvac_modes(state):\n    return state.attributes.get('specific_states')\n",
             "transport/entities.py",
             "transport/entities.py:2 relay_hvac_modes: reads the attribute 'specific_states', "
+            "not Home Assistant's",
+        ),
+        # The plugin's own attribute, in a function it is not listed for.
+        (
+            "def relay_hvac_modes(state):\n    return state.attributes.get('reason')\n",
+            "transport/entities.py",
+            "transport/entities.py:2 relay_hvac_modes: reads the attribute 'reason', "
             "not Home Assistant's",
         ),
         # The same through a local name.
