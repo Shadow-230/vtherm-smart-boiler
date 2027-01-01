@@ -221,7 +221,8 @@ beside an open relay would puzzle. The websocket needs nothing: it lists no sett
 
 **Renamed or removed rooms:** `map_control_entities` also visits the list, each entity under the key
 `valve_guard_small_rooms`; an entry that is no text stays as it is. So a rename is followed, and a removed
-room raises the existing repair of a removed entity; its mark does nothing.
+room raises the existing repair of a removed entity; its mark does nothing. While the hold is off the list
+names nothing, as W42's hidden drive: no notice for a field the user cannot see.
 
 ## The form
 
