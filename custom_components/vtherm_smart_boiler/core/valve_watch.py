@@ -336,7 +336,11 @@ def follow_long_hold(
             held = not room.trusted or (short is not None and short >= LONG_HOLD_K - 1e-9)
             if not held:
                 continue
-            begun = _kept(previous.since.get(room_id), now)
+            last = _finite(previous.asked_at.get(room_id))
+            if room_id in previous.since and last is not None and now - min(last, now) <= cycle:
+                begun = _kept(previous.since.get(room_id), now)
+            else:
+                begun = now  # no ask for longer than its cycle, or no last ask: anew
             if would_at is not None and now - would_at > cycle:
                 begun = now
             since[room_id] = begun
