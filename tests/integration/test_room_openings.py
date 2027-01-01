@@ -224,7 +224,7 @@ async def test_the_same_valve_twice_in_a_rooms_list_reads_the_same(
     room = room_of(VThermLink(hass), living)
     assert room.openings
     assert {opening.device_id for opening in room.openings} == {valve}
-    assert {opening.percent for opening in room.openings} == {pytest.approx(30.0)}
+    assert all(opening.percent == pytest.approx(30.0) for opening in room.openings)
 
 
 async def test_a_valve_two_rooms_name_is_in_both_rooms_with_one_reading(
