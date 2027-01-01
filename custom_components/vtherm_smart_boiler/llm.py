@@ -1982,7 +1982,8 @@ class RoomsTool(ReadTool):
         "starts Versatile Thermostat's central boiler by itself, as the thresholds tile tells it "
         "(yes; from: from a share of its demand, can_call_alone_from_percent; above; never: it "
         "waits for other rooms; only_with_others: the user marked it as too small to heat alone; "
-        "unknown; null: Zone Boiler Demand decides, or the thresholds are not picked). Use "
+        "unknown: the thresholds are not picked or cannot be read; null: Zone Boiler Demand "
+        "decides, or the plugin does not control the boiler). Use "
         "it for 'which room keeps the boiler on?'. Temperatures in temperature_unit."
     )
 
