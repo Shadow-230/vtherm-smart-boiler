@@ -43,7 +43,7 @@
           "valve_guard": "The boiler starts only once the rooms' valves are open enough together. No replacement for a bypass. A room calling alone that opens too little, or whose valve cannot be read, gets no heat, in frost too.",
           "valve_guard_start": "The openings of all valves added up, in percent. An open relay is 100. Choose no more than a room that must be able to call alone can open.",
           "valve_guard_stop": "Below this sum heating stops, once the wait set here is over. At least 10 below the first number; about half of it is a good start.",
-          "valve_guard_opening_min": "A relay counts as an open valve only once on this long. Used only where Versatile Thermostat's activation delay for the boiler is 0; else that delay counts, up to 5 minutes. Thermal actuators: 3 to 5 minutes.",
+          "valve_guard_opening_min": "A relay counts as an open valve only once on this long. Where Versatile Thermostat's activation delay for the boiler is longer, that delay counts, up to 5 minutes of it. Thermal actuators: 3 to 5 minutes.",
           "valve_guard_wait_min": "How long the sum may stay below the second number before heating stops. With relays 10 minutes: a shorter wait means many more starts. With valves in percent 2 minutes are enough.",
           "least_pause": "After heating stops the boiler waits this long. For boilers that start often, with relays or floor heating. Rooms wait longer, in frost too; fan convectors cool in minutes.",
           "least_pause_min": "Counted from the moment heating stops. Frost calls and a tank run by other automation wait too; hot water the boiler heats itself does not. Longer: fewer starts, but rooms wait longer for heat. 3 to 10 minutes; 5 is a good start."
@@ -652,7 +652,7 @@
           "valve_guard": "The boiler starts only once the rooms' valves are open enough together. No replacement for a bypass. A room calling alone that opens too little, or whose valve cannot be read, gets no heat, in frost too.",
           "valve_guard_start": "The openings of all valves added up, in percent. An open relay is 100. Choose no more than a room that must be able to call alone can open.",
           "valve_guard_stop": "Below this sum heating stops, once the wait set here is over. At least 10 below the first number; about half of it is a good start.",
-          "valve_guard_opening_min": "A relay counts as an open valve only once on this long. Used only where Versatile Thermostat's activation delay for the boiler is 0; else that delay counts, up to 5 minutes. Thermal actuators: 3 to 5 minutes.",
+          "valve_guard_opening_min": "A relay counts as an open valve only once on this long. Where Versatile Thermostat's activation delay for the boiler is longer, that delay counts, up to 5 minutes of it. Thermal actuators: 3 to 5 minutes.",
           "valve_guard_wait_min": "How long the sum may stay below the second number before heating stops. With relays 10 minutes: a shorter wait means many more starts. With valves in percent 2 minutes are enough.",
           "least_pause": "After heating stops the boiler waits this long. For boilers that start often, with relays or floor heating. Rooms wait longer, in frost too; fan convectors cool in minutes.",
           "least_pause_min": "Counted from the moment heating stops. Frost calls and a tank run by other automation wait too; hot water the boiler heats itself does not. Longer: fewer starts, but rooms wait longer for heat. 3 to 10 minutes; 5 is a good start."
@@ -1399,9 +1399,9 @@
         "guard_note_never_tells": "Rooms that never tell how far their valves are open; calling alone they never get heat: {rooms}.",
         "guard_note_reach": "Rooms whose valves together cannot reach {start}, so calling alone they never get heat: {rooms}.",
         "guard_note_reach_unread": "Rooms whose largest valve opening could not be read, counted as fully open: {rooms}.",
-        "guard_note_time_vt": "A relay counts as open once on for VT's activation delay for the boiler: {minutes} min, at most 5 counted.",
-        "guard_note_time_vt_short": "Under 2 minutes that delay protects little with relays: thermal actuators need 3 to 5.",
-        "guard_note_time_own": "VT's activation delay for the boiler is 0 or not known, so a relay counts as open once on for {minutes} min, as set here.",
+        "guard_note_time_vt": "A relay counts as open once on for {minutes} min: VT's activation delay for the boiler is longer than the time set here. At most 5 min of it count.",
+        "guard_note_time_own": "A relay counts as open once on for {minutes} min, as set here: VT's activation delay for the boiler is not longer, or not known.",
+        "guard_note_time_short": "Under 2 minutes this protects little with relays: thermal actuators need 3 to 5.",
         "guard_note_short_cycle": "Rooms whose VT cycle is not longer than the opening time ({minutes} min): their relay counts only when on through the whole cycle: {rooms}.",
         "guard_note_wait_short": "With relays a wait under {minutes} minutes brings many more starts."
       }
