@@ -16,7 +16,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from .control import ControlAlarm, control_alarms_for
+from .control import ControlAlarm, control_alarms_for, not_closed
 from .control_config import Topology, WritePath, hand_back_effect, wall_thermostat_applies
 from .coordinator import SmartBoilerConfigEntry, SmartBoilerCoordinator
 from .core.alarms import AlarmKind
@@ -36,6 +36,7 @@ from .entity import (
     feature_configured,
     in_system_units,
 )
+from .valve_writer import HeldValve
 
 # Early warnings are advanced: created but hidden until the user shows them.
 EARLY_WARNINGS = frozenset(
@@ -90,14 +91,22 @@ async def async_setup_entry(
         if cutoff is not None and cutoff.on:
             entities.append(OutdoorCutoffSensor(coordinator))
         # W61: what the plugin holds back by itself, only where it can: the limit of open valves,
-        # the outdoor cut-off or the least pause after heating (W4) is on.
+        # the outdoor cut-off or the least pause after heating (W4) is on, or a valve may be held
+        # open for the boiler's pump (W9), which has a sensor of its own too.
         guard = coordinator.control.options.loop.control.valve_guard
         pause = coordinator.control.options.loop.control.least_pause
-        if any(hold is not None and hold.on for hold in (cutoff, guard, pause)):
+        holds_valves = coordinator.control.holds_valves
+        if holds_valves or any(hold is not None and hold.on for hold in (cutoff, guard, pause)):
             entities.append(HeatingHeldSensor(coordinator))
+        if holds_valves:
+            entities.append(HeldValveSensor(coordinator))
         # Each path's own alarms (R15): the relay's only on the relay path, the boiler link's
         # and the missing confirmation not there; each only where its feature is not inactive.
-        kinds = control_alarms_for(coordinator.control.options)
+        # W9: that of a valve not closed also while one of an earlier run is still to close.
+        kinds = control_alarms_for(
+            coordinator.control.options,
+            holds_valves=holds_valves or bool(coordinator.valve_writer.held_valves),
+        )
         entities += [
             ControlAlarmSensor(coordinator, kind)
             for kind in kinds
@@ -512,14 +521,15 @@ def _finite(value: float | None) -> float | None:
 class HeatingHeldSensor(ControlEntity, BinarySensorEntity):
     """W61: "Heating held" — on while the plugin itself keeps the rooms' heat back, whether or not
     VT calls: the least pause after heating (W4), too few open valves, a valve that cannot be read,
-    or the outdoor cut-off (``reason``). Off while it holds nothing, one of VT's activation delays
-    before a pause ends (``may_start`` stays false until then), and while it does not set the
-    boiler's heating: switched off, handed back, latched, the boiler's own fault. Unavailable while
-    it does not know — before control's first step, after a failed one, while control waits for
-    data —, never off then, as other plugins act on it. ``may_start``: whether VT's call would heat
-    the rooms now; the rest is the limit of open valves as control acts on it. No device class: a
-    signal for automations, not a problem. It exists only where the limit, the outdoor cut-off or
-    the least pause is on."""
+    the outdoor cut-off, or only valves held open for the boiler's pump left to call (W9)
+    (``reason``). Off while it holds nothing, one of VT's activation delays before a pause ends
+    (``may_start`` stays false until then), and while it does not set the boiler's heating: switched
+    off, handed back, latched, the boiler's own fault. Unavailable while it does not know — before
+    control's first step, after a failed one, while control waits for data —, never off then, as
+    other plugins act on it. ``may_start``: whether VT's call would heat the rooms now; the rest
+    is the limit of open valves as control acts on it. No device class: a signal for automations,
+    not a problem. It exists only where the limit, the outdoor cut-off or the least pause is on, or
+    a valve may be held open (``ControlUnit.holds_valves``)."""
 
     _unrecorded_attributes = frozenset(
         {"may_start", "start_above", "stop_below", "openings_sum", "openings_not_known"}
@@ -552,6 +562,35 @@ class HeatingHeldSensor(ControlEntity, BinarySensorEntity):
         }
 
 
+class HeldValveSensor(ControlEntity, BinarySensorEntity):
+    """W9 (R41): "Valve held open" — on while the plugin holds a room's valve open for the boiler's
+    pump, or is still closing it; with the rooms, the valves and since when the first of them is
+    held. For a zone algorithm that should not learn meanwhile (SmartPI's "disturbance"). No device
+    class: a signal, not a problem. It exists only where a valve may be held
+    (``ControlUnit.holds_valves``)."""
+
+    def __init__(self, coordinator: SmartBoilerCoordinator) -> None:
+        super().__init__(coordinator, "valve_held")
+
+    def _held(self) -> list[HeldValve]:
+        # Not a note an earlier run left and nobody has judged yet.
+        return [held for held in self.control.status.held_valves.valves if held.state != "left"]
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self._held())
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        held = self._held()
+        rooms, valves = self.control.named([(one.room_id, one.valve) for one in held])
+        return {
+            "rooms": rooms,
+            "valves": valves,
+            "since": _moment(min((one.since for one in held), default=None)),
+        }
+
+
 class ControlAlarmSensor(ControlEntity, BinarySensorEntity):
     """A control alarm: a write failed or was ignored from the start, commands keep getting lost,
     the boiler's confirmation is missing, another controller changed a value, a hand-back failed,
@@ -559,8 +598,8 @@ class ControlAlarmSensor(ControlEntity, BinarySensorEntity):
     while a hand-back that stops heating holds, no zone answers, or VT's decision is unknown.
     "Write ignored" and "confirmation missing" name their targets; "outdoor sensor left out" says
     why and since when (W40), "circuit mixed by the boiler given back" why (W32), and "heating
-    locked: a valve cannot be read" the rooms, valves and circuits it is about (W61), all empty
-    while it is off."""
+    locked: a valve cannot be read" the rooms, valves and circuits it is about (W61), as "a held
+    valve did not close" its rooms and valves (W9), all empty while it is off."""
 
     _attr_device_class = BinarySensorDeviceClass.PROBLEM
 
@@ -598,6 +637,10 @@ class ControlAlarmSensor(ControlEntity, BinarySensorEntity):
                 "valves": [] if told is None else list(told.valves),
                 "circuits": [] if told is None else list(told.circuits),
             }
+        if self.kind is ControlAlarm.VALVE_NOT_CLOSED:
+            stuck, shut_late = not_closed(status.held_valves)
+            rooms, valves = self.control.named([*stuck, *shut_late])
+            return {"rooms": rooms, "valves": valves}
         return None
 
 
