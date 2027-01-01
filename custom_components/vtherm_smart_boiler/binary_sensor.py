@@ -300,6 +300,7 @@ def starts_attributes(look: StartsLook | None) -> dict[str, Any]:
             "hot_water": split.hot_water,
             "unknown": split.unknown,
             "interface_restart": split.interface_restart,  # I22.19
+            "hold": split.hold,  # W61: after the plugin's own hold let go of wanted heat
         },
         "short_calls": split.short_calls,
         "cause": None if look.cause is None else look.cause.value,
