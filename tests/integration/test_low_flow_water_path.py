@@ -1,8 +1,11 @@
 """W62: the low-flow warning reads the valves and relays as they stand (``plan-0.3.md``,
-section B), through Home Assistant: the warning raised after 5 minutes with relays and valves
-together all closed and the pump on, cleared by one relay on or one valve above 5 %, held while a
-valve is lost — its entity still available —, and a boiler under control that gets the very same
-writes whatever the valves read: the warning only informs.
+section B), through Home Assistant: the warning raised after 3 minutes of the burner burning (5
+from the flame going out or never known, 8 of the stretch at the latest; the owner, 2027-01-01)
+with relays and valves together all closed and the pump on, cleared by one relay on or one valve
+above 5 %, held while a valve is lost — its entity still available —, and a boiler under control
+that gets the very same writes whatever the valves read when the limit of open valves is "alarm
+only": the warning only informs. With "hold heating and alarm" the same closed valves turn heating
+off at 3 minutes too, and the warning comes.
 
 The rig — the gateway, VT's zones and the boiler signals as fakes — is the control tests'.
 """
@@ -37,6 +40,7 @@ from .test_control import (  # the rig fixture comes with them
     rig,  # noqa: F401
     set_up,
 )
+from .valve_guard_house import House, lose, open_house, valve_room
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
@@ -92,8 +96,8 @@ async def closed_house(
     """Three rooms, none taking water: one on a valve at 0, one on a valve VT regulates, held at
     2 % of its opening (a minimum opening: the share VT tells is of no matter), and one on a
     relay that is off, VT saying no device is active. The pump runs and the burner burns (with
-    the flame out the warning waits longer: W61, R14). Returns the relay's and both valves'
-    entities."""
+    the flame out or not known the warning waits 5 minutes from then, not 3). Returns the relay's
+    and both valves' entities."""
     rig.flame = True
     zones = rig.zones
     zones.set("living", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
@@ -109,59 +113,117 @@ async def closed_house(
     return entities
 
 
-async def test_closed_valves_and_relays_together_raise_the_warning_after_five_minutes(
+def flame_before_start(flame: bool | None) -> Callable[[Rig, list[str]], None]:
+    """What happens to the flame before the set-up: it reads ``flame`` from the start."""
+
+    def change(rig: Rig, _entities: list[str]) -> None:
+        rig.flame = flame
+
+    return change
+
+
+async def test_closed_valves_and_relays_together_raise_the_warning_after_three_minutes(
     rig: Rig,
 ) -> None:
-    """Valves and relays are one set: all closed with the pump on, the warning waits the 5
-    minutes (``LOW_FLOW_HOLD_S``) and then comes — an alarm entity on, a warning, with the widest
-    way (here 2 %)."""
+    """Valves and relays are one set: all closed with the pump on and the burner burning, the
+    warning waits 3 minutes (``LOW_FLOW_BURNING_S``) and then comes — an alarm entity on, a
+    warning, with the widest way (here 2 %)."""
+    from custom_components.vtherm_smart_boiler.core import alarms
+
     await closed_house(rig)
     assert features(rig)["low_flow"] == "available"
-    await run(rig, 4 * MINUTE)
+    await run(rig, 2.5 * MINUTE)
     waiting = low_flow(rig)
     assert (waiting.active, waiting.reason) == (False, None)
     assert waiting.value == pytest.approx(0.02)
     assert rig.state("binary_sensor", "alarm_low_flow").state == "off"
-    await run(rig, 90)
+    await run(rig, MINUTE)
+    assert alarms.LOW_FLOW_BURNING_S == 3 * MINUTE
     assert LOW_FLOW_HOLD_S == 5 * MINUTE
     on = low_flow(rig)
     assert on.active is True
     assert rig.state("binary_sensor", "alarm_low_flow").state == "on"
 
 
-@pytest.mark.parametrize("flame", [False, None], ids=["out", "not_known"])
-async def test_the_pumps_overrun_gets_ten_minutes_with_the_flame_known_out(
-    rig: Rig, flame: bool | None
-) -> None:
-    """W61 (R14): the pump running on after the burner went out is no fault yet, so the warning
-    comes at 10 minutes of closed ways; with the flame not known it stays at 5, as before. Raised,
-    it stays, whatever the flame does."""
-    await closed_house(rig)
-    rig.flame = flame
-    await run(rig, 6 * MINUTE)
-    assert low_flow(rig).active is (flame is None)
-    await run(rig, 3 * MINUTE)
-    assert low_flow(rig).active is (flame is None)
-    await run(rig, 2 * MINUTE)
-    assert low_flow(rig).active is True
-    rig.flame = True
-    await run(rig, MINUTE)
-    rig.flame = False
-    await run(rig, MINUTE)
-    assert low_flow(rig).active is True
-
-
-async def test_a_flame_that_comes_back_over_closed_ways_gives_the_warning_at_once(
+async def test_a_flame_that_goes_out_gives_five_minutes_from_the_flame_going_out(
     rig: Rig,
 ) -> None:
-    """W61 (R14): past 5 minutes of closed ways in the overrun, the burner lights: the warning."""
+    """The burner burned a minute over shut ways and went out, the pump running on: the warning
+    comes 5 minutes after the flame went out, not 3 from the start and not 5 from it."""
     await closed_house(rig)
+    await run(rig, MINUTE)
+    assert low_flow(rig).active is False
     rig.flame = False
-    await run(rig, 7 * MINUTE)
+    await run(rig, 4.5 * MINUTE)
+    assert low_flow(rig).active is False
+    await run(rig, MINUTE)
+    assert low_flow(rig).active is True
+
+
+async def test_a_flame_lost_in_the_middle_of_a_burn_leaves_the_three_minutes_as_they_were(
+    rig: Rig,
+) -> None:
+    """The flame's entity goes unavailable a minute into the burn: not known is neither lit nor
+    out, the phase goes on as it was — the warning still at 3 minutes."""
+    await closed_house(rig)
+    await run(rig, MINUTE)
+    rig.flame = None
+    await run(rig, 1.5 * MINUTE)
+    assert low_flow(rig).active is False
+    await run(rig, MINUTE)
+    assert low_flow(rig).active is True
+
+
+async def test_a_flame_that_is_never_known_gives_five_minutes(rig: Rig) -> None:
+    """No flame reading at all: the 5 minutes of the rule, as before — not 3."""
+    await closed_house(rig, flame_before_start(None))
+    await run(rig, 4.5 * MINUTE)
+    assert low_flow(rig).active is False
+    await run(rig, MINUTE)
+    assert low_flow(rig).active is True
+
+
+async def test_a_flame_that_lights_after_a_run_on_gets_three_minutes_from_the_light(
+    rig: Rig,
+) -> None:
+    """Out from the start for 4 minutes (under the 5), then the burner lights over shut ways: a
+    new phase, 3 minutes from the light — not at once, and not 5 from the start."""
+    await closed_house(rig, flame_before_start(False))
+    await run(rig, 4 * MINUTE)
     assert low_flow(rig).active is False
     rig.flame = True
-    await run(rig, 30)
+    await run(rig, 1.5 * MINUTE)
+    assert low_flow(rig).active is False
+    await run(rig, 2 * MINUTE)
     assert low_flow(rig).active is True
+
+
+async def test_a_flame_that_goes_on_and_off_every_minute_gives_the_warning_at_eight_minutes(
+    rig: Rig,
+) -> None:
+    """No phase lasts its own time; the whole stretch's 8 minutes bring the warning — not
+    before."""
+    await closed_house(rig)
+    for minute in range(7):
+        rig.flame = minute % 2 == 0
+        await run(rig, MINUTE)
+    assert low_flow(rig).active is False
+    for minute in range(7, 9):
+        rig.flame = minute % 2 == 0
+        await run(rig, MINUTE)
+    assert low_flow(rig).active is True
+
+
+async def test_a_warning_given_stays_while_the_flame_goes_out_and_is_lost(rig: Rig) -> None:
+    await closed_house(rig)
+    await run(rig, 4 * MINUTE)
+    given = low_flow(rig)
+    assert given.active is True
+    for flame in (False, None, True):
+        rig.flame = flame
+        await run(rig, MINUTE)
+        now = low_flow(rig)
+        assert (now.active, now.since) == (True, given.since)
 
 
 @pytest.mark.parametrize("how", ["relay_on", "valve_above", "regulated_valve_above"])
@@ -317,11 +379,11 @@ async def test_an_outside_relay_that_is_on_is_a_way_for_the_water(rig: Rig) -> N
 
 async def test_an_outside_relay_that_is_off_is_a_closed_way(rig: Rig) -> None:
     """The same relay off, VT saying no device is active and the relay reading its own "off":
-    closed with the rest — the warning comes after 5 minutes."""
+    closed with the rest — the warning comes after 3 minutes of the burner burning."""
     await outside_house(rig, "relay_off")
-    await run(rig, 4 * MINUTE)
+    await run(rig, 2 * MINUTE)
     assert low_flow(rig).active is False
-    await run(rig, 3 * MINUTE)
+    await run(rig, 1.5 * MINUTE)
     assert low_flow(rig).active is True
 
 
@@ -424,3 +486,99 @@ async def test_a_boiler_under_control_gets_the_very_same_writes_whatever_the_val
         assert phase == phases[0]
     assert rig.gateway.setpoints()
     assert set(rig.gateway.setpoints()) == {EXPECTED}
+
+
+# --- the limit of open valves as a choice: what the boiler is written (2027-01-01) ----------------
+#
+# The same closed valves over a burning boiler, the limit's wait W at 10 minutes (as with relays):
+# "hold heating and alarm" turns heating off at 3 minutes — the time the alarm comes — and not at
+# W; "alarm only" writes the boiler exactly as before and the alarm comes at 3 minutes.
+
+
+async def watch(rig: Rig, seconds: float, every: float = 10.0) -> None:
+    """The clock on, the pump's signal reported each step and the alarms read each step."""
+    assert rig.entry is not None
+    for _ in range(int(seconds // every)):
+        rig.hass.states.async_set(PUMP, "on")
+        await rig.advance(every, step=every)
+        await rig.entry.runtime_data.async_refresh()
+        await rig.hass.async_block_till_done()
+
+
+async def burning_house(rig: Rig, *, hold: bool, rooms: int = 1) -> House:
+    """The burner burns on the valves' 60 %, VT calling, the pump running, the limit's wait 10
+    minutes, and the limit chosen as ``hold`` says (stored ``True``: hold and alarm)."""
+    rig.flame = True
+    rig.hass.states.async_set(PUMP, "on")
+    valve_room(rig, "living", 60)
+    if rooms == 2:
+        valve_room(rig, "den", 60)
+
+    def map_pump(entry_options: dict[str, Any]) -> None:
+        entry_options["signals"][Signal.PUMP_RUNNING.value] = PUMP
+
+    house = await open_house(rig, "water", guard=hold, wait=10, change=map_pump)
+    await watch(rig, MINUTE)
+    assert house.heats()
+    assert low_flow(rig).active is False
+    return house
+
+
+async def test_all_shut_while_it_burns_with_hold_and_alarm_turns_heating_off_at_three_minutes(
+    rig: Rig,
+) -> None:
+    """The only valve shuts in a burn, VT still calling, W 10 minutes: heating goes off at 3
+    minutes of it — not at 10 — and the alarm comes at the same time. Nothing is written to light
+    the boiler again, and nothing beyond the plugin's own calls."""
+    house = await burning_house(rig, hold=True)
+    rig.zones.set_valve("living", 0)
+    await watch(rig, 2.5 * MINUTE)
+    assert house.heats()  # not yet: under 3 minutes
+    assert low_flow(rig).active is False
+    await watch(rig, MINUTE)
+    assert not house.heats()  # held at 3 minutes, though W is 10
+    assert low_flow(rig).active is True
+    assert house.held().state == "on"
+    assert "valves_too_closed" in house.reasons()
+    sent = house.mark()
+    await watch(rig, 5 * MINUTE)
+    assert not house.lit(sent)
+    assert not house.heats()
+    assert low_flow(rig).active is True
+    house.only_own_calls()
+
+
+async def test_all_shut_while_it_burns_with_alarm_only_keeps_heating_and_warns_at_three_minutes(
+    rig: Rig,
+) -> None:
+    """The same house with "alarm only": the alarm comes at 3 minutes and the boiler is written
+    as before — heating goes on, nothing turns it off."""
+    house = await burning_house(rig, hold=False)
+    sent = house.mark()
+    rig.zones.set_valve("living", 0)
+    await watch(rig, 2.5 * MINUTE)
+    assert house.heats()
+    assert low_flow(rig).active is False
+    await watch(rig, MINUTE)
+    assert low_flow(rig).active is True
+    assert house.heats()
+    await watch(rig, 6 * MINUTE)
+    assert house.heats()
+    assert low_flow(rig).active is True
+    assert ("ch", False) not in house.record()[sent:]  # nothing turned the heating off
+    house.only_own_calls()
+
+
+async def test_with_a_valve_that_cannot_be_read_the_hold_waits_for_w_and_no_alarm_is_judged(
+    rig: Rig,
+) -> None:
+    """Negative: one room shut, the other's valve lost — it may be the open way: no hold at 3
+    minutes (W alone, 10), and the alarm is not judged; at W the hold comes all the same."""
+    house = await burning_house(rig, hold=True, rooms=2)
+    rig.zones.set_valve("living", 0)
+    lose(rig, "den")
+    await watch(rig, 5 * MINUTE)
+    assert house.heats()
+    assert low_flow(rig).active is not True  # not judged: held as it was, never raised
+    await watch(rig, 6 * MINUTE)
+    assert not house.heats()
