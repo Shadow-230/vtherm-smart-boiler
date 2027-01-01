@@ -598,7 +598,8 @@ class BoilerStatusTool(ReadTool):
         "the user marked as too small to heat alone whose mark counts now (small_rooms, named "
         "only where their thermostat is exposed; small_rooms_count; null while the limit is "
         "off): together they add at most as much to the sum as the other rooms do, so "
-        "openings_sum is 0 while only they are open. While held "
+        "openings_sum is 0 while only they are open; where too few valves are open whatever the "
+        "marks, it counts them in full. While held "
         "and heat_wanted are both true the rooms get no heat by the plugin's own limit, never "
         "'VT does not call'; while heat_wanted is false nobody asks, and the reason is the heat "
         "call's own. The boiler may still heat for a circuit with a way of its own: heat_call "
@@ -919,7 +920,7 @@ def _valve_guard_now(ask: Ask, control: Any) -> dict[str, Any]:
     known = status.held_known
     followed = guard is not None and guard.start is not None
     reason = status.held.value if known and status.held is not None else None
-    total = guard.sum_pct if guard is not None and followed else None
+    total = guard.told_pct if guard is not None and followed else None
     unread = guard.not_known if guard is not None and followed else None
     # The circuits whose way cannot be read are the lock alarm's (``status.lock``), told while on.
     circuits = () if status.lock is None else status.lock.circuits
@@ -2453,7 +2454,7 @@ def _worked_out(ask: Ask, options: Mapping[str, Any]) -> list[dict[str, Any]]:
         # it is off, or not known yet (before control's first step).
         guard = control.status.guard
         followed = guard is not None and guard.start is not None
-        total = guard.sum_pct if guard is not None and followed else None
+        total = guard.told_pct if guard is not None and followed else None
         add(
             "valve_guard_status",
             guard.status.value if guard is not None else None,

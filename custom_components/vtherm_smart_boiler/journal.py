@@ -221,7 +221,7 @@ def _valves_told(status: ControlStatus, controlling: bool) -> tuple[ValvesHeld |
     guard = status.guard
     if guard is None or cause is ValvesCause.SMALL_ROOMS:
         return ValvesHeld(cause), True
-    total = shown_sum(guard.sum_pct)  # as the sensor shows it: rounded down
+    total = shown_sum(guard.told_pct)  # as the sensor shows it: rounded down
     return ValvesHeld(cause, None if total is None else float(total), _percent(guard.start)), True
 
 
