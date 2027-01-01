@@ -34,6 +34,12 @@ are GitHub pre-releases.
   the boiler through a circuit run by other automation and turn **Gives no heat** on.
 - **Low-flow warning**: once the flame is known to be out, it waits 10 minutes, not 5, so that the
   pump's ordinary run-on after a stop does not warn. While the burner burns it keeps 5.
+- **Zone Boiler Demand on the Overview**: where it decides, the **VT thresholds** tile becomes
+  **Zone Boiler Demand**. It shows its answer, why, and what its zones ask for against what starts
+  the boiler; the AI assistants' status tool and the diagnostics tell the same. Where it does not
+  decide or cannot be read, VT's thresholds stand as before, under a note. The line at the top of
+  the Overview and **Boiler now** say "Rooms call, Zone Boiler Demand does not ask for heat yet"
+  where VT's central boiler did not call. It only shows: control never reads it.
 
 ### Fixed
 
@@ -41,6 +47,8 @@ are GitHub pre-releases.
   hold of the plugin's own (the outdoor cut-off, the limit of open valves) as the reason while VT
   would call, or a held circuit asks; a lock is always named. Before, the cut-off was named where
   VT's own thresholds would not have called either.
+- **Whose water the boiler gives**: the line "Calling now" says it means the rooms on that water.
+  Before, it could read as every room that calls.
 
 ## [0.3.3] — 2027-01-01
 

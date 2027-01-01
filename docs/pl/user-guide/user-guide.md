@@ -646,7 +646,8 @@ przy własnym sterowaniu albo przy swoim termostacie.
     mrozem VT, gdy VT o nią woła).
     - Wyłączone, gdy steruje kotłem i go nie wzywa, z powodem:
       - nic nie woła;
-      - pokoje wołają, a kocioł centralny VT nie;
+      - pokoje wołają, a kocioł centralny VT nie (gdy decyduje Zone Boiler Demand, strona mówi
+        „Pokoje wołają, Zone Boiler Demand jeszcze nie każe grzać”);
       - kocioł centralny VT czeka na opóźnienie włączenia;
       - kocioł zgłasza usterkę;
       - VT woła, ale odcięcie zewnętrzne wstrzymuje ogrzewanie
@@ -716,6 +717,16 @@ zainstalowana i włączona, to ona, a nie progi VT, decyduje, który pokój wzyw
 niczego z tego wtedy nie sprawdza: nie ma listy ani zgłoszeń, a te, które były, znikają w ciągu
 5 minut. Nie radzi też podnosić progów VT przy częstych startach.
 
+Gdy Zone Boiler Demand decyduje, kafelek **Progi VT** zmienia się w **Zone Boiler Demand**. Pokazuje
+jej odpowiedź (**Grzać** albo **Nie grzać**), powód jej własnymi słowami, moc, o którą proszą razem
+strefy wołające według mocy, na tle mocy, od której uruchamiają kocioł (albo poniżej której ich
+wezwanie się kończy), i strefy, które się teraz liczą. Zostawia próg mocy VT, z polem dla
+administratora, bo nadal uruchamia on te strefy. Próg liczby urządzeń VT to jedno zdanie: rezerwa, gdy
+Zone Boiler Demand nie odpowiada. Gdy nie decyduje (czeka, VT nie może jej zapytać albo nie daje
+odpowiedzi) lub jej odpowiedzi nie da się odczytać, kafelek pokazuje dwa progi VT jak dawniej, pod
+uwagą, która to mówi. Kafelek tylko pokazuje: wtyczka nigdy nie czyta go do sterowania i niczego nie
+zapisuje w Zone Boiler Demand.
+
 #### Częste starty i co je wywołało
 
 Gdy starty są zbyt częste, wtyczka mówi, co wywołało każdy z nich, w ostatnich 3 godzinach
@@ -743,13 +754,13 @@ Wyzwalacz z ponad połową startów nazywa prawdopodobną przyczynę i mówi, na
 | Przyczyna | Na co spojrzeć |
 |---|---|
 | Ustawienia VT: krótkie wezwania z jednego lub dwóch pokoi (wezwanie poniżej 10 minut) | podnieś próg urządzeń albo mocy w VT, ustaw jego opóźnienie aktywacji albo wydłuż cykl pokoi; zobacz kafelek **Progi VT** |
-| Częste wezwania VT (więcej pokoi albo dłuższe; z Zone Boiler Demand każde) | opóźnienie aktywacji VT i cykl pokoi |
+| Częste wezwania VT (więcej pokoi albo dłuższe; z Zone Boiler Demand każde) | opóźnienie aktywacji VT i cykl pokoi; z Zone Boiler Demand wyższy próg albo większa histereza w jej ustawieniach |
 | Najmniejszy płomień kotła jest ponad potrzebą domu | nic do zmiany w VT: przy takiej pogodzie kocioł może tylko się włączać i wyłączać |
 | Woda cieplejsza, niż biorą pokoje | krzywa grzewcza może być ustawiona za wysoko |
 | Własne restarty kotła, obciążenie nieznane | jedno z dwóch powyższych; rozstrzygnie to strata ciepła domu, gdy będzie znana |
 | Tuż po ciepłej wodzie | nic do zmiany dla ogrzewania |
 | Limit otwartych zaworów wstrzymuje grzanie i znów je zwalnia | wydłuż **Czekanie przed zatrzymaniem** albo obniż **Start od sumy** w **Trybie sterowania**; przy przekaźnikach czekaj co najmniej jeden cykl |
-| Kocioł rusza znów, gdy tylko skończy się najkrótsza przerwa | VT wzywa prawie bez przerwy: wydłuż **Długość przerwy** i spójrz na progi oraz opóźnienie włączenia kotła centralnego VT |
+| Kocioł rusza znów, gdy tylko skończy się najkrótsza przerwa | VT wzywa prawie bez przerwy: wydłuż **Długość przerwy** i spójrz na progi oraz opóźnienie włączenia kotła centralnego VT albo, jeśli używasz Zone Boiler Demand, na jej ustawienia |
 | Interfejs kotła się restartuje | w VT ani w kotle nie ma czego zmieniać: sprawdź zasilanie i połączenie interfejsu |
 
 Wpis dziennika o ostrzeżeniu albo alarmie pokazuje to pod **Dlaczego** ([4.12](#412-strona-smart-boiler-i-karty)),
@@ -2981,7 +2992,7 @@ diagnostyce.
   **włączony**, **wyłączony: teraz bez ciepła dla tego obiegu**, **jego urządzenie jest poza
   zasięgiem**, **w trakcie oddawania** albo **oddany**.
 - **Czyją wodę daje kocioł**, w domu, w którym jakikolwiek obieg ma własną wodę:
-  - **Woda z kotła według: …** z obiegami albo **krzywą główną** i **Wołające teraz: …**.
+  - **Woda z kotła według: …** z obiegami albo **krzywą główną** i **Na tej wodzie wołają teraz: …**.
   - **woda jest trzymana po ostatnim wołaniu z: …**, gdy żaden pokój nie woła, ale trzymanie trwa.
   - **Teraz żadne wołanie nie ustala wody z kotła; woda czeka** tam, gdzie nikt nie woła.
   - **Kocioł grzeje tylko obieg, który sam miesza: …** z jego zadaną, gdy wołają tylko pokoje tego
@@ -3136,6 +3147,9 @@ diagnostyce.
   Home Assistanta. Pod nimi kafelek wymienia pokoje, które same nie wezwą kotła i na niego czekały,
   a pozostałe zwija pod **Pokaż wszystkie** ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)).
   Kafelek pokazuje próg 0 jako wyłączony.
+- Gdy Zone Boiler Demand decyduje, kafelek jest zamiast tego kafelkiem **Zone Boiler Demand**: jej
+  odpowiedź, powód, moc, o którą proszą jej strefy, na tle mocy uruchamiającej kocioł, i próg mocy VT;
+  próg liczby urządzeń VT tylko jako rezerwa ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)).
 - Przy progu urządzeń 1 jeden zawór lekko uchylony przy nastawie podtrzymuje pracę kotła.
 
 **Wykresy.**
@@ -3536,6 +3550,11 @@ Dla każdego obiegu za zaworem mieszającym podaje jego wodę teraz, wodę zmies
 dostał zawór (°C albo %) i stan napędu. Podaje też, która z sześciu reguł trzyma zawór prowadzony
 przez położenie (`rule`, jak w Stanie sterowania), i czy zawór jest zamknięty dla bezpieczeństwa
 albo się nie zamyka.
+
+Gdy Zone Boiler Demand jest ustawiona, narzędzie Boiler status podaje też, co ona mówi
+(`zone_boiler_demand`): czy decyduje, jej odpowiedź i powód oraz ile stref się liczy. Podaje też
+moc, o którą proszą jej strefy wołające według mocy, moc, od której uruchamiają kocioł, i moc,
+poniżej której ich wezwanie się kończy. Nie nazywa żadnej strefy.
 
 Narzędzie Boiler settings podaje najkrótszą przerwę (`least_pause`): czy jest włączona, czy
 wartość nadaje się do użycia, minuty, czy teraz wstrzymuje ciepło i kiedy się kończy.
