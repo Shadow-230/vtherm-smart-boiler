@@ -146,6 +146,7 @@ class ZoneState:
     valve_regulated: bool = False
     water_path: float | None = None
     water_path_told: bool = False
+    valve_held: bool = False  # W9: the plugin holds its valve open, or is closing it
 
     @property
     def deficit(self) -> float | None:

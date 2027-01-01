@@ -359,6 +359,7 @@ from .units import (
     system_unit,
     to_shown,
 )
+from .valve_writer import ValveWriter
 from .vtherm_link import (
     ThermostatRole,
     VtCapabilities,
@@ -735,6 +736,8 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self.reports = MqttReports()  # the interface's own MQTT messages (I6, decision 9)
         self.transport.heard = self.reports.heard
         self.link = VThermLink(hass)
+        # W9: the only part that writes a room's valve.
+        self.valve_writer = ValveWriter(hass, self)
         self.history = self._empty_history()
         # I12.7b: the rooms' history in a store of its own; nothing is written to it before it
         # was read (a setup that fails earlier must not write over what the last run kept).

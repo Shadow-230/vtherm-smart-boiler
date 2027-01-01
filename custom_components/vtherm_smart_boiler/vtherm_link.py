@@ -625,6 +625,11 @@ def vt_version(hass: HomeAssistant) -> str | None:
         return None
 
 
+def vt_holds_valves(hass: HomeAssistant) -> bool:
+    """W9 (R32): whether the running VT is one the plugin may hold a valve open with."""
+    return False
+
+
 def vt_supported(version: str | None) -> bool | None:
     """Whether a VT version is one the plugin supports (``VT_OLDEST``); ``None`` when the version
     is unknown or cannot be compared — capability detection decides then. A beta of the oldest
