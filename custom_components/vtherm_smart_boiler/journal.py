@@ -20,13 +20,13 @@ W33: the outdoor cut-off beginning to hold heating off, and ending, are journale
 cut-off only "would hold" and the journal says nothing of it.
 
 W61: the limit of open valves keeping wanted heat back (``valves_held``, ``valves_held_end``),
-from control's status: the guard holds — too few valves open, or a valve that matters cannot be
-read; a relay still opening is none — while someone wants the heat (``ControlStatus.heat_wanted``).
-While control does not set the boiler's heating by its mode — off, handed back, also after an
-error in its step — the guard holds nothing, so the hold ends; while it waits for data, or after a
-step that failed without a hand-back, the journal does not know and keeps what it had. A hold
-is dated when it began, which is earlier than the look that tells it: it is put in its place by
-time.
+from control's status: the guard holds — too few valves open, a room too small to heat alone that
+waits for others (W66), or a valve that matters cannot be read; a relay still opening is none —
+while someone wants the heat (``ControlStatus.heat_wanted``). While control does not set
+the boiler's heating by its mode — off, handed back, also after an error in its step — the guard
+holds nothing, so the hold ends; while it waits for data, or after a step that failed without a
+hand-back, the journal does not know and keeps what it had. A hold is dated when it began, which is
+earlier than the look that tells it: it is put in its place by time.
 
 W34: a reset of a measured building value, and its undo, are journaled (``building_reset``,
 ``building_restored``) with who pressed — the Home Assistant user's ID, none for an automation —

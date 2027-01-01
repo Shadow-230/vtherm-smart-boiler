@@ -905,14 +905,14 @@ def _valve_guard_now(ask: Ask, control: Any) -> dict[str, Any]:
     ``may_start``: whether VT's call would heat the rooms now (``None``: not known, or control does
     not set the heating). The sum of the openings, the sum a start needs and the one
     heating stops below are whole percent, ``None`` while the limit is off or not known.
-    ``not_known``: the valves that cannot be read, counted as closed — each named where its entity is exposed to the assistant, else only
-    counted in ``not_known_count`` —, and ``locked_rooms``: the rooms that cannot be served for
-    it, named likewise where their thermostat is exposed, all counted in
-    ``locked_rooms_count``; ``locked_circuits``: the circuits whose way cannot be read, by name,
-    while the lock's alarm is on. ``small_rooms``: the rooms whose mark "too small to heat alone"
-    counts now, named and counted likewise. ``heat_wanted``: whether anyone asks for the heat
-    the hold keeps back (``None``: not known). Nothing here says VT does not call: a
-    hold of the plugin's is its own."""
+    ``not_known``: the valves that cannot be read, counted as closed — each named where its
+    entity is exposed to the assistant, else only counted in ``not_known_count`` —, and
+    ``locked_rooms``: the rooms that cannot be served for it, named likewise where their thermostat
+    is exposed, all counted in ``locked_rooms_count``; ``locked_circuits``: the circuits whose way
+    cannot be read, by name, while the lock's alarm is on. ``small_rooms``: the rooms whose
+    mark "too small to heat alone" counts now, named and counted likewise. ``heat_wanted``:
+    whether anyone asks for the heat the hold keeps back (``None``: not known). Nothing here says
+    VT does not call: a hold of the plugin's is its own."""
     status = control.status
     option = control.options.loop.control.valve_guard
     guard = status.guard
