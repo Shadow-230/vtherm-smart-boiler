@@ -314,8 +314,8 @@ def follow_long_hold(
 ) -> LongHold:
     """The long hold after this step: per room, since when its hour has run.
 
-    ``holds``: the guard holds, or VT waits its delay after such a hold. ``heating``: the plugin
-    commands heat for the rooms. A room's hour runs while it asks — a break no longer than its
+    ``holds``: the guard holds, or the least pause after heating (W4) or VT's delay goes on after
+    such a hold. ``heating``: the plugin commands heat for the rooms. A room's hour runs while it asks — a break no longer than its
     cycle is bridged — and is ``LONG_HOLD_K`` or more short, or its temperature is not trusted, and
     nothing heats. Heat, a room no longer short, no ask for longer than a cycle, or no hold: the
     hour is gone. ``would_call`` False (VT would not have called either) for longer than a room's
