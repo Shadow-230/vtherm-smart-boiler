@@ -406,7 +406,8 @@ async def test_vts_stopped_closes_the_valve_and_auto_gives_it_back(make: Make) -
 @pytest.mark.parametrize("need", [0, 4])
 async def test_a_window_opened_in_a_hold_closes_the_valve(make: Make, need: float) -> None:
     """A window is opened while the valve is held, whether VT asks then (a need left) or not (no
-    need): the valve is shut within half a minute, by one closing."""
+    need): the valve is shut within half a minute, by the plugin's closing and at most VT's own
+    beside it, and nothing is written after."""
     from custom_components.versatile_thermostat import const as vt
 
     changes = {
@@ -421,7 +422,14 @@ async def test_a_window_opened_in_a_hold_closes_the_valve(make: Make, need: floa
     await house.held(need)
     house.hass.states.async_set(WINDOW, "on")
     await house.hass.async_block_till_done()
-    await house.closed_by_now()
+    await house.later(30)
+    assert house.valves.written() in (CLOSED, CLOSED * 2)
+    house.valves.ours.clear()
+    house.valves.vts.clear()
+    await house.later(15 * MINUTE)
+    assert house.valves.written() == []
+    assert house.valves.value(OPENING) == 0
+    house.nothing_left()
 
 
 async def test_a_thermometer_lost_in_a_hold_closes_the_valve(make: Make) -> None:
@@ -525,17 +533,22 @@ async def test_the_plugins_fall_alone_leaves_a_valve_the_next_run_closes(make: M
     await house.closed_by_now()
 
 
-async def test_a_valve_vt_opened_while_the_plugin_was_gone_is_left_open(make: Make) -> None:
-    """Only the plugin fell; before it ran again the room turned cold and VT opened the valve: the
-    old note shuts nothing."""
+@pytest.mark.parametrize(
+    ("need", "opening"), [(80, 78.0), (50, OPEN_AT_50)], ids=["wider", "as_it_stood"]
+)
+async def test_a_valve_vt_opened_while_the_plugin_was_gone_is_left_open(
+    make: Make, need: float, opening: float
+) -> None:
+    """Only the plugin fell; before it ran again the room turned cold and VT opened the valve, also
+    to exactly where it stood: the old note shuts nothing."""
     house = await make()
     await house.held()
     await house.falls()
-    await house.demand(80)
+    await house.demand(need)
     await house.starts()
     await house.later(20 * MINUTE)
     assert house.valves.written() == []
-    assert house.valves.value(OPENING) == 78
+    assert house.valves.value(OPENING) == opening
     house.nothing_left()
 
 
