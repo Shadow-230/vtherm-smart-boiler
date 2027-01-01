@@ -438,8 +438,8 @@
         },
         "data_description": {
           "vt_boiler_helper": "Pomocnik włącz/wyłącz (input_boolean), którego przełącza kocioł centralny VT; sterowanie czeka, aż go wybierzesz. Nigdy nie kieruj komend VT na sam kocioł: dwa sterowniki walczyłyby ze sobą.",
-          "vt_device_threshold_entity": "Encja liczbowa VT z liczbą grzejących urządzeń, która uruchamia kocioł. Widoczna na stronie Smart Boiler, gdzie administrator może ją zmienić; wtyczka nigdy nie decyduje na jej podstawie.",
-          "vt_power_threshold_entity": "Encja liczbowa VT z łączną mocą, która uruchamia kocioł. Widoczna na stronie Smart Boiler, gdzie administrator może ją zmienić; wtyczka nigdy nie decyduje na jej podstawie."
+          "vt_device_threshold_entity": "Encja liczbowa VT z liczbą grzejących urządzeń, która uruchamia kocioł. Widoczna na stronie Smart Boiler, gdzie administrator może ją zmienić; wtyczka nigdy nie decyduje na jej podstawie. Z Zone Boiler Demand to tylko rezerwa.",
+          "vt_power_threshold_entity": "Encja liczbowa VT z łączną mocą, która uruchamia kocioł. Widoczna na stronie Smart Boiler, gdzie administrator może ją zmienić; wtyczka nigdy nie decyduje na jej podstawie. Z Zone Boiler Demand od niej ruszają jego strefy według mocy."
         }
       },
       "control_alarms": {
@@ -992,8 +992,8 @@
         },
         "data_description": {
           "vt_boiler_helper": "Pomocnik włącz/wyłącz (input_boolean), którego przełącza kocioł centralny VT; sterowanie czeka, aż go wybierzesz. Nigdy nie kieruj komend VT na sam kocioł: dwa sterowniki walczyłyby ze sobą.",
-          "vt_device_threshold_entity": "Encja liczbowa VT z liczbą grzejących urządzeń, która uruchamia kocioł. Widoczna na stronie Smart Boiler, gdzie administrator może ją zmienić; wtyczka nigdy nie decyduje na jej podstawie.",
-          "vt_power_threshold_entity": "Encja liczbowa VT z łączną mocą, która uruchamia kocioł. Widoczna na stronie Smart Boiler, gdzie administrator może ją zmienić; wtyczka nigdy nie decyduje na jej podstawie."
+          "vt_device_threshold_entity": "Encja liczbowa VT z liczbą grzejących urządzeń, która uruchamia kocioł. Widoczna na stronie Smart Boiler, gdzie administrator może ją zmienić; wtyczka nigdy nie decyduje na jej podstawie. Z Zone Boiler Demand to tylko rezerwa.",
+          "vt_power_threshold_entity": "Encja liczbowa VT z łączną mocą, która uruchamia kocioł. Widoczna na stronie Smart Boiler, gdzie administrator może ją zmienić; wtyczka nigdy nie decyduje na jej podstawie. Z Zone Boiler Demand od niej ruszają jego strefy według mocy."
         }
       },
       "control_alarms": {
@@ -3105,7 +3105,7 @@
             "name": "Prawdopodobna przyczyna",
             "state": {
               "vt_setup": "Ustawienia VT: kocioł uruchamiają krótkie wezwania z jednego lub dwóch pomieszczeń. Podnieś w VT próg urządzeń albo mocy, ustaw opóźnienie załączenia albo wydłuż cykl pomieszczeń (kafelek „Progi VT” na stronie Smart Boiler)",
-              "vt_calls": "Wezwania VT: VT często uruchamia kocioł. Ustaw w VT opóźnienie załączenia albo wydłuż cykl pomieszczeń (kafelek „Progi VT” na stronie Smart Boiler)",
+              "vt_calls": "Wezwania VT: VT często uruchamia kocioł. Ustaw w VT opóźnienie załączenia albo wydłuż cykl pomieszczeń; z Zone Boiler Demand zajrzyj też do jego ustawień",
               "boiler_minimum": "Kocioł sam startuje ponownie: jego najmniejszy płomień daje więcej, niż dom teraz potrzebuje, więc może tylko włączać się i wyłączać. W VT nie ma czego zmieniać",
               "water": "Kocioł sam startuje ponownie: woda robi się cieplejsza, niż pomieszczenia odbierają, i palnik sam gaśnie. Krzywa grzewcza może być ustawiona za wysoko",
               "water_main_curve": "Kocioł sam startuje ponownie: woda krzywej głównej robi się cieplejsza, niż jej pomieszczenia odbierają, i palnik sam gaśnie. Krzywa główna może być ustawiona za wysoko",
@@ -3116,7 +3116,7 @@
               "mixed": "Brak jednej przyczyny: starty dzielą się między wezwania VT, samodzielne starty kotła i ciepłą wodę",
               "interface_restarts": "Interfejs kotła się restartuje: starty przychodzą zaraz po jego restarcie (wskaźnik restartu). W VT ani w kotle nie ma czego zmieniać; sprawdź zasilanie i połączenie interfejsu",
               "holds": "Limit otwartych zaworów wstrzymuje grzanie i znów je zwalnia, a kocioł startuje zaraz potem. Wydłuż „Czekanie przed zatrzymaniem” albo obniż „Start od sumy” w Trybie sterowania, pod „Start dopiero przy otwartych zaworach”; przy przekaźnikach czekaj co najmniej jeden cykl",
-              "pauses": "Kocioł rusza znów, gdy tylko skończy się najkrótsza przerwa po grzaniu: VT wzywa prawie bez przerwy. Dłuższa, „Długość przerwy” w Trybie sterowania, oszczędza więcej startów; spójrz też na progi i opóźnienie włączenia kotła centralnego VT"
+              "pauses": "Kocioł rusza znów, gdy tylko skończy się najkrótsza przerwa po grzaniu: VT wzywa prawie bez przerwy. Dłuższa, „Długość przerwy” w Trybie sterowania, oszczędza więcej startów; spójrz też na progi i opóźnienie włączenia kotła centralnego VT albo, jeśli używasz Zone Boiler Demand, na jego ustawienia"
             }
           }
         }

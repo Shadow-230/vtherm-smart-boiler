@@ -4,11 +4,17 @@
 // writes nothing. With none picked, the tile says where to pick them. Under them, the rooms that
 // cannot start the boiler by themselves, each with how long it waited at full demand (I16.3):
 // information only, no alarm. A value set here asks the plugin to judge the rooms again.
+// Where the plugin Zone Boiler Demand is set up and decides (the owner, 2027-01-01), the tile is its:
+// its answer and why, in its own words, what its zones ask for against what starts the boiler, the
+// zones that count, VT's power threshold, from which its zones by power start, and the device
+// threshold as the reserve it is then. Where it does not decide, VT's thresholds stand as without
+// it, under a note that says so.
 import { LitElement, css, html, nothing } from "lit";
 import { errorText } from "./errors";
 import { formatNumber } from "./format";
 import { minutes } from "./hot-water";
 import { localize } from "./localize";
+import type { Localize } from "./status";
 import {
   deviceThresholdOne,
   roomsNotAlone,
@@ -24,6 +30,7 @@ import {
 } from "./thresholds";
 import type { HomeAssistant, Installation } from "./types";
 import { userLocale } from "./time";
+import { demandShare, zoneBoilerDemand, type DemandView, type DemandZone } from "./zone-boiler-demand";
 
 export const THRESHOLDS_TAG = "vtherm-smart-boiler-vt-thresholds";
 
@@ -38,6 +45,7 @@ export class SmartBoilerThresholds extends LitElement {
     busy: { state: true },
     note: { state: true },
     showAll: { state: true },
+    demandTexts: { state: true },
   };
 
   declare hass?: HomeAssistant;
@@ -48,6 +56,10 @@ export class SmartBoilerThresholds extends LitElement {
   declare note: string;
   /** Whether the rooms that did not wait are unfolded. */
   declare showAll: boolean;
+  /** Zone Boiler Demand's own texts in the user's language, from Home Assistant; `null` until
+   * they are there, and where that plugin is not set up. */
+  declare demandTexts: Localize | null;
+  private demandTextsFor = "";
 
   constructor() {
     super();
@@ -55,6 +67,32 @@ export class SmartBoilerThresholds extends LitElement {
     this.busy = false;
     this.note = "";
     this.showAll = false;
+    this.demandTexts = null;
+  }
+
+  protected willUpdate(): void {
+    const hass = this.hass;
+    const demand = this.demand();
+    if (!hass?.loadBackendTranslation || !demand) return;
+    const wanted = `${hass.language} ${demand.domain}`;
+    if (this.demandTextsFor === wanted) return;
+    this.demandTextsFor = wanted;
+    const keep = (texts: Localize | null) => {
+      if (this.demandTextsFor === wanted) this.demandTexts = texts;
+    };
+    hass.loadBackendTranslation("entity", demand.domain).then(keep, () => keep(null));
+  }
+
+  private demand(): DemandView | null {
+    return this.installation ? zoneBoilerDemand(this.installation, this.hass?.states) : null;
+  }
+
+  /** Zone Boiler Demand's own words for one of its codes; "" where there are none to be had. */
+  private demandWords(demand: DemandView, attribute: "reason" | "control", code: string | null): string {
+    if (code == null) return "";
+    const key = `component.${demand.domain}.entity.binary_sensor.heat_call.state_attributes.${attribute}.state.${code}`;
+    const text = this.demandTexts?.(key);
+    return typeof text === "string" ? text.trim() : "";
   }
 
   private t(key: string, values?: Record<string, string>): string {
@@ -104,8 +142,11 @@ export class SmartBoilerThresholds extends LitElement {
     const installation = this.installation;
     if (!this.hass || !installation || installation.vt_thresholds == null) return nothing;
     const rows = thresholdRows(installation, this.hass.states);
+    const demand = this.demand();
+    if (demand?.kind === "decides") return this.demandTile(demand, rows);
     return html`<section class="card" aria-labelledby="vt-title">
       <div class="label" id="vt-title">${this.t("vt_thresholds.title")}</div>
+      ${demand ? html`<p class="small demand-note">${this.demandNote(demand)}</p>` : nothing}
       ${rows.length
         ? html`<div class="rows">${rows.map((row) => this.row(row))}</div>
             <p class="muted small">
@@ -114,12 +155,93 @@ export class SmartBoilerThresholds extends LitElement {
         : html`<p class="muted small">${this.t("vt_thresholds.none")}</p>`}
       ${this.note ? html`<p class="problem small" role="alert">${this.note}</p>` : nothing}
       ${this.alone(installation)}
-      ${this.isAdmin && !rows.length
-        ? html`<a class="small" href=${SETTINGS_PATH} @click=${(e: MouseEvent) => this.open(e)}
-            >${this.t("vt_thresholds.settings")}</a
-          >`
-        : nothing}
+      ${rows.length ? nothing : this.settingsLink()}
     </section>`;
+  }
+
+  private settingsLink() {
+    return this.isAdmin
+      ? html`<a class="small" href=${SETTINGS_PATH} @click=${(e: MouseEvent) => this.open(e)}
+          >${this.t("vt_thresholds.settings")}</a
+        >`
+      : nothing;
+  }
+
+  /** Why VT's thresholds stand here although Zone Boiler Demand is set up: it does not decide now —
+   * with why, in its own words — or its answer cannot be read. */
+  private demandNote(demand: DemandView): string {
+    if (demand.kind === "unseen") return this.t("zone_boiler_demand.unseen");
+    const why =
+      demand.control === "active"
+        ? this.demandWords(demand, "reason", demand.reason)
+        : this.demandWords(demand, "control", demand.control);
+    const said = this.t(demand.control === "taken" ? "zone_boiler_demand.taken" : "zone_boiler_demand.aside");
+    return why ? `${said} ${why.replace(/\.$/, "")}.` : said;
+  }
+
+  private watts(value: number): string {
+    return `${formatNumber(value, this.language, 0)} W`;
+  }
+
+  /** The tile where Zone Boiler Demand decides. */
+  private demandTile(demand: DemandView, rows: ThresholdRow[]) {
+    const reason = this.demandWords(demand, "reason", demand.reason);
+    const share = demandShare(demand);
+    const power = rows.find((row) => row.key === "power");
+    const devices = rows.find((row) => row.key === "devices");
+    return html`<section class="card" aria-labelledby="vt-title">
+      <div class="label" id="vt-title">${this.t("zone_boiler_demand.title")}</div>
+      <div>
+        <div class="answer" data-heat=${demand.heat ? "yes" : "no"}>
+          ${this.t(demand.heat ? "zone_boiler_demand.heat" : "zone_boiler_demand.no_heat")}
+        </div>
+        ${reason ? html`<p class="small" data-reason>${reason}</p>` : nothing}
+      </div>
+      ${demand.askedW != null
+        ? html`<div class="asked">
+            <p class="small">${this.askedText(demand, demand.askedW)}</p>
+            ${share != null
+              ? html`<div class="bar" aria-hidden="true"><div style=${`width: ${Math.round(share * 100)}%`}></div></div>`
+              : nothing}
+          </div>`
+        : nothing}
+      ${demand.zones.length
+        ? html`<div>
+            <div class="muted small">${this.t("zone_boiler_demand.zones")}</div>
+            <ul class="zones">
+              ${demand.zones.map(
+                (zone) => html`<li><span class="name">${zone.name}</span><span>${this.zoneFigure(zone)}</span></li>`,
+              )}
+            </ul>
+          </div>`
+        : nothing}
+      ${power ? html`<div class="rows">${this.row(power, this.t("zone_boiler_demand.power"))}</div>` : nothing}
+      ${devices
+        ? html`<p class="muted small">${this.t("zone_boiler_demand.device", { value: this.shownValue(devices) })}</p>`
+        : nothing}
+      ${this.note ? html`<p class="problem small" role="alert">${this.note}</p>` : nothing}
+      ${rows.length ? nothing : html`<p class="muted small">${this.t("vt_thresholds.none")}</p>`}
+      ${rows.length ? nothing : this.settingsLink()}
+    </section>`;
+  }
+
+  /** What the zones by power ask for, with where their call ends while they hold it, else where
+   * they start the boiler. */
+  private askedText(demand: DemandView, watts: number): string {
+    const asked = this.watts(watts);
+    if (demand.endW != null) return this.t("zone_boiler_demand.asked_end", { asked, end: this.watts(demand.endW) });
+    if (demand.startW != null)
+      return this.t("zone_boiler_demand.asked_start", { asked, start: this.watts(demand.startW) });
+    return this.t("zone_boiler_demand.asked", { asked });
+  }
+
+  private zoneFigure(zone: DemandZone): string {
+    if (zone.watts != null) return this.watts(zone.watts);
+    if (zone.short == null) return "";
+    // Two decimals only where the second says something: "0.05 °C", "0.3 °C".
+    const digits = Number.isInteger(Math.round(zone.short * 100) / 10) ? 1 : 2;
+    const value = `${formatNumber(zone.short, this.language, digits)} ${zone.unit}`;
+    return this.t("zone_boiler_demand.zone_short", { value });
   }
 
   /** A wait, kept on one line ("11 h 30 min" never split). */
@@ -183,8 +305,7 @@ export class SmartBoilerThresholds extends LitElement {
     </li>`;
   }
 
-  private row(row: ThresholdRow) {
-    const label = this.t(`vt_thresholds.${row.key}`);
+  private row(row: ThresholdRow, label = this.t(`vt_thresholds.${row.key}`)) {
     const typed = this.typed[row.key];
     const value = typed ?? (row.value != null ? String(row.value) : "");
     const ready = typed != null && valueToSet(row, typed) != null && valueToSet(row, typed) !== row.value;
@@ -312,6 +433,31 @@ export class SmartBoilerThresholds extends LitElement {
     button.more:focus-visible {
       outline: 2px solid var(--primary-color);
       outline-offset: 2px;
+    }
+    .answer {
+      font-size: var(--sb-field-font);
+      font-weight: 600;
+    }
+    .asked {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .bar {
+      height: 8px;
+      max-width: 480px;
+      border-radius: 4px;
+      overflow: hidden;
+      background: var(--secondary-background-color, rgba(0, 0, 0, 0.08));
+    }
+    .bar > div {
+      height: 100%;
+      background: var(--state-climate-heat-color, #ff8100);
+    }
+    ul.zones {
+      flex-flow: row wrap;
+      gap: 4px 24px;
+      margin-top: 2px;
     }
     .alone {
       display: flex;

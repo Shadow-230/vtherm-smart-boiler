@@ -438,8 +438,8 @@
         },
         "data_description": {
           "vt_boiler_helper": "The on/off helper (input_boolean) VT's central boiler turns on and off; control waits until it is picked. Never point VT's commands at the boiler itself: two controllers would fight.",
-          "vt_device_threshold_entity": "VT's number entity for how many heating devices start the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it.",
-          "vt_power_threshold_entity": "VT's number entity for the total power that starts the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it."
+          "vt_device_threshold_entity": "VT's number entity for how many heating devices start the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it. With Zone Boiler Demand it is only a reserve.",
+          "vt_power_threshold_entity": "VT's number entity for the total power that starts the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it. With Zone Boiler Demand, its zones by power start the boiler from it."
         }
       },
       "control_alarms": {
@@ -992,8 +992,8 @@
         },
         "data_description": {
           "vt_boiler_helper": "The on/off helper (input_boolean) VT's central boiler turns on and off; control waits until it is picked. Never point VT's commands at the boiler itself: two controllers would fight.",
-          "vt_device_threshold_entity": "VT's number entity for how many heating devices start the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it.",
-          "vt_power_threshold_entity": "VT's number entity for the total power that starts the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it."
+          "vt_device_threshold_entity": "VT's number entity for how many heating devices start the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it. With Zone Boiler Demand it is only a reserve.",
+          "vt_power_threshold_entity": "VT's number entity for the total power that starts the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it. With Zone Boiler Demand, its zones by power start the boiler from it."
         }
       },
       "control_alarms": {
@@ -3105,7 +3105,7 @@
             "name": "Likely cause",
             "state": {
               "vt_setup": "VT's set-up: short calls from one or two rooms start the boiler. Raise VT's device or power threshold, set its activation delay, or lengthen the rooms' cycle (the VT thresholds tile on the Smart Boiler page)",
-              "vt_calls": "VT's calls: VT starts the boiler often. Set VT's activation delay or lengthen the rooms' cycle (the VT thresholds tile on the Smart Boiler page)",
+              "vt_calls": "VT's calls: VT starts the boiler often. Set VT's activation delay or lengthen the rooms' cycle; with Zone Boiler Demand, look at its settings too",
               "boiler_minimum": "The boiler restarts on its own: its smallest flame gives more than the house needs now, so it can only switch on and off. Nothing to change in VT",
               "water": "The boiler restarts on its own: the water gets warmer than the rooms take, and the burner stops by itself. The heating curve may be set too high",
               "water_main_curve": "The boiler restarts on its own: the main curve's water gets warmer than its rooms take, and the burner stops by itself. The main curve may be set too high",
@@ -3116,7 +3116,7 @@
               "mixed": "No one cause: VT's calls, the boiler's own restarts and hot water share the starts",
               "interface_restarts": "The boiler's interface restarts: the starts come right after it restarted (its restart indicator). Nothing to change in VT or the boiler; look at the interface's power supply and connection",
               "holds": "The limit of open valves stops heating and lets go again, and the boiler starts right after. Lengthen “Wait before the stop”, or lower “Start from a sum of”, in Control mode under “Start only with enough valves open”; with relays wait one cycle or more",
-              "pauses": "The boiler starts again as soon as the least pause after heating is over: VT calls almost without a break. A longer pause, “How long the pause lasts” in Control mode, saves more starts; look also at the thresholds and the activation delay of VT's central boiler"
+              "pauses": "The boiler starts again as soon as the least pause after heating is over: VT calls almost without a break. A longer pause, “How long the pause lasts” in Control mode, saves more starts; look also at the thresholds and the activation delay of VT's central boiler, or at Zone Boiler Demand's settings if you use it"
             }
           }
         }

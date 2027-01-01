@@ -32,6 +32,7 @@ from .core.relay import REWRITE_WINDOW_S as RELAY_REWRITE_WINDOW_S
 from .core.starts import StartsLook, split_starts
 from .core.why import why_to_stored, without_names
 from .gateway_health import gateway_view, ignition_view
+from .vtherm_link import read_zone_boiler_demand
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -656,6 +657,10 @@ async def async_get_config_entry_diagnostics(
             # I16.3: VT's thresholds as read now, and each room's answer — can it call the
             # boiler by itself — with its wait at full demand; ``None`` without control.
             "zones_call": _zones_call(coordinator, entry),
+            # What Zone Boiler Demand says of the boiler, where it is set up; no zone is named.
+            "zone_boiler_demand": None
+            if (demand := read_zone_boiler_demand(hass)) is None
+            else asdict(demand),
             "critical": {cid: asdict(c) for cid, c in data.critical.items()},
             "alarms": {kind.value: asdict(alarm) for kind, alarm in data.alarms.items()},
             # W21: what the outdoor sensor's alarm judged by — the rooms that count, those VT has
