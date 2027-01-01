@@ -340,6 +340,28 @@ class History:
         kept = duration_where(self.holds(start, end), start, end, _keeps_back)
         return kept > 0.0 or duration_where(self.outdoor_cutoff, start, end, _is_true) > 0.0
 
+    def wanted_held_from(self, start: float, end: float) -> float | None:
+        """The first moment of ``[start, end)`` at which wanted heat was kept back — by a hold, a
+        relay's opening or the cut-off —; ``None`` where there was none or no hold is told."""
+        if not self.holds_told:
+            return None
+
+        def in_cutoff(values: Sequence[Any]) -> str | None:
+            kind, cutoff = values
+            return kind if cutoff is True else None
+
+        own = self.own_holds(start, end)
+        cutoffs = combine([self.holds(start, end), self.outdoor_cutoff], start, end, in_cutoff)
+        return min(
+            (
+                part.start
+                for series in (own, cutoffs)
+                for part in series.segments(start, end)
+                if _keeps_back(part.value)
+            ),
+            default=None,
+        )
+
     def ended_by_hold(self, t: float, *, cutoff: bool = True) -> bool:
         """Whether the plugin's own command ended the burn that ended at ``t``: a hold of wanted
         heat began within ``HOLD_STOP_BEFORE_S`` before it or ``HOLD_STOP_AFTER_S`` after it — the
