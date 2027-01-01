@@ -1368,7 +1368,8 @@ How control decides (principle 12):
   rooms: the boiler heats for that circuit then. The least pause (W4) never
   counts as what ended a burn: the burn, its break and its loss of heat are read as without it, and
   heat wanted in it counts as a call, so the pause is no rest of the boiler. A call that comes back
-  in it is a return of VT's call at that moment. A start right after it is told apart as "after the
+  in it is a return of VT's call at that moment; a circuit of other automation asking in it is
+  none. A start right after it is told apart as "after the
   least pause", but where the limit of open valves had ended the burn before, or held on after the
   pause: then it is the limit's (with an advice where it is most of the starts: heat is wanted
   again as soon as the pause is over, so VT's thresholds and delay are worth a look). The journal
@@ -1389,7 +1390,8 @@ How control decides (principle 12):
     water is not held, and the pause counts under it. The rooms' claims on the water stay, so no
     mixing valve closes for it. It never stops a burn: where heating goes on, it holds nothing, and
     a kept "heat" after a restart goes on. The limit of open valves is judged beside it as ever;
-    where both hold, the pause's reason is shown.
+    where both hold, the pause's reason is shown, but for the one step at which the limit ends the
+    burn: that names the limit.
   - *What tells it.* The reason `least_pause` on **Control state**, **Heat call**, **Gives no
     heat** and "Heating held"; the end of the pause on the status (`pause_until`); in the
     diagnostics and the AI assistants' tools the same: `on`, `problem`, `minutes`, `waits`,

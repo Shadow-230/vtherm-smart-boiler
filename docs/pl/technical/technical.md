@@ -1061,9 +1061,12 @@ nic nie rusza, zanim przerwa minie; domyślnie wyłączona. Reguły i to, co wid
   a ciepło jeszcze czeka; odczytane z rejestratora jest `shown_pause`, według `reason` czujnika albo,
   gdy powodu nie zachowano, według ustawień. Krok, który zakończył palenie, jest zapisany jak bez
   przerwy (`ControlDecision.without_pause`), więc w analizach przerwa nigdy nie kończy palenia, a
-  limit, który to zrobił, zostaje nazwany. Przerwa palnika jest oceniana jak bez niej, ciepło
+  limit, który to zrobił, zostaje nazwany, w tym jednym kroku także w `reason` czujnika. Czas, w
+  którym limit też wstrzymuje chciane ciepło, to `held`; odczytany z rejestratora zostaje
+  `shown_pause`. Przerwa palnika jest oceniana jak bez niej, ciepło
   chciane w jej czasie jest wezwaniem (`core/stops.py`), a wezwanie, które wraca po kroku, w którym
-  nikt nie wzywał, jest powrotem od razu (`History.wanted_held_again`). `Trigger.PAUSE` i
+  nikt nie wzywał, jest powrotem od razu (`History.wanted_held_again`), ale nigdy prośba obiegu
+  innej automatyki (`_called_in_pause`). `Trigger.PAUSE` i
   `Cause.PAUSES` w `core/starts.py`, z liczbą `pause` w podziale i podpowiedzią; `Trigger.HOLD`, gdy
   poprzednie palenie zakończył limit albo trwał on dalej. Dziennik nie opisuje przerw: może ich być kilkadziesiąt na dobę; wstrzymanie
   limitu, które trwa po niej, jest opisane od tej chwili.

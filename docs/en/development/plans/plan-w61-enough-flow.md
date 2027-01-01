@@ -572,6 +572,8 @@ The second pull request, the least pause, 2027-01-01.
 17. **VT waiting its activation delay inside a pause** is a call the pause keeps back: "Gives no heat" is on.
 18. **Control switched off inside a pause, then Home Assistant restarted:** the rest of the pause is lost, 10 minutes at most. The boiler was handed back meanwhile.
 19. **At the first setup** the option is not offered: the level of detail is chosen after the step it stands in. It is found in the settings afterwards.
+20. **The limit and the pause at once:** the step that ends the burn names the limit also on "Heating held", and time in which both hold is the limit's in the history, as without the pause. Read back from the recorder it is the pause's.
+21. **A tank in a pause:** its request is no return of VT's call, and "Outdoor cut-off" is off while it waits: it would be heated on a warm day too.
 
 ## Steps
 

@@ -1022,9 +1022,11 @@ in [the scope](../specification/scope.md#7-features-by-stage); this part says ho
   waits; read back from the recorder it is `shown_pause`, by the sensor's `reason`, or by the
   settings where no reason was kept. The step that ended the burn is recorded as without the pause
   (`ControlDecision.without_pause`), so a pause never ends a burn in the analyses, and the limit that
-  did stays named. A break is classed as without the pause, heat wanted in it is a call
+  did stays named, in the sensor's `reason` at that one step too. Time in which the limit keeps
+  wanted heat back as well is `held`; read back from the recorder it stays `shown_pause`. A break is classed as without the pause, heat wanted in it is a call
   (`core/stops.py`), and a call that comes back after a step with nobody calling is a return at once
-  (`History.wanted_held_again`). `Trigger.PAUSE` and `Cause.PAUSES` in `core/starts.py`, with the
+  (`History.wanted_held_again`), but never the request of a circuit of other automation
+  (`_called_in_pause`). `Trigger.PAUSE` and `Cause.PAUSES` in `core/starts.py`, with the
   split's `pause` count and an advice; `Trigger.HOLD` where the limit ended the burn before or held on after. The journal
   tells no pause: there may be dozens a day; a hold of the limit that goes on after it is told from there.
 - **The settings and the tools.** The keys `least_pause` and `least_pause_min` in the control section

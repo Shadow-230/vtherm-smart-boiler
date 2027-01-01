@@ -97,7 +97,9 @@
             "guard_stop_max": "40 %",
             "guard_stop_min": "5 %",
             "guard_wait_max": "15 min",
-            "guard_wait_min": "1 min"
+            "guard_wait_min": "1 min",
+            "pause_max": "10 min",
+            "pause_min": "3 min"
           },
           "step": "mode"
         }
@@ -172,7 +174,9 @@
             "guard_stop_max": "40 %",
             "guard_stop_min": "5 %",
             "guard_wait_max": "15 min",
-            "guard_wait_min": "1 min"
+            "guard_wait_min": "1 min",
+            "pause_max": "10 min",
+            "pause_min": "3 min"
           },
           "step": "mode"
         }
@@ -249,7 +253,9 @@
             "guard_stop_max": "40 %",
             "guard_stop_min": "5 %",
             "guard_wait_max": "15 min",
-            "guard_wait_min": "1 min"
+            "guard_wait_min": "1 min",
+            "pause_max": "10 min",
+            "pause_min": "3 min"
           },
           "step": "mode"
         }
@@ -313,7 +319,9 @@
             "guard_stop_max": "40 %",
             "guard_stop_min": "5 %",
             "guard_wait_max": "15 min",
-            "guard_wait_min": "1 min"
+            "guard_wait_min": "1 min",
+            "pause_max": "10 min",
+            "pause_min": "3 min"
           },
           "step": "mode"
         }
@@ -2155,6 +2163,7 @@
         "hand_back_timeout_stored": null,
         "hand_back_value": 0.0,
         "hand_back_value_effect": "own_control",
+        "least_pause_problem": false,
         "loop": {
           "ch_writes": true,
           "hard_min": 20.0,
@@ -2254,7 +2263,9 @@
             "guard_stop_max": "40 %",
             "guard_stop_min": "5 %",
             "guard_wait_max": "15 min",
-            "guard_wait_min": "1 min"
+            "guard_wait_min": "1 min",
+            "pause_max": "10 min",
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -2288,7 +2299,9 @@
             "guard_stop_max": "40 %",
             "guard_stop_min": "5 %",
             "guard_wait_max": "15 min",
-            "guard_wait_min": "1 min"
+            "guard_wait_min": "1 min",
+            "pause_max": "10 min",
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -2557,6 +2570,7 @@
         "hand_back_timeout_stored": null,
         "hand_back_value": 0.0,
         "hand_back_value_effect": "own_control",
+        "least_pause_problem": false,
         "loop": {
           "ch_writes": true,
           "hard_min": 20.0,
@@ -2656,7 +2670,9 @@
             "guard_stop_max": "40 %",
             "guard_stop_min": "5 %",
             "guard_wait_max": "15 min",
-            "guard_wait_min": "1 min"
+            "guard_wait_min": "1 min",
+            "pause_max": "10 min",
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -2690,7 +2706,9 @@
             "guard_stop_max": "40 %",
             "guard_stop_min": "5 %",
             "guard_wait_max": "15 min",
-            "guard_wait_min": "1 min"
+            "guard_wait_min": "1 min",
+            "pause_max": "10 min",
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -3005,7 +3023,9 @@
             "guard_stop_max": "40 %",
             "guard_stop_min": "5 %",
             "guard_wait_max": "15 min",
-            "guard_wait_min": "1 min"
+            "guard_wait_min": "1 min",
+            "pause_max": "10 min",
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -3139,6 +3159,7 @@
         "hand_back_timeout_stored": null,
         "hand_back_value": 0.0,
         "hand_back_value_effect": "own_control",
+        "least_pause_problem": false,
         "loop": {
           "ch_writes": true,
           "hard_min": 20.0,
@@ -3238,7 +3259,9 @@
             "guard_stop_max": "40 %",
             "guard_stop_min": "5 %",
             "guard_wait_max": "15 min",
-            "guard_wait_min": "1 min"
+            "guard_wait_min": "1 min",
+            "pause_max": "10 min",
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -3272,7 +3295,9 @@
             "guard_stop_max": "40 %",
             "guard_stop_min": "5 %",
             "guard_wait_max": "15 min",
-            "guard_wait_min": "1 min"
+            "guard_wait_min": "1 min",
+            "pause_max": "10 min",
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -3555,6 +3580,7 @@
         "hand_back_timeout_stored": 1.0,
         "hand_back_value": null,
         "hand_back_value_effect": null,
+        "least_pause_problem": false,
         "loop": {
           "ch_writes": false,
           "hard_min": 20.0,
@@ -3651,7 +3677,9 @@
             "guard_stop_max": "40 %",
             "guard_stop_min": "5 %",
             "guard_wait_max": "15 min",
-            "guard_wait_min": "1 min"
+            "guard_wait_min": "1 min",
+            "pause_max": "10 min",
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -3683,7 +3711,9 @@
             "guard_stop_max": "40 %",
             "guard_stop_min": "5 %",
             "guard_wait_max": "15 min",
-            "guard_wait_min": "1 min"
+            "guard_wait_min": "1 min",
+            "pause_max": "10 min",
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -3936,7 +3966,9 @@
             "guard_stop_max": "40 %",
             "guard_stop_min": "5 %",
             "guard_wait_max": "15 min",
-            "guard_wait_min": "1 min"
+            "guard_wait_min": "1 min",
+            "pause_max": "10 min",
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -4078,6 +4110,7 @@
         "hand_back_timeout_stored": null,
         "hand_back_value": 0.0,
         "hand_back_value_effect": "heating_stops",
+        "least_pause_problem": false,
         "loop": {
           "ch_writes": true,
           "hard_min": 20.0,
@@ -4177,7 +4210,9 @@
             "guard_stop_max": "40 %",
             "guard_stop_min": "5 %",
             "guard_wait_max": "15 min",
-            "guard_wait_min": "1 min"
+            "guard_wait_min": "1 min",
+            "pause_max": "10 min",
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -4211,7 +4246,9 @@
             "guard_stop_max": "40 %",
             "guard_stop_min": "5 %",
             "guard_wait_max": "15 min",
-            "guard_wait_min": "1 min"
+            "guard_wait_min": "1 min",
+            "pause_max": "10 min",
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -4482,7 +4519,9 @@
             "guard_stop_max": "40 %",
             "guard_stop_min": "5 %",
             "guard_wait_max": "15 min",
-            "guard_wait_min": "1 min"
+            "guard_wait_min": "1 min",
+            "pause_max": "10 min",
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -4617,6 +4656,7 @@
         "hand_back_timeout_stored": null,
         "hand_back_value": null,
         "hand_back_value_effect": null,
+        "least_pause_problem": false,
         "loop": {
           "ch_writes": true,
           "hard_min": 20.0,
@@ -4713,7 +4753,9 @@
             "guard_stop_max": "40 %",
             "guard_stop_min": "5 %",
             "guard_wait_max": "15 min",
-            "guard_wait_min": "1 min"
+            "guard_wait_min": "1 min",
+            "pause_max": "10 min",
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -4745,7 +4787,9 @@
             "guard_stop_max": "40 %",
             "guard_stop_min": "5 %",
             "guard_wait_max": "15 min",
-            "guard_wait_min": "1 min"
+            "guard_wait_min": "1 min",
+            "pause_max": "10 min",
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -5107,6 +5151,7 @@
         "hand_back_timeout_stored": null,
         "hand_back_value": null,
         "hand_back_value_effect": null,
+        "least_pause_problem": false,
         "loop": {
           "ch_writes": true,
           "hard_min": 20.0,
@@ -5203,7 +5248,9 @@
             "guard_stop_max": "40 %",
             "guard_stop_min": "5 %",
             "guard_wait_max": "15 min",
-            "guard_wait_min": "1 min"
+            "guard_wait_min": "1 min",
+            "pause_max": "10 min",
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -5235,7 +5282,9 @@
             "guard_stop_max": "40 %",
             "guard_stop_min": "5 %",
             "guard_wait_max": "15 min",
-            "guard_wait_min": "1 min"
+            "guard_wait_min": "1 min",
+            "pause_max": "10 min",
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -5646,7 +5695,9 @@
             "guard_stop_max": "40 %",
             "guard_stop_min": "5 %",
             "guard_wait_max": "15 min",
-            "guard_wait_min": "1 min"
+            "guard_wait_min": "1 min",
+            "pause_max": "10 min",
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -5900,6 +5951,7 @@
         "hand_back_timeout_stored": null,
         "hand_back_value": null,
         "hand_back_value_effect": null,
+        "least_pause_problem": false,
         "loop": {
           "ch_writes": true,
           "hard_min": 20.0,
@@ -5996,7 +6048,9 @@
             "guard_stop_max": "40 %",
             "guard_stop_min": "5 %",
             "guard_wait_max": "15 min",
-            "guard_wait_min": "1 min"
+            "guard_wait_min": "1 min",
+            "pause_max": "10 min",
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -6028,7 +6082,9 @@
             "guard_stop_max": "40 %",
             "guard_stop_min": "5 %",
             "guard_wait_max": "15 min",
-            "guard_wait_min": "1 min"
+            "guard_wait_min": "1 min",
+            "pause_max": "10 min",
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -6397,6 +6453,7 @@
         "hand_back_timeout_stored": null,
         "hand_back_value": null,
         "hand_back_value_effect": null,
+        "least_pause_problem": false,
         "loop": {
           "ch_writes": true,
           "hard_min": 20.0,
@@ -6493,7 +6550,9 @@
             "guard_stop_max": "40 %",
             "guard_stop_min": "5 %",
             "guard_wait_max": "15 min",
-            "guard_wait_min": "1 min"
+            "guard_wait_min": "1 min",
+            "pause_max": "10 min",
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -6525,7 +6584,9 @@
             "guard_stop_max": "40 %",
             "guard_stop_min": "5 %",
             "guard_wait_max": "15 min",
-            "guard_wait_min": "1 min"
+            "guard_wait_min": "1 min",
+            "pause_max": "10 min",
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -6955,7 +7016,9 @@
             "guard_stop_max": "40 %",
             "guard_stop_min": "5 %",
             "guard_wait_max": "15 min",
-            "guard_wait_min": "1 min"
+            "guard_wait_min": "1 min",
+            "pause_max": "10 min",
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -7236,6 +7299,7 @@
         "hand_back_timeout_stored": null,
         "hand_back_value": 0.0,
         "hand_back_value_effect": "own_control",
+        "least_pause_problem": false,
         "loop": {
           "ch_writes": true,
           "hard_min": 20.0,
@@ -7335,7 +7399,9 @@
             "guard_stop_max": "40 %",
             "guard_stop_min": "5 %",
             "guard_wait_max": "15 min",
-            "guard_wait_min": "1 min"
+            "guard_wait_min": "1 min",
+            "pause_max": "10 min",
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -7369,7 +7435,9 @@
             "guard_stop_max": "40 %",
             "guard_stop_min": "5 %",
             "guard_wait_max": "15 min",
-            "guard_wait_min": "1 min"
+            "guard_wait_min": "1 min",
+            "pause_max": "10 min",
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -7638,6 +7706,7 @@
         "hand_back_timeout_stored": null,
         "hand_back_value": 0.0,
         "hand_back_value_effect": "own_control",
+        "least_pause_problem": false,
         "loop": {
           "ch_writes": true,
           "hard_min": 20.0,
@@ -7737,7 +7806,9 @@
             "guard_stop_max": "40 %",
             "guard_stop_min": "5 %",
             "guard_wait_max": "15 min",
-            "guard_wait_min": "1 min"
+            "guard_wait_min": "1 min",
+            "pause_max": "10 min",
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -7771,7 +7842,9 @@
             "guard_stop_max": "40 %",
             "guard_stop_min": "5 %",
             "guard_wait_max": "15 min",
-            "guard_wait_min": "1 min"
+            "guard_wait_min": "1 min",
+            "pause_max": "10 min",
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -8086,7 +8159,9 @@
             "guard_stop_max": "40 %",
             "guard_stop_min": "5 %",
             "guard_wait_max": "15 min",
-            "guard_wait_min": "1 min"
+            "guard_wait_min": "1 min",
+            "pause_max": "10 min",
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -8220,6 +8295,7 @@
         "hand_back_timeout_stored": null,
         "hand_back_value": 0.0,
         "hand_back_value_effect": "own_control",
+        "least_pause_problem": false,
         "loop": {
           "ch_writes": true,
           "hard_min": 20.0,
@@ -8319,7 +8395,9 @@
             "guard_stop_max": "40 %",
             "guard_stop_min": "5 %",
             "guard_wait_max": "15 min",
-            "guard_wait_min": "1 min"
+            "guard_wait_min": "1 min",
+            "pause_max": "10 min",
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -8353,7 +8431,9 @@
             "guard_stop_max": "40 %",
             "guard_stop_min": "5 %",
             "guard_wait_max": "15 min",
-            "guard_wait_min": "1 min"
+            "guard_wait_min": "1 min",
+            "pause_max": "10 min",
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -8653,7 +8733,9 @@
             "guard_stop_max": "40 %",
             "guard_stop_min": "5 %",
             "guard_wait_max": "15 min",
-            "guard_wait_min": "1 min"
+            "guard_wait_min": "1 min",
+            "pause_max": "10 min",
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -8804,7 +8886,9 @@
             "guard_stop_max": "40 %",
             "guard_stop_min": "5 %",
             "guard_wait_max": "15 min",
-            "guard_wait_min": "1 min"
+            "guard_wait_min": "1 min",
+            "pause_max": "10 min",
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -8888,6 +8972,7 @@
         "hand_back_timeout_stored": null,
         "hand_back_value": null,
         "hand_back_value_effect": null,
+        "least_pause_problem": false,
         "loop": {
           "ch_writes": false,
           "hard_min": 20.0,
@@ -8991,7 +9076,9 @@
             "guard_stop_max": "40 %",
             "guard_stop_min": "5 %",
             "guard_wait_max": "15 min",
-            "guard_wait_min": "1 min"
+            "guard_wait_min": "1 min",
+            "pause_max": "10 min",
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -9023,7 +9110,9 @@
             "guard_stop_max": "40 %",
             "guard_stop_min": "5 %",
             "guard_wait_max": "15 min",
-            "guard_wait_min": "1 min"
+            "guard_wait_min": "1 min",
+            "pause_max": "10 min",
+            "pause_min": "3 min"
           },
           "step": "mode"
         },

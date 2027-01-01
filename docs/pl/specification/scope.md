@@ -1432,7 +1432,7 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   obiegu. Najkrótsza przerwa (W4) nigdy nie liczy się jako to, co zakończyło palenie: palenie,
   przerwa po nim i strata ciepła są czytane jak bez niej, a ciepło chciane w jej czasie liczy się jako
   wezwanie, więc nie jest to postój kotła. Wezwanie, które w niej wraca, jest powrotem wezwania VT w
-  tej chwili. Start zaraz po niej ma własną nazwę „po najkrótszej przerwie”, chyba że poprzednie
+  tej chwili; prośba obiegu innej automatyki nim nie jest. Start zaraz po niej ma własną nazwę „po najkrótszej przerwie”, chyba że poprzednie
   palenie zakończył limit otwartych zaworów albo limit trwał dalej po przerwie: wtedy start należy do
   limitu (z podpowiedzią, gdy to większość startów: ciepło jest znów chciane, gdy tylko przerwa
   minie, więc warto spojrzeć na progi i opóźnienie VT). Dziennik nie opisuje przerw: może ich być
@@ -1454,7 +1454,8 @@ Jak sterowanie podejmuje decyzje (zasada 12):
     drogach. Ciepła woda nie jest wstrzymana, a przerwa liczy się pod nią. Roszczenia pokoi do wody
     zostają, więc żaden zawór mieszający nie zamyka się dla niej. Nigdy nie zatrzymuje palenia:
     gdzie grzanie trwa, nic nie wstrzymuje, a „grzej” zachowane po restarcie trwa. Limit otwartych
-    zaworów jest oceniany obok jak zawsze; gdy trzymają oba, pokazany jest powód przerwy.
+    zaworów jest oceniany obok jak zawsze; gdy trzymają oba, pokazany jest powód przerwy, poza tym
+    jednym krokiem, w którym limit kończy palenie: on podaje limit.
   - *Co o tym mówi.* Powód `least_pause` w **Stanie sterowania**, **Wezwaniu do grzania**, **Nie
     daje ciepła** i „Grzaniu wstrzymanym”; koniec przerwy w stanie (`pause_until`); w diagnostyce
     i narzędziach asystentów AI to samo: `on`, `problem`, `minutes`, `waits`, `ends_at`. Zapisana
