@@ -1400,6 +1400,7 @@
       "options": {
         "waits_for_device_file": "Control waits for the device file: no checked device file of the plugin describes your connection, so control does not run. Your mode stays saved: once a plugin update fixes the file, control comes back as you left it.",
         "outdoor_cutoff_hint": "Hint: the monitor measured, from enough heating days to count, that your house needs heating below about {measured}. A cut-off threshold closer to it holds heating off on more mild days; one below it may leave cool days unheated. The plugin never sets it for you.",
+        "guard_note_no_alarm": "The alarm needs the signal “Pump running” or “Heating active”: as long as neither is set under “Heating”, it cannot come.",
         "guard_note_bypass": "A bypass or low-loss header is ticked under “Heating”: such a house does not need this limit.",
         "guard_note_circuits": "Circuits that ask by an entity and are not ticked “Has its own way for the water” wait for the open valves too: {circuits}.",
         "guard_note_never_tells": "Rooms that never tell how far their valves are open; calling alone they never get heat: {rooms}.",

@@ -1400,6 +1400,7 @@
       "options": {
         "waits_for_device_file": "Sterowanie czeka na plik urządzenia: żaden sprawdzony plik urządzenia wtyczki nie opisuje Twojego połączenia, więc sterowanie nie działa. Twój tryb zostaje zapisany: gdy aktualizacja wtyczki naprawi plik, sterowanie wróci tak, jak je zostawiono.",
         "outdoor_cutoff_hint": "Podpowiedź: monitor zmierzył, z dość wielu dni grzania, by wtyczka mogła z tego korzystać, że dom potrzebuje grzania poniżej około {measured}. Próg odcięcia bliżej tej wartości wyłącza grzanie w większej liczbie łagodnych dni; próg poniżej niej może zostawić chłodne dni bez grzania. Wtyczka nigdy nie ustawia go za Ciebie.",
+        "guard_note_no_alarm": "Alarm potrzebuje sygnału „Pompa pracuje” albo „C.o. aktywne”: dopóki żadnego nie ustawiono w „Ogrzewaniu”, nie przyjdzie.",
         "guard_note_bypass": "W „Ogrzewaniu” zaznaczono obejście lub separator hydrauliczny: taki dom nie potrzebuje tego limitu.",
         "guard_note_circuits": "Obiegi, które proszą przez encję i nie mają zaznaczonego „Ma własną drogę dla wody”, też czekają na otwarte zawory: {circuits}.",
         "guard_note_never_tells": "Pokoje, które nigdy nie mówią, jak bardzo są otwarte ich zawory; wołając same, nie dostaną ciepła: {rooms}.",
