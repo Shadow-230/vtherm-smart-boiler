@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import { localize } from "./localize";
 import type { HassEntity, HomeAssistant, Installation } from "./types";
 import { diagnosisReasons, reasonCause, reasonFigures, type ReasonFormat, type ReasonInfo } from "./status";
+import { factValue, type WhyWords } from "./why";
 
 const entity = (entity_id: string, state: string, attributes: Record<string, unknown> = {}): HassEntity => ({
   entity_id, state, attributes, last_changed: "", last_updated: "",
@@ -30,6 +31,35 @@ const reasonWith = (triggers: unknown, extra: Record<string, unknown> = {}): Rea
   ({ code: "frequent_starts", kind: "problem", value: 4.2, limit: 3, triggers, ...extra }) as unknown as ReasonInfo;
 
 const NEVER = /NaN|undefined|null|\[object|Infinity|\bchecks\.[a-z_]+|\bwhy\.[a-z_]+|\{\w+\}/;
+
+// W66 (docs/en/development/plans/plan-w66-small-rooms.md, "Settled while building", 6): in the
+// table "Starts the boiler alone" a room marked as too small to heat alone has a word of its own,
+// which the plugin gives as the answer `marked`. The page words it; it never works it out.
+describe("the answer of a room too small to heat alone", () => {
+  const wordsIn = (language: string): WhyWords => ({
+    language, timeZone: "UTC", t: (key, values) => localize(language, key, values),
+  });
+
+  it("is told in plain words in both languages", () => {
+    expect(factValue(["answer", "marked", "code"], wordsIn("en"))).toBe("only with others (your mark)");
+    expect(factValue(["answer", "marked", "code"], wordsIn("pl"))).toBe("tylko z innymi (Twoje oznaczenie)");
+  });
+
+  it("leaves the other answers their words, each another one", () => {
+    for (const language of ["en", "pl"]) {
+      const said = ["yes", "from", "above", "never", "unknown", "marked"].map((code) =>
+        factValue(["answer", code, "code"], wordsIn(language)));
+      expect(new Set(said).size, language).toBe(6);
+      for (const text of said) expect(text, language).not.toMatch(NEVER);
+    }
+  });
+
+  it("a code near to it that the page does not know is no mark", () => {
+    for (const code of ["Marked", "marked ", "small", "gremlins"]) {
+      expect(factValue(["answer", code, "code"], wordsIn("en")), code).not.toContain("your mark");
+    }
+  });
+});
 
 describe("the split by trigger: the entity's `hold`", () => {
   const read = (split: unknown) =>
