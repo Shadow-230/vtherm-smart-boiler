@@ -332,12 +332,15 @@ class ValvesTold:
 class ValvesWatch:
     """W61: the hold as followed — since when it has stood unbroken, the start told (if any), and
     whether a start or a change of cause was left untold for the day's limit, which it stays until
-    the hold ends; ``changed``: since when a cause other than the one told has stood, and which."""
+    the hold ends; ``changed``: since when a cause other than the one told has stood, and which.
+    W66: ``small``: a hold not told yet, its cause at the last look rooms too small to heat alone:
+    ``since`` then begins anew with another cause."""
 
     since: float | None = None
     told: ValvesTold | None = None
     muted: bool = False
     changed: tuple[float, ValvesCause] | None = None
+    small: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -467,10 +470,11 @@ def _valves(
     cause changes stays one hold: once the new cause has stood for ``VALVES_TOLD_S`` one more
     ``VALVES_HELD`` is told, dated when the cause changed, with no end; a cause that comes back
     before that tells nothing. Where rooms too small to heat alone are the cause now, both waits
-    are ``SMALL_ROOMS_TOLD_S`` (W66). Past ``VALVES_PAIRS_PER_DAY`` starts in a day a hold is left
-    untold, and a change of cause likewise — the end is told all the same. A look
-    that does not tell it (``valves_known`` false) leaves all as it was. Returns the watch, the
-    moments the last day's starts began, and the entries."""
+    are ``SMALL_ROOMS_TOLD_S`` (W66); a hold not told yet that changes from that cause to another
+    counts from the change, as the other cause did not hold before. Past ``VALVES_PAIRS_PER_DAY``
+    starts in a day a hold is left untold, and a change of cause likewise — the end is told all
+    the same. A look that does not tell it (``valves_known`` false) leaves all as it was. Returns
+    the watch, the moments the last day's starts began, and the entries."""
     watch = state.valves
     starts = tuple(t for t in state.valve_starts if at - DAY < t <= at)
     if not now.valves_known:
@@ -483,8 +487,11 @@ def _valves(
     since = at if watch.since is None else min(watch.since, at)
     told, muted, changed, entries = watch.told, watch.muted, watch.changed, []
     began = None  # when the hold, or its new cause, began, once it is due to be told
+    small = held.cause is ValvesCause.SMALL_ROOMS
     if told is None:
         changed = None
+        if watch.small and not small:
+            since = at
         if not muted and at - since >= held.cause.told_after_s:
             began = since
     else:
@@ -514,7 +521,7 @@ def _valves(
             )
         else:
             muted = True
-    return ValvesWatch(since, told, muted, changed), starts, entries
+    return ValvesWatch(since, told, muted, changed, small and told is None), starts, entries
 
 
 def _valves_end(told: ValvesTold, at: float) -> Entry:
