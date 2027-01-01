@@ -89,7 +89,15 @@
             "cutoff_default": "20 °C",
             "cutoff_floor": "9 °C",
             "cutoff_max": "30 °C",
-            "cutoff_min": "10 °C"
+            "cutoff_min": "10 °C",
+            "guard_opening_max": "10 min",
+            "guard_opening_min": "0 min",
+            "guard_start_max": "100 %",
+            "guard_start_min": "20 %",
+            "guard_stop_max": "40 %",
+            "guard_stop_min": "5 %",
+            "guard_wait_max": "15 min",
+            "guard_wait_min": "1 min"
           },
           "step": "mode"
         }
@@ -156,7 +164,15 @@
             "cutoff_default": "20 °C",
             "cutoff_floor": "9 °C",
             "cutoff_max": "30 °C",
-            "cutoff_min": "10 °C"
+            "cutoff_min": "10 °C",
+            "guard_opening_max": "10 min",
+            "guard_opening_min": "0 min",
+            "guard_start_max": "100 %",
+            "guard_start_min": "20 %",
+            "guard_stop_max": "40 %",
+            "guard_stop_min": "5 %",
+            "guard_wait_max": "15 min",
+            "guard_wait_min": "1 min"
           },
           "step": "mode"
         }
@@ -225,7 +241,15 @@
             "cutoff_default": "20 °C",
             "cutoff_floor": "9 °C",
             "cutoff_max": "30 °C",
-            "cutoff_min": "10 °C"
+            "cutoff_min": "10 °C",
+            "guard_opening_max": "10 min",
+            "guard_opening_min": "0 min",
+            "guard_start_max": "100 %",
+            "guard_start_min": "20 %",
+            "guard_stop_max": "40 %",
+            "guard_stop_min": "5 %",
+            "guard_wait_max": "15 min",
+            "guard_wait_min": "1 min"
           },
           "step": "mode"
         }
@@ -281,7 +305,15 @@
             "cutoff_default": "20 °C",
             "cutoff_floor": "9 °C",
             "cutoff_max": "30 °C",
-            "cutoff_min": "10 °C"
+            "cutoff_min": "10 °C",
+            "guard_opening_max": "10 min",
+            "guard_opening_min": "0 min",
+            "guard_start_max": "100 %",
+            "guard_start_min": "20 %",
+            "guard_stop_max": "40 %",
+            "guard_stop_min": "5 %",
+            "guard_wait_max": "15 min",
+            "guard_wait_min": "1 min"
           },
           "step": "mode"
         }
@@ -2178,6 +2210,7 @@
         "thermostat_kind": "none",
         "thermostat_setpoint_entity": null,
         "topology": "gateway_standalone",
+        "valve_guard_problem": null,
         "vt_boiler_helper": "input_boolean.fake_vt_central_boiler",
         "working_thermostat": false,
         "write_path": "entity",
@@ -2213,7 +2246,15 @@
             "cutoff_default": "20 °C",
             "cutoff_floor": "9 °C",
             "cutoff_max": "30 °C",
-            "cutoff_min": "10 °C"
+            "cutoff_min": "10 °C",
+            "guard_opening_max": "10 min",
+            "guard_opening_min": "0 min",
+            "guard_start_max": "100 %",
+            "guard_start_min": "20 %",
+            "guard_stop_max": "40 %",
+            "guard_stop_min": "5 %",
+            "guard_wait_max": "15 min",
+            "guard_wait_min": "1 min"
           },
           "step": "mode"
         },
@@ -2239,7 +2280,15 @@
             "cutoff_default": "20 °C",
             "cutoff_floor": "9 °C",
             "cutoff_max": "30 °C",
-            "cutoff_min": "10 °C"
+            "cutoff_min": "10 °C",
+            "guard_opening_max": "10 min",
+            "guard_opening_min": "0 min",
+            "guard_start_max": "100 %",
+            "guard_start_min": "20 %",
+            "guard_stop_max": "40 %",
+            "guard_stop_min": "5 %",
+            "guard_wait_max": "15 min",
+            "guard_wait_min": "1 min"
           },
           "step": "mode"
         },
@@ -2563,6 +2612,7 @@
         "thermostat_kind": "opentherm",
         "thermostat_setpoint_entity": null,
         "topology": "gateway_with_thermostat",
+        "valve_guard_problem": null,
         "vt_boiler_helper": "input_boolean.fake_vt_central_boiler",
         "working_thermostat": false,
         "write_path": "entity",
@@ -2598,7 +2648,15 @@
             "cutoff_default": "20 °C",
             "cutoff_floor": "9 °C",
             "cutoff_max": "30 °C",
-            "cutoff_min": "10 °C"
+            "cutoff_min": "10 °C",
+            "guard_opening_max": "10 min",
+            "guard_opening_min": "0 min",
+            "guard_start_max": "100 %",
+            "guard_start_min": "20 %",
+            "guard_stop_max": "40 %",
+            "guard_stop_min": "5 %",
+            "guard_wait_max": "15 min",
+            "guard_wait_min": "1 min"
           },
           "step": "mode"
         },
@@ -2624,7 +2682,15 @@
             "cutoff_default": "20 °C",
             "cutoff_floor": "9 °C",
             "cutoff_max": "30 °C",
-            "cutoff_min": "10 °C"
+            "cutoff_min": "10 °C",
+            "guard_opening_max": "10 min",
+            "guard_opening_min": "0 min",
+            "guard_start_max": "100 %",
+            "guard_start_min": "20 %",
+            "guard_stop_max": "40 %",
+            "guard_stop_min": "5 %",
+            "guard_wait_max": "15 min",
+            "guard_wait_min": "1 min"
           },
           "step": "mode"
         },
@@ -2931,7 +2997,15 @@
             "cutoff_default": "20 °C",
             "cutoff_floor": "9 °C",
             "cutoff_max": "30 °C",
-            "cutoff_min": "10 °C"
+            "cutoff_min": "10 °C",
+            "guard_opening_max": "10 min",
+            "guard_opening_min": "0 min",
+            "guard_start_max": "100 %",
+            "guard_start_min": "20 %",
+            "guard_stop_max": "40 %",
+            "guard_stop_min": "5 %",
+            "guard_wait_max": "15 min",
+            "guard_wait_min": "1 min"
           },
           "step": "mode"
         },
@@ -3120,6 +3194,7 @@
         "thermostat_kind": null,
         "thermostat_setpoint_entity": null,
         "topology": "virtual",
+        "valve_guard_problem": null,
         "vt_boiler_helper": "input_boolean.fake_vt_central_boiler",
         "working_thermostat": false,
         "write_path": "entity",
@@ -3155,7 +3230,15 @@
             "cutoff_default": "20 °C",
             "cutoff_floor": "9 °C",
             "cutoff_max": "30 °C",
-            "cutoff_min": "10 °C"
+            "cutoff_min": "10 °C",
+            "guard_opening_max": "10 min",
+            "guard_opening_min": "0 min",
+            "guard_start_max": "100 %",
+            "guard_start_min": "20 %",
+            "guard_stop_max": "40 %",
+            "guard_stop_min": "5 %",
+            "guard_wait_max": "15 min",
+            "guard_wait_min": "1 min"
           },
           "step": "mode"
         },
@@ -3181,7 +3264,15 @@
             "cutoff_default": "20 °C",
             "cutoff_floor": "9 °C",
             "cutoff_max": "30 °C",
-            "cutoff_min": "10 °C"
+            "cutoff_min": "10 °C",
+            "guard_opening_max": "10 min",
+            "guard_opening_min": "0 min",
+            "guard_start_max": "100 %",
+            "guard_start_min": "20 %",
+            "guard_stop_max": "40 %",
+            "guard_stop_min": "5 %",
+            "guard_wait_max": "15 min",
+            "guard_wait_min": "1 min"
           },
           "step": "mode"
         },
@@ -3519,6 +3610,7 @@
         "thermostat_kind": null,
         "thermostat_setpoint_entity": null,
         "topology": "virtual",
+        "valve_guard_problem": null,
         "vt_boiler_helper": "input_boolean.fake_vt_central_boiler",
         "working_thermostat": false,
         "write_path": "entity",
@@ -3551,7 +3643,15 @@
             "cutoff_default": "20 °C",
             "cutoff_floor": "9 °C",
             "cutoff_max": "30 °C",
-            "cutoff_min": "10 °C"
+            "cutoff_min": "10 °C",
+            "guard_opening_max": "10 min",
+            "guard_opening_min": "0 min",
+            "guard_start_max": "100 %",
+            "guard_start_min": "20 %",
+            "guard_stop_max": "40 %",
+            "guard_stop_min": "5 %",
+            "guard_wait_max": "15 min",
+            "guard_wait_min": "1 min"
           },
           "step": "mode"
         },
@@ -3575,7 +3675,15 @@
             "cutoff_default": "20 °C",
             "cutoff_floor": "9 °C",
             "cutoff_max": "30 °C",
-            "cutoff_min": "10 °C"
+            "cutoff_min": "10 °C",
+            "guard_opening_max": "10 min",
+            "guard_opening_min": "0 min",
+            "guard_start_max": "100 %",
+            "guard_start_min": "20 %",
+            "guard_stop_max": "40 %",
+            "guard_stop_min": "5 %",
+            "guard_wait_max": "15 min",
+            "guard_wait_min": "1 min"
           },
           "step": "mode"
         },
@@ -3820,7 +3928,15 @@
             "cutoff_default": "20 °C",
             "cutoff_floor": "9 °C",
             "cutoff_max": "30 °C",
-            "cutoff_min": "10 °C"
+            "cutoff_min": "10 °C",
+            "guard_opening_max": "10 min",
+            "guard_opening_min": "0 min",
+            "guard_start_max": "100 %",
+            "guard_start_min": "20 %",
+            "guard_stop_max": "40 %",
+            "guard_stop_min": "5 %",
+            "guard_wait_max": "15 min",
+            "guard_wait_min": "1 min"
           },
           "step": "mode"
         },
@@ -4017,6 +4133,7 @@
         "thermostat_kind": null,
         "thermostat_setpoint_entity": null,
         "topology": "virtual",
+        "valve_guard_problem": null,
         "vt_boiler_helper": "input_boolean.fake_vt_central_boiler",
         "working_thermostat": false,
         "write_path": "entity",
@@ -4052,7 +4169,15 @@
             "cutoff_default": "20 °C",
             "cutoff_floor": "9 °C",
             "cutoff_max": "30 °C",
-            "cutoff_min": "10 °C"
+            "cutoff_min": "10 °C",
+            "guard_opening_max": "10 min",
+            "guard_opening_min": "0 min",
+            "guard_start_max": "100 %",
+            "guard_start_min": "20 %",
+            "guard_stop_max": "40 %",
+            "guard_stop_min": "5 %",
+            "guard_wait_max": "15 min",
+            "guard_wait_min": "1 min"
           },
           "step": "mode"
         },
@@ -4078,7 +4203,15 @@
             "cutoff_default": "20 °C",
             "cutoff_floor": "9 °C",
             "cutoff_max": "30 °C",
-            "cutoff_min": "10 °C"
+            "cutoff_min": "10 °C",
+            "guard_opening_max": "10 min",
+            "guard_opening_min": "0 min",
+            "guard_start_max": "100 %",
+            "guard_start_min": "20 %",
+            "guard_stop_max": "40 %",
+            "guard_stop_min": "5 %",
+            "guard_wait_max": "15 min",
+            "guard_wait_min": "1 min"
           },
           "step": "mode"
         },
@@ -4341,7 +4474,15 @@
             "cutoff_default": "20 °C",
             "cutoff_floor": "9 °C",
             "cutoff_max": "30 °C",
-            "cutoff_min": "10 °C"
+            "cutoff_min": "10 °C",
+            "guard_opening_max": "10 min",
+            "guard_opening_min": "0 min",
+            "guard_start_max": "100 %",
+            "guard_start_min": "20 %",
+            "guard_stop_max": "40 %",
+            "guard_stop_min": "5 %",
+            "guard_wait_max": "15 min",
+            "guard_wait_min": "1 min"
           },
           "step": "mode"
         },
@@ -4531,6 +4672,7 @@
         "thermostat_kind": "none",
         "thermostat_setpoint_entity": null,
         "topology": "gateway_standalone",
+        "valve_guard_problem": null,
         "vt_boiler_helper": "input_boolean.fake_vt_central_boiler",
         "working_thermostat": false,
         "write_path": "opentherm_gw",
@@ -4563,7 +4705,15 @@
             "cutoff_default": "20 °C",
             "cutoff_floor": "9 °C",
             "cutoff_max": "30 °C",
-            "cutoff_min": "10 °C"
+            "cutoff_min": "10 °C",
+            "guard_opening_max": "10 min",
+            "guard_opening_min": "0 min",
+            "guard_start_max": "100 %",
+            "guard_start_min": "20 %",
+            "guard_stop_max": "40 %",
+            "guard_stop_min": "5 %",
+            "guard_wait_max": "15 min",
+            "guard_wait_min": "1 min"
           },
           "step": "mode"
         },
@@ -4587,7 +4737,15 @@
             "cutoff_default": "20 °C",
             "cutoff_floor": "9 °C",
             "cutoff_max": "30 °C",
-            "cutoff_min": "10 °C"
+            "cutoff_min": "10 °C",
+            "guard_opening_max": "10 min",
+            "guard_opening_min": "0 min",
+            "guard_start_max": "100 %",
+            "guard_start_min": "20 %",
+            "guard_stop_max": "40 %",
+            "guard_stop_min": "5 %",
+            "guard_wait_max": "15 min",
+            "guard_wait_min": "1 min"
           },
           "step": "mode"
         },
@@ -5004,6 +5162,7 @@
         "thermostat_kind": "opentherm",
         "thermostat_setpoint_entity": null,
         "topology": "gateway_with_thermostat",
+        "valve_guard_problem": null,
         "vt_boiler_helper": "input_boolean.fake_vt_central_boiler",
         "working_thermostat": true,
         "write_path": "opentherm_gw",
@@ -5036,7 +5195,15 @@
             "cutoff_default": "20 °C",
             "cutoff_floor": "9 °C",
             "cutoff_max": "30 °C",
-            "cutoff_min": "10 °C"
+            "cutoff_min": "10 °C",
+            "guard_opening_max": "10 min",
+            "guard_opening_min": "0 min",
+            "guard_start_max": "100 %",
+            "guard_start_min": "20 %",
+            "guard_stop_max": "40 %",
+            "guard_stop_min": "5 %",
+            "guard_wait_max": "15 min",
+            "guard_wait_min": "1 min"
           },
           "step": "mode"
         },
@@ -5060,7 +5227,15 @@
             "cutoff_default": "20 °C",
             "cutoff_floor": "9 °C",
             "cutoff_max": "30 °C",
-            "cutoff_min": "10 °C"
+            "cutoff_min": "10 °C",
+            "guard_opening_max": "10 min",
+            "guard_opening_min": "0 min",
+            "guard_start_max": "100 %",
+            "guard_start_min": "20 %",
+            "guard_stop_max": "40 %",
+            "guard_stop_min": "5 %",
+            "guard_wait_max": "15 min",
+            "guard_wait_min": "1 min"
           },
           "step": "mode"
         },
@@ -5463,7 +5638,15 @@
             "cutoff_default": "20 °C",
             "cutoff_floor": "9 °C",
             "cutoff_max": "30 °C",
-            "cutoff_min": "10 °C"
+            "cutoff_min": "10 °C",
+            "guard_opening_max": "10 min",
+            "guard_opening_min": "0 min",
+            "guard_start_max": "100 %",
+            "guard_start_min": "20 %",
+            "guard_stop_max": "40 %",
+            "guard_stop_min": "5 %",
+            "guard_wait_max": "15 min",
+            "guard_wait_min": "1 min"
           },
           "step": "mode"
         },
@@ -5772,6 +5955,7 @@
         "thermostat_kind": "none",
         "thermostat_setpoint_entity": null,
         "topology": "gateway_standalone",
+        "valve_guard_problem": null,
         "vt_boiler_helper": "input_boolean.fake_vt_central_boiler",
         "working_thermostat": false,
         "write_path": "otgw_mqtt",
@@ -5804,7 +5988,15 @@
             "cutoff_default": "20 °C",
             "cutoff_floor": "9 °C",
             "cutoff_max": "30 °C",
-            "cutoff_min": "10 °C"
+            "cutoff_min": "10 °C",
+            "guard_opening_max": "10 min",
+            "guard_opening_min": "0 min",
+            "guard_start_max": "100 %",
+            "guard_start_min": "20 %",
+            "guard_stop_max": "40 %",
+            "guard_stop_min": "5 %",
+            "guard_wait_max": "15 min",
+            "guard_wait_min": "1 min"
           },
           "step": "mode"
         },
@@ -5828,7 +6020,15 @@
             "cutoff_default": "20 °C",
             "cutoff_floor": "9 °C",
             "cutoff_max": "30 °C",
-            "cutoff_min": "10 °C"
+            "cutoff_min": "10 °C",
+            "guard_opening_max": "10 min",
+            "guard_opening_min": "0 min",
+            "guard_start_max": "100 %",
+            "guard_start_min": "20 %",
+            "guard_stop_max": "40 %",
+            "guard_stop_min": "5 %",
+            "guard_wait_max": "15 min",
+            "guard_wait_min": "1 min"
           },
           "step": "mode"
         },
@@ -6252,6 +6452,7 @@
         "thermostat_kind": "opentherm",
         "thermostat_setpoint_entity": null,
         "topology": "gateway_with_thermostat",
+        "valve_guard_problem": null,
         "vt_boiler_helper": "input_boolean.fake_vt_central_boiler",
         "working_thermostat": true,
         "write_path": "otgw_mqtt",
@@ -6284,7 +6485,15 @@
             "cutoff_default": "20 °C",
             "cutoff_floor": "9 °C",
             "cutoff_max": "30 °C",
-            "cutoff_min": "10 °C"
+            "cutoff_min": "10 °C",
+            "guard_opening_max": "10 min",
+            "guard_opening_min": "0 min",
+            "guard_start_max": "100 %",
+            "guard_start_min": "20 %",
+            "guard_stop_max": "40 %",
+            "guard_stop_min": "5 %",
+            "guard_wait_max": "15 min",
+            "guard_wait_min": "1 min"
           },
           "step": "mode"
         },
@@ -6308,7 +6517,15 @@
             "cutoff_default": "20 °C",
             "cutoff_floor": "9 °C",
             "cutoff_max": "30 °C",
-            "cutoff_min": "10 °C"
+            "cutoff_min": "10 °C",
+            "guard_opening_max": "10 min",
+            "guard_opening_min": "0 min",
+            "guard_start_max": "100 %",
+            "guard_start_min": "20 %",
+            "guard_stop_max": "40 %",
+            "guard_stop_min": "5 %",
+            "guard_wait_max": "15 min",
+            "guard_wait_min": "1 min"
           },
           "step": "mode"
         },
@@ -6730,7 +6947,15 @@
             "cutoff_default": "20 °C",
             "cutoff_floor": "9 °C",
             "cutoff_max": "30 °C",
-            "cutoff_min": "10 °C"
+            "cutoff_min": "10 °C",
+            "guard_opening_max": "10 min",
+            "guard_opening_min": "0 min",
+            "guard_start_max": "100 %",
+            "guard_start_min": "20 %",
+            "guard_stop_max": "40 %",
+            "guard_stop_min": "5 %",
+            "guard_wait_max": "15 min",
+            "guard_wait_min": "1 min"
           },
           "step": "mode"
         },
@@ -7066,6 +7291,7 @@
         "thermostat_kind": "none",
         "thermostat_setpoint_entity": null,
         "topology": "gateway_standalone",
+        "valve_guard_problem": null,
         "vt_boiler_helper": "input_boolean.fake_vt_central_boiler",
         "working_thermostat": false,
         "write_path": "entity",
@@ -7101,7 +7327,15 @@
             "cutoff_default": "20 °C",
             "cutoff_floor": "9 °C",
             "cutoff_max": "30 °C",
-            "cutoff_min": "10 °C"
+            "cutoff_min": "10 °C",
+            "guard_opening_max": "10 min",
+            "guard_opening_min": "0 min",
+            "guard_start_max": "100 %",
+            "guard_start_min": "20 %",
+            "guard_stop_max": "40 %",
+            "guard_stop_min": "5 %",
+            "guard_wait_max": "15 min",
+            "guard_wait_min": "1 min"
           },
           "step": "mode"
         },
@@ -7127,7 +7361,15 @@
             "cutoff_default": "20 °C",
             "cutoff_floor": "9 °C",
             "cutoff_max": "30 °C",
-            "cutoff_min": "10 °C"
+            "cutoff_min": "10 °C",
+            "guard_opening_max": "10 min",
+            "guard_opening_min": "0 min",
+            "guard_start_max": "100 %",
+            "guard_start_min": "20 %",
+            "guard_stop_max": "40 %",
+            "guard_stop_min": "5 %",
+            "guard_wait_max": "15 min",
+            "guard_wait_min": "1 min"
           },
           "step": "mode"
         },
@@ -7451,6 +7693,7 @@
         "thermostat_kind": "opentherm",
         "thermostat_setpoint_entity": null,
         "topology": "gateway_with_thermostat",
+        "valve_guard_problem": null,
         "vt_boiler_helper": "input_boolean.fake_vt_central_boiler",
         "working_thermostat": false,
         "write_path": "entity",
@@ -7486,7 +7729,15 @@
             "cutoff_default": "20 °C",
             "cutoff_floor": "9 °C",
             "cutoff_max": "30 °C",
-            "cutoff_min": "10 °C"
+            "cutoff_min": "10 °C",
+            "guard_opening_max": "10 min",
+            "guard_opening_min": "0 min",
+            "guard_start_max": "100 %",
+            "guard_start_min": "20 %",
+            "guard_stop_max": "40 %",
+            "guard_stop_min": "5 %",
+            "guard_wait_max": "15 min",
+            "guard_wait_min": "1 min"
           },
           "step": "mode"
         },
@@ -7512,7 +7763,15 @@
             "cutoff_default": "20 °C",
             "cutoff_floor": "9 °C",
             "cutoff_max": "30 °C",
-            "cutoff_min": "10 °C"
+            "cutoff_min": "10 °C",
+            "guard_opening_max": "10 min",
+            "guard_opening_min": "0 min",
+            "guard_start_max": "100 %",
+            "guard_start_min": "20 %",
+            "guard_stop_max": "40 %",
+            "guard_stop_min": "5 %",
+            "guard_wait_max": "15 min",
+            "guard_wait_min": "1 min"
           },
           "step": "mode"
         },
@@ -7819,7 +8078,15 @@
             "cutoff_default": "20 °C",
             "cutoff_floor": "9 °C",
             "cutoff_max": "30 °C",
-            "cutoff_min": "10 °C"
+            "cutoff_min": "10 °C",
+            "guard_opening_max": "10 min",
+            "guard_opening_min": "0 min",
+            "guard_start_max": "100 %",
+            "guard_start_min": "20 %",
+            "guard_stop_max": "40 %",
+            "guard_stop_min": "5 %",
+            "guard_wait_max": "15 min",
+            "guard_wait_min": "1 min"
           },
           "step": "mode"
         },
@@ -8008,6 +8275,7 @@
         "thermostat_kind": null,
         "thermostat_setpoint_entity": null,
         "topology": "virtual",
+        "valve_guard_problem": null,
         "vt_boiler_helper": "input_boolean.fake_vt_central_boiler",
         "working_thermostat": false,
         "write_path": "entity",
@@ -8043,7 +8311,15 @@
             "cutoff_default": "20 °C",
             "cutoff_floor": "9 °C",
             "cutoff_max": "30 °C",
-            "cutoff_min": "10 °C"
+            "cutoff_min": "10 °C",
+            "guard_opening_max": "10 min",
+            "guard_opening_min": "0 min",
+            "guard_start_max": "100 %",
+            "guard_start_min": "20 %",
+            "guard_stop_max": "40 %",
+            "guard_stop_min": "5 %",
+            "guard_wait_max": "15 min",
+            "guard_wait_min": "1 min"
           },
           "step": "mode"
         },
@@ -8069,7 +8345,15 @@
             "cutoff_default": "20 °C",
             "cutoff_floor": "9 °C",
             "cutoff_max": "30 °C",
-            "cutoff_min": "10 °C"
+            "cutoff_min": "10 °C",
+            "guard_opening_max": "10 min",
+            "guard_opening_min": "0 min",
+            "guard_start_max": "100 %",
+            "guard_start_min": "20 %",
+            "guard_stop_max": "40 %",
+            "guard_stop_min": "5 %",
+            "guard_wait_max": "15 min",
+            "guard_wait_min": "1 min"
           },
           "step": "mode"
         },
@@ -8361,7 +8645,15 @@
             "cutoff_default": "20 °C",
             "cutoff_floor": "9 °C",
             "cutoff_max": "30 °C",
-            "cutoff_min": "10 °C"
+            "cutoff_min": "10 °C",
+            "guard_opening_max": "10 min",
+            "guard_opening_min": "0 min",
+            "guard_start_max": "100 %",
+            "guard_start_min": "20 %",
+            "guard_stop_max": "40 %",
+            "guard_stop_min": "5 %",
+            "guard_wait_max": "15 min",
+            "guard_wait_min": "1 min"
           },
           "step": "mode"
         },
@@ -8504,7 +8796,15 @@
             "cutoff_default": "20 °C",
             "cutoff_floor": "9 °C",
             "cutoff_max": "30 °C",
-            "cutoff_min": "10 °C"
+            "cutoff_min": "10 °C",
+            "guard_opening_max": "10 min",
+            "guard_opening_min": "0 min",
+            "guard_start_max": "100 %",
+            "guard_start_min": "20 %",
+            "guard_stop_max": "40 %",
+            "guard_stop_min": "5 %",
+            "guard_wait_max": "15 min",
+            "guard_wait_min": "1 min"
           },
           "step": "mode"
         },
@@ -8650,6 +8950,7 @@
         "thermostat_kind": null,
         "thermostat_setpoint_entity": null,
         "topology": null,
+        "valve_guard_problem": null,
         "vt_boiler_helper": "input_boolean.fake_vt_central_boiler",
         "working_thermostat": false,
         "write_path": "relay",
@@ -8682,7 +8983,15 @@
             "cutoff_default": "20 °C",
             "cutoff_floor": "9 °C",
             "cutoff_max": "30 °C",
-            "cutoff_min": "10 °C"
+            "cutoff_min": "10 °C",
+            "guard_opening_max": "10 min",
+            "guard_opening_min": "0 min",
+            "guard_start_max": "100 %",
+            "guard_start_min": "20 %",
+            "guard_stop_max": "40 %",
+            "guard_stop_min": "5 %",
+            "guard_wait_max": "15 min",
+            "guard_wait_min": "1 min"
           },
           "step": "mode"
         },
@@ -8706,7 +9015,15 @@
             "cutoff_default": "20 °C",
             "cutoff_floor": "9 °C",
             "cutoff_max": "30 °C",
-            "cutoff_min": "10 °C"
+            "cutoff_min": "10 °C",
+            "guard_opening_max": "10 min",
+            "guard_opening_min": "0 min",
+            "guard_start_max": "100 %",
+            "guard_start_min": "20 %",
+            "guard_stop_max": "40 %",
+            "guard_stop_min": "5 %",
+            "guard_wait_max": "15 min",
+            "guard_wait_min": "1 min"
           },
           "step": "mode"
         },
