@@ -93,10 +93,11 @@ def test_no_heat_wanted_means_no_hold_is_told_and_that_is_known() -> None:
     assert told(heat_wanted=False) == (None, True)
 
 
-@pytest.mark.parametrize("held", [None, HeldReason.LEAST_PAUSE, HeldReason.OUTDOOR_CUTOFF])
-def test_a_hold_that_is_not_the_limits_is_none_of_its_own_entries(held: HeldReason | None) -> None:
-    """The cut-off's hold and the least pause have entries of their own."""
-    assert told(held=held) == (None, True)
+@pytest.mark.parametrize("held", [None, "least_pause", "outdoor_cutoff", "only_held_valves"])
+def test_a_hold_that_is_not_the_limits_is_none_of_its_own_entries(held: str | None) -> None:
+    """The cut-off's hold, the least pause and the valves held open for the pump (W9) have entries
+    of their own."""
+    assert told(held=None if held is None else HeldReason(held)) == (None, True)
 
 
 @pytest.mark.parametrize("mode", NOT_CONTROLLING)

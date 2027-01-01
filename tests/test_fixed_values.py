@@ -43,6 +43,7 @@ from custom_components.vtherm_smart_boiler.core import (
     signal_check,
     stops,
     valve_guard,
+    valve_hold,
     zone_watch,
 )
 from custom_components.vtherm_smart_boiler.core import heat_now_return as old_heat_now
@@ -326,6 +327,17 @@ ROWS: list[tuple[str, Any, Any]] = [
     ("valve guard: of VT's delay at most 300 s counts", valve_guard.VT_OPENING_MAX_S, 300.0),
     ("valve guard: a valve at 5 % or less is shut", valve_guard.SHUT_PCT, 5.0),
     ("valve guard: every reading within 600 s", valve_guard.READ_ALL_S, 600.0),
+    ("held valves: a room 1 K above its setpoint is still held", valve_hold.WARM_K, 1.0),
+    ("held valves: the highest setpoint of 30 min", valve_hold.SETPOINT_KEPT_S, 1800.0),
+    ("held valves: the pump off for 1 min has stopped", valve_hold.PUMP_OFF_S, 60.0),
+    ("held valves: 5 min where no pump is known", valve_hold.OVERRUN_UNKNOWN_S, 300.0),
+    ("held valves: 20 min after heating at most", valve_hold.AFTER_HEATING_S, 1200.0),
+    ("held valves: VT told 2 min more for the closing", valve_hold.CLOSE_S, 120.0),
+    ("held valves: closed within 2 points", valve_hold.TOLERANCE_PCT, 2.0),
+    ("held valves: read back after 1 min", valve_hold.READ_BACK_S, 60.0),
+    ("held valves: closed again", valve_hold.CLOSE_AGAIN_S, (60.0, 120.0, 300.0, 600.0)),
+    ("held valves: then every 30 min", valve_hold.CLOSE_EVERY_S, 1800.0),
+    ("held valves: the alarm after 10 min", valve_hold.STUCK_S, 600.0),
 ]
 
 

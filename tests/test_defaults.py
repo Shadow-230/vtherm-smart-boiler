@@ -424,6 +424,13 @@ ROWS: list[tuple[str, Callable[[], Any], Any]] = [
         2,
     ),
     ("valve guard: the bare section holds no problem", lambda: _guard_problem(), None),
+    # W9 — the last valves held open until the pump stops: off where nothing is stored
+    ("held valves: off (parser)", lambda: BARE.loop.control.hold_last_valves, False),
+    (
+        "held valves: off on the relay path (parser)",
+        lambda: BARE_RELAY.loop.control.hold_last_valves,
+        False,
+    ),
 ]
 
 

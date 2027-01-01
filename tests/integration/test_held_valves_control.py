@@ -3,10 +3,10 @@ contract ``research/2026-12-31-plan-w61/contract-w9-2.md``, section 4): control 
 plugin holds open until the boiler's pump stops, in Home Assistant, on the gateway's path and the
 relay's.
 
-Written from the plan and the contract, not from the code. Two things are asked of it: the boiler
-never burns for held valves alone and never leaves a cold room out; and what control tells the
-writer of valves after each step is what the house does. That nothing at all changes with the option
-off, or VT older than 14, is in ``test_held_valves_off.py``. The writer itself is a stand-in here
+Written from the plan and the contract, not from the code. Three things are asked of it: the boiler
+never burns for held valves alone and never leaves a cold room out; what control tells the writer of
+valves after each step is what the house does; and with the option off, or VT older than 14, nothing
+at all changes. The writer itself is a stand-in here
 (``held_valves_support.py``); its own tests are in ``test_valve_writer.py``. The pure rules are in
 ``tests/core/test_controller_held_valves.py``.
 """
@@ -20,15 +20,19 @@ from __future__ import annotations
 
 import random
 from collections.abc import Callable
+from dataclasses import dataclass, replace
 from typing import Any
 
 import pytest
 from homeassistant.const import STATE_UNAVAILABLE
+from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.vtherm_smart_boiler import control as control_module
 from custom_components.vtherm_smart_boiler.core.history import HoldKind
 from custom_components.vtherm_smart_boiler.core.signals import Signal
+from custom_components.vtherm_smart_boiler.diagnostics import async_get_config_entry_diagnostics
+from custom_components.vtherm_smart_boiler.vtherm_link import VThermLink
 
 from .harness import BOILER_ENTITIES
 from .held_valves_support import (
@@ -45,7 +49,9 @@ from .held_valves_support import (
 from .test_boiler_decider import ZBD, asked, fresh_api, install_vt  # noqa: F401
 from .test_control import (  # the fixtures come with them
     FLOOR_ASKS,
+    OUTDOOR,
     RELAY,
+    START,
     STRAIGHT_CIRCUIT,
     FakeRelay,
     Rig,
@@ -57,7 +63,9 @@ from .valve_guard_house import (
     MINUTE,
     PATHS,
     House,
+    Seen,
     asking,
+    lose,
     obeying_vt,
     quiet,
     relay_room,
@@ -538,16 +546,18 @@ async def test_vts_stopped_is_told(rig: Rig, relay: FakeRelay, vt14: None, path:
 
 
 async def test_a_hot_water_draw_is_told_while_it_lasts(rig: Rig, vt14: None) -> None:
-    """Somebody showers: told as it runs, in both places the writer reads it, and not after."""
+    """Somebody showers: told as it runs, in both places the writer reads it, and not after; a hot
+    water signal that is lost is no draw."""
     house = await burning(rig)
     rig.dhw = True
     await house.run(2 * STEP)
     seen = writer(rig).last
     assert (seen.house.hot_water, seen.run.hot_water) == (True, True)
-    rig.dhw = False
-    await house.run(2 * STEP)
-    seen = writer(rig).last
-    assert (seen.house.hot_water, seen.run.hot_water) == (False, False)
+    for reading in (False, None):
+        rig.dhw = reading  # type: ignore[assignment]
+        await house.run(2 * STEP)
+        seen = writer(rig).last
+        assert (seen.house.hot_water, seen.run.hot_water) == (False, False)
 
 
 @both_paths
@@ -879,3 +889,157 @@ async def test_a_hold_marks_its_room_and_valve_for_control(rig: Rig, vt14: None)
     asking(rig, "living")
     await house.run(STEP)
     assert rig.entry.runtime_data.control.status.guard.sum_pct == pytest.approx(60.0)
+
+
+# --- the option off, or VT older than 14 (contract, section 5: "What must not change") ------------
+# The same hours of a house are played twice in each test, once with the option never stored and
+# once as the test says. Each takes two to three seconds: what must be the same is the whole run,
+# not one step of it.
+
+
+@dataclass
+class Played:
+    writes: list[Any]  # what the boiler was told, in order
+    told: list[Seen]  # what each step left
+    entities: set[str]
+    reads: int  # how often the rooms' valves were read
+    diagnostics: set[str]  # the names of control's diagnostics
+    on: bool  # what the writer was told of the option
+
+
+def turns(rig: Rig, actuator: str) -> list[Callable[[], None]]:
+    """A day's turns in short: the rooms call and stop, hot water runs, a valve is lost, a relay
+    clicks, VT's "Stopped" and back, a colder day."""
+
+    def bath_stops() -> None:
+        quiet(rig, "bath")
+        rig.zones.set_helper("off")
+
+    def living_calls() -> None:
+        asking(rig, "living")
+        rig.zones.set_helper("on")
+
+    def stopped() -> None:
+        reason = {"hvac_off_reason": "hvac_off_central_mode"}
+        rig.zones.set("living", "off", hvac_action="off", specific_states=reason)
+        rig.zones.set_helper("off")
+
+    return [
+        living_calls,
+        lambda: asking(rig, "bath"),
+        lambda: quiet(rig, "living"),
+        lambda: setattr(rig, "dhw", True),
+        lambda: setattr(rig, "dhw", False),
+        lambda: relay_says(rig, actuator, "on"),
+        lambda: lose(rig, "living"),
+        bath_stops,
+        lambda: lose(rig, "living", "60"),
+        living_calls,
+        stopped,
+        living_calls,
+        lambda: setattr(rig, "outdoor", -5.0),
+    ]
+
+
+async def play(
+    rig: Rig, path: str, relay: FakeRelay, monkeypatch: pytest.MonkeyPatch, **settings: Any
+) -> Played:
+    """The whole run on a fresh entry, removed at its end."""
+    rig.freezer.move_to(START)
+    rig.flame, rig.dhw, rig.outdoor = False, False, OUTDOOR
+    rig.zones.set_helper("off")
+    head_room(rig, "living", asks=False)
+    actuator = relay_room(rig, "bath", "off", asks=False)
+    rig.live()
+    rig.gateway.calls.clear()
+    relay.calls.clear()
+    reads = 0
+    openings = VThermLink.openings
+
+    def counted(self: VThermLink, *args: Any, **kwargs: Any) -> Any:
+        nonlocal reads
+        reads += 1
+        return openings(self, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(VThermLink, "openings", counted)
+        house = await holding_house(rig, path, relay, **settings)
+        told = []
+        for turn in turns(rig, actuator):
+            turn()
+            rig.flame = house.heats()
+            told += await house.run(2 * MINUTE, step=30)
+    entry = rig.entry
+    assert entry is not None
+    entities = {
+        found.unique_id.removeprefix(entry.entry_id)
+        for found in er.async_entries_for_config_entry(er.async_get(rig.hass), entry.entry_id)
+    }
+    seen = [one for one in writer(rig).seen if one is not None]
+    diagnostics = await async_get_config_entry_diagnostics(rig.hass, entry)
+    played = Played(
+        house.record(),
+        told,
+        entities,
+        reads,
+        set(diagnostics) | set(diagnostics.get("control") or {}),
+        any(one.house.on for one in seen),
+    )
+    await rig.switch(False)
+    await rig.hass.config_entries.async_remove(entry.entry_id)
+    await rig.hass.async_block_till_done()
+    return played
+
+
+@both_paths
+@pytest.mark.parametrize("guard", [None, True], ids=["plain", "limit"])
+@pytest.mark.parametrize(
+    ("stored", "new_enough"),
+    [(False, True), (True, False), ("true", True)],
+    ids=["off", "vt_13", "a_word"],
+)
+async def test_off_the_house_is_as_ever(
+    rig: Rig,
+    relay: FakeRelay,
+    monkeypatch: pytest.MonkeyPatch,
+    path: str,
+    guard: bool | None,
+    stored: Any,
+    new_enough: bool,
+) -> None:
+    """The option off, on with a VT too old for it, or junk in the settings: over the same turns the
+    boiler, the sensors, the entities and the readings are those of a house without the option."""
+    vt_holds(monkeypatch, new_enough)
+    plain = await play(rig, path, relay, monkeypatch, guard=guard, hold_last_valves=...)
+    off = await play(rig, path, relay, monkeypatch, guard=guard, hold_last_valves=stored)
+    heating = [step.heats for step in plain.told]
+    assert any(heating)
+    assert not all(heating)
+    assert off.writes == plain.writes
+    assert off.told == plain.told
+    assert off.entities == plain.entities
+    assert off.diagnostics == plain.diagnostics
+    assert not any("valve_held" in key or "valve_not_closed" in key for key in off.entities)
+    assert off.reads == plain.reads
+    assert (off.reads == 0) is (guard is None)
+    assert off.on is plain.on is False
+
+
+@both_paths
+@pytest.mark.parametrize("guard", [None, True], ids=["plain", "limit"])
+async def test_on_with_nothing_held_the_boiler_gets_the_same(
+    rig: Rig, relay: FakeRelay, monkeypatch: pytest.MonkeyPatch, path: str, guard: bool | None
+) -> None:
+    """The option on and no valve held all day: step by step the boiler and the sensors are those
+    of a house without it; only "Heating held" may be there where it was not, and off."""
+    vt_holds(monkeypatch, True)
+    plain = await play(rig, path, relay, monkeypatch, guard=guard, hold_last_valves=...)
+    on = await play(rig, path, relay, monkeypatch, guard=guard, hold_last_valves=True)
+    assert on.on is True
+    assert on.writes == plain.writes
+    assert not any(ONLY in step.reasons for step in on.told)
+    if guard is None:
+        assert {step.held for step in on.told} == {"off"}
+        assert [replace(step, held=None) for step in on.told] == plain.told
+    else:
+        assert on.told == plain.told
