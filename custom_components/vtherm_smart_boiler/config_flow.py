@@ -1567,7 +1567,8 @@ def hold_notes(
     if _stored_boiler(options).get("bypass") is True:
         return [("hold_note_bypass", {})]
     notes: list[tuple[str, dict[str, str]]] = []
-    if control_path(options) != WritePath.RELAY and not _stored_signals(options).get(Signal.FLAME):
+    flame = SIGNALS not in options or _stored_signals(options).get(Signal.FLAME)  # not asked yet
+    if control_path(options) != WritePath.RELAY and not flame:
         notes.append(("hold_note_no_flame", {}))
     held = _rooms_to_hold(options, view)
     if view.handed_over and not held:

@@ -742,7 +742,7 @@ A trigger with more than half of the starts names the likely cause, with what to
 | The water warmer than the rooms take | the heating curve may be set too high |
 | The boiler's own restarts, the load not known | either of the two above; the house's heat loss, once known, tells which |
 | Right after hot water | nothing to change for heating |
-| The limit of open valves stops heating and lets go again | lengthen **Wait before the stop**, or lower **Start from a sum of**, in **Control mode**; with relays wait one cycle or more, and let VT call by the number of devices. With everything shut it stops after 3 minutes, whatever that wait |
+| The limit of open valves stops heating and lets go again | lengthen **Wait before the stop**, or lower **Start from a sum of**, in **Control mode**; with relays wait one cycle or more, and let VT call by the number of devices. With everything shut it stops after 3 minutes at the latest, even with a longer wait |
 | The boiler starts again as soon as the least pause is over | VT calls almost without a break: lengthen **How long the pause lasts**, and look at the thresholds and activation delay of VT's central boiler, or at Zone Boiler Demand's settings if you use it |
 | The boiler's interface restarts | nothing to change in VT or the boiler: look at the interface's power supply and connection |
 
@@ -802,7 +802,7 @@ stops the burner. Neither stops the pump: the boiler runs it on by itself. For t
     sum of**. Its own relights do not ask for the start sum again.
   - **To stop**, the sum must stay below **Stop below a sum of** for the time set in **Wait
     before the stop**. Heating then goes off. A dip shorter than that changes nothing.
-  - **With everything shut** it stops after 3 minutes, also where that wait is longer, so the
+  - **With everything shut** it stops after 3 minutes at the latest, also with a longer wait, so the
     hold never comes later than the alarm. This asks for every valve and relay to be read and shut
     all that time. Where one cannot be read, a room never tells its opening, or **Bypass or low-loss
     header** is ticked, the wait alone counts.
