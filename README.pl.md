@@ -67,8 +67,9 @@ o tym sygnał pompy.
   zaworów, które VT reguluje w procentach, i nigdy zamiast obejścia, którego wymaga producent kotła.
 - **Czujnik „Nie daje ciepła”:** mówi algorytmom pokoi, na przykład SmartPI, że kocioł nie daje
   ciepła. Liczenie także własnych postojów kotła jest domyślnie wyłączone.
-- **Dlaczego nie ma ciepła:** czujniki mówią, czy pokoje wołają o ciepło, czy jest wstrzymane albo
-  czy go brakuje, a każdy podaje powód stałym kodem, który odczyta dowolna automatyzacja i wtyczka.
+- **Dlaczego nie ma ciepła:** czujniki mówią, czy kocioł jest wzywany do grzania, czy ciepło jest
+  wstrzymane i czy go brakuje, a każdy podaje powód stałym kodem, który odczyta dowolna automatyzacja
+  i wtyczka.
 
 **Obiegi, do czterech**
 

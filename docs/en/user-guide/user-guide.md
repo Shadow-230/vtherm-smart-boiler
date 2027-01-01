@@ -3733,13 +3733,18 @@ Versatile Thermostat.
 
 | Sensor | On | Off | The code is in |
 |---|---|---|---|
-| **Heating held** | the plugin itself holds heat back: were VT to call now, none would come | the plugin holds nothing back | `reason`, while on |
+| **Heating held** | the plugin itself holds heat back: were VT to call now, none would come | the plugin holds nothing back; that alone is no promise of heat | `reason`, while on |
 | **Heat call** | the plugin calls the boiler for heat | it does not call it | `call_reason`, while not on |
-| **Gives no heat** | a room calls for heat and the boiler gives none | heat comes, or no room calls | `reason`, while on |
+| **Gives no heat** | a room calls for heat and the boiler gives none | heat comes, no room calls, or a start is under way: VT's activation delay, or a valve that is opening | `reason`, while on |
 
-**Which one to read.** To know whether a call for heat would do any good now, read **Heating held**: it
-does not ask whether anyone calls. To show why the boiler is not heating, read **Heat call**. To stop
-something while the rooms get no heat, such as a controller that learns, read **Gives no heat**.
+**Which one to read:**
+
+- Whether the plugin holds heat back, and why: **Heating held**. It does not ask whether anyone calls.
+- Whether a call for heat would bring heat now: the attribute `may_start` of **Heating held**. Only `true`
+  means yes.
+- Why the boiler is not heating: **Heat call**.
+- When to stop something because the rooms get no heat, such as a controller that learns: **Gives no
+  heat**.
 
 **The codes:**
 
@@ -3765,31 +3770,40 @@ something while the rooms get no heat, such as a controller that learns, read **
 **Rules for whoever reads them:**
 
 - **Look at the state first, then at the code.** On is on, whatever the code.
-- **"Unavailable" and "unknown" mean "not known", never "off".** So it is right after a start, and while
-  the plugin waits for data. With control off **Gives no heat** is unavailable, **Heat call** is unknown
-  with `not_controlling`, and **Heating held** is off: the plugin then holds nothing back.
+- **"Unavailable" and "unknown" mean "not known", never "off".** What each sensor shows while the plugin
+  does not control the boiler, or cannot tell, is in the table below.
 - **The codes are the same in every language and stay the same** from version to version. Home
   Assistant shows the user a text in their language. A new kind of hold may add a code: treat one you
   do not know as "no heat, for another reason".
 - **One code at a time.** Where several holds stand at once, **Heating held** names the first of them in
   the table's order.
-- **The least pause ends early on Heating held:** it goes off one of VT's activation delays before the
-  end, so that VT's wait and the pause end together. Heat still waits to the end: until then the
-  attribute `may_start` is `false`.
+- **The least pause ends early on Heating held:** its code goes one of VT's activation delays before the
+  end, so that VT's wait and the pause end together. With a delay as long as the pause the code never
+  comes. Heat still waits to the end: until then the attribute `may_start` is `false`.
 - **Let the user pick the entity:** its entity ID can be renamed. Its unique ID cannot: the config entry's
   ID with `_heating_held`, `_boiler_called` or `_no_heat` after it, of the integration
   `vtherm_smart_boiler`.
 - Nothing has to be registered, and the plugin does not know who reads.
 
+**While the plugin does not control the boiler, or cannot tell:**
+
+| When | Heating held | Heat call | Gives no heat |
+|---|---|---|---|
+| control is switched off | off, `may_start` empty | unknown, `not_controlling` | unavailable |
+| the boiler is handed back, or control is blocked | off, `may_start` empty | unknown, `not_controlling` | on with `handed_back`; off when no room calls |
+| the boiler reports a fault | off, `may_start` is `false` | off, `boiler_fault` | on with `boiler_fault`; off when no room calls |
+| the plugin waits for data | unavailable | unknown, `waiting_data` | its last value |
+| Home Assistant starts | off with `may_start` empty, or unavailable | unknown | unavailable until the plugin can tell |
+
 Versatile Thermostat itself is told only "no heat", without the reason: its plugin interface has no
 place for one ([What is told to VT](#what-is-told-to-vt)).
 
-**An example.** Tell me when a room has waited for an hour because the plugin holds heat back. Put your
-own entity in place of `binary_sensor.boiler_gives_no_heat`:
+**An example.** Tell me when a room that calls has had no heat for an hour and the plugin's own hold is
+the reason at that moment. Put your own entity in place of `binary_sensor.boiler_gives_no_heat`:
 
 ```yaml
 automation:
-  - alias: "Smart Boiler has held heat back for an hour"
+  - alias: "No heat for an hour, and Smart Boiler holds it back"
     triggers:
       - trigger: state
         entity_id: binary_sensor.boiler_gives_no_heat
@@ -3799,7 +3813,7 @@ automation:
       - condition: template
         value_template: >-
           {{ state_attr('binary_sensor.boiler_gives_no_heat', 'reason') in
-             ['least_pause', 'valves_too_closed', 'valves_not_known', 'outdoor_cutoff'] }}
+             ['valves_too_closed', 'valves_not_known', 'outdoor_cutoff'] }}
     actions:
       - action: persistent_notification.create
         data:

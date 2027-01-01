@@ -291,7 +291,7 @@ async def test_a_step_that_fails_in_a_hold_is_not_known_and_the_hold_does_not_la
 async def test_the_series_is_kept_where_the_guard_or_the_cutoff_is_on_and_not_at_all_else(
     rig: Rig, guard: bool, cutoff: bool, kept: bool
 ) -> None:
-    """Both off: no series at all — nothing is named, every analysis reads as before W61 — and
+    """Both off and no recorder: no series — nothing is named, every analysis as before W61 — and
     the sensor "Heating held" stays off. One of them on: a sample at each change."""
     rig.zones.give_valves("living", 80)
     await begin(rig, guard=guard, cutoff=cutoff)

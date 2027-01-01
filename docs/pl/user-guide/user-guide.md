@@ -3856,14 +3856,18 @@ każdej wersji Versatile Thermostat.
 
 | Czujnik | Włączony | Wyłączony | Kod jest w |
 |---|---|---|---|
-| **Grzanie wstrzymane** | wtyczka sama wstrzymuje ciepło: gdyby VT teraz zawołał, nie przyszłoby | wtyczka niczego nie wstrzymuje | `reason`, gdy włączony |
+| **Grzanie wstrzymane** | wtyczka sama wstrzymuje ciepło: gdyby VT teraz zawołał, nie przyszłoby | wtyczka niczego nie wstrzymuje; samo to nie obiecuje jeszcze ciepła | `reason`, gdy włączony |
 | **Wezwanie do grzania** | wtyczka wzywa kocioł do grzania | nie wzywa go | `call_reason`, gdy nie jest włączony |
-| **Nie daje ciepła** | pokój woła o ciepło, a kocioł go nie daje | ciepło przychodzi albo żaden pokój nie woła | `reason`, gdy włączony |
+| **Nie daje ciepła** | pokój woła o ciepło, a kocioł go nie daje | ciepło przychodzi, żaden pokój nie woła albo trwa rozruch: opóźnienie włączenia VT lub otwieranie się zaworu | `reason`, gdy włączony |
 
-**Który czytać.** Żeby wiedzieć, czy wołanie o ciepło coś teraz da, czytaj **Grzanie wstrzymane**: nie
-pyta ono, czy ktoś woła. Żeby pokazać, dlaczego kocioł nie grzeje, czytaj **Wezwanie do grzania**. Żeby
-coś wstrzymać, gdy pokoje nie dostają ciepła, na przykład regulator, który się uczy, czytaj **Nie daje
-ciepła**.
+**Który czytać:**
+
+- Czy wtyczka wstrzymuje ciepło i dlaczego: **Grzanie wstrzymane**. Nie pyta ono, czy ktoś woła.
+- Czy wołanie o ciepło coś teraz da: atrybut `may_start` czujnika **Grzanie wstrzymane**. Tylko `true`
+  znaczy „tak”.
+- Dlaczego kocioł nie grzeje: **Wezwanie do grzania**.
+- Kiedy coś wstrzymać, bo pokoje nie dostają ciepła, na przykład regulator, który się uczy: **Nie daje
+  ciepła**.
 
 **Kody:**
 
@@ -3889,32 +3893,41 @@ ciepła**.
 **Zasady dla każdego, kto je czyta:**
 
 - **Najpierw patrz na stan, potem na kod.** Włączony to włączony, bez względu na kod.
-- **„Niedostępny” i „nieznany” znaczą „nie wiadomo”, nigdy „wyłączony”.** Tak jest zaraz po starcie
-  i wtedy, gdy wtyczka czeka na dane. Przy wyłączonym sterowaniu **Nie daje ciepła** jest niedostępny,
-  **Wezwanie do grzania** jest nieznane z `not_controlling`, a **Grzanie wstrzymane** jest wyłączone:
-  wtyczka niczego wtedy nie wstrzymuje.
+- **„Niedostępny” i „nieznany” znaczą „nie wiadomo”, nigdy „wyłączony”.** Co pokazuje każdy z czujników,
+  gdy wtyczka nie steruje kotłem albo nie wie, mówi tabela poniżej.
 - **Kody są takie same w każdym języku i nie zmieniają się** z wersji na wersję. Użytkownikowi Home
   Assistant pokazuje tekst w jego języku. Nowy rodzaj wstrzymania może dodać kod: nieznany traktuj jak
   „nie ma ciepła z innego powodu”.
 - **Jeden kod naraz.** Gdy jednocześnie działa kilka wstrzymań, **Grzanie wstrzymane** podaje pierwsze
   z nich w kolejności z tabeli.
-- **Najkrótsza przerwa kończy się na czujniku wcześniej:** **Grzanie wstrzymane** wyłącza się na jedno
-  opóźnienie włączenia VT przed jej końcem, żeby czekanie VT i przerwa skończyły się razem. Ciepło
-  czeka do końca: do tej chwili atrybut `may_start` jest `false`.
+- **Najkrótsza przerwa kończy się na czujniku wcześniej:** jej kod znika z **Grzanie wstrzymane** na
+  jedno opóźnienie włączenia VT przed jej końcem, żeby czekanie VT i przerwa skończyły się razem. Gdy
+  opóźnienie jest tak długie jak przerwa, kod nie pojawia się wcale. Ciepło czeka do końca: do tej
+  chwili atrybut `may_start` jest `false`.
 - **Pozwól użytkownikowi wskazać encję:** jej identyfikator można zmienić. Unikalnego identyfikatora
   zmienić się nie da: to identyfikator wpisu konfiguracji z końcówką `_heating_held`,
   `_boiler_called` albo `_no_heat`, z integracji `vtherm_smart_boiler`.
 - Niczego nie trzeba rejestrować, a wtyczka nie wie, kto czyta.
 
+**Gdy wtyczka nie steruje kotłem albo nie wie:**
+
+| Kiedy | Grzanie wstrzymane | Wezwanie do grzania | Nie daje ciepła |
+|---|---|---|---|
+| sterowanie jest wyłączone | wyłączony, `may_start` puste | nieznany, `not_controlling` | niedostępny |
+| kocioł jest oddany albo sterowanie zablokowane | wyłączony, `may_start` puste | nieznany, `not_controlling` | włączony z `handed_back`; wyłączony, gdy żaden pokój nie woła |
+| kocioł zgłasza usterkę | wyłączony, `may_start` to `false` | wyłączony, `boiler_fault` | włączony z `boiler_fault`; wyłączony, gdy żaden pokój nie woła |
+| wtyczka czeka na dane | niedostępny | nieznany, `waiting_data` | ostatnia wartość |
+| Home Assistant startuje | wyłączony z pustym `may_start` albo niedostępny | nieznany | niedostępny, aż wtyczka będzie wiedzieć |
+
 Sam Versatile Thermostat słyszy tylko „bez ciepła”, bez powodu: w jego interfejsie dla wtyczek nie ma
 na niego miejsca ([Co jest mówione VT](#co-jest-mówione-vt)).
 
-**Przykład.** Powiedz mi, gdy pokój czeka od godziny, bo wtyczka wstrzymuje ciepło. W miejsce
-`binary_sensor.boiler_gives_no_heat` wpisz swoją encję:
+**Przykład.** Powiedz mi, gdy pokój, który woła, od godziny nie ma ciepła, a powodem jest w tej chwili
+wstrzymanie przez wtyczkę. W miejsce `binary_sensor.boiler_gives_no_heat` wpisz swoją encję:
 
 ```yaml
 automation:
-  - alias: "Smart Boiler od godziny wstrzymuje ciepło"
+  - alias: "Od godziny nie ma ciepła i wstrzymuje je Smart Boiler"
     triggers:
       - trigger: state
         entity_id: binary_sensor.boiler_gives_no_heat
@@ -3924,7 +3937,7 @@ automation:
       - condition: template
         value_template: >-
           {{ state_attr('binary_sensor.boiler_gives_no_heat', 'reason') in
-             ['least_pause', 'valves_too_closed', 'valves_not_known', 'outdoor_cutoff'] }}
+             ['valves_too_closed', 'valves_not_known', 'outdoor_cutoff'] }}
     actions:
       - action: persistent_notification.create
         data:

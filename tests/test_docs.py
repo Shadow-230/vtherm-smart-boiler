@@ -1414,6 +1414,15 @@ REASON_SENSORS = (
     ("boiler_called", "call_reason"),
     ("no_heat", "reason"),
 )
+# Which of two holds the plugin names (``core/controller.py``, ``_told_of_holds``): a lock and too
+# few open valves never stand together.
+HELD_IN_ORDER = [
+    "least_pause",
+    "valves_not_known",
+    "valves_too_closed",
+    "outdoor_cutoff",
+    "only_held_valves",
+]
 
 
 @pytest.mark.parametrize("lang", LANGUAGES)
@@ -1437,6 +1446,9 @@ def test_the_guide_lists_every_code_of_why_there_is_no_heat(lang: str) -> None:
             if row.cells[column] == yes
         }
         assert told == set(sensors[key]["state_attributes"][attribute]["state"]), key
+    # "Heating held names the first of them in the table's order": the controller's own order.
+    held = [code for code, row in zip(listed, found[0].rows, strict=True) if row.cells[2] == yes]
+    assert held == HELD_IN_ORDER
 
 
 def test_a_variants_note_of_the_guide_gives_the_number_of_repair_issues_it_names() -> None:

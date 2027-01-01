@@ -14,12 +14,15 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from homeassistant.core import CoreState
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.vtherm_smart_boiler.const import DOMAIN
+from custom_components.vtherm_smart_boiler.core.signals import Signal
 
 from .test_control import (  # the fixtures come with them
+    VT_DELAY,
     FakeRelay,
     Rig,
     options,
@@ -28,7 +31,7 @@ from .test_control import (  # the fixtures come with them
     set_up,
     without_control,
 )
-from .valve_guard_house import MINUTE, PATHS, open_house, valve_room
+from .valve_guard_house import MINUTE, PATHS, House, open_house, quiet, valve_room
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
@@ -39,6 +42,18 @@ def entity_of(rig: Rig, entry: MockConfigEntry, key: str) -> str | None:
     """The sensor as another plugin finds it: by the integration and the unique ID alone."""
     return er.async_get(rig.hass).async_get_entity_id(
         "binary_sensor", DOMAIN, f"{entry.entry_id}_{key}"
+    )
+
+
+def read(house: House) -> tuple[tuple[Any, ...], tuple[Any, ...], tuple[Any, ...]]:
+    """What a reader gets: "Heating held" with its reason and ``may_start``, "Heat call" and "Gives
+    no heat" with their reasons."""
+    held = house.held()
+    call = house.rig.state("binary_sensor", "boiler_called")
+    return (
+        (held.state, held.attributes.get("reason"), held.attributes.get("may_start")),
+        (call.state, call.attributes.get("call_reason")),
+        house.no_heat(),
     )
 
 
@@ -78,19 +93,105 @@ async def test_with_control_off_nothing_is_held_and_the_two_others_do_not_say_of
 ) -> None:
     """The guide's rule for control off: "Heating held" is off, as the plugin holds nothing back;
     "Heat call" is unknown and says why; "Gives no heat" is unavailable. Neither of these two may
-    read as "off"."""
+    read as "off", and ``may_start`` is never "true"."""
     valve_room(rig, "living", 20)
     house = await open_house(rig)
     await house.run(MINUTE)
     assert house.held().state == "on"  # too few valves open
     await rig.switch(False)
     await house.run(MINUTE)
-    assert house.held().state == "off"
-    assert house.told("reason") is None
-    call = rig.state("binary_sensor", "boiler_called")
-    assert call.state == "unknown"
-    assert call.attributes["call_reason"] == "not_controlling"
-    assert rig.state("binary_sensor", "no_heat").state == "unavailable"
+    assert read(house) == (
+        ("off", None, None),
+        ("unknown", "not_controlling"),
+        ("unavailable", None),
+    )
+
+
+async def test_waiting_for_data_then_handed_back_none_of_them_says_heat_would_come(
+    rig: Rig,
+) -> None:
+    """The guide's rows "waiting for data" and "handed back": the boiler's data lost while the
+    boiler heats. First nobody knows: "Heating held" is unavailable, "Heat call" unknown, "Gives no
+    heat" keeps its last value. Handed back, the plugin holds nothing, and "off" is no promise:
+    ``may_start`` is empty and "Gives no heat" says why."""
+    valve_room(rig, "living", 60)
+    rig.zones.set_helper("on")
+    house = await open_house(rig, guard=None, cutoff=False)
+    await house.run(MINUTE)
+    assert read(house) == (("off", None, True), ("on", None), ("off", None))
+    rig.flow = None
+    rig.live()
+    await house.run(3 * MINUTE)
+    assert house.control_state().state == "waiting_data"
+    assert read(house) == (("unavailable", None, None), ("unknown", "waiting_data"), ("off", None))
+    await house.run(5 * MINUTE)
+    assert house.control_state().state == "handed_back"
+    assert read(house) == (
+        ("off", None, None),
+        ("unknown", "not_controlling"),
+        ("on", "handed_back"),
+    )
+
+
+async def test_at_the_boilers_fault_heating_held_is_off_and_may_start_is_false(rig: Rig) -> None:
+    """The guide's row "the boiler reports a fault": the plugin holds nothing, and no call would
+    heat."""
+    valve_room(rig, "living", 60)
+    rig.zones.set_helper("on")
+    low, fault = "binary_sensor.fake_low_water", "binary_sensor.fake_fault"
+    rig.hass.states.async_set(low, "off")
+    rig.hass.states.async_set(fault, "off")
+
+    def faults(entry_options: dict[str, Any]) -> None:
+        entry_options["signals"] |= {
+            Signal.LOW_PRESSURE_FAULT.value: low,
+            Signal.FAULT_INDICATION.value: fault,
+        }
+
+    house = await open_house(rig, guard=None, cutoff=False, change=faults)
+    await house.run(MINUTE)
+    rig.hass.states.async_set(fault, "on")
+    rig.hass.states.async_set(low, "on")
+    await house.run(6 * MINUTE)
+    assert read(house) == (("off", None, False), ("off", "boiler_fault"), ("on", "boiler_fault"))
+
+
+async def test_while_home_assistant_starts_none_of_them_says_heat_would_come(rig: Rig) -> None:
+    """The guide's row "Home Assistant starts": ``may_start`` is never "true", and the two others do
+    not say "off"."""
+    valve_room(rig, "living", 60)
+    rig.zones.set_helper("on")
+    rig.hass.set_state(CoreState.starting)
+    house = await open_house(rig, guard=None, cutoff=False)
+    for _ in range(6):
+        await house.run(20)
+        held, call, heat = read(house)
+        assert held in {("unavailable", None, None), ("off", None, None)}
+        assert call[0] == "unknown"
+        assert heat == ("unavailable", None)
+        assert not house.lit()
+
+
+@pytest.mark.parametrize("delay", [300, 420], ids=["as_long", "longer"])
+async def test_a_pause_no_longer_than_vts_delay_is_told_by_may_start_alone(
+    rig: Rig, delay: int
+) -> None:
+    """The guide's rule of the least pause: "Heating held" goes off one of VT's delays before the
+    end, so with a delay as long as the pause it never says it; ``may_start`` does, to the end."""
+    valve_room(rig, "living", 60)
+    rig.zones.stand_in.entry_infos[VT_DELAY] = delay
+    rig.zones.set_helper("on")
+    house = await open_house(rig, guard=None, cutoff=False, least_pause=True, least_pause_min=5)
+    await house.run(MINUTE)
+    assert house.heats()
+    quiet(rig, "living")
+    rig.zones.set_helper("off")
+    assert await house.off_within(10 * MINUTE) is not None
+    for _ in range(14):
+        await house.run(20)
+        assert read(house)[0] == ("off", None, False)
+    await house.run(MINUTE)
+    assert read(house)[0] == ("off", None, True)
 
 
 async def test_monitoring_alone_has_none_of_them(rig: Rig) -> None:
