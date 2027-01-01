@@ -518,3 +518,38 @@ async def test_a_stored_journal_with_broken_valve_entries_never_stops_the_plugin
     assert told(rig)[-1]["kind"] == START
     assert told(rig)[-1]["cause"] == "too_closed"
     all_entries(rig)  # the view goes through JSON with no NaN
+
+
+# --- the frequent starts alarm's split --------------------------------------------------------
+
+
+def test_the_alarms_split_tells_the_starts_after_a_hold() -> None:
+    """The split's new key ``hold``, beside the others; an older plugin's split without it is 0;
+    nothing while the alarm is not raised."""
+    from custom_components.vtherm_smart_boiler.binary_sensor import starts_attributes
+    from custom_components.vtherm_smart_boiler.core.starts import Cause, StartsLook, StartSplit
+
+    look = StartsLook(3600.0, split=StartSplit(call=2, restart=1, hold=7), cause=Cause.HOLDS)
+    told_split = starts_attributes(look)
+    assert told_split["starts_by_trigger"]["hold"] == 7
+    assert told_split["starts_by_trigger"]["call"] == 2
+    assert told_split["cause"] == "holds"
+    json.dumps(told_split, allow_nan=False)
+    restored = StartSplit.from_dict(
+        {"call": 1, "restart": 0, "hot_water": 0, "unknown": 0, "short_calls": 0}
+    )
+    assert starts_attributes(StartsLook(3600.0, split=restored))["starts_by_trigger"]["hold"] == 0
+    idle = starts_attributes(None)
+    assert idle["starts_by_trigger"] is None
+    assert idle["cause"] is None
+
+
+@pytest.mark.parametrize("bad", ["many", None, float("nan"), [3]], ids=str)
+def test_a_stored_split_with_a_wrong_hold_is_refused_not_read_as_a_count(bad: Any) -> None:
+    """Negative (wrong type, NaN): a kept split whose ``hold`` cannot be used is refused, as a
+    wrong count of any other trigger is — never read as a count that is not one."""
+    from custom_components.vtherm_smart_boiler.core.starts import StartSplit
+
+    data = {"call": 1, "restart": 0, "hot_water": 0, "unknown": 0, "short_calls": 0, "hold": bad}
+    with pytest.raises((KeyError, TypeError, ValueError, OverflowError)):
+        StartSplit.from_dict(data)
