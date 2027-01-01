@@ -17,6 +17,7 @@ from homeassistant.core import HomeAssistant
 
 from custom_components.vtherm_smart_boiler.settings_ws import WARNINGS
 
+from .harness import FakeZones
 from .test_config_flow import (
     RELAY,
     RELAY_ANSWERS,
@@ -213,8 +214,17 @@ async def page_saves(
 
 @pytest.mark.parametrize("house", sorted(REFUSED))
 async def test_every_field_changed_on_the_page_is_saved(
-    hass: HomeAssistant, hass_ws_client: Any, entities: dict[str, str], house: str
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    entities: dict[str, str],
+    zones: FakeZones,
+    house: str,
 ) -> None:
+    # W61: the guard's switch is refused where no room can tell its opening, so the rooms tell
+    # theirs: the sweep then switches the guard on and off like any other setting, the fields
+    # it reveals answered as a user does.
+    zones.give_valves("living", 100)
+    zones.give_valves("bedroom", 100)
     loaded_gateway(hass, GATEWAY)
     _devices(hass)  # the mixing valve's
     hass.states.async_set(RELAY, "off")
