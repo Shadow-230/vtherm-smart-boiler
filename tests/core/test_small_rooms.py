@@ -66,7 +66,7 @@ def marks(
     option: GuardConfig | None = MARKED,
     unread_ways: Sequence[str] = (),
     max_age_s: float | None = MAX_AGE_S,
-    all_read: bool = True,
+    settled: bool = True,
 ) -> tuple[set[str], dict[str, FrostWatch]]:
     """The rooms whose mark counts at this step, and the watches after it. The function changes
     nothing of the rooms but ``small``, and keeps their order."""
@@ -79,7 +79,7 @@ def marks(
         now,
         unread_ways=unread_ways,
         max_age_s=max_age_s,
-        all_read=all_read,
+        settled=settled,
     )
     assert [replace(one, small=False) for one in found] == list(given)
     return {one.room_id for one in found if one.small}, after
@@ -114,6 +114,9 @@ CELLS = [
     ("9, not trusted", 9.0, LOST, NOTHING, NEAR, NOT_NEAR),
     ("20, not trusted", 20.0, LOST, NOTHING, NEAR, NOT_NEAR),
     ("no temperature", None, {}, NOTHING, NEAR, NOT_NEAR),
+    ("an integer too large", 10**400, {}, NOTHING, NEAR, NOT_NEAR),
+    ("a flag", True, {}, NOTHING, NEAR, NOT_NEAR),
+    ("a text", "3.0", {}, NOTHING, NEAR, NOT_NEAR),
     ("no temperature, not trusted", None, LOST, NOTHING, NEAR, NOT_NEAR),
     ("20, not fresh", 20.0, STALE, NOTHING, NEAR, NOT_NEAR),
     ("3, not fresh: no frost is known", 3.0, STALE, NOTHING, NEAR, NOT_NEAR),
@@ -358,15 +361,25 @@ def test_every_room_marked_marks_none() -> None:
     assert marks({}, WARM, T0, option=both)[0] == set()
 
 
-def test_a_room_vt_has_not_started_yet_is_taken_as_there_until_everything_was_read() -> None:
-    """S3: after a start the marks count beside an unmarked room that names nothing yet; once the
-    limit has read every device, or after its ten minutes, it counts no more."""
-    rooms = (bath(), room("hall", asks=False, started=False))
-    assert marks({}, WARM, T0, rooms=rooms, all_read=False)[0] == {"bath"}
-    assert marks({}, WARM, T0, rooms=rooms, all_read=True)[0] == set()
+@pytest.mark.parametrize("openings", [(), (valve("hall-v", 0),)], ids=["no device", "a shut valve"])
+def test_a_room_vt_has_not_started_is_one_to_wait_for_only_for_ten_minutes(openings) -> None:
+    """S3: after a start the marks count beside an unmarked room VT has not started, whether its
+    device is named or not; once the ten minutes are over, only a room VT has started counts — else
+    the last other room, disabled in VT, would hold the marked ones until a restart."""
+    idle = room("hall", *openings, asks=False, started=False)
+    assert marks({}, WARM, T0, rooms=(bath(), idle), settled=False)[0] == {"bath"}
+    assert marks({}, WARM, T0, rooms=(bath(), idle), settled=True)[0] == set()
+    beside = (bath(), idle, room("attic", valve("attic-v", 0), asks=False))
+    assert marks({}, WARM, T0, rooms=beside, settled=True)[0] == {"bath"}
     # One outside the boiler on purpose is never waited for, started or not.
-    outside = (bath(), room("hall", asks=False, started=False, outside=True))
-    assert marks({}, WARM, T0, rooms=outside, all_read=False)[0] == set()
+    outside = (bath(), replace(idle, outside=True))
+    assert marks({}, WARM, T0, rooms=outside, settled=False)[0] == set()
+
+
+def test_a_marked_room_vt_has_not_started_is_none_to_wait_for() -> None:
+    both = replace(MARKED, small_rooms=("bath", "loo"))
+    rooms = (bath(), room("loo", asks=False, started=False))
+    assert marks({}, WARM, T0, rooms=rooms, option=both, settled=False)[0] == set()
 
 
 DEAD = [
@@ -440,7 +453,7 @@ def test_a_marked_room_on_two_circuits_is_marked_on_both() -> None:
         room("bath", valve("bath-v", 40), circuit="radiators"),
     )
     found, _ = follow_small_rooms(
-        {}, MARKED, rooms, WARM, T0, unread_ways=(), max_age_s=MAX_AGE_S, all_read=True
+        {}, MARKED, rooms, WARM, T0, unread_ways=(), max_age_s=MAX_AGE_S, settled=True
     )
     assert [one.small for one in found] == [True, False, True]
 
@@ -460,7 +473,7 @@ def test_without_the_limit_or_a_mark_the_rooms_come_back_as_given(option) -> Non
         T0,
         unread_ways=(),
         max_age_s=MAX_AGE_S,
-        all_read=True,
+        settled=True,
     )
     assert found == rooms
     assert watches == {}
@@ -470,7 +483,7 @@ def test_marks_beside_a_limit_that_cannot_be_used_hold_nothing() -> None:
     """A stored number out of its bounds: the limit holds nothing, the marks neither."""
     broken = replace(MARKED, start=math.nan)
     rooms, _ = follow_small_rooms(
-        {}, broken, (bath(), hall()), WARM, T0, unread_ways=(), max_age_s=None, all_read=True
+        {}, broken, (bath(), hall()), WARM, T0, unread_ways=(), max_age_s=None, settled=True
     )
     state = step(GuardState(), rooms, T0, config=broken)
     assert state.status is GuardStatus.INVALID

@@ -447,6 +447,43 @@ def test_after_a_start_the_marks_wait_for_a_room_vt_has_not_started(config) -> N
     assert all(waits(found) for t, found in later.items() if t > 300.0)
 
 
+def unstarted_hall(t: float) -> ControlInputs:
+    """The hall's valve reads 0 %, and VT has not started the hall: disabled, or not yet."""
+    hall = ZoneState("hall", started=False, room_sensor_lost=True)
+    return house(t, zones=(relay_zone(t, True, "bath"), hall), vt_heat=True)
+
+
+@PATHS
+def test_a_restart_in_a_marked_rooms_hold_with_every_device_read_at_once_heats_nothing(
+    config,
+) -> None:
+    """S3: every relay and valve reads from the first step, VT starts the hall three minutes later:
+    the marks hold all the while. With no mark the bath is heated once its relay has opened."""
+    _state, before = run(seq(0.0, 600.0, house), marked(config))
+    assert waits(before[-1])
+    steps = seq(1000.0, 2200.0, lambda t: house(t) if t >= 1180.0 else unstarted_hall(t))
+    found = by_time(steps, marked(config))
+    assert [t for t, decision in found.items() if heats(decision)] == []
+    assert {decision.guard.status for decision in found.values()} == {GuardStatus.SMALL_ROOMS}
+    assert all(waits(decision) for t, decision in found.items() if t >= 1180.0)
+    assert burns(by_time(steps, plain(config))[2200.0])
+
+
+@PATHS
+def test_the_last_other_room_disabled_in_vt_lets_the_marked_one_heat(config) -> None:
+    """S3: the hall disabled while Home Assistant runs, its valve still read: for the ten minutes a
+    reload of VT may take it is still waited for, then nobody is, and the bath is heated, not held
+    until a restart; enabled again, the burn ends after the wait before a stop."""
+    steps = seq(0.0, 1200.0, house) + seq(1210.0, 2400.0, unstarted_hall)
+    steps += seq(2410.0, 3000.0, house)
+    found = by_time(steps, marked(config))
+    assert waits(found[1200.0])
+    assert [t for t, decision in found.items() if burns(decision)] == [
+        float(t) for t in range(1810, 2530, 10)
+    ]
+    assert all(waits(found[float(t)]) for t in (*range(0, 1810, 10), *range(2530, 3001, 10)))
+
+
 @PATHS
 @pytest.mark.parametrize(("percent", "starts"), [(30.0, False), (49.0, False), (50.0, True)])
 def test_w61_still_holds_for_a_room_near_freezing(config, percent, starts) -> None:

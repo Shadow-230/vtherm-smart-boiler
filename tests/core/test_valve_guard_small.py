@@ -80,6 +80,7 @@ def judged(rooms: Sequence[GuardRoom], **kw: Any) -> GuardState:
 BATH = small("bath", open_relay("bath-r"))
 TOWEL = outside("towel", valve("towel-v", 100))
 SHARED = open_relay("shared-r")
+SHARED_OFF = relay("shared-r", False)
 
 
 @dataclass(frozen=True)
@@ -192,6 +193,46 @@ TABLE = [
         20,
         20,
         SMALL,
+        HELD,
+    ),
+    Row(
+        "the same beside a valve at 24: together 48 when it comes on",
+        (small("bath", relay("bath-r", False)), room("hall", valve("h", 24))),
+        24,
+        24,
+        SMALL,
+        HELD,
+    ),
+    Row(
+        "the same beside a valve at 25: enough once it comes on, so too closed now",
+        (small("bath", relay("bath-r", False)), room("hall", valve("h", 25))),
+        25,
+        25,
+        HELD,
+        HELD,
+    ),
+    Row(
+        "the same beside a valve at 30",
+        (small("bath", relay("bath-r", False)), room("hall", valve("h", 30))),
+        30,
+        30,
+        HELD,
+        HELD,
+    ),
+    Row(
+        "one relay off that a marked room and an unmarked one name, both asking",
+        (small("bath", SHARED_OFF), room("hall", SHARED_OFF)),
+        0,
+        0,
+        HELD,
+        HELD,
+    ),
+    Row(
+        "the same in the other order, the unmarked room asking nothing",
+        (room("hall", SHARED_OFF, asks=False), small("bath", SHARED_OFF)),
+        0,
+        0,
+        HELD,
         HELD,
     ),
     Row(
@@ -351,10 +392,25 @@ def test_a_start_with_marked_rooms(row: Row) -> None:
     assert state.all_pct == pytest.approx(row.plain)
     assert state.small_rooms == tuple(sorted(r.room_id for r in row.rooms if r.small))
     assert state.lock_rooms == row.lock
+    assert state.told_pct == pytest.approx(row.plain if row.status is HELD else row.total)
     plain = judged(unmarked(row.rooms))
+    assert plain.told_pct == plain.sum_pct
     assert plain.status is row.unmarked
     assert plain.sum_pct == pytest.approx(row.plain)
     assert (plain.small_rooms, plain.all_pct) == ((), None)
+
+
+def test_the_sum_a_user_is_shown() -> None:
+    """ "Too closed" is told with the real openings, never as 0 % beside a marked valve at 49; every
+    other state, and one with no mark, with the sum acted on."""
+    rooms = (small("bath", valve("b", 49)), room("hall", valve("h", 0)))
+    state = judged(rooms)
+    assert (state.status, state.sum_pct, state.told_pct) == (HELD, 0.0, 49.0)
+    for status in GuardStatus:
+        one = GuardState(status=status, sum_pct=10.0, all_pct=49.0)
+        assert one.told_pct == (49.0 if status is HELD else 10.0), status
+        assert GuardState(status=status, sum_pct=10.0).told_pct == 10.0
+        assert GuardState(status=status).told_pct is None
 
 
 def test_the_new_state_is_a_hold() -> None:
@@ -405,7 +461,7 @@ def with_marks(rooms: Sequence[GuardRoom], ways: Sequence[str] = ()) -> GuardSta
             now,
             unread_ways=ways,
             max_age_s=None,
-            all_read=state.all_read,
+            settled=now == T0,
         )
         state = step(state, found, now, config=MARKED, unread_ways=ways)
     return state
@@ -674,8 +730,10 @@ def random_rooms(rng: random.Random, now: float, before: Sequence[GuardRoom]) ->
             continue
         openings = []
         for place in range(rng.choice((0, 1, 1, 1, 2))):
-            device = f"d{index}{place}" if rng.random() < 0.9 else "shared"
-            if (index + place) % 2:
+            is_relay = bool((index + place) % 2)
+            shared = "shared-relay" if is_relay else "shared-valve"
+            device = f"d{index}{place}" if rng.random() < 0.9 else shared
+            if is_relay:
                 since = rng.choice((None, now, now - 60.0, now - 400.0))
                 openings.append(
                     relay(device, rng.choice((True, True, False, None)), on_since=since)
@@ -701,9 +759,10 @@ def random_rooms(rng: random.Random, now: float, before: Sequence[GuardRoom]) ->
 
 
 def calling(rooms: Sequence[GuardRoom]) -> list[GuardRoom]:
-    """The rooms, each relay of a marked room that asks taken as on where it can be read — in
-    every room that names it, as it is one relay."""
+    """The rooms, each relay of a marked room that asks taken as on where it can be read; one an
+    unmarked room names too is that room's, and stays as it is."""
     lifted = {o.device_id for r in rooms if r.small and r.asks for o in r.openings if o.relay}
+    lifted -= {o.device_id for r in rooms if not r.small and not r.outside for o in r.openings}
 
     def full(one: Opening) -> Opening:
         if one.device_id in lifted and one.relay and one.on is not None:
@@ -752,9 +811,9 @@ def test_with_no_mark_every_state_is_todays_field_by_field(seed: int) -> None:
 @pytest.mark.parametrize("seed", range(80))
 def test_the_marks_only_ever_hold_more_and_bring_no_new_lock(seed: int) -> None:
     """S1, S2, before a start in random houses: with marks heating starts only where it would
-    without them; the new state stands exactly where nothing starts nor opens with them, and would
-    without them, the relays of the marked rooms that ask taken as on; the lock and "too closed"
-    only where they stand without them, and with the same rooms named."""
+    without them; the new state stands exactly where the cap decides: the relays of the marked rooms
+    that ask taken as on, heating would start or a relay open without the marks, and not with them;
+    the lock and "too closed" only where they stand without them, and with the same rooms named."""
     rng = random.Random(1000 + seed)
     seen: set[GuardStatus] = set()
     for _ in range(300):
@@ -774,8 +833,10 @@ def test_the_marks_only_ever_hold_more_and_bring_no_new_lock(seed: int) -> None:
         }
         assert plain.status in allowed[state.status], rooms
         if state.status not in (FREE, OPENING):
-            could = judged(unmarked(calling(rooms)), unread_ways=ways).status in (FREE, OPENING)
-            assert (state.status is SMALL) is could, rooms
+            called = calling(rooms)
+            without = judged(unmarked(called), unread_ways=ways).status in (FREE, OPENING)
+            capped = judged(called, unread_ways=ways).status not in (FREE, OPENING)
+            assert (state.status is SMALL) is (without and capped), rooms
         assert state.lock_rooms == (plain.lock_rooms if state.status is LOCKED else ())
         assert state.sum_pct is not None
         assert plain.sum_pct is not None

@@ -110,8 +110,10 @@ def test_the_pause_is_a_kind_of_its_own_with_its_text() -> None:
         "held",
         "opening",
         "pause",
+        "small",  # W66
         "shown",
         "shown_pause",  # the same, read back from the recorder (fix 6)
+        "shown_small",
     }
 
 
