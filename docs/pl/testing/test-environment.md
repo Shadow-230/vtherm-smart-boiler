@@ -1065,6 +1065,63 @@ Przerwa, którą kocioł robi sam (W64; `devenv/j4/vt_boiler.py`):
   uruchamiany (to osobny wynik, nie zaliczenie), gdy pompa nigdy nie stanęła albo nie widziano
   dobiegu. Na końcu wszystko wraca na miejsce.
 
+### Limit otwartych zaworów (W61, część pierwsza)
+
+Limit otwartych zaworów, blokada, czujnik „Grzanie wstrzymane” i Smart Boiler jako decydent
+Versatile Thermostat są testowane w procesie, w tych samych trzech warstwach co reszta, a jeszcze
+nie na testowym Home Assistancie. Stanowisku brakuje dwóch rzeczy, których potrzebują scenariusze,
+i jednej, której nie da się zastąpić atrapą.
+
+**Testy w procesie.**
+
+- W `tests/core/`, bez Home Assistanta: limit i jego teksty (`test_valve_guard.py`,
+  `test_valve_guard_shown.py`), alarm blokady i dwa ostrzeżenia (`test_valve_watch.py`), kontroler
+  przy każdym wierszu kolejności „kto wygrywa” na obu drogach (`test_controller_valve_guard.py`,
+  `…_rooms.py`, `…_safe.py`, `test_loop_valve_guard.py` oraz `test_boiler_call.py`,
+  `test_controller_cutoff.py` i inne, poprawione przy okazji) i to, co historia, starty, przerwy,
+  doby i wartości budynku robią z wstrzymaniem (`test_history_held.py`, `test_starts_hold.py`,
+  `test_analyses_held.py`, `…_days.py`, `…_fixes.py`, `test_journal_valves.py`). Ich wspólne
+  przygotowanie to `tests/core/valve_guard_support.py`.
+- W `tests/integration/`, w procesie testowym Home Assistanta: otwarcia pokoi czytane z danych VT
+  (`test_room_openings.py`); co sterowanie zapisuje i pokazuje przy włączonym limicie — czujnik,
+  alarm, zgłoszenia do naprawy i ich przycisk, zdarzenie, restart, przeładowanie VT, zapis
+  ustawień, obie drogi do kotła (`test_valve_guard.py` i pliki `test_valve_guard_*.py`: to, co
+  powiedziane, ustawienia, zapisane wartości, historia i jej kopia, dziennik, narzędzia asystentów,
+  diagnostyka); formularze i własna droga obiegu (`test_valve_guard_settings.py`,
+  `test_own_way_form.py`); oraz decydent (`test_boiler_decider.py`, `test_vt_asks_decider.py`,
+  `test_vendor_asks_decider.py`). Domy budują `tests/integration/guard_support.py` i
+  `valve_guard_house.py`.
+- Obok nich: liczby i teksty ustawień (`tests/test_valve_guard_config.py`,
+  `test_own_way_config.py`, `test_valve_guard_texts*.py` oraz poprawione przy okazji testy wartości
+  domyślnych, stałych wartości, tłumaczeń i granicy VT) i testy samej strony
+  (`frontend/src/open-valves*.test.ts`).
+
+**Atrapa strony VT dla decydenta.** VT 13.0.2, przypięty, nie pyta żadnego decydenta, a
+`vtherm_api` 0.15.0 niesie tylko rejestrację. Dlatego testy decydenta grają VT na własnym
+`VThermAPI` z pakietu: `Core` (`test_boiler_decider.py`) to kocioł centralny, który pyta decydenta
+tym, co mówią jego własne progi, po powrocie z żądania albo w jego trakcie, może być „not
+configured” albo go nie być i słucha „nie”; `ObeyingVt` (`valve_guard_house.py`) dodaje opóźnienie
+włączenia VT 14, zapowiadane i zaczynane od nowa po każdym „nie”, oraz pomocnika, który gaśnie od
+razu, a włącza się dopiero po opóźnieniu. `test_vt_asks_decider.py` pokazuje, że prawdziwy VT
+13.0.2 odrzuca pytanie jako „not supported”, więc limit nie jest na nim oferowany; na najnowszym VT
+wczesnego ostrzeżenia sprawdza tylko, że na pytanie przychodzi odpowiedź. Atrapa jest zbudowana z
+planu i z umowy pakietu, nie z kodu VT 14.
+
+**Co pokaże dopiero prawdziwy VT 14.** Że VT 14 pyta decydenta wtedy, kiedy mówi plan, po „nie”
+czeka swoje opóźnienie od nowa, słucha go też w „Stopped” i czego jego Auto-TPI się wtedy uczy.
+Atrapa zgadza się z planem; nie pokaże, że plan ma rację. Przypięcia (`VT_TESTED`, CI, `vendor/`)
+przechodzą na VT 14 dopiero, gdy jest zwykłym wydaniem, został sprawdzony i właściciel powie tak.
+
+**Scenariusze dla testowego Home Assistanta, niezbudowane.** VG1 do VG6 czekają na VT 14 i na dwie
+rzeczy, których stanowisku brakuje: VT, który pyta decydenta (V14.1), i sposób, by przekaźnik
+stał się nieczytelny (V14.2). Pokoje stanowiska to wszystkie przekaźniki, które otwierają się od
+razu, więc J4 pokazałby, że wtyczka wstrzymuje, zatrzymuje i puszcza, a nie to, do czego limit
+służy. Pokoje pod termostatem VT, który reguluje zawór w procentach — symulowana głowica z liczbą
+otwarcia i zamknięcia, której wartości idą za zapisem i którą można uczynić niedostępną albo głuchą
+— też nie są zbudowane (W9.6 planu); scenariusze z zaworami w procentach czekają na nie. To, co
+J4 by wywołał, a czego nie, jest zapisane w [planie](../../en/development/plans/plan-w61-enough-flow.md),
+część „J4”.
+
 ### Kryterium startów na czterech instancjach
 
 Cztery przebiegi kryterium idą obok siebie na instancjach od 2 do 5, każda wdrożona poleceniem

@@ -17,7 +17,7 @@ this plan calls 0.3, the boiler's own data, is aimed at 0.4 on the board, and wh
 where the starts come from, at 0.5. The text below keeps the numbers it was written with.
 
 **Moved again on 2026-12-28, by the owner.** 0.4 on the board is now W61 with W9, and W2 with W4: enough
-water flow, and a least burn and a least pause. The boiler's own data goes to 0.5 and where the starts
+water flow, and a least burn and a least pause (the least burn, W2, was dropped on 2027-01-01). The boiler's own data goes to 0.5 and where the starts
 come from to 0.6, W5 counted there. W62, the low-flow warning put right,
 is 0.3.1 and W58's rest 0.3.2 (the owner, the same day). 0.3.2 also takes three small things from the
 boiler's data: W21's first part, W29, and the guide's recipe for IDs 113 and 114 (W21-Q1 (b), W29-Q1 (a)).
