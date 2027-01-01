@@ -192,6 +192,7 @@ def observed(coordinator: SmartBoilerCoordinator) -> Observed:
 
 _VALVES_CAUSE = {
     HeldReason.VALVES_TOO_CLOSED: ValvesCause.TOO_CLOSED,
+    HeldReason.SMALL_ROOMS_WAIT: ValvesCause.SMALL_ROOMS,
     HeldReason.VALVES_NOT_KNOWN: ValvesCause.NOT_KNOWN,
 }
 
@@ -204,7 +205,8 @@ def _valves_told(status: ControlStatus, controlling: bool) -> tuple[ValvesHeld |
     wanted (``heat_wanted``), with the sum and the sum a start needs in whole percent. Not known —
     ``held_known`` false: a step that failed without a hand-back, control waiting for data — or
     heat wanted not known: none is told, and the journal keeps what it had. Otherwise known, and
-    none."""
+    none. W66: a hold for the rooms too small to heat alone has no figures: "together 0 %" beside
+    an open relay would puzzle."""
     if not controlling:
         return None, True
     if not status.held_known:
@@ -217,7 +219,7 @@ def _valves_told(status: ControlStatus, controlling: bool) -> tuple[ValvesHeld |
     if not status.heat_wanted:
         return None, True
     guard = status.guard
-    if guard is None:
+    if guard is None or cause is ValvesCause.SMALL_ROOMS:
         return ValvesHeld(cause), True
     total = shown_sum(guard.sum_pct)  # as the sensor shows it: rounded down
     return ValvesHeld(cause, None if total is None else float(total), _percent(guard.start)), True

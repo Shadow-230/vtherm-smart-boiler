@@ -31,6 +31,8 @@
           "valve_guard_stop": "Stop poniżej sumy",
           "valve_guard_opening_min": "Czas otwierania siłownika przekaźnika",
           "valve_guard_wait_min": "Czekanie przed zatrzymaniem",
+          "valve_guard_small_rooms": "Pokoje za małe na samodzielne grzanie",
+          "valve_guard_small_frost": "Ignoruj oznaczenie blisko zamarzania",
           "least_pause": "Najkrótsza przerwa po grzaniu",
           "least_pause_min": "Długość przerwy",
           "hold_last_valves": "Trzymaj ostatnie zawory otwarte do zatrzymania pompy"
@@ -46,6 +48,8 @@
           "valve_guard_stop": "Poniżej tej sumy grzanie staje, gdy minie ustawiony tu czas czekania. Co najmniej 10 mniej niż pierwsza liczba; na początek mniej więcej połowa.",
           "valve_guard_opening_min": "Przekaźnik to otwarty zawór dopiero po takim czasie od włączenia albo po opóźnieniu włączenia kotła w Versatile Thermostat (najwyżej 5 minut z niego), gdy jest dłuższe. Siłowniki termiczne: 3 do 5 minut.",
           "valve_guard_wait_min": "Jak długo suma może być poniżej drugiej liczby, zanim grzanie stanie; gdy wszystko zamknięte, najwyżej 3 minuty. Przy przekaźnikach 10 minut: krócej to dużo więcej startów. Przy zaworach w procentach wystarczą 2 minuty.",
+          "valve_guard_small_rooms": "Dla małych pokoi, np. łazienki. Same nie uruchomią kotła: czekają na zawory innych pokoi, w łagodne dni godzinami, a gdy inne są wyłączone, nie dostaną ciepła. Nie dla pokoju, który często woła sam.",
+          "valve_guard_small_frost": "Na początku włączone. Gdy VT woła o ciepło, a pokój ma poniżej {small_frost} (aż do {small_release}) albo od godziny nie ma odczytu, liczy się jak inne. Wyłączone: wezwanie VT czeka też blisko zamarzania. O ochronę przed mrozem dba VT.",
           "least_pause": "Po zatrzymaniu grzania kocioł czeka tyle minut. Dla kotłów, które często startują, przy przekaźnikach lub podłogówce. Pokoje czekają dłużej, także w mróz; klimakonwektory stygną w parę minut.",
           "least_pause_min": "Liczona od końca grzania. Wezwania w mróz i zasobnik sterowany inną automatyką też czekają; ciepła woda grzana przez sam kocioł nie. Dłużej to mniej startów, ale pokoje dłużej czekają. Od 3 do 10 minut; na początek 5.",
           "hold_last_valves": "Smart Boiler sam zamyka te zawory, do 20 minut po końcu grzania. Tylko zawory sterowane przez VT w procentach; przy przekaźnikach i innych potrzebne jest obejście. Gdy zawór się nie zamknie, wskaże go alarm."
@@ -522,6 +526,7 @@
       "valve_guard_stop_out_of_range": "Wybierz sumę stopu od {guard_stop_min} do {guard_stop_max}: co najmniej 10 mniej niż suma startu.",
       "valve_guard_opening_out_of_range": "Wybierz czas otwierania od {guard_opening_min} do {guard_opening_max}.",
       "valve_guard_wait_out_of_range": "Wybierz czekanie od {guard_wait_min} do {guard_wait_max}.",
+      "valve_guard_small_rooms_never": "Zostaw poza listą co najmniej jeden pokój, który podaje otwarcie zaworów: inaczej grzanie nigdy by nie ruszyło.",
       "least_pause_out_of_range": "Wybierz przerwę od {pause_min} do {pause_max}.",
       "hold_last_valves_no_rooms_yet": "Versatile Thermostat nie przekazał jeszcze pokoi. Na razie zapisz z tą opcją wyłączoną, a włącz ją w ustawieniach wtyczki, Tryb sterowania, gdy pokoje już będą.",
       "thermostat_setpoint_same_as_read_back": "Nastawa termostatu i nastawa odebrana przez kocioł to jedna encja: wybierz nastawę termostatu w Interfejsie kotła albo nastawę kotła w sekcji Ogrzewanie.",
@@ -642,6 +647,8 @@
           "valve_guard_stop": "Stop poniżej sumy",
           "valve_guard_opening_min": "Czas otwierania siłownika przekaźnika",
           "valve_guard_wait_min": "Czekanie przed zatrzymaniem",
+          "valve_guard_small_rooms": "Pokoje za małe na samodzielne grzanie",
+          "valve_guard_small_frost": "Ignoruj oznaczenie blisko zamarzania",
           "least_pause": "Najkrótsza przerwa po grzaniu",
           "least_pause_min": "Długość przerwy",
           "hold_last_valves": "Trzymaj ostatnie zawory otwarte do zatrzymania pompy"
@@ -658,6 +665,8 @@
           "valve_guard_stop": "Poniżej tej sumy grzanie staje, gdy minie ustawiony tu czas czekania. Co najmniej 10 mniej niż pierwsza liczba; na początek mniej więcej połowa.",
           "valve_guard_opening_min": "Przekaźnik to otwarty zawór dopiero po takim czasie od włączenia albo po opóźnieniu włączenia kotła w Versatile Thermostat (najwyżej 5 minut z niego), gdy jest dłuższe. Siłowniki termiczne: 3 do 5 minut.",
           "valve_guard_wait_min": "Jak długo suma może być poniżej drugiej liczby, zanim grzanie stanie; gdy wszystko zamknięte, najwyżej 3 minuty. Przy przekaźnikach 10 minut: krócej to dużo więcej startów. Przy zaworach w procentach wystarczą 2 minuty.",
+          "valve_guard_small_rooms": "Dla małych pokoi, np. łazienki. Same nie uruchomią kotła: czekają na zawory innych pokoi, w łagodne dni godzinami, a gdy inne są wyłączone, nie dostaną ciepła. Nie dla pokoju, który często woła sam.",
+          "valve_guard_small_frost": "Na początku włączone. Gdy VT woła o ciepło, a pokój ma poniżej {small_frost} (aż do {small_release}) albo od godziny nie ma odczytu, liczy się jak inne. Wyłączone: wezwanie VT czeka też blisko zamarzania. O ochronę przed mrozem dba VT.",
           "least_pause": "Po zatrzymaniu grzania kocioł czeka tyle minut. Dla kotłów, które często startują, przy przekaźnikach lub podłogówce. Pokoje czekają dłużej, także w mróz; klimakonwektory stygną w parę minut.",
           "least_pause_min": "Liczona od końca grzania. Wezwania w mróz i zasobnik sterowany inną automatyką też czekają; ciepła woda grzana przez sam kocioł nie. Dłużej to mniej startów, ale pokoje dłużej czekają. Od 3 do 10 minut; na początek 5.",
           "hold_last_valves": "Smart Boiler sam zamyka te zawory, do 20 minut po końcu grzania. Tylko zawory sterowane przez VT w procentach; przy przekaźnikach i innych potrzebne jest obejście. Gdy zawór się nie zamknie, wskaże go alarm."
@@ -1107,6 +1116,7 @@
       "valve_guard_stop_out_of_range": "Wybierz sumę stopu od {guard_stop_min} do {guard_stop_max}: co najmniej 10 mniej niż suma startu.",
       "valve_guard_opening_out_of_range": "Wybierz czas otwierania od {guard_opening_min} do {guard_opening_max}.",
       "valve_guard_wait_out_of_range": "Wybierz czekanie od {guard_wait_min} do {guard_wait_max}.",
+      "valve_guard_small_rooms_never": "Zostaw poza listą co najmniej jeden pokój, który podaje otwarcie zaworów: inaczej grzanie nigdy by nie ruszyło.",
       "least_pause_out_of_range": "Wybierz przerwę od {pause_min} do {pause_max}.",
       "hold_last_valves_no_rooms_yet": "Versatile Thermostat nie przekazał jeszcze pokoi. Na razie zapisz z tą opcją wyłączoną, a włącz ją w ustawieniach wtyczki, Tryb sterowania, gdy pokoje już będą.",
       "thermostat_setpoint_same_as_read_back": "Nastawa termostatu i nastawa odebrana przez kocioł to jedna encja: wybierz nastawę termostatu w Interfejsie kotła albo nastawę kotła w sekcji Ogrzewanie.",
@@ -2008,6 +2018,7 @@
               "mixing_only": "Wodę z kotła ustalają tylko obiegi z własną wodą: ich woda (z zapasem przy mieszaniu)",
               "outdoor_cutoff": "Ogrzewanie wstrzymane przez odcięcie zewnętrzne: VT woła i na zewnątrz jest cieplej niż próg odcięcia",
               "valves_too_closed": "Za mało otwartych zaworów",
+              "small_rooms_wait": "Pokój za mały na samodzielne grzanie czeka na inne",
               "valves_not_known": "Nie da się odczytać zaworu: grzanie zablokowane",
               "valves_opening": "Zawór jeszcze się otwiera",
               "least_pause": "Najkrótsza przerwa po grzaniu: kocioł czeka",
@@ -2193,6 +2204,7 @@
               "waiting_data": "Jeszcze nie wiadomo",
               "outdoor_cutoff": "VT woła, ale odcięcie zewnętrzne wstrzymuje centralne ogrzewanie",
               "valves_too_closed": "Za mało otwartych zaworów",
+              "small_rooms_wait": "Pokój za mały na samodzielne grzanie czeka na inne",
               "valves_not_known": "Nie da się odczytać zaworu: grzanie zablokowane",
               "valves_opening": "Zawór jeszcze się otwiera",
               "least_pause": "Najkrótsza przerwa po grzaniu: kocioł czeka",
@@ -2956,6 +2968,7 @@
               "waiting_data": "Jeszcze nie wiadomo",
               "outdoor_cutoff": "VT woła, ale odcięcie zewnętrzne wstrzymuje centralne ogrzewanie",
               "valves_too_closed": "Za mało otwartych zaworów",
+              "small_rooms_wait": "Pokój za mały na samodzielne grzanie czeka na inne",
               "valves_not_known": "Nie da się odczytać zaworu: grzanie zablokowane",
               "valves_opening": "Zawór jeszcze się otwiera",
               "least_pause": "Najkrótsza przerwa po grzaniu: kocioł czeka",
@@ -3020,6 +3033,7 @@
               "outdoor_cutoff": "Odcięcie zewnętrzne wstrzymuje centralne ogrzewanie",
               "boiler_pause": "Kocioł sam robi przerwę, jego pompa stoi",
               "valves_too_closed": "Za mało otwartych zaworów",
+              "small_rooms_wait": "Pokój za mały na samodzielne grzanie czeka na inne",
               "valves_not_known": "Nie da się odczytać zaworu: grzanie zablokowane",
               "least_pause": "Najkrótsza przerwa po grzaniu: kocioł czeka"
             }
@@ -3040,6 +3054,7 @@
             "name": "Powód",
             "state": {
               "valves_too_closed": "Za mało otwartych zaworów",
+              "small_rooms_wait": "Pokój za mały na samodzielne grzanie czeka na inne",
               "valves_not_known": "Nie da się odczytać zaworu: grzanie zablokowane",
               "outdoor_cutoff": "Odcięcie zewnętrzne wstrzymuje centralne ogrzewanie",
               "least_pause": "Najkrótsza przerwa po grzaniu: kocioł czeka",
@@ -4900,6 +4915,10 @@
     "rooms_held_long": {
       "title": "Pokoje od godziny czekają na ciepło: za mało otwartych zaworów",
       "description": "{rooms}: co najmniej {short} poniżej zadanej temperatury albo pokój, którego termometrowi nie można ufać. Od godziny limit otwartych zaworów wstrzymuje grzanie, bo otwarcia razem nie sięgnęły {limit} %. Jeśli któregoś zaworu nie da się odczytać, zacznij od niego. W innym wypadku pomoże jedno z tych: niższa suma startu („Tryb sterowania”, „Start od sumy”), większe otwarcie tego pokoju w Versatile Thermostat albo wybór „Nie, tylko alarm” pod „Start dopiero przy otwartych zaworach”. Obniżaj sumę tylko tak, by woda nadal miała którędy płynąć, np. obejściem. To powiadomienie zniknie, gdy pokoje dostaną ciepło."
+    },
+    "rooms_held_long_small": {
+      "title": "Pokoje od godziny czekają na ciepło: pokój za mały na samodzielne grzanie czeka na inne",
+      "description": "{rooms}: co najmniej {short} poniżej zadanej temperatury albo pokój, którego termometrowi nie można ufać. Od godziny limit otwartych zaworów wstrzymuje grzanie. Według ustawień za małe na samodzielne grzanie: {small}. Taki pokój dostaje ciepło tylko wtedy, gdy otwarte są też zawory innych pokoi, a gdy tamte są wyłączone, nie dostaje go wcale. Niech poczeka albo usuń go z listy „Pokoje za małe na samodzielne grzanie” w „Trybie sterowania”: wtedy będzie mógł sam uruchomić kocioł. Jeśli są tu też inne pokoje, sprawdź, czy ich zawory da się odczytać, obniż „Start od sumy” (teraz {limit} %) albo pozwól im otworzyć się szerzej w Versatile Thermostat. Obniżaj sumę tylko tak, by woda nadal miała którędy płynąć, np. obejściem. To powiadomienie zniknie, gdy pokoje dostaną ciepło."
     },
     "valve_not_closed": {
       "title": "Zawór trzymany otwarty dla pompy kotła się nie zamknął",

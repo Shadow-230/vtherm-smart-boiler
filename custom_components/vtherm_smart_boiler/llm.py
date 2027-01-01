@@ -584,6 +584,7 @@ class BoilerStatusTool(ReadTool):
         "low-flow alarm tells of a pump that pushes against shut valves): held, whether "
         "the plugin itself keeps the rooms' heat back now (true, false, or null, not known — "
         "never read null as false); reason (the least pause after heating, too few valves open, "
+        "small_rooms_wait: a room too small to heat alone waits for other rooms' valves, "
         "a valve that cannot be read, the outdoor cut-off, or only_held_valves: Versatile "
         "Thermostat would call for nothing but valves the plugin keeps open for the pump, so no "
         "room goes without heat it wants); heat_wanted, whether anyone asks "
@@ -592,8 +593,12 @@ class BoilerStatusTool(ReadTool):
         "start needs (start_above) and the one it stops below (stop_below); the valves that "
         "cannot be read (not_known, named only where exposed; not_known_count); the rooms "
         "that cannot be served (locked_rooms, named only "
-        "where their thermostat is exposed; locked_rooms_count); and the circuits whose way "
-        "cannot be read (locked_circuits, by name, while the lock's alarm is on). While held "
+        "where their thermostat is exposed; locked_rooms_count); the circuits whose way "
+        "cannot be read (locked_circuits, by name, while the lock's alarm is on); and the rooms "
+        "the user marked as too small to heat alone whose mark counts now (small_rooms, named "
+        "only where their thermostat is exposed; small_rooms_count; null while the limit is "
+        "off): together they add at most as much to the sum as the other rooms do, so "
+        "openings_sum is 0 while only they are open. While held "
         "and heat_wanted are both true the rooms get no heat by the plugin's own limit, never "
         "'VT does not call'; while heat_wanted is false nobody asks, and the reason is the heat "
         "call's own. The boiler may still heat for a circuit with a way of its own: heat_call "
@@ -894,19 +899,20 @@ def _valve_guard_now(ask: Ask, control: Any) -> dict[str, Any]:
     """W61: the limit of open valves as "Heating held" shows it. ``held``: whether the plugin
     itself keeps the rooms' heat back now, whether or not VT calls — ``None`` while that is not
     known (before control's first step, after a failed one, while it waits for data), never
-    false then — with its ``reason`` (the least pause after heating, too few valves open, a valve
-    that cannot be read, the outdoor cut-off, or only valves the plugin holds open for the pump
-    (W9) left to call) and its text. ``may_start``: whether VT's call
-    would heat the rooms now (``None``: not known, or control does not set the heating). The sum
-    of the openings, the sum a start needs and the one heating stops below are whole percent,
-    ``None`` while the limit is off or not known. ``not_known``: the valves that cannot be read,
-    counted as closed — each named where its entity is exposed to the assistant, else only
+    false then — with its ``reason`` (the least pause after heating, too few valves open, a room
+    too small to heat alone that waits for others (W66), a valve that cannot be read, the outdoor
+    cut-off, or only valves the plugin holds open for the pump (W9) left to call) and its text.
+    ``may_start``: whether VT's call would heat the rooms now (``None``: not known, or control does
+    not set the heating). The sum of the openings, the sum a start needs and the one
+    heating stops below are whole percent, ``None`` while the limit is off or not known.
+    ``not_known``: the valves that cannot be read, counted as closed — each named where its entity is exposed to the assistant, else only
     counted in ``not_known_count`` —, and ``locked_rooms``: the rooms that cannot be served for
     it, named likewise where their thermostat is exposed, all counted in
     ``locked_rooms_count``; ``locked_circuits``: the circuits whose way cannot be read, by name,
-    while the lock's alarm is on. ``heat_wanted``: whether anyone asks for the heat the hold keeps
-    back (``None``: not known). Nothing here says VT does not call: a hold of the plugin's is its
-    own."""
+    while the lock's alarm is on. ``small_rooms``: the rooms whose mark "too small to heat alone"
+    counts now, named and counted likewise. ``heat_wanted``: whether anyone asks for the heat
+    the hold keeps back (``None``: not known). Nothing here says VT does not call: a
+    hold of the plugin's is its own."""
     status = control.status
     option = control.options.loop.control.valve_guard
     guard = status.guard
@@ -946,6 +952,14 @@ def _valve_guard_now(ask: Ask, control: Any) -> dict[str, Any]:
         "locked_circuits": None
         if guard is None or not followed
         else [names.get(circuit, circuit) for circuit in circuits],
+        "small_rooms_count": None
+        if guard is None or not followed
+        else len(ask.coordinator.link.zone_names(guard.small_rooms)),
+        "small_rooms": None
+        if guard is None or not followed
+        else ask.coordinator.link.zone_names(
+            [room for room in guard.small_rooms if _exposed(ask.hass, ask.assistant, room)]
+        ),
     }
 
 
@@ -1204,8 +1218,10 @@ class JournalTool(ReadTool):
         "keeping wanted heat back (valves_held, with its cause, the sum of the openings as "
         "value and the sum a start needs as threshold, in percent, dated when it began and told "
         "after it has held two minutes, and once more where its cause changes and the new one "
-        "has stood two minutes; valves_held_end, once, with how long it held, duration_s; at "
-        "most 24 a day are kept — this is the plugin's own limit, never 'VT does not call'), "
+        "has stood two minutes; the cause small_rooms — a room too small to heat alone waited "
+        "for other rooms — only after 30 minutes, and without the sums; "
+        "valves_held_end, once, with how long it held, duration_s; at most 24 a day "
+        "are kept — this is the plugin's own limit, never 'VT does not call'), "
         "a valve kept open for the boiler's pump (valve_hold) and the end of that with its cause "
         "(valve_hold_end), the room named only where its thermostat is exposed, "
         "alarms raised, changed and cleared with their evidence, settings saved with each field "
@@ -1961,6 +1977,9 @@ class SettingsTool(ReadTool):
         "percent; least_pause_ends_at: when the least pause after heating ends, ISO time, none "
         "while it does not run). The setting control.valve_guard reads false for the low-flow "
         "alarm only, true where the limit of open valves holds heating too; "
+        "control.valve_guard_small_rooms, the rooms too small to heat alone, and "
+        "control.valve_guard_small_frost, whether that mark is ignored near freezing, act only "
+        "then; "
         "control.hold_last_valves does something only where the status tool's "
         "hold_last_valves says can_act. An entity is named "
         "only where it is "

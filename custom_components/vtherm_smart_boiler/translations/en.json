@@ -31,6 +31,8 @@
           "valve_guard_stop": "Stop below a sum of",
           "valve_guard_opening_min": "Opening time of a relay's actuator",
           "valve_guard_wait_min": "Wait before the stop",
+          "valve_guard_small_rooms": "Rooms too small to heat alone",
+          "valve_guard_small_frost": "Ignore the mark near freezing",
           "least_pause": "Least pause after heating",
           "least_pause_min": "How long the pause lasts",
           "hold_last_valves": "Keep the last valves open until the pump stops"
@@ -46,6 +48,8 @@
           "valve_guard_stop": "Below this sum heating stops, once the wait set here is over. At least 10 below the first number; about half of it is a good start.",
           "valve_guard_opening_min": "A relay counts as an open valve only once on this long, or for Versatile Thermostat's activation delay for the boiler where that, at most 5 minutes of it, is longer. Thermal actuators: 3 to 5 minutes.",
           "valve_guard_wait_min": "How long the sum may stay below the second number before heating stops; with everything shut, 3 minutes at most. With relays 10 minutes: a shorter wait means many more starts. With valves in percent 2 minutes are enough.",
+          "valve_guard_small_rooms": "For small rooms, such as a bathroom. Alone they do not start the boiler: they wait until other rooms' valves are open, for hours on mild days, and get no heat while the others are off. Not for a room that often calls alone.",
+          "valve_guard_small_frost": "On at first. While VT calls for heat and the room is below {small_frost}, until it is {small_release}, or has had no reading for an hour, it counts as any other room. Off: near freezing VT's call waits too. Frost protection stays with VT.",
           "least_pause": "After heating stops the boiler waits this long. For boilers that start often, with relays or floor heating. Rooms wait longer, in frost too; fan convectors cool in minutes.",
           "least_pause_min": "Counted from the moment heating stops. Frost calls and a tank run by other automation wait too; hot water the boiler heats itself does not. Longer: fewer starts, but rooms wait longer for heat. 3 to 10 minutes; 5 is a good start.",
           "hold_last_valves": "Smart Boiler closes these valves itself, up to 20 minutes after heating ends. Only valves VT regulates in percent; with relays and others a bypass is needed. If a valve does not close, an alarm names it."
@@ -522,6 +526,7 @@
       "valve_guard_stop_out_of_range": "Pick a stop sum from {guard_stop_min} to {guard_stop_max}: at least 10 below the start sum.",
       "valve_guard_opening_out_of_range": "Pick an opening time from {guard_opening_min} to {guard_opening_max}.",
       "valve_guard_wait_out_of_range": "Pick a wait from {guard_wait_min} to {guard_wait_max}.",
+      "valve_guard_small_rooms_never": "Leave out at least one room that tells how far its valves are open: otherwise heating would never start.",
       "least_pause_out_of_range": "Pick a pause from {pause_min} to {pause_max}.",
       "hold_last_valves_no_rooms_yet": "Versatile Thermostat has not handed its rooms over yet. Save with this off now, and switch it on in the plugin's settings, Control mode, once the rooms are there.",
       "thermostat_setpoint_same_as_read_back": "The thermostat's own setpoint and the setpoint the boiler received are one entity: pick the thermostat's own in Boiler interface, or the boiler's in Heating.",
@@ -642,6 +647,8 @@
           "valve_guard_stop": "Stop below a sum of",
           "valve_guard_opening_min": "Opening time of a relay's actuator",
           "valve_guard_wait_min": "Wait before the stop",
+          "valve_guard_small_rooms": "Rooms too small to heat alone",
+          "valve_guard_small_frost": "Ignore the mark near freezing",
           "least_pause": "Least pause after heating",
           "least_pause_min": "How long the pause lasts",
           "hold_last_valves": "Keep the last valves open until the pump stops"
@@ -658,6 +665,8 @@
           "valve_guard_stop": "Below this sum heating stops, once the wait set here is over. At least 10 below the first number; about half of it is a good start.",
           "valve_guard_opening_min": "A relay counts as an open valve only once on this long, or for Versatile Thermostat's activation delay for the boiler where that, at most 5 minutes of it, is longer. Thermal actuators: 3 to 5 minutes.",
           "valve_guard_wait_min": "How long the sum may stay below the second number before heating stops; with everything shut, 3 minutes at most. With relays 10 minutes: a shorter wait means many more starts. With valves in percent 2 minutes are enough.",
+          "valve_guard_small_rooms": "For small rooms, such as a bathroom. Alone they do not start the boiler: they wait until other rooms' valves are open, for hours on mild days, and get no heat while the others are off. Not for a room that often calls alone.",
+          "valve_guard_small_frost": "On at first. While VT calls for heat and the room is below {small_frost}, until it is {small_release}, or has had no reading for an hour, it counts as any other room. Off: near freezing VT's call waits too. Frost protection stays with VT.",
           "least_pause": "After heating stops the boiler waits this long. For boilers that start often, with relays or floor heating. Rooms wait longer, in frost too; fan convectors cool in minutes.",
           "least_pause_min": "Counted from the moment heating stops. Frost calls and a tank run by other automation wait too; hot water the boiler heats itself does not. Longer: fewer starts, but rooms wait longer for heat. 3 to 10 minutes; 5 is a good start.",
           "hold_last_valves": "Smart Boiler closes these valves itself, up to 20 minutes after heating ends. Only valves VT regulates in percent; with relays and others a bypass is needed. If a valve does not close, an alarm names it."
@@ -1107,6 +1116,7 @@
       "valve_guard_stop_out_of_range": "Pick a stop sum from {guard_stop_min} to {guard_stop_max}: at least 10 below the start sum.",
       "valve_guard_opening_out_of_range": "Pick an opening time from {guard_opening_min} to {guard_opening_max}.",
       "valve_guard_wait_out_of_range": "Pick a wait from {guard_wait_min} to {guard_wait_max}.",
+      "valve_guard_small_rooms_never": "Leave out at least one room that tells how far its valves are open: otherwise heating would never start.",
       "least_pause_out_of_range": "Pick a pause from {pause_min} to {pause_max}.",
       "hold_last_valves_no_rooms_yet": "Versatile Thermostat has not handed its rooms over yet. Save with this off now, and switch it on in the plugin's settings, Control mode, once the rooms are there.",
       "thermostat_setpoint_same_as_read_back": "The thermostat's own setpoint and the setpoint the boiler received are one entity: pick the thermostat's own in Boiler interface, or the boiler's in Heating.",
@@ -2008,6 +2018,7 @@
               "mixing_only": "Only circuits with water of their own set the boiler's: their water (with the excess where it is mixed)",
               "outdoor_cutoff": "Heating held off by the outdoor cut-off: VT calls and it is warmer outdoors than its threshold",
               "valves_too_closed": "Too few valves open",
+              "small_rooms_wait": "A room too small to heat alone waits for other rooms",
               "valves_not_known": "A valve cannot be read: heating locked",
               "valves_opening": "A valve is still opening",
               "least_pause": "Least pause after heating: the boiler waits",
@@ -2193,6 +2204,7 @@
               "waiting_data": "Cannot tell yet",
               "outdoor_cutoff": "VT calls, but the outdoor cut-off holds central heating off",
               "valves_too_closed": "Too few valves open",
+              "small_rooms_wait": "A room too small to heat alone waits for other rooms",
               "valves_not_known": "A valve cannot be read: heating locked",
               "valves_opening": "A valve is still opening",
               "least_pause": "Least pause after heating: the boiler waits",
@@ -2956,6 +2968,7 @@
               "waiting_data": "Cannot tell yet",
               "outdoor_cutoff": "VT calls, but the outdoor cut-off holds central heating off",
               "valves_too_closed": "Too few valves open",
+              "small_rooms_wait": "A room too small to heat alone waits for other rooms",
               "valves_not_known": "A valve cannot be read: heating locked",
               "valves_opening": "A valve is still opening",
               "least_pause": "Least pause after heating: the boiler waits",
@@ -3020,6 +3033,7 @@
               "outdoor_cutoff": "The outdoor cut-off holds central heating off",
               "boiler_pause": "The boiler pauses by itself, its pump stands",
               "valves_too_closed": "Too few valves open",
+              "small_rooms_wait": "A room too small to heat alone waits for other rooms",
               "valves_not_known": "A valve cannot be read: heating locked",
               "least_pause": "Least pause after heating: the boiler waits"
             }
@@ -3040,6 +3054,7 @@
             "name": "Reason",
             "state": {
               "valves_too_closed": "Too few valves open",
+              "small_rooms_wait": "A room too small to heat alone waits for other rooms",
               "valves_not_known": "A valve cannot be read: heating locked",
               "outdoor_cutoff": "The outdoor cut-off holds central heating off",
               "least_pause": "Least pause after heating: the boiler waits",
@@ -4900,6 +4915,10 @@
     "rooms_held_long": {
       "title": "Rooms have waited an hour for heat: too few valves open",
       "description": "{rooms}: {short} or more below the set temperature, or a room whose thermometer cannot be trusted. For an hour the limit of open valves has kept heating off, as the openings together did not reach {limit} %. If a valve cannot be read, see to it first. Otherwise one of these helps: a lower start sum (“Control mode”, “Start from a sum of”), a larger opening for the room in Versatile Thermostat, or “No, alarm only” under “Start only with enough valves open”. Lower the sum only as far as the water still has a way, such as a bypass. This notice goes once the rooms get heat."
+    },
+    "rooms_held_long_small": {
+      "title": "Rooms have waited an hour for heat: one too small to heat alone waits for others",
+      "description": "{rooms}: {short} or more below the set temperature, or a room whose thermometer cannot be trusted. For an hour the limit of open valves has kept heating off. Too small to heat alone by your setting: {small}. Such a room gets heat only while other rooms' valves are open too, and none while those rooms are off. Let it wait, or take it off the list “Rooms too small to heat alone” in “Control mode”: then it may start the boiler alone. If other rooms are named here too, check that their valves can be read, choose a lower “Start from a sum of” (now {limit} %), or let them open further in Versatile Thermostat. Lower the sum only as far as the water still has a way, such as a bypass. This notice goes once the rooms get heat."
     },
     "valve_not_closed": {
       "title": "A valve kept open for the boiler's pump did not close",
