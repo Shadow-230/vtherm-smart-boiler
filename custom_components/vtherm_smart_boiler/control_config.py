@@ -107,6 +107,13 @@ from .core.installation import (
     SecondDevice,
     Zone,
 )
+from .core.least_times import (
+    PAUSE_DEFAULT_MIN,
+    PAUSE_MAX_MIN,
+    PAUSE_MIN_MIN,
+    PauseConfig,
+    pause_problem,
+)
 from .core.limits import LOWEST_WATER_CONDENSING, FlowLimits, LowestWaterRule, install_cap
 from .core.loop import DEFAULT_OFF_SETPOINT, LoopConfig
 from .core.mixing import MixingCircuit, excess_of
@@ -303,6 +310,19 @@ GUARD_BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
 # Why a stored guard cannot be used, beside ``GuardProblem``'s numbers: a switch that is no yes or
 # no.
 GUARD_SWITCH_PROBLEM = "switch"
+# W4 (the owner's yes of 2027-01-01, R15, R16): the least pause after heating — after the plugin
+# turns heating off, nothing starts for this many minutes — in the control section, beside the
+# guard: its switch and its length. Off by default, so no migration and no notice. The bounds and
+# the start value are ``core.least_times``'; a stored value that cannot be used never leaves
+# control out: the pause is off, control runs, and a repair issue names it
+# (``parse_least_pause``).
+LEAST_PAUSE = "least_pause"
+LEAST_PAUSE_MIN = "least_pause_min"
+PAUSE_KEYS = (LEAST_PAUSE, LEAST_PAUSE_MIN)
+PAUSE_DEFAULTS: Mapping[str, Any] = MappingProxyType(
+    {LEAST_PAUSE: False, LEAST_PAUSE_MIN: PAUSE_DEFAULT_MIN}
+)
+PAUSE_BOUNDS: tuple[float, float] = (float(PAUSE_MIN_MIN), float(PAUSE_MAX_MIN))
 # The design outdoor temperature's bounds an earlier version's entry migration read (minor
 # version 6); nothing asks it since I14.11.
 DESIGN_OUTDOOR_BOUNDS = (-45.0, 10.0)
@@ -1682,6 +1702,10 @@ class ControlOptions:
     # guard holds nothing meanwhile (``ControlConfig.valve_guard`` keeps the bad value) and
     # control runs.
     valve_guard_problem: str | None = None
+    # W4: whether the stored least pause cannot be used (``pause_problem``, or a switch that is no
+    # yes or no); ``False`` where it can, or is off. Its repair issue names it; the pause holds
+    # nothing meanwhile (``ControlConfig.least_pause`` keeps the bad value) and control runs.
+    least_pause_problem: bool = False
 
     @property
     def configured(self) -> bool:
@@ -1851,6 +1875,31 @@ def parse_valve_guard(data: Mapping[str, Any]) -> tuple[ValveGuardConfig | None,
         wait_min=_kept_number(wait),
     )
     return config, None if found is None else found.value
+
+
+def parse_least_pause(data: Mapping[str, Any]) -> tuple[PauseConfig | None, bool]:
+    """W4 (R15): the stored least pause as control reads it, and whether it cannot be used. Never
+    raises, so it never leaves control out:
+    - the switch missing, ``None`` or off: ``(None, False)``; the minutes, kept hidden, are neither
+      read nor judged;
+    - the minutes missing or ``None``: the start value;
+    - a switch that is no yes or no, or minutes ``pause_problem`` finds unusable — the wrong type,
+      NaN, out of range (a value off the form's step counts as usable): a configuration
+      ``follow_pause`` reports ``invalid`` (holds nothing), with the problem for its repair
+      issue."""
+
+    def stored(key: str) -> Any:
+        raw = data.get(key)
+        return PAUSE_DEFAULTS[key] if raw is None else raw
+
+    on = stored(LEAST_PAUSE)
+    if not isinstance(on, bool):
+        # No number: unusable whatever else is stored, so it holds nothing (``invalid``).
+        return PauseConfig(on=True, minutes=None), True
+    if not on:
+        return None, False
+    minutes = stored(LEAST_PAUSE_MIN)
+    return PauseConfig(on=True, minutes=_kept_number(minutes)), pause_problem(minutes)
 
 
 def cutoff_controlled(options: Mapping[str, Any]) -> bool:
@@ -2852,6 +2901,8 @@ def parse_control(
     cutoff, cutoff_problem_found = parse_outdoor_cutoff(data)
     # W61: the guard of open valves, off by default; never a reason to leave control out either.
     valve_guard, guard_problem_found = parse_valve_guard(data)
+    # W4: the least pause after heating, off by default; likewise.
+    least_pause, pause_problem_found = parse_least_pause(data)
     control = ControlConfig(
         curve=curve,
         limits=FlowLimits(
@@ -2887,6 +2938,7 @@ def parse_control(
         outside_zones=installation.outside_zones,
         outdoor_cutoff=cutoff,
         valve_guard=valve_guard,
+        least_pause=least_pause,
     )
     loop = LoopConfig(
         control=control,
@@ -2981,6 +3033,7 @@ def parse_control(
         second=second_options(installation, connection, path),
         outdoor_cutoff_problem=cutoff_problem_found,
         valve_guard_problem=guard_problem_found,
+        least_pause_problem=pause_problem_found,
     )
     working = replace(loop.control, working_thermostat=working_thermostat(options))
     return replace(options, loop=replace(loop, control=working))

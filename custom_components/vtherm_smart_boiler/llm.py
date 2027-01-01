@@ -570,12 +570,13 @@ class BoilerStatusTool(ReadTool):
         "valve_guard, in control, is the limit of open valves (heating starts only once the open "
         "valves together reach a sum, in percent, and stops below a lower one): held, whether "
         "the plugin itself keeps the rooms' heat back now (true, false, or null, not known — "
-        "never read null as false); reason (too few valves open, a valve that cannot be read, "
-        "or the outdoor cut-off); heat_wanted, whether anyone asks for the heat the hold keeps "
-        "back (true, false, or null, not known); may_start, whether heating would start if VT "
-        "called; the sum now (openings_sum), the sum a start needs (start_above) and the one it "
-        "stops below (stop_below); the valves that cannot be read (not_known, named only where "
-        "exposed; not_known_count); the rooms that cannot be served (locked_rooms, named only "
+        "never read null as false); reason (the least pause after heating, too few valves open, "
+        "a valve that cannot be read, or the outdoor cut-off); heat_wanted, whether anyone asks "
+        "for the heat the hold keeps back (true, false, or null, not known); may_start, "
+        "whether heating would start if VT called; the sum now (openings_sum), the sum a "
+        "start needs (start_above) and the one it stops below (stop_below); the valves that "
+        "cannot be read (not_known, named only where exposed; not_known_count); the rooms "
+        "that cannot be served (locked_rooms, named only "
         "where their thermostat is exposed; locked_rooms_count); and the circuits whose way "
         "cannot be read (locked_circuits, by name, while the lock's alarm is on). While held "
         "and heat_wanted are both true the rooms get no heat by the plugin's own limit, never "
@@ -584,6 +585,14 @@ class BoilerStatusTool(ReadTool):
         "is then true. A lock with not_known_count 0 means a room whose valve never tells its "
         "opening, or a circuit whose way cannot be read: the plugin cannot tell whether a "
         "valve is open. "
+        "least_pause, in control, is the least pause after heating (once the plugin has turned "
+        "heating off, nothing starts for a set number of minutes, frost calls, a tank and a "
+        "circuit of other automation included; a burn is never stopped and hot water is never "
+        "held): on (whether the setting is on); problem (true: the stored setting cannot be "
+        "used, so the pause is off); minutes (the length set); waits, whether the pause is "
+        "running now, so that no call would start the boiler (true, false, or null, not known "
+        "— never read null as false); ends_at, when it ends (ISO time, null while it is not "
+        "running). While it holds a call back the reason is least_pause. "
         "Use it for 'is the boiler heating?', 'why does control not run?', 'how hot is the "
         "water?', 'what is the pressure?'. "
         "null means not known now (not linked, or not reported lately); control null: the "
@@ -694,6 +703,8 @@ def _control(ask: Ask) -> dict[str, Any] | None:
         "outdoor_cutoff": _cutoff_now(ask, control),
         # W61: the limit of open valves, and whether heating is held by it, the cut-off or else.
         "valve_guard": _valve_guard_now(ask, control),
+        # W4: the least pause after heating, and whether it runs now.
+        "least_pause": _least_pause_now(control),
         "water_asked": ask.temperature(status.target),
         "water_confirmed": ask.temperature(status.confirmed_setpoint),
         "curve_water_now": ask.temperature(
@@ -813,17 +824,18 @@ def _valve_guard_now(ask: Ask, control: Any) -> dict[str, Any]:
     """W61: the limit of open valves as "Heating held" shows it. ``held``: whether the plugin
     itself keeps the rooms' heat back now, whether or not VT calls — ``None`` while that is not
     known (before control's first step, after a failed one, while it waits for data), never
-    false then — with its ``reason`` (too few valves open, a valve that cannot be read, or the
-    outdoor cut-off) and its text. ``may_start``: whether VT's call would heat the rooms now
-    (``None``: not known, or control does not set the heating). The sum of the openings, the sum a
-    start needs and the one heating stops below are whole percent, ``None`` while the limit is off
-    or not known. ``not_known``: the valves that cannot be read, counted as closed — each named
-    where its entity is exposed to the assistant, else only counted in ``not_known_count`` —, and
-    ``locked_rooms``: the rooms that cannot be served for it, named likewise where their thermostat
-    is exposed, all counted in ``locked_rooms_count``; ``locked_circuits``: the circuits whose way
-    cannot be read, by name, while the lock's alarm is on. ``heat_wanted``: whether anyone asks
-    for the heat the hold keeps back (``None``: not known). Nothing here says VT does not call:
-    a hold of the plugin's is its own."""
+    false then — with its ``reason`` (the least pause after heating, too few valves open, a valve
+    that cannot be read, or the outdoor cut-off) and its text. ``may_start``: whether VT's call
+    would heat the rooms now (``None``: not known, or control does not set the heating). The sum
+    of the openings, the sum a start needs and the one heating stops below are whole percent,
+    ``None`` while the limit is off or not known. ``not_known``: the valves that cannot be read,
+    counted as closed — each named where its entity is exposed to the assistant, else only
+    counted in ``not_known_count`` —, and ``locked_rooms``: the rooms that cannot be served for
+    it, named likewise where their thermostat is exposed, all counted in
+    ``locked_rooms_count``; ``locked_circuits``: the circuits whose way cannot be read, by name,
+    while the lock's alarm is on. ``heat_wanted``: whether anyone asks for the heat the hold keeps
+    back (``None``: not known). Nothing here says VT does not call: a hold of the plugin's is its
+    own."""
     status = control.status
     option = control.options.loop.control.valve_guard
     guard = status.guard
@@ -863,6 +875,28 @@ def _valve_guard_now(ask: Ask, control: Any) -> dict[str, Any]:
         "locked_circuits": None
         if guard is None or not followed
         else [names.get(circuit, circuit) for circuit in circuits],
+    }
+
+
+def _least_pause_now(control: Any) -> dict[str, Any]:
+    """W4: the least pause after heating. ``on``: the setting; ``problem``: a stored value that
+    cannot be used, which leaves the pause off; ``minutes``: its length while it is on and usable;
+    ``waits``: whether the pause runs now, so no call would start the boiler — ``False`` while the
+    setting is off or unusable, ``None`` while it is not known (before control's first step, after
+    a failed one, while it waits for data), never false then; ``ends_at``: when it ends, ISO 8601,
+    ``None`` while it does not run."""
+    status = control.status
+    option = control.options.loop.control.least_pause
+    problem = control.options.least_pause_problem
+    on = option is not None and option.on
+    usable = on and not problem
+    until = status.pause_until
+    return {
+        "on": on,
+        "problem": problem,
+        "minutes": option.minutes if usable else None,
+        "waits": (None if not status.held_known else until is not None) if usable else False,
+        "ends_at": _moment(until) if usable else None,
     }
 
 
@@ -1733,7 +1767,8 @@ class SettingsTool(ReadTool):
         "no_live_reading, invalid or off — and the outdoor value it reads; "
         "valve_guard_status and valve_guard_sum: the limit of open valves — its status now: "
         "free, opening, held, locked, invalid or off — and the sum of the valves' openings in "
-        "percent). An entity is named "
+        "percent; least_pause_ends_at: when the least pause after heating ends, ISO time, none "
+        "while it does not run). An entity is named "
         "only where it is "
         "exposed to this assistant; the MQTT "
         "top topic and node say only set or empty. Use it for 'how is the boiler set up?', "
@@ -2213,6 +2248,8 @@ def _worked_out(ask: Ask, options: Mapping[str, Any]) -> list[dict[str, Any]]:
             "control",
         )
         add("valve_guard_sum", shown_sum(total), "%", "control")
+        # W4: when the least pause after heating ends; none while it does not run.
+        add("least_pause_ends_at", _moment(control.status.pause_until), None, "control")
     return told
 
 
