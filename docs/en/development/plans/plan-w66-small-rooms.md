@@ -83,8 +83,8 @@ relay is still opening".
   is a way for the water. `open_sum` (W9) stays physical: no cap.
 
 **S2. The state,** when the guard is not free, in this order: `OPENING` (S1's sum with relays in full
-reaches the start) → `SMALL_ROOMS`, new (some mark counts, and the sum with no mark and relays in full
-reaches the start) → `LOCKED` (W61's rule) → `HELD`. So the new state says: it is the marks alone. In a
+reaches the start) → `SMALL_ROOMS`, new (some mark counts; the sum with no mark and relays in full
+reaches the start, and with the cap it does not) → `LOCKED` (W61's rule) → `HELD`. So the new state says: it is the marks alone. In a
 burn the start sum is asked too, not the stop sum: could heating start without the marks? The lock comes
 after it: it stands only where it would stand with no mark, so the marks bring no new lock. For that
 question alone a relay of a marked room that asks is taken in full whether it is on or off, if it can be
@@ -92,9 +92,9 @@ read: VT may call through a relay's off part, and without the mark the burn woul
 
 **S3. When no mark counts at all.** The sum and the state are then today's:
 
-- **No unmarked room is left to wait for:** none has a device and tells its opening. Until the guard has
-  read every device once (`GuardState.all_read`, at most 10 minutes after a start) one VT has not started
-  yet is taken as there. Else a house whose other rooms were removed would never heat.
+- **No unmarked room is left to wait for:** none that VT has started has a device and
+  tells its opening. For 10 minutes after the guard's first step one VT has not started yet is taken as
+  there. Else a house whose other rooms were removed, or disabled in VT, would never heat.
 - **The lock's own cause stands in the rest of the house:** an unmarked room asks and has an opening that
   cannot be read, never tells one, or names no device; or a circuit's way cannot be read
   (`unread_ways`). An open relay of a marked room then still lets the house heat. A marked room's own
@@ -122,7 +122,7 @@ is kept from step to step:
 - Kept in memory only, also while S3 holds the marks off. A saved setting reloads the plugin: judged anew.
 
 **S5. Stored values never put the limit out of use:** losing the boiler's protection for a bad list
-would be worse. Not a list: no marks. An entry that is no text, or blank: left out, the rest counts.
+would be worse. Not a list: no marks. An entry that is no entity ID: left out, the rest counts.
 Twice the same: once. The tick: only a stored `false` is off. What was left out goes into the log at
 setup. The limit off: neither is read.
 
@@ -142,7 +142,7 @@ The coder and the test writer work from these names alone.
 | `valve_guard_small_rooms`, `VALVE_GUARD_SMALL_ROOMS` | list of climate entity IDs | no marks |
 | `valve_guard_small_frost`, `VALVE_GUARD_SMALL_FROST` | bool | `True` |
 
-`GUARD_SMALL_KEYS` holds the two. `GUARD_KEYS`, `GUARD_DEFAULTS` and `GUARD_BOUNDS` stay as they are.
+`GUARD_KEYS`, `GUARD_DEFAULTS` and `GUARD_BOUNDS` stay as they are.
 `parse_valve_guard` fills the two new fields of `GuardConfig`; its result's shape stays.
 `unusable_small_rooms(data) -> bool` says whether S5 left anything out; `_report_valve_guard` logs it.
 
@@ -177,7 +177,7 @@ def follow_small_rooms(
     *,
     unread_ways: Sequence[str],
     max_age_s: float | None,
-    all_read: bool,
+    settled: bool,
 ) -> tuple[tuple[GuardRoom, ...], dict[str, FrostWatch]]: ...
 ```
 
@@ -189,8 +189,8 @@ the same answer. The limit off, or no marks: the rooms as given and `{}`.
 **`core/controller.py`:**
 
 - `ControlState.small_frost: Mapping[str, FrostWatch]`, empty at first, beside `asked`; `new_session()` carries it over.
-- Called after **each** `_rooms_valves` and before `_follow_guard`, with the `all_read` of the guard
-  before the step and the same `ways.unread` that `_follow_guard` gets.
+- Called after **each** `_rooms_valves` and before `_follow_guard`, with `settled` (10 minutes after the
+  guard's first step) and the same `ways.unread` that `_follow_guard` gets.
 - `Reason.SMALL_ROOMS_WAIT` and `HeldReason.SMALL_ROOMS_WAIT`, both `"small_rooms_wait"`;
   `_GUARD_REASON[SMALL_ROOMS]`; `SMALL_ROOMS` in `GUARD_STOPS`.
 
@@ -249,9 +249,9 @@ a room he marked. No new note; the others stay.
 
 ## The long hold's repair
 
-The issue `rooms_held_long` keeps its ID and its hour. If one of the rooms it names is in
-`GuardState.small_rooms`, it shows the text `rooms_held_long_small`, with one more placeholder, `small`:
-those rooms' names. Else today's text. The text follows when that changes.
+The issue `rooms_held_long` keeps its ID and its hour; a room whose mark counts is named after 12 hours.
+If one of the rooms it names is in `GuardState.small_rooms` and `SMALL_ROOMS` holds, it shows the text `rooms_held_long_small`, with one more placeholders, `small`:
+those rooms' names, and `small_wait`: the 12 hours. Else today's text. The text follows when that changes.
 
 ## Texts
 
@@ -327,7 +327,7 @@ mark: every state equal to today's, field by field.
   The clock set back during the hour; the same `now` twice.
 - The tick off: marked at 3 °C and after the hour. A mark taken off while near: no watch left.
 - No unmarked room: no mark counts; likewise where the only unmarked one is outside the boiler or never
-  tells. An unmarked room not started: marks count until `all_read`. One with a dead valve: they count
+  tells. An unmarked room not started: marks count until `settled`. One with a dead valve: they count
   while it does not ask, and not while it asks; a marked one's dead valve changes nothing.
 - A marked room that is unknown, outside the boiler, twice on two circuits; the limit off or unusable.
 
@@ -413,9 +413,27 @@ All by the docs writer but where said; the same headings in both languages.
   so no "Before"). The two READMEs only if their line on the limit no longer fits.
 - The main session: the board; the test report, `unreleased.md` §4, if it lists coverage.
 
+## Settled while building
+
+From the critic of the code (2027-01-01); the code and the documents follow these.
+
+1. **A room to wait for must be one VT has started** (S3): the last unmarked room, disabled in VT while Home
+   Assistant runs, would else hold the marked ones until a restart.
+2. **The marks are named only where the cap itself keeps heating off** (S2): an unmarked valve at 30 beside
+   a marked relay in its off part is `HELD`, as 30 + 30 would do.
+3. **The sum a user is shown,** `GuardState.told_pct`: with `HELD` the sum with no mark, as "together 0 %"
+   beside an open valve would puzzle; else the sum that counts. Control acts on `sum_pct` alone.
+4. **The long hold's notice comes after 12 hours for a room whose mark counts,** not after one: in the
+   trials such a room waited up to 7.8 hours, so its usual wait is no warning. Ours, provisional.
+5. **A start after a small room's wait is the other room's call,** not "the limit let go", whose advice (a
+   longer wait, a lower sum) would be wrong: kinds of its own in the history, `small` and `shown_small`.
+6. **No notice "can never start the boiler alone" for a marked room,** and a word of its own in the page's
+   table "Starts the boiler alone", both while the hold is on: that is what the mark is for.
+7. The journal keeps each cause's own figures; the diagnostics name the marked rooms near freezing.
+
 ## Out of scope
 
 - A weight for a relay; a list made by the plugin; a longest wait for a marked room (the repair tells it
-  after an hour); the low-flow alarm, the lock, W9, Zone Boiler Demand, what is written to the boiler.
+  after 12 hours); the low-flow alarm, the lock, W9, Zone Boiler Demand, what is written to the boiler.
 - Rooms "outside the boiler on purpose" are not followed when renamed or removed
   (`config._circuit_entities` leaves the list out). Seen while planning, older than this item: for the main session.
