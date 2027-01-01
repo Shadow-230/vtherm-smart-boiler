@@ -1036,14 +1036,17 @@ ustawiony czas po zatrzymaniu grzania. Jest domyślnie wyłączona.
   nic nie rusza: żaden pokój, żadne wezwanie w mróz, żaden obieg, także zaznaczony i zasobnik.
 - **Czego nie rusza.** Nigdy nie zatrzymuje grzania, które trwa. Ciepła woda, którą kocioł grzeje
   sam, idzie dalej, a przerwa liczy się pod nią. Zawory mieszające nie zamykają się dla niej.
-  Oddanie kotła nie jest zatrzymaniem. Restart zachowuje resztę przerwy.
+  Oddanie kotła nie jest zatrzymaniem. Restart zachowuje resztę przerwy, ale nie
+  wtedy, gdy wyłączysz w niej sterowanie: kocioł został wtedy oddany.
 - **Co kosztuje.** Pokoje dłużej czekają na ciepło, także w mróz. Zasobnik czeka do 10 minut.
-  Klimakonwektory stygną w parę minut. Wiele kotłów i tak czeka po paleniu: producenci podają od
-  2,5 do 5 minut fabrycznie. Spójrz najpierw tam. Przerwa nie zastępuje limitu otwartych zaworów,
+  Klimakonwektory już w trakcie przerwy dmuchają chłodnym powietrzem: zostaw przy nich 3 minuty
+  albo nie włączaj tej opcji. Wiele kotłów i tak czeka po paleniu: producenci podają od 2,5 do 5
+  minut fabrycznie. Sprawdź więc najpierw, ile czeka sam kocioł. Przerwa nie zastępuje limitu otwartych zaworów,
   ani odwrotnie.
 - **Gdzie i jak długo.** W ustawieniach, **Tryb sterowania**, na poziomie zaawansowanym: zaznacz
   **Najkrótsza przerwa po grzaniu** i ustaw **Długość przerwy**, od 3 do 10 minut, 5 po
-  włączeniu. Jest oferowana tam, gdzie VT 14 pyta wtyczkę, albo gdzie wartość jest już zapisana.
+  włączeniu. Jest dostępna z VT 14 albo tam, gdzie jest już włączona. Pierwsza konfiguracja o nią nie
+  pyta: znajdziesz ją potem w ustawieniach.
   Zacznij od 5 minut. Wydłuż o minutę, gdy starty zostają częste, a pokoje trzymają temperaturę.
   Wartość, której nie da się użyć, wyłącza przerwę i daje zgłoszenie naprawy **Ustawień najkrótszej
   przerwy nie da się użyć**; zapis je czyści.
@@ -1052,7 +1055,7 @@ ustawiony czas po zatrzymaniu grzania. Jest domyślnie wyłączona.
   gaśnie wtedy, `may_start` zostaje `false`, a ciepło czeka do końca przerwy. **Nie daje ciepła**
   jest włączone przez całą przerwę, gdy pokój woła, i przez opóźnienie VT zaraz po niej.
   **Wezwanie do grzania** i **Stan sterowania** mówią **Najkrótsza przerwa po grzaniu: kocioł
-  czeka**. Gdy wstrzymuje kilka rzeczy, pokazany jest pierwszy powód z: usterka kotła, przerwa,
+  czeka**. Gdy ktoś woła, a wstrzymuje kilka rzeczy, pokazany jest pierwszy powód z: usterka kotła, przerwa,
   limit otwartych zaworów, odcięcie zewnętrzne, własny powód VT. Strona mówi to w wierszu stanu,
   w **Kocioł teraz**, na rysunku i na karcie **Otwarte zawory**. Dziennik nie opisuje przerw: może
   ich być kilkadziesiąt dziennie, a analizy nie uczą się z ich luk.

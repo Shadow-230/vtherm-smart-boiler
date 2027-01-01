@@ -8,7 +8,7 @@ end — also in its last moments, when "Heating held" no longer shows it. While 
 the kind is ``idle``, as for any hold. Written from the plan, the contract and the fixes' list, not
 from the code.
 
-Three outcomes come from the critique's fixes and fail until they are in:
+Three outcomes come from the critique's fixes:
 
 - 1. A return of VT's call inside a pause after an idle step counts at once — the idle step proves
   that nobody called — with no 30 s of quiet asked for (``History.wanted_held_again``); the 30 s
@@ -111,6 +111,7 @@ def test_the_pause_is_a_kind_of_its_own_with_its_text() -> None:
         "opening",
         "pause",
         "shown",
+        "shown_pause",  # the same, read back from the recorder (fix 6)
     }
 
 
@@ -172,12 +173,14 @@ def test_a_pause_recorded_is_the_pause_at_its_moment_and_until_the_next() -> Non
     assert holds_any(PAUSE) is True
 
 
-def test_a_pause_is_a_hold_whoever_wanted_heat_and_only_wanted_heat_is_counted() -> None:
+def test_a_pause_is_a_hold_whoever_wanted_heat_but_takes_no_minutes_of_heat_from_a_day() -> None:
     history = History(held=at_b((0, NONE), (100, PAUSE), (200, IDLE), (300, NONE)))
     assert [history.held_back(B + t) for t in (50, 150, 250, 350)] == [False, True, True, False]
-    # The seconds of wanted heat kept back: the pause's 100 s, not the idle 100 s.
-    assert history.held_wanted_s(B, B + 400) == pytest.approx(100.0)
-    assert history.held_wanted_s(B + 120, B + 150) == pytest.approx(30.0)
+    # The seconds of wanted heat a day is left out for (the heat loss): none, the pause being a
+    # part of each start; the limit's hold in the same place counts.
+    assert history.held_wanted_s(B, B + 400) == 0.0
+    limit = History(held=at_b((0, NONE), (100, HoldKind.HELD), (200, IDLE), (300, NONE)))
+    assert limit.held_wanted_s(B, B + 400) == pytest.approx(100.0)
     assert history.kept_back_within(B + 100, B + 200) is True
     assert (
         History(held=at_b((0, NONE), (100, IDLE), (200, NONE))).kept_back_within(B, B + 400)
@@ -206,13 +209,12 @@ def test_a_pause_over_a_window_is_seen_as_a_series() -> None:
 
 
 def test_a_pause_is_not_the_cutoffs_and_the_cutoff_overrules_it_where_both_stand() -> None:
-    """The cut-off's own series has its own rules: the seconds it held are left out of the
-    guard's; a pause in them is left out the same way."""
-    history = History(
-        held=at_b((0, PAUSE), (400, NONE)),
-        outdoor_cutoff=Series([(B, False), (B + 100, True), (B + 200, False)]),
-    )
-    assert history.held_wanted_s(B, B + 400) == pytest.approx(300.0)
+    """The cut-off's own series has its own rules: wanted heat kept back in it is the cut-off's
+    where the helper was on or the limit held, never for a pause alone."""
+    cutoff = Series([(B, False), (B + 100, True), (B + 200, False)])
+    for kind, kept in ((PAUSE, 0.0), (HoldKind.HELD, 300.0)):
+        history = History(held=at_b((0, kind), (400, NONE)), outdoor_cutoff=cutoff)
+        assert history.held_wanted_s(B, B + 400) == pytest.approx(kept)
 
 
 @pytest.mark.parametrize("series", SILENT)
@@ -350,10 +352,23 @@ def test_the_unstable_ignition_alarm_counts_a_burn_a_pause_follows_as_the_boiler
 
 def test_a_pause_as_the_burn_ends_leaves_the_break_as_it_is_without_it() -> None:
     """Fix 2's outcome: VT's "off" ends the burn, a room still calling: the burn is VT's, counted
-    in the breaks as without the pause."""
-    plain = the_breaks(breaks_house())
-    with_pause = breaks_house(hold_series((3600.0, "pause"), (3600.0 + 300.0, "none")))
-    assert the_breaks(with_pause) == plain
+    in the breaks as without the pause, a short gap in the call."""
+    vt = Series([(0.0, True), (H, False), (H + 300.0, True)])
+    plain = breaks_house()
+    plain.vt_called = vt
+    paused = breaks_house(hold_series((H, "pause"), (H + 300.0, "none")))
+    paused.vt_called = vt
+    assert the_breaks(paused) == the_breaks(plain)
+    assert sum(band.short_gap for band in the_breaks(paused).bands) == 1
+
+
+def test_a_flame_out_in_a_pause_is_no_cycling_of_the_boiler_though_the_helper_says_on() -> None:
+    """Something but VT turned heating off (a circuit that stopped asking, say): the plugin's own
+    stop, so never the boiler lighting again by itself under the call."""
+    paused = breaks_house(hold_series((H, "pause"), (H + 300.0, "none")))
+    bands = the_breaks(paused).bands
+    assert sum(band.cycling_at_setpoint + band.cycling_rooms_short for band in bands) == 0
+    assert sum(band.total for band in bands) == 1
 
 
 def test_the_limit_ending_the_burn_leaves_the_break_out_as_without_the_pause() -> None:

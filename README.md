@@ -236,7 +236,7 @@ Every release, with what it changes: the [releases page][releases] and
 
 | Release | Content |
 |---|---|
-| 0.4 Enough water flow, fewer starts | a valve held open until the pump stops, a least pause of the boiler after heating; each off by default; needs Versatile Thermostat 14; never in place of a bypass the boiler's maker asks for |
+| 0.4 Enough water flow | a valve held open until the pump stops; off by default; needs Versatile Thermostat 14; never in place of a bypass the boiler's maker asks for |
 | 0.5 The boiler's own data | every signal the boiler gives shown and judged; reads and shows only |
 | 0.6 Where the starts come from | every start and burner minute of a day with its cause, and what anti-cycling would have saved, counted; observes only |
 | Later, in an order set when planned | the rest of the circuit layouts (a second circuit through the boiler on other connections, a three-point mixing actuator and the circuit's pump), the water temperature, the thermostat-like mode, the boiler known better, suggestions and learning on the water side, then anticipation for slow emitters from recorded forecasts; more devices |

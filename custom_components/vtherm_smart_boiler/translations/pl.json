@@ -1599,7 +1599,8 @@
               "unknown": "przyczyna nieznana",
               "mixed": "brak jednej przyczyny",
               "interface_restarts": "głównie zaraz po restartach interfejsu kotła",
-              "holds": "głównie zaraz po zwolnieniu przez limit otwartych zaworów"
+              "holds": "głównie zaraz po zwolnieniu przez limit otwartych zaworów",
+              "pauses": "głównie zaraz po najkrótszej przerwie"
             }
           },
           "starts_method": {
@@ -3114,7 +3115,8 @@
               "unknown": "Nie wiadomo: przy większości startów nie było widać wezwania VT ani ciepłej wody",
               "mixed": "Brak jednej przyczyny: starty dzielą się między wezwania VT, samodzielne starty kotła i ciepłą wodę",
               "interface_restarts": "Interfejs kotła się restartuje: starty przychodzą zaraz po jego restarcie (wskaźnik restartu). W VT ani w kotle nie ma czego zmieniać; sprawdź zasilanie i połączenie interfejsu",
-              "holds": "Limit otwartych zaworów wstrzymuje grzanie i znów je zwalnia, a kocioł startuje zaraz potem. Wydłuż „Czekanie przed zatrzymaniem” albo obniż „Start od sumy” w Trybie sterowania, pod „Start dopiero przy otwartych zaworach”; przy przekaźnikach czekaj co najmniej jeden cykl"
+              "holds": "Limit otwartych zaworów wstrzymuje grzanie i znów je zwalnia, a kocioł startuje zaraz potem. Wydłuż „Czekanie przed zatrzymaniem” albo obniż „Start od sumy” w Trybie sterowania, pod „Start dopiero przy otwartych zaworach”; przy przekaźnikach czekaj co najmniej jeden cykl",
+              "pauses": "Kocioł rusza znów, gdy tylko skończy się najkrótsza przerwa po grzaniu: VT wzywa prawie bez przerwy. Dłuższa, „Długość przerwy” w Trybie sterowania, oszczędza więcej startów; spójrz też na progi i opóźnienie włączenia kotła centralnego VT"
             }
           }
         }

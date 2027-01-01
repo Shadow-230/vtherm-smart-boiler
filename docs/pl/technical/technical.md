@@ -25,8 +25,8 @@ zapisuje, i sposób testowania. Co integracja robi dla użytkownika, opisuje
 Integracja (domena `vtherm_smart_boiler`) jest wtyczką VT. Kocioł centralny VT decyduje, kiedy
 kocioł grzeje, przez pomocnika, za którym idzie wtyczka; wtyczka decyduje, jak ciepła jest woda,
 zapisuje to do kotła i oddaje kocioł przy każdym wyjściu, poza zapisem ustawień, gdy nastawa sama
-wygasa i sterowanie zostaje włączone. Dwie rzeczy wstrzymują grzanie wbrew wezwaniu VT: odcięcie
-zewnętrzne i limit otwartych zaworów (tego drugiego włącza użytkownik). Tam, gdzie VT pyta wtyczki o
+wygasa i sterowanie zostaje włączone. Trzy rzeczy wstrzymują grzanie wbrew wezwaniu VT: odcięcie
+zewnętrzne, limit otwartych zaworów i najkrótsza przerwa po grzaniu (dwie ostatnie włącza użytkownik). Tam, gdzie VT pyta wtyczki o
 swój kocioł (VT 14), wtyczka mówi VT „bez ciepła”, gdy wstrzymuje grzanie, żeby VT nie uczył się z
 cykli, które nie mogą grzać (część 3, „Limit otwartych zaworów”).
 
@@ -166,7 +166,8 @@ cykli, które nie mogą grzać (część 3, „Limit otwartych zaworów”).
   `core.demand.zone_calls`, jak przy wodzie, inne pokoje przez `zone_wants_heat`; oba wymagają
   udziału powyżej 0 od pokoju z zaworem regulowanym, który nie jest w trybie „auto”, czyli własnej
   reguły VT 14), z powodem — kocioł centralny VT nie wzywa ciepła, ciepła woda, usterka kotła,
-  odcięcie zewnętrzne, limit otwartych zaworów (`valves_too_closed`, `valves_not_known`) albo
+  odcięcie zewnętrzne, limit otwartych zaworów (`valves_too_closed`, `valves_not_known`),
+  najkrótsza przerwa po grzaniu (`least_pause`) albo
   wtyczka nie może ręczyć za ciepło; wyłączony w czasie opóźnienia włączenia VT (I21.3), poza
   opóźnieniem, które następuje po własnym wstrzymaniu wtyczki: wtedy zostaje włączony
   (`NoHeat.gap`), także przez najwyżej 60 s „VT nie wzywa” między nimi. Wyliczany z decyzji sterowania w każdym

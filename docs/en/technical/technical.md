@@ -25,8 +25,9 @@ Queuing Telemetry Transport (MQTT).
 The integration (domain `vtherm_smart_boiler`) is a plugin of VT. VT's central boiler decides
 when the boiler heats, through a helper the plugin follows; the plugin decides how warm the water
 is, writes that to the boiler and hands the boiler back on every exit, except a settings save
-where the setpoint lapses by itself and control stays on. Two things hold heating back against VT's
-call: the outdoor cut-off and the limit of open valves (the user switches the second on). Where VT
+where the setpoint lapses by itself and control stays on. Three things hold heating back against VT's
+call: the outdoor cut-off, the limit of open valves and the least pause after heating (the user
+switches the last two on). Where VT
 asks plugins about its boiler (VT 14), the plugin tells VT "no heat" while it holds heating back,
 so that VT does not learn from cycles that cannot heat (section 3, "The limit of open valves").
 
@@ -161,7 +162,7 @@ so that VT does not learn from cycles that cannot heat (section 3, "The limit of
   rooms by `zone_wants_heat`; both need a share above 0 from a valve-regulated room that is not on
   "auto", VT 14's own rule), with its reason — VT's central boiler not calling, hot water, a boiler
   fault, the outdoor cut-off, the limit of open valves (`valves_too_closed`, `valves_not_known`),
-  or the plugin unable to vouch for heat; off during VT's activation delay (I21.3), except the
+  the least pause after heating (`least_pause`), or the plugin unable to vouch for heat; off during VT's activation delay (I21.3), except the
   delay that follows a hold of the plugin's own: there it stays on (`NoHeat.gap`), also through
   at most 60 s of "VT does not call" between the two. Mapped from control's decision at each step; unavailable while control is off; its last
   value kept while a start's blockers alone stand, whatever control decides, but for a hand-back

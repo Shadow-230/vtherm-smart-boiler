@@ -171,6 +171,17 @@ def test_every_list_of_states_that_has_valves_too_closed_has_least_pause(languag
         assert states["least_pause"] != states["valves_too_closed"], (language, where)
 
 
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_every_list_of_causes_that_has_the_limits_has_the_pauses(language: str) -> None:
+    """Frequent starts: the cause ``pauses`` has its short text and its advice wherever the limit's
+    ``holds`` has one, so no raw key is shown."""
+    places = _lists_with(texts(language)["entity"], "holds")
+    assert len(places) >= 2, [where for where, _ in places]
+    for where, states in places:
+        assert states.get("pauses", "").strip(), (language, where)
+        assert states["pauses"] != states["holds"], (language, where)
+
+
 def test_the_pauses_state_text_is_the_contracts_in_english() -> None:
     """ "Least pause after heating: the boiler waits", in the style of its neighbours."""
     places = _lists_with(texts("en.json")["entity"], "valves_too_closed")

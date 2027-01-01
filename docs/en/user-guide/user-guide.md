@@ -989,14 +989,17 @@ stops. It is off by default.
   one and a tank included.
 - **What it does not touch.** It never stops heating that runs. Hot water the boiler heats itself
   goes on, and the pause counts on under it. The mixing valves do not close for it. Handing the
-  boiler back is no stop. A restart keeps the rest of a pause.
-- **What it costs.** Rooms wait longer for heat, in frost too. A tank waits up to 10 minutes. Fan
-  convectors cool in minutes. Many boilers already wait after a burn: makers give 2.5 to 5
-  minutes from the factory. Look there first. The pause does not replace the limit of open valves,
+  boiler back is no stop. A restart keeps the rest of a pause, but not where you switched control
+  off in it: the boiler was handed back then.
+- **What it costs.** Rooms wait longer for heat, in frost too. A tank waits up to 10 minutes. The
+  air from fan convectors turns cold within the pause: with them keep it at 3 minutes, or leave it
+  off. Many boilers already wait after a burn: makers give 2.5 to 5 minutes from the factory. So
+  check your boiler's own wait first. The pause does not replace the limit of open valves,
   nor the other way round.
 - **Where and how long.** In the settings, **Control mode**, at the advanced level: tick **Least
   pause after heating** and set **How long the pause lasts**, 3 to 10 minutes, 5 when you switch it
-  on. It is offered where VT 14 asks a plugin, or where a value is already stored. Start with 5
+  on. It is offered with VT 14, or where it is already switched on. The first setup does not ask
+  for it: open the settings afterwards. Start with 5
   minutes. Lengthen it by a minute where starts stay frequent and the rooms keep their
   temperature. A value that cannot be used switches the pause off and raises the repair issue
   **The least pause's settings cannot be used**; saving clears it.
@@ -1004,9 +1007,9 @@ stops. It is off by default.
   VT's activation delays before the pause ends, so both waits end together. The sensor then goes
   off, `may_start` stays `false`, and heat still waits to the pause's end. **Gives no heat** is on
   through the pause while a room calls, and through VT's delay right after. **Heat call** and
-  **Control state** say **Least pause after heating: the boiler waits**. Where several hold, the
-  reason shown is the first of: a fault of the boiler, the pause, the limit of open valves, the
-  outdoor cut-off, VT's own. The page says it in the status line, **Boiler now**, the drawing and
+  **Control state** say **Least pause after heating: the boiler waits**. Where several hold while
+  someone calls, the reason shown is the first of: a fault of the boiler, the pause, the limit of
+  open valves, the outdoor cut-off, VT's own. The page says it in the status line, **Boiler now**, the drawing and
   the card **Open valves**. The journal does not tell pauses: there may be dozens a day, and the
   analyses do not learn from their gaps.
 
