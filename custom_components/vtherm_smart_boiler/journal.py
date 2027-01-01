@@ -61,6 +61,7 @@ from .core.journal import (
     JournalState,
     Kind,
     Observed,
+    RoomHold,
     ValvesCause,
     ValvesHeld,
     building_reset,
@@ -258,6 +259,7 @@ class Journal:
         self._kept_version: str | None = None
         self._version: str | None = None
         self._settings_saved = False  # I20.5: a settings save reloads the plugin next
+        self._room_holds: dict[str, RoomHold] = {}  # W9: the rooms with a valve held open now
 
     @property
     def entries(self) -> tuple[Entry, ...]:
@@ -418,10 +420,17 @@ class Journal:
 
     def valve_hold(self, at: float, room_id: str, *, begun: bool, cause: str | None) -> None:
         """W9: a valve of ``room_id`` held open for the boiler's pump (``begun``), or no longer,
-        with the ``cause``; nothing once the stop is journaled."""
+        with the ``cause``: one pair of entries for each room's hold, so many a day
+        (``core.journal.valve_hold``); nothing once the stop is journaled."""
         if self._state.stopped:
             return
-        self._add([valve_hold(at, room_id, begun=begun, cause=cause)])
+        starts = valve_starts(self._entries, at, Kind.VALVE_HOLD)
+        before = self._room_holds.pop(room_id, None)
+        after, entry = valve_hold(before, at, room_id, begun=begun, cause=cause, starts=starts)
+        if after is not None:
+            self._room_holds[room_id] = after
+        if entry is not None:
+            self._add([entry])
 
     def lowest_water_found(self, at: float, lowest: float | None, asked: float | None) -> None:
         """W32: a probe found the boiler's own lowest water, ``lowest``, above the ``asked`` one
