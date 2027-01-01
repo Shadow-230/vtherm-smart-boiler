@@ -4771,7 +4771,10 @@ class ControlUnit:
             heating=control.heats_rooms,
             would_call=self._vt_would_call,
         )
-        self._show_held_long(long_held(self._long_hold, now, guard.small_rooms), guard)
+        # W66: by the user's list, not the marks that count at this step: those may stop for a
+        # moment, and the time already waited is kept.
+        small = self.small_rooms.difference(self.small_near_freezing)
+        self._show_held_long(long_held(self._long_hold, now, small), guard)
 
     def _gap_over(self, now: float) -> bool:
         """R20: "VT does not call" has lasted over ``HOLD_BRIDGE_S`` since the gap's hold, or VT's
@@ -4912,9 +4915,10 @@ class ControlUnit:
 
     def _show_held_long(self, rooms: Sequence[str], guard: ValveGuardState) -> None:
         """R11: the warning of rooms short of heat that the guard has held for an hour, W66: a room
-        too small to heat alone for ``LONG_HOLD_SMALL_S``; gone once none is. Where such a room is
-        among them and waits for other rooms now, in words that name it; the issue and its times
-        stay as they are when that changes."""
+        the user marked as too small to heat alone for ``LONG_HOLD_SMALL_S``, but near freezing for
+        an hour as any other; gone once none is. Where a room whose mark counts now is among them
+        and the hold is for such rooms, in words that name it; the issue and its times stay as they
+        are when that changes."""
         shown, text = None, ROOMS_HELD_LONG_ISSUE
         if rooms:
             limit = _whole(guard.start)
