@@ -1090,14 +1090,15 @@ oznaczonego pokoju czeka na inne pokoje także blisko zamarzania.
   wstrzymuje samo oznaczenie. Gdy i bez oznaczenia otwarte jest za mało albo wszystko jest zamknięte,
   powodem jest **Za mało otwartych zaworów**.
 - W **Grzanie wstrzymane** `openings_sum` wynosi 0, gdy otwarte są tylko oznaczone pokoje, także obok
-  włączonego przekaźnika. To nie usterka. Przy powodzie **Za mało otwartych zaworów** oznaczone pokoje
+  włączonego przekaźnika. To nie usterka. Przy powodzie **Za mało otwartych zaworów**, a także gdy nie da się odczytać zaworu, oznaczone pokoje
   liczą się w niej w pełni.
 - Na stronie Smart Boiler mówią to słowami, bez liczb, wiersz stanu, rysunek i karta **Otwarte zawory**.
 - Dziennik mówi o tym dopiero po 30 minutach. Taki pokój woła i przestaje w każdym cyklu VT i zapełniłby
   dziennik. Krótsze czekanie widać w historii **Grzanie wstrzymane**.
 - Po 12 godzinach czekania, gdy oznaczonemu pokojowi brakuje 1 K lub więcej, przychodzi zgłoszenie naprawy
   **Pokoje długo czekają na ciepło: pokój za mały na samodzielne grzanie czeka na inne**. Wymienia pokoje i
-  mówi, które z nich są oznaczone. Każdy inny pokój jest wymieniany po godzinie.
+  mówi, które z nich są oznaczone. Każdy inny pokój jest wymieniany po godzinie, tak samo jak
+  oznaczony, gdy opcja ignoruje jego oznaczenie blisko zamarzania.
 
 **Co wtedy zrobić.** Nic, jeśli pokój może poczekać: ciepło przyjdzie, gdy otworzą się inne pokoje. Jeśli
 czeka za często albo za długo, usuń go z listy. Będzie wtedy znowu mógł sam uruchomić kocioł.
@@ -1154,7 +1155,7 @@ przekaźnik jeszcze się otwiera, a start tylko czeka.
   czekają na ciepło: za mało otwartych zaworów** wymienia wtedy te pokoje. Mówi, co pomaga: najpierw
   zająć się zaworem, którego nie da się odczytać, albo obniżyć sumę startu, albo dać pokojowi większe
   otwarcie w VT, albo wybrać **Nie, tylko alarm**. Pokój oznaczony jako za mały na samodzielne
-  grzanie jest wymieniany dopiero po 12 godzinach. Gdy czeka na inne, zgłoszenie ma osobny tytuł i osobne
+  grzanie jest wymieniany dopiero po 12 godzinach (blisko zamarzania po jednej). Gdy czeka na inne, zgłoszenie ma osobny tytuł i osobne
   słowa
   ([Pokoje za małe na samodzielne grzanie](#pokoje-za-małe-na-samodzielne-grzanie)).
   Wtyczka wykrywająca awarię grzania pokoju czyta udział i temperaturę pokoju,
@@ -1228,7 +1229,8 @@ Atrybuty:
 - `start_above` i `stop_below`: obie sumy; brak, gdy limit jest wyłączony;
 - `openings_sum`: suma teraz, zaokrąglona w dół, więc nigdy nie wygląda jak suma startu, gdy
   wtyczka jeszcze czeka. Przy `small_rooms_wait` oznaczone pokoje liczą się w niej tylko tyle, ile
-  pozostałe, więc może wynosić 0 obok włączonego przekaźnika. Przy `valves_too_closed` liczą się w pełni;
+  pozostałe, więc może wynosić 0 obok włączonego przekaźnika. Przy `valves_too_closed` i
+  `valves_not_known` liczą się w pełni;
 - `openings_not_known`: ile zaworów liczy się jako 0, bo nie da się ich odczytać.
 
 Czujnik to nie „kocioł może ruszyć”: gdy kocioł grzeje z sumą między obiema, pracuje dalej.
@@ -4974,7 +4976,7 @@ Zgłoszenia w Naprawach dotyczące sterowania:
 | Grzanie zablokowane, a w pokoju jest blisko zera (2 warianty, te same dwa) | to samo, przy pokoju blisko zera: działaj od razu, rury mogą zamarznąć. Otwórz zawór ręcznie, jeśli możesz |
 | Nie da się odczytać zaworu | zaworu albo przekaźnika nie da się odczytać od 10 minut, niezależnie od tego, czy jego pokój prosi o ciepło. Limit liczy go jako zamknięty, więc grzanie może ruszyć później, a gdy taki pokój woła sam, wcale. Gaśnie, gdy da się go odczytać |
 | Pokoje od godziny czekają na ciepło: za mało otwartych zaworów | od godziny limit wstrzymuje grzanie, a wymienione pokoje są o 1 K lub więcej poniżej wartości zadanej albo ich termometru nie można ufać. Najpierw zajmij się zaworem, którego nie da się odczytać; potem obniż sumę startu, daj pokojowi większe otwarcie w VT albo wybierz **Nie, tylko alarm** |
-| Pokoje długo czekają na ciepło: pokój za mały na samodzielne grzanie czeka na inne | to samo zgłoszenie, gdy jeden z wymienionych pokoi jest oznaczony jako za mały na samodzielne grzanie i czeka na inne. Mówi, który. Oznaczony pokój jest wymieniany po 12 godzinach, każdy inny po jednej. Taki pokój dostaje ciepło tylko wtedy, gdy otwarte są też zawory innych pokoi, a gdy tamte są wyłączone, wcale. Niech poczeka albo usuń go z listy **Pokoje za małe na samodzielne grzanie** w **Trybie sterowania** ([4.3](#pokoje-za-małe-na-samodzielne-grzanie)) |
+| Pokoje długo czekają na ciepło: pokój za mały na samodzielne grzanie czeka na inne | to samo zgłoszenie, gdy jeden z wymienionych pokoi jest oznaczony jako za mały na samodzielne grzanie i czeka na inne. Mówi, który. Oznaczony pokój jest wymieniany po 12 godzinach, każdy inny po jednej, tak jak oznaczony, gdy jego oznaczenie jest ignorowane blisko zamarzania. Taki pokój dostaje ciepło tylko wtedy, gdy otwarte są też zawory innych pokoi, a gdy tamte są wyłączone, wcale. Niech poczeka albo usuń go z listy **Pokoje za małe na samodzielne grzanie** w **Trybie sterowania** ([4.3](#pokoje-za-małe-na-samodzielne-grzanie)) |
 | Zawór trzymany otwarty dla pompy kotła się nie zamknął | 10 minut po tym, jak wtyczka kazała zaworowi się zamknąć, odczyt nadal nie mówi, że jest zamknięty. Wtyczka próbuje dalej. Sprawdź zasilanie zaworu i jego łącze radiowe albo zamknij go ręcznie. Znika, gdy zawór się zamknie albo poruszy go VT ([4.3](#trzymaj-ostatnie-zawory-otwarte-do-zatrzymania-pompy)) |
 | Spóźnione polecenie mogło zamknąć zawór | polecenie zamknięcia od wtyczki mogło dotrzeć do zaworu już po tym, jak VT znów go otworzył. Pokój może zostać zimny, dopóki VT znów nie ruszy zaworu. Podnieś temperaturę zadaną w pokoju, aż zawór się otworzy, a potem ustaw ją z powrotem. Znika, gdy zawór się poruszy |
 | Zawór mógł pozostać otwarty | wtyczka trzymała zawór otwarty, potem odczyt nie mówił, że się zamknął, a wtyczka nie ma już jak tego dopilnować. W tym czasie ją wyłączono albo usunięto, zawór zniknął z Home Assistanta, VT już go nie reguluje albo sterowanie nie działa. Grzejnik może zostać ciepły. Zamknij zawór ręcznie. Gdy nadal reguluje go VT, możesz też podnieść temperaturę zadaną w pokoju, aż zawór się ruszy, a potem ustawić ją z powrotem: VT wtedy go zamknie. Przycisk potwierdzenia tylko zamyka zgłoszenie, niczego nie rusza. Każdy zawór ma własne zgłoszenie. Zostaje ono także po usunięciu wtyczki. Znika samo, gdy 2 minuty później odczyt mówi, że zawór jest zamknięty, albo gdy wtyczka znów działa i zobaczy, że zawór się zamknął lub poruszył |

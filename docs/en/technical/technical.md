@@ -911,7 +911,7 @@ how it is built.
   field and VT's activation delay, up to 5 minutes of it) and `shown_sum` (the sum rounded down, the one figure
   every place that shows it uses). `core/valve_watch.py` is pure too: the lock's alarm
   (`follow_lock`), a valve or relay lost for 10 minutes (`follow_lost`) and rooms held for an hour,
-  those whose mark counts (W66) for 12 (`follow_long_hold`, `long_held`, `LONG_HOLD_SMALL_S`). `boiler_decider.py` is the decider, below. There is no module of its own
+  marked ones that are not near freezing (W66) for 12 (`follow_long_hold`, `long_held`, `LONG_HOLD_SMALL_S`). `boiler_decider.py` is the decider, below. There is no module of its own
   for the openings: they are read in `vtherm_link.py`.
 - **Rooms too small to heat alone** (W66; `core/small_rooms.py`, pure). `follow_small_rooms` judges at
   each step which of the marks of `GuardConfig.small_rooms` count, and sets `GuardRoom.small`. None
@@ -931,7 +931,7 @@ how it is built.
   in full also while it is off (`_as_called`), as VT may call on through its off part. `sum_pct` is the
   capped sum, `all_pct` the one with no mark (`None` where no mark counts), and `small_rooms` names the
   rooms whose mark counts. Control acts on `sum_pct`; what a user is shown is `told_pct`: `all_pct`
-  while the status is `held`, else `sum_pct`. The 3 minutes of `shut_since`, the relays' times and W9's `open_sum` do not
+  while the status is `held` or `locked`, else `sum_pct`. The 3 minutes of `shut_since`, the relays' times and W9's `open_sum` do not
   know the marks.
 - **Where it stands in a step.** `ControlUnit._inputs` reads the openings only while the limit, or the
   option that holds valves open (W9), is on (else nothing more is read than without it) and, for each circuit run by other automation that
@@ -1981,7 +1981,7 @@ control or of a signal keeps its own rule, as before.
 | `valve_not_closed_<entry>` | live state | a valve held open for the pump (W9) not read closed 10 minutes after the plugin first wrote it closed; a warning, not fixable; goes once it closes or VT moves it |
 | `valve_shut_late_<entry>` | live state | a writing of the plugin's that came late may have shut a valve VT had opened (W9); a warning, not fixable; goes once the valve moves |
 | `held_valve_left_<valve>` | persistent | the plugin held this valve open and cannot make sure of it any more, and it did not read closed (W9): the entry disabled, removed or not set up for good; the valve gone from Home Assistant for 10 minutes; VT no longer regulating it; or control silent, so that no alarm can be raised. One for each valve, a warning; fixable, but its confirm only dismisses it (`ConfirmRepairFlow`). Outlives the entry; goes where the valve reads closed 2 minutes later, or as the valve's note is dropped |
-| `valve_opening_lost`, `rooms_held_long` | live state | a valve or relay not readable for 10 minutes; rooms held for an hour by the limit, 12 for one too small to heat alone, while they asked and stayed 1 K or more below their setpoint; not fixable, gone when over and at the unload |
+| `valve_opening_lost`, `rooms_held_long` | live state | a valve or relay not readable for 10 minutes; rooms held for an hour by the limit, 12 for one too small to heat alone and not near freezing, while they asked and stayed 1 K or more below their setpoint; not fixable, gone when over and at the unload |
 | `reactions_removed`, `vt_settings_moved`, `frost_moved_to_vt` | update notice | told once at an update, persistent already, kept until the entry goes; neither rule changes them |
 
 ## 7. Testing
