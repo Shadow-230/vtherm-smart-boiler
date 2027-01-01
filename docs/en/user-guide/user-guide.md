@@ -802,7 +802,9 @@ minutes. The time the plugin waits is the longer of two: the field **Opening tim
 actuator**, and VT's own activation delay for the boiler, counted up to 5 minutes. With the field
 at 3 minutes and VT's delay at 1, it is 3 minutes; with VT's delay at 4, it is 4. They run
 together and are not added up. The form shows the field wherever a room has a relay, and says
-which of the two counts. With the field at 0, VT's delay alone counts. A relay that has been on for less than the time never starts the boiler
+which of the two counts. With the field at 0, VT's delay alone counts.
+
+A relay that has been on for less than the time never starts the boiler
 alone. With 3 minutes, a room that calls alone at a share under 30 % of a 10-minute cycle waits
 until it has cooled enough to ask for more. In a 5-minute cycle it needs 60 %.
 

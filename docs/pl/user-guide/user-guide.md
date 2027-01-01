@@ -843,7 +843,9 @@ potrzebuje 3 do 5 minut. Wtyczka czeka dłuższy z dwóch czasów: z pola **Czas
 przekaźnika** i z opóźnienia włączenia kotła w samym VT, liczonego najwyżej do 5 minut. Gdy pole
 ma 3 minuty, a opóźnienie VT 1, są to 3 minuty; gdy opóźnienie VT ma 4, są to 4. Oba biegną razem i
 się nie sumują. Formularz pokazuje pole wszędzie, gdzie pokój ma przekaźnik, i mówi, który z dwóch
-czasów się liczy. Gdy pole ma 0, liczy się samo opóźnienie VT. Przekaźnik włączony krócej niż ten
+czasów się liczy. Gdy pole ma 0, liczy się samo opóźnienie VT.
+
+Przekaźnik włączony krócej niż ten
 czas nigdy sam nie uruchomi kotła. Przy 3 minutach pokój, który woła sam z udziałem poniżej 30 % w
 cyklu 10-minutowym, czeka, aż wystygnie na tyle, by poprosić o więcej. W cyklu 5-minutowym
 potrzebuje 60 %.
