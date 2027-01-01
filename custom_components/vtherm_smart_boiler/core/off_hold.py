@@ -13,6 +13,17 @@ How long it lasts is worked out here (I26.2), each value provisional (K4):
   ``RETURN_WITHIN_S`` counts as one; a later one, or none, is a true stop. An "off" where the
   helper's state, the flame or hot water was not known — at the "off", or before the history
   tells whether the rooms called again — is no sample, nor one too recent to tell.
+- **Beside the plugin's own holds** (W61, the cut-off's too). An "off" the plugin made — it kept
+  wanted heat back at it, or within ``HOLD_BEFORE_S`` before — is no sample. At any other, the
+  rooms called again also where the plugin began to keep wanted heat back after it, a relay's
+  opening waited for included, the helper staying off by the plugin's word: the earlier of the two
+  is the return, VT's delay not in it. Only after a quiet, though — control's recorded state idle
+  and no wanted heat kept back for ``core.history.QUIET_LEAST_S`` —: a hold that begins as the
+  burn ends, after this very hold of VT's "off" say, goes on with a call that never ended, and is
+  no return. In the least pause after heating (W4) no such quiet is asked for after a step of it
+  with nobody wanting heat, which proves that the call had ended; but a circuit run by other
+  automation asking there alone is no return, as it is no call of VT's. A hold of nothing wanted is
+  no return either. Where control's state is not known the helper alone tells.
 - **The length** (``target``): ``DEFAULT_HOLD_S`` with fewer than ``MIN_SAMPLES`` samples, and
   wherever VT's delay is not known (the returns cannot then be told from VT's own wait);
   returns in at least ``RETURNS_SHARE`` of the samples (1 in 3): the ``PERCENTILE`` of the
@@ -58,6 +69,7 @@ NO_HOLD_S = 0.0
 # anti-cycling wait is 3 min with most makers (``core.alarms``), so a longer hold saves no start.
 MAX_HOLD_S = 180.0
 RETURN_WITHIN_S = MAX_HOLD_S
+HOLD_BEFORE_S = 10.0  # W61: a hold of the plugin's own this soon before the "off" caused it
 # Fewer samples than this tell too little: three a day over a week.
 MIN_SAMPLES = 20
 # Returns in at least this share of the samples — 1 in 3 — and the hold pays; in fewer it seldom
@@ -178,7 +190,12 @@ def evidence(history: History, delay_s: object, now: float, *, has_dhw: bool = T
             continue
         if not start <= off.t < now or not _heat_flowed(history, off.t, has_dhw):
             continue
+        if history.kept_back_within(off.t - HOLD_BEFORE_S, math.nextafter(off.t, math.inf)):
+            continue  # the plugin's own word, not VT's
         back = _return(called, index, delay, now)
+        held = _held_again(history, called, index, now)
+        if held is not None:
+            back = held if back is None else min(back, held)
         if back is None:
             continue  # not told: unknown, or too recent
         samples += 1
@@ -236,6 +253,19 @@ def _return(called: Sequence[Sample[Any]], index: int, delay: float, now: float)
         # Unknown from ``later.t``: told only where the helper was known off beyond the window.
         return _stop(later.t - off, delay)
     return _stop(now - off, delay)
+
+
+def _held_again(
+    history: History, called: Sequence[Sample[Any]], index: int, now: float
+) -> float | None:
+    """W61: how long after the "off" at ``called[index]`` the plugin kept wanted heat back again,
+    the call having ended (``History.wanted_held_again``), the helper known off until then;
+    ``None`` where it did not within ``RETURN_WITHIN_S``."""
+    off = called[index].t
+    changed = next((s.t for s in called[index + 1 :] if s.value is not False), now)
+    last = math.nextafter(off + RETURN_WITHIN_S, math.inf)
+    wanted = history.wanted_held_again(off, min(changed, now, last))
+    return None if wanted is None else wanted - off
 
 
 def _stop(known_off_s: float, delay: float) -> float | None:

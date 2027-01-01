@@ -35,8 +35,10 @@ same share "from" calls more readily than "above". A threshold not known is
 not judged — the answer then rests on the other and says so (``partial``). And the wait: the time
 the zone spends at full demand while VT's helper is off, over the last day and week, from the
 history the monitor keeps, less VT's activation delay at the start of each wait (the owner,
-2026-12-05). I22.17: the rooms a repair issue names — "never" on both thresholds, after a long
-enough wait — until they can call (``rooms_cannot_call``). No Home Assistant imports.
+2026-12-05). Time in which the plugin itself held heating back (W61, W33) tells nothing, as if the
+helper were not known (``History.helper_told``): its "off" is the plugin's own word then, and a wait
+after it begins anew. I22.17: the rooms a repair issue names — "never" on both thresholds, after a
+long enough wait — until they can call (``rooms_cannot_call``). No Home Assistant imports.
 """
 
 from __future__ import annotations
@@ -266,14 +268,15 @@ def zones_call(
     grace_s: float = 0.0,
 ) -> tuple[ZoneCallView, ...]:
     """Each zone's answer and wait, in the order given; ``grace_s``, VT's activation delay, left
-    out of each wait."""
+    out of each wait. What the plugin itself held back is no wait (``History.helper_told``)."""
+    called = history.helper_told()
     found: list[ZoneCallView] = []
     for zone in zones:
         series = history.zones.get(zone.zone_id)
         day = week = None
         if series is not None:
-            day = wait_at_full_demand(series, history.vt_called, now - DAY_S, now, grace_s)
-            week = wait_at_full_demand(series, history.vt_called, now - WEEK_S, now, grace_s)
+            day = wait_at_full_demand(series, called, now - DAY_S, now, grace_s)
+            week = wait_at_full_demand(series, called, now - WEEK_S, now, grace_s)
         found.append(ZoneCallView(zone.zone_id, zone_call(zone, thresholds), day, week))
     return tuple(found)
 

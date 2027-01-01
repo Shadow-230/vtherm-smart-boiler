@@ -55,6 +55,9 @@ integracji. Budowę wtyczki opisuje [dokumentacja techniczna](../technical/techn
   wtyczka przyjmuje. Sam VT 10.6.5 wymaga `vtherm_api` 0.9.0.
 - Biblioteka `vtherm_api` w wersji 0.9.0 lub nowszej. Home Assistant instaluje ją razem z VT i
   wtyczką.
+- **Versatile Thermostat 14 lub nowszy** dla **Start dopiero przy otwartych zaworach**
+  ([4.3](#start-dopiero-przy-otwartych-zaworach)); przy starszym VT opcja nie jest oferowana.
+  Reszta wtyczki nie potrzebuje więcej niż wersji podanej wyżej.
 - **Kocioł, który Home Assistant potrafi odczytać**, przez dowolną integrację pokazującą jego
   sygnały jako encje: na przykład OpenTherm Gateway (OTGW), EMS-ESP albo sterownik OpenTherm na
   ESPHome. Kocioł, który ma tylko zaciski termostatu pokojowego wł./wył., można monitorować i
@@ -532,8 +535,8 @@ przy własnym sterowaniu albo przy swoim termostacie.
 - Wtyczka dokłada temperaturę wody i swoje zasady bezpieczeństwa.
 - Opóźnienie włączenia w VT działa jak zwłoka przy wezwaniu ciepła: pokój, który woła
   tylko przez chwilę, nie uruchamia kotła.
-- Wtyczka nie dodaje własnej przerwy (przerwę przed ponownym startem palnika sprawdzono na
-  symulatorze i nie pomogła).
+- Wtyczka nie dodaje własnej przerwy, chyba że włączysz **Najkrótszą przerwę po grzaniu**
+  ([niżej](#najkrótsza-przerwa-po-grzaniu)).
 
 **Przytrzymanie.**
 
@@ -630,7 +633,10 @@ przy własnym sterowaniu albo przy swoim termostacie.
     VT nie zmienia.
 - Obieg sterowany przez inną automatykę prosi o ciepło, gdy jego encja **Obieg prosi o ciepło**
   jest włączona albo gdy potrzebuje ciepła któraś z jego stref. Grzanie włącza się wtedy dla
-  niego, bez względu na kocioł centralny VT — jego mieszacz potrzebuje wody. Gdy tej encji nie da
+  niego, bez względu na kocioł centralny VT — jego mieszacz potrzebuje wody. Jeden wyjątek: gdy
+  włączony jest **Start dopiero przy otwartych zaworach**, obieg przechodzi tylko z zaznaczonym
+  **Ma własną drogę dla wody**
+  ([Obieg z własną drogą dla wody](#obieg-z-własną-drogą-dla-wody)). Gdy tej encji nie da
   się odczytać (niedostępna, nieznana), obieg o nic nie prosi (jego strefy dalej mogą), a stan
   sterowania pokazuje powód `circuit_request_unknown`. Gdy pokazuje włączenie bez przerwy od ponad
   24 godzin, zgłoszenie naprawy wymienia obieg i encję ([7.3](#73-strefy)): jakaś automatyzacja
@@ -644,14 +650,20 @@ przy własnym sterowaniu albo przy swoim termostacie.
       - kocioł centralny VT czeka na opóźnienie włączenia;
       - kocioł zgłasza usterkę;
       - VT woła, ale odcięcie zewnętrzne wstrzymuje ogrzewanie
-        ([Odcięcie zewnętrzne](#odcięcie-zewnętrzne)).
+        ([Odcięcie zewnętrzne](#odcięcie-zewnętrzne));
+      - najkrótsza przerwa po grzaniu jeszcze trwa (`least_pause`)
+        ([Najkrótsza przerwa po grzaniu](#najkrótsza-przerwa-po-grzaniu));
+      - za mało otwartych zaworów (`valves_too_closed`), nie da się odczytać zaworu i grzanie jest
+        zablokowane (`valves_not_known`) albo zawór jeszcze się otwiera (`valves_opening`)
+        ([Start dopiero przy otwartych zaworach](#start-dopiero-przy-otwartych-zaworach)).
     - Nieznane, gdy nie steruje kotłem (sterowanie wyłączone, zablokowane, kocioł oddany) albo
       jeszcze nie wie.
     - Zostaje włączone, gdy grzanie trwa przez opóźnienie włączenia VT.
     - Jego atrybuty pokazują wołające pokoje i to, kiedy kończy się opóźnienie włączenia VT.
   - **Wołające o ciepło** — pokoje wołające teraz, które to są i na jakich obiegach. Pokój z
     zaworem regulowanym przez VT liczy się, gdy zawór jest otwarty, także gdy jego głowica mówi
-    „bezczynna”.
+    „bezczynna”, ale nie, gdy udział, który VT mu daje, wynosi 0 (reguła VT 14, za którą wtyczka
+    idzie także przy VT 13).
   - Zdarzenie `vtherm_smart_boiler_boiler_call`, wysyłane przy zmianie wezwania i gdy kocioł
     centralny VT zaczyna czekać na opóźnienie włączenia, do twoich automatyzacji (`entry_id`,
     `boiler_called`, `call_reason`, `activation_at`).
@@ -714,6 +726,12 @@ Gdy starty są zbyt częste, wtyczka mówi, co wywołało każdy z nich, w ostat
   aktywacji VT, gdy wezwanie pokoi zastępuje pomocnika;
 - **zapalił się znów** — VT wciąż wzywał, a kocioł zgasł i zapalił się sam (gdy sterowanie grzeje,
   przerwa VT krótsza niż 2 minuty, domyślne przytrzymanie, liczy się jako wezwanie);
+- **po zwolnieniu przez limit otwartych zaworów** (`hold`) — start przyszedł tuż po końcu
+  wstrzymania przez **Start dopiero przy otwartych zaworach**
+  ([Start dopiero przy otwartych zaworach](#start-dopiero-przy-otwartych-zaworach));
+- **po najkrótszej przerwie** (`pause`) — start przyszedł tuż po tym, jak ciepło czekało na
+  koniec opcji **Najkrótsza przerwa po grzaniu**, a poprzedniego grzania nie zakończył limit
+  otwartych zaworów ([Najkrótsza przerwa po grzaniu](#najkrótsza-przerwa-po-grzaniu));
 - **po ciepłej wodzie** — tuż przed tym pracowała ciepła woda;
 - **po restarcie interfejsu kotła** — start po przerwie, którą zrobił restart bramki albo innego
   interfejsu, tak jak pokazuje go jego wskaźnik restartu ([5.3](#53-sposób-podłączenia-bramki)),
@@ -730,10 +748,325 @@ Wyzwalacz z ponad połową startów nazywa prawdopodobną przyczynę i mówi, na
 | Woda cieplejsza, niż biorą pokoje | krzywa grzewcza może być ustawiona za wysoko |
 | Własne restarty kotła, obciążenie nieznane | jedno z dwóch powyższych; rozstrzygnie to strata ciepła domu, gdy będzie znana |
 | Tuż po ciepłej wodzie | nic do zmiany dla ogrzewania |
+| Limit otwartych zaworów wstrzymuje grzanie i znów je zwalnia | wydłuż **Czekanie przed zatrzymaniem** albo obniż **Start od sumy** w **Trybie sterowania**; przy przekaźnikach czekaj co najmniej jeden cykl |
+| Kocioł rusza znów, gdy tylko skończy się najkrótsza przerwa | VT wzywa prawie bez przerwy: wydłuż **Długość przerwy** i spójrz na progi oraz opóźnienie włączenia kotła centralnego VT |
 | Interfejs kotła się restartuje | w VT ani w kotle nie ma czego zmieniać: sprawdź zasilanie i połączenie interfejsu |
 
 Wpis dziennika o ostrzeżeniu albo alarmie pokazuje to pod **Dlaczego** ([4.12](#412-strona-smart-boiler-i-karty)),
 z każdym startem i tym, jak go rozpoznano. Wiersze startów w czujniku **Diagnoza** mówią to samo.
+
+#### Start dopiero przy otwartych zaworach
+
+Kocioł, który startuje przy prawie zamkniętych zaworach, przepycha wodę przez kilka małych
+otworów. Robi się gorący, zaraz staje i startuje znowu. Ta opcja nie pozwala kotłowi ruszyć, dopóki
+zawory wszystkich pokoi razem nie są dość otwarte. Jest domyślnie wyłączona.
+
+- **Do czego służy.** Mniej startów przy zamkniętych zaworach i mniej ciepła traconego w kotle,
+  który pracuje gorąco, a woda nie ma dokąd iść. Chroni kocioł i pompę, a nie komfort jednego
+  pokoju.
+- **Co robi.** Dodaje otwarcia zaworów wszystkich pokoi, w punktach procentowych: dwa zawory
+  otwarte po 20 % dają 40. Przekaźnik, na którym pracuje zawór pokoju, liczy się jako 100, gdy
+  jest włączony przez czas otwierania (niżej), a gdy jest wyłączony, jako 0. Potem:
+  - **Aby ruszyć**, suma musi osiągnąć **Start od sumy**. Do tego czasu grzanie jest wstrzymane,
+    cokolwiek woła VT. Po każdym zatrzymaniu znów wymagana jest ta sama suma.
+  - **Gdy grzeje**, kocioł pracuje dalej, dopóki suma jest równa **Stop poniżej sumy** albo
+    większa. Jego własne ponowne zapłony nie wymagają znowu sumy startu.
+  - **Aby stanąć**, suma musi pozostać poniżej **Stop poniżej sumy** przez czas ustawiony w
+    **Czekanie przed zatrzymaniem**. Grzanie się wtedy wyłącza. Spadek krótszy niż ten czas
+    niczego nie zmienia.
+  - Zawór prawie zamknięty liczy się jako 0: zawór na poziomie zamknięcia własnego VT albo niżej,
+    albo na 5 % lub niżej. Inaczej sześć pokoi przy „zamkniętym” 10 % dałoby 60.
+  - Zawór, którego nie da się odczytać, liczy się od razu jako zamknięty
+    ([Blokada: nie da się odczytać zaworu](#blokada-nie-da-się-odczytać-zaworu)).
+  - Urządzenie, które wymieniają dwa pokoje, liczy się raz.
+  - Ciepła woda, którą kocioł grzeje sam, nigdy nie jest wstrzymywana. Zasobnik wpisany jako obieg
+    jest wstrzymywany, chyba że ma własną drogę dla wody
+    ([Obieg z własną drogą dla wody](#obieg-z-własną-drogą-dla-wody)).
+- **Czym to nie jest.**
+  - Nie mierzy przepływu. Suma mówi, jak bardzo zawory są otwarte, a nie ile wody płynie.
+  - Nie przejmuje własnej ochrony kotła: jego minimalny przepływ, wybieg pompy i jego limity
+    zostają sprawą kotła.
+  - Nie zastępuje obejścia. Tam, gdzie kocioł ma zawór przelewowy albo obejście, albo dom ma
+    separator hydrauliczny z własnymi pompami, woda zawsze ma drogę i zapewne tej opcji nie
+    potrzebujesz. Formularz mówi to, gdy w **Ogrzewaniu** zaznaczono **Bypass lub sprzęgło
+    hydrauliczne**.
+  - Nie otwiera żadnego zaworu. Zawory zostają sprawą VT.
+- **Czego wymaga.** Versatile Thermostat 14 lub nowszego. Przy starszym VT opcja nie jest
+  oferowana: formularz jej nie pokazuje, a wartość zapisana, zanim przywrócono starszy VT, nadal
+  działa i można ją wyłączyć. Formularz odmawia włączenia opcji, gdy żaden pokój nie mówi, jak
+  bardzo otwarte są jego zawory (przekaźnik albo zawór regulowany przez VT w procentach), bo limit
+  nigdy nie mógłby zostać spełniony. Przy pierwszej konfiguracji VT może jeszcze nie mieć
+  pokoi. Formularz prosi wtedy o dokończenie konfiguracji bez opcji i o włączenie jej później w
+  ustawieniach.
+- **Co działa bez opcji i bez VT 14.** Wołanie pokoju według reguły VT 14, w części **Wołanie o
+  ciepło** ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)), i dłuższe czekanie ostrzeżenia o małym
+  przepływie ([7.1](#71-kocioł-i-woda)).
+- **Które pokoje się liczą.** Pokój, którego zawór VT reguluje w procentach, liczy się według
+  otwarcia, które zgłasza. Pokój na przekaźniku liczy się według stanu przekaźnika; przekaźnik
+  odwrócony jest czytany jako odwrócony. Obieg prowadzony przez inną automatykę, który prosi
+  przez swoje pokoje, liczy się według ich zaworów. Pokój poza kotłem celowo też się liczy: woda
+  tam płynie. Pokój, którego głowica nigdy nie podaje otwarcia, nie liczy się wcale
+  ([Pokoje, które nie podają otwarcia](#pokoje-które-nie-podają-otwarcia)).
+- **Ogrzewanie podłogowe i zawory mieszające.** Za zaworem mieszającym, który prowadzi wtyczka,
+  pokoje liczą się według swoich zaworów. Gdy zawór jest zamknięty dla bezpieczeństwa, liczą się
+  0. Gdy jest zamknięty, bo żaden z nich nie potrzebuje wody, liczą się 0, dopóki któryś nie
+  zawoła. Podłogi często wołają same: trzymaj sumę startu w granicach tego, co mogą otworzyć
+  pokoje podłogowe.
+
+**Ustawienia.** W ustawieniach, **Tryb sterowania**, włącz **Start dopiero przy otwartych
+zaworach**. Pokażą się wtedy jej pola:
+
+| Ustawienie | Domyślnie | Zakres | Ryzyko |
+|---|---|---|---|
+| **Start od sumy** | 50 % | 20 do 100 %, co 5 | Za mało: kocioł startuje przy zamkniętych zaworach i limit chroni niewiele. Za dużo: pokój, który woła sam i tylko trochę otwiera zawór, nigdy nie dostanie ciepła. |
+| **Stop poniżej sumy** | 25 % | od 5 % do 10 poniżej sumy startu, co 5 | Za dużo: kocioł staje, gdy pokój jeszcze potrzebuje ciepła, i startuje znowu. Za mało: pracuje dalej przy prawie zamkniętych zaworach. |
+| **Czas otwierania siłownika przekaźnika** (tylko gdy pokój ma przekaźnik) | 3 min | 0 do 10 min, co 1 | Za krótki: przekaźnik liczy się jako otwarty, zanim zawór jest. Za długi: pokoje dłużej czekają na kocioł. |
+| **Czekanie przed zatrzymaniem** | 10 min, gdy pokój ma przekaźnik, inaczej 2 min | 1 do 15 min, co 1 | Za krótkie przy przekaźnikach: dużo więcej startów. Za długie: kocioł pracuje jeszcze chwilę przy zamkniętych zaworach. |
+
+Formularz odmawia sumy startu spoza zakresu, sumy stopu mniej niż 10 poniżej niej i czasu spoza
+zakresu. Ostrzega, bez odmowy, przed czekaniem za krótkim dla przekaźników — poniżej 10 minut albo
+poniżej czasu otwierania i 7 minut więcej, do 15 — oraz przed liczącym się czasem otwierania
+krótszym niż 2 minuty. Wymienia też, bez odmowy:
+
+- pokoje, których zawory razem nie osiągną sumy startu, i pokoje, których największego otwarcia
+  nie udało się odczytać: liczą się jako w pełni otwarte;
+- pokoje, które nigdy nie podają otwarcia;
+- pokoje, których cykl VT nie jest dłuższy niż czas otwierania: ich przekaźnik liczy się tylko,
+  gdy jest włączony przez cały cykl;
+- obiegi, które proszą przez encję i nie mają zaznaczonego **Ma własną drogę dla wody**;
+- to, który czas otwierania się liczy.
+
+Pierwsza wartość czekania jest ustawiana przy włączeniu opcji. Nie idzie za pokojem z przekaźnikiem
+dodanym później.
+
+**Czas otwierania przekaźnika.** Zawór na przekaźniku otwiera się powoli: siłownik termiczny
+potrzebuje 3 do 5 minut. Wtyczka czeka dłuższy z dwóch czasów: z pola **Czas otwierania siłownika
+przekaźnika** i z opóźnienia włączenia kotła w samym VT, liczonego najwyżej do 5 minut. Gdy pole
+ma 3 minuty, a opóźnienie VT 1, są to 3 minuty; gdy opóźnienie VT ma 4, są to 4. Oba biegną razem i
+się nie sumują. Formularz pokazuje pole wszędzie, gdzie pokój ma przekaźnik, i mówi, który z dwóch
+czasów się liczy. Gdy pole ma 0, liczy się samo opóźnienie VT.
+
+Przekaźnik włączony krócej niż ten
+czas nigdy sam nie uruchomi kotła. Przy 3 minutach pokój, który woła sam z udziałem poniżej 30 % w
+cyklu 10-minutowym, czeka, aż wystygnie na tyle, by poprosić o więcej. W cyklu 5-minutowym
+potrzebuje 60 %.
+
+**Jak je dobrać.** Małymi krokami:
+
+1. Zanim ją włączysz, włącz dostępność dla swoich zaworów i przeczytaj
+   [Blokadę](#blokada-nie-da-się-odczytać-zaworu). Zawór, którego nie da się odczytać, może
+   zatrzymać grzanie bez limitu czasu, także w mróz. Wyjściem jest przycisk w zgłoszeniu naprawy
+   albo wyłączenie opcji.
+2. Wypisz pokoje, które muszą móc wołać kocioł same, i sprawdź w VT, jak daleko może otworzyć się
+   ich zawór. Suma startu nie może być wyższa niż najmniejsze z tych otwarć, bo taki pokój
+   nigdy nie dostanie ciepła.
+3. Przy zaworach w procentach wybierz **sumę startu 30 do 50 %**. Nie przekraczaj 50 %, dopóki
+   pokoje się nie nauczą: SmartPI otwiera zawór szerzej, gdy pokój zostaje zimny, ale nie wtedy,
+   gdy wie, że ciepła nie ma. Więc gdy grzanie jest wstrzymane, zawory otwierają się tylko w miarę
+   stygnięcia pokoi. Gdy pokój, który musi wołać sam, otwiera się mniej niż 30 %, weź niższą
+   liczbę. Poniżej 20 %, czyli najmniejszej sumy startu, daj pokojowi większe otwarcie w VT albo
+   zostaw opcję wyłączoną.
+4. **Sumę stopu** ustaw na mniej więcej połowę sumy startu, zaokrągloną do 5 i co najmniej 10
+   poniżej niej.
+5. Wybierz **czekanie**: 2 minuty przy zaworach w procentach, 10 minut przy przekaźnikach. Gdy czas
+   otwierania przekaźnika jest dłuższy niż 3 minuty, dodaj tyle samo do czekania. Przekaźnik włączony
+   ponownie liczy się przez ten czas jako zamknięty, a za krótkie czekanie zatrzymuje kocioł, choć
+   pokoje jeszcze wołają.
+6. Przy samych przekaźnikach suma startu nie ma znaczenia: jeden otwarty przekaźnik to 100, więc
+   jeden przekaźnik spełnia każdą sumę startu od 20 do 100 %. Liczy się czas. Ustaw **czas
+   otwierania** na tyle, ile potrzebuje najwolniejszy siłownik w domu: termiczne 3 do 5 minut. 0
+   albo 1 wystarcza tylko tam, gdzie każdy przekaźnik steruje napędem, który otwiera w kilka sekund.
+   Opóźnienia włączenia w VT nie trzeba do tego ustawiać, ale dłuższe się liczy. Cykle VT powinny mieć 10 minut lub więcej.
+7. Zapisz i przez kilka dni patrz na wynik: czujnik **Grzanie wstrzymane**
+   ([niżej](#czujnik-grzanie-wstrzymane)), dziennik i to, czy jakiś pokój czeka na ciepło.
+
+Przykład z wymyślonymi liczbami: mieszkanie ma pięć pokoi z zaworami w procentach i SmartPI w
+każdym. Łazienka musi móc wołać sama, a jej zawór otwiera się do 100 %. Pozostałe zawory otwierają
+się najwyżej do 60 %. Suma startu to więc 40 %: mieści się w 30 do 50 % z kroku 3 i jest poniżej
+tego, ile może otworzyć każdy pokój. Suma stopu to 20 %, połowa z 40, i co najmniej 10 poniżej.
+Czekanie to 2 minuty. Dwa wołające pokoje, każdy po 20 %, dają 40 i kocioł rusza. Jeśli otwarcia
+spadną razem do 15 % i zostaną tak przez 2 minuty, grzanie się wyłącza. Gdyby zawór łazienki mógł
+otworzyć się tylko do 30 %, suma startu 40 zostawiłaby ją w chłodzie, gdy woła sama: formularz
+wymienia taki pokój.
+
+Wołania przeciwmrozowe też są wstrzymywane: pokój blisko zera, który nigdy nie osiągnie sumy
+startu, nie dostanie ciepła od tego kotła, więc trzymaj sumę w granicach tego, co taki pokój może
+otworzyć. Niska suma chroni mniej, a wysoka może zostawić mały pokój bez ciepła.
+
+#### Blokada: nie da się odczytać zaworu
+
+Zawór, którego otwarcie nie jest znane, liczy się jako zamknięty. To ostrożna zasada dla kotła.
+Ale gdy pokój, który prosi o ciepło, ma taki zawór, a suma nie wystarcza, grzanie jest wstrzymane
+i zostaje wstrzymane: **bez limitu czasu, także w mróz**. Wstrzymanie kończy się samo, gdy
+otwarcie da się odczytać, a suma wystarcza, albo gdy inne zawory razem osiągną sumę startu, albo
+gdy żaden taki pokój już nie prosi. To osobne wstrzymanie, zwane blokadą, pokazywane z własnym
+powodem.
+
+Gdy suma osiągnęłaby sumę startu, jeśli każdy włączony przekaźnik policzyć w pełni, blokady nie ma:
+przekaźnik jeszcze się otwiera, a start tylko czeka.
+
+- **Alarm i zgłoszenie naprawy.** Gdy blokada trwa 2 minuty, włącza się czujnik binarny
+  **Grzanie zablokowane: nie da się odczytać zaworu**. Po starcie nie przychodzi wcześniej niż po
+  10 minutach. Pojawia się zgłoszenie naprawy i zdarzenie `vtherm_smart_boiler_valve_lock` (`type`
+  to `start` albo `end`). Pola zdarzenia to `entry_id`, `type`, `rooms`, `valves`, `circuits`,
+  `sum` i `limit` (suma startu). Zgłoszenie wymienia
+  pokoje bez ciepła, zawory i przekaźniki, których nie da się odczytać, obiegi, których drogi nie
+  da się odczytać, sumę teraz i sumę potrzebną. Ma własne słowa, gdy w pokoju jest blisko zera
+  (**Grzanie zablokowane, a w pokoju jest blisko zera**). Alarm gaśnie, gdy wszystko, co wymienia,
+  da się odczytać przez 2 minuty bez przerwy, albo gdy blokada minęła na 10 minut.
+- **Najpierw sprawdź urządzenie.** Sprawdź baterię, łącze radiowe i samo urządzenie. Gdzie się
+  da, otwórz zawór ręcznie. Gdy da się go odczytać, a zawory są dość otwarte, grzanie wraca samo.
+- **Wyjście.** Zgłoszenie ma przycisk potwierdzenia: **Wyłączyć limit otwartych zaworów?** Jego
+  strona mówi, z czego rezygnujesz: grzanie ruszy, gdy tylko VT zawoła, także przy zbyt mało
+  otwartych zaworach, a kocioł może dostać za mało wody, pracować gorąco i często startować. Działa
+  w ciągu sekund, a limit zostaje wyłączony, dopóki w ustawieniach nie włączysz znowu **Start
+  dopiero przy otwartych zaworach**. Nie pomaga przy zaworach, które VT reguluje sam: nie woła
+  ich, gdy nie może ich odczytać. Zamknięcie okna zostawia limit.
+- **Ostrzeżenie przed blokadą.** Zawór albo przekaźnik, którego nie da się odczytać przez 10
+  minut, dostaje własne zgłoszenie naprawy, **Nie da się odczytać zaworu**, niezależnie od tego,
+  czy jego pokój teraz prosi o ciepło.
+- **Długie czekanie.** Wtyczka może wstrzymywać grzanie przez godzinę, gdy ten sam pokój prosi o
+  ciepło i jest o 1 K lub więcej poniżej wartości zadanej. Zgłoszenie naprawy **Pokoje od godziny
+  czekają na ciepło: za mało otwartych zaworów** wymienia wtedy te pokoje. Mówi, co pomaga: najpierw
+  zająć się zaworem, którego nie da się odczytać, albo obniżyć sumę startu, albo dać pokojowi większe
+  otwarcie w VT, albo wyłączyć opcję. Wtyczka wykrywająca awarię grzania pokoju czyta udział i
+  temperaturę pokoju, nie to wstrzymanie: może uznać długo wstrzymywany pokój za zepsuty, a VT
+  zatrzyma wtedy tam Auto-TPI.
+- **Gdy wtyczka zostanie wyładowana albo usunięta,** jej wstrzymanie kończy się, a kocioł jest
+  oddawany. Termostat albo własne sterowanie kotła może wtedy grzać przy zamkniętych zaworach.
+- **Włącz „dostępność”.** Zawór radiowy, który zamilkł, często zachowuje w Home Assistancie ostatnią
+  wartość, więc nikt nie zauważa, że zniknął. W integracji, która dostarcza Twoje zawory (w sieci
+  Zigbee jest to jej ustawienie dostępności), włącz dostępność, aby utracony zawór pokazywał się
+  jako niedostępny. Inaczej limit uzna starą wartość za prawdę.
+
+#### Pokoje, które nie podają otwarcia
+
+Pokój, którego głowica jest zwykłą encją klimatu, a nie zaworem regulowanym przez VT w procentach
+ani przekaźnikiem, nie podaje otwarcia. Wtyczka nie może stwierdzić, czy woda może przez niego
+płynąć, więc nie liczy się wcale. Wołając sam, taki pokój nie dostaje ciepła, dopóki opcja jest
+włączona. Inne pokoje, których zawory są dość otwarte, uruchamiają kocioł i wtedy grzeje też on.
+Zgłoszenie naprawy **Grzanie zablokowane: pokój nigdy nie podaje, jak otwarte są jego zawory** mówi
+to, z tym samym wyjściem, i kieruje do ustawień, a nie do integracji. Alarm zachowuje swoją nazwę.
+Co zrobić: wyłączyć opcję albo zmienić taki pokój na głowicę, której otwarcie VT reguluje w
+procentach, albo na przekaźnik.
+
+#### Obieg z własną drogą dla wody
+
+Obieg prowadzony przez inną automatykę i proszący przez encję (na przykład zasobnik ciepłej wody
+albo nagrzewnica) ma drogę dla wody, której wtyczka nie widzi: jego zawór nie jest wśród zaworów
+pokoi. Domyślnie jest więc wstrzymywany tak jak pokoje i czeka na otwarcie zaworów: zasobnik
+zostaje zimny, gdy zawory pokoi są zamknięte. Najkrótsza przerwa wstrzymuje taki obieg też. W
+**Obiegach**, w formularzu obiegu:
+
+- Zaznacz **Ma własną drogę dla wody**, gdy jego zawór na pewno jest otwarty, kiedy prosi. Jego
+  prośba omija wtedy limit i kocioł grzeje dla niego od razu. Pokoje nadal potrzebują sumy startu
+  do własnego startu.
+- Możesz też wskazać **Jego droga jest otwarta**: `binary_sensor`, `switch`, `input_boolean` albo
+  `valve`. Prośba przechodzi wtedy tylko, gdy jest włączony albo otwarty. Cokolwiek innego, także
+  „otwiera się”, nie jest otwarte. Gdy nie da się go odczytać, prośba czeka, a alarm blokady
+  wymienia obieg.
+
+Obieg, który prosi tylko przez swoje pokoje, nie ma tego zaznaczenia i nie omija limitu.
+
+#### Czujnik Grzanie wstrzymane
+
+Gdy sterowanie jest ustawione, a włączony jest limit, odcięcie zewnętrzne albo najkrótsza przerwa, czujnik binarny
+**Grzanie wstrzymane** (`binary_sensor.boiler_heating_held` dla wpisu o nazwie „Boiler”) pokazuje,
+czy sama wtyczka wstrzymuje ciepło.
+
+- **Włączony:** gdyby VT teraz zawołał, ciepło by nie przyszło, bo wtyczka je wstrzymuje: najkrótsza
+  przerwa, za mało otwartych zaworów, zawór, którego nie da się odczytać, albo odcięcie zewnętrzne. Nie patrzy, czy
+  VT woła, ani na płomień.
+- **Wyłączony:** nic nie jest wstrzymywane. Także gdy tylko przekaźnik jeszcze się otwiera, gdy
+  kocioł grzeje z sumą między sumą stopu a sumą startu, przy sterowaniu wyłączonym albo oddanym
+  kotle i przy usterce kotła.
+- **Niedostępny:** wtyczka nie wie: przed pierwszym krokiem po starcie, po kroku, który się nie
+  udał, i gdy sterowanie czeka na dane.
+
+Atrybuty:
+
+- `reason`: `least_pause`, `valves_too_closed`, `valves_not_known` dla blokady albo
+  `outdoor_cutoff`; brak przy wyłączonym;
+- `may_start`: czy grzanie ruszyłoby teraz, gdyby VT zawołał; `false` także przy usterce kotła, gdy
+  przekaźnik jeszcze się otwiera i do końca najkrótszej przerwy; brak przy sterowaniu wyłączonym albo oddanym kotle;
+- `start_above` i `stop_below`: obie sumy; brak, gdy limit jest wyłączony;
+- `openings_sum`: suma teraz, zaokrąglona w dół, więc nigdy nie wygląda jak suma startu, gdy
+  wtyczka jeszcze czeka;
+- `openings_not_known`: ile zaworów liczy się jako 0, bo nie da się ich odczytać.
+
+Czujnik to nie „kocioł może ruszyć”: gdy kocioł grzeje z sumą między obiema, pracuje dalej.
+
+**Nie daje ciepła** jest włączony podczas wstrzymania, gdy pokój woła albo prosi, z powodami
+**Najkrótsza przerwa po grzaniu: kocioł czeka** (`least_pause`), **Za
+mało otwartych zaworów** (`valves_too_closed`) albo **Nie da się odczytać zaworu: grzanie
+zablokowane** (`valves_not_known`), bo ciepło nie przychodzi. Wyłączony sprawiłby, że SmartPI
+uczyłby się z ciepła, które nie przyszło ([Nie daje ciepła](#nie-daje-ciepła)). Cena: SmartPI
+poprawia się trochę wolniej, a sam pokój osiąga sumę startu później. Nie włącza się, gdy tylko
+przekaźnik jeszcze się otwiera: czas otwierania jest częścią każdego startu. Zaraz po
+wstrzymaniu zostaje włączony przez opóźnienie włączenia w VT, aż ciepło przyjdzie.
+
+**Wezwanie do grzania** podaje jako powód wyłączenia **Najkrótsza przerwa po grzaniu: kocioł
+czeka**, **Za mało otwartych zaworów**, **Nie da się
+odczytać zaworu: grzanie zablokowane** albo **Zawór jeszcze się otwiera**. Wstrzymanie wtyczki
+jest nazwane, gdy VT by wołał albo prosi wstrzymany obieg. Blokada jest nazwana zawsze.
+
+#### Co jest mówione VT
+
+Versatile Thermostat 14 pyta jedną wtyczkę, czy jego kocioł centralny może grzać. Gdy wtyczka
+wstrzymuje ciepło (**Grzanie wstrzymane** włączone), odpowiada „nie”, a pomocnik VT zostaje
+wyłączony. Nigdy nie mówi „tak”, a poza tym zostawia decyzję progom VT. VT czeka wtedy po
+wstrzymaniu od nowa swoje opóźnienie włączenia, a Auto-TPI z VT nie uczy się z cykli, które nie
+dały ciepła. W najkrótszej przerwie mówi „nie”, aż do chwili o jedno opóźnienie włączenia VT przed jej końcem.
+
+- **Jedno miejsce.** VT ma jedno takie miejsce. Wtyczka je zajmuje, gdy sterowanie jest ustawione,
+  włączony jest limit, odcięcie zewnętrzne albo najkrótsza przerwa, a Zone Boiler Demand nie jest
+  ustawiony i włączony. Trzecia wtyczka, która chce to miejsce, jest przez VT odrzucana. Odcięcie zewnętrzne jest
+  domyślnie włączone, więc w większości domów z VT 14 to Smart Boiler ma to miejsce.
+- **Z Zone Boiler Demand** to ta wtyczka mówi VT, a Smart Boiler zwalnia miejsce, gdy Zone Boiler
+  Demand się pojawia albo jest włączany. Wskaż czujnik **Grzanie wstrzymane** w jego ustawieniach,
+  jeśli to oferuje. Bez tego kocioł jest mimo wszystko wstrzymywany, ale pomocnik VT może zostać
+  włączony, a Auto-TPI może uczyć się z cykli bez ciepła.
+- **Miejsce zajmuje inna wtyczka:** tak samo; wtyczka wstrzymuje kocioł i nie mówi tego VT. Plik
+  diagnostyczny mówi, kto mówi VT.
+- **VT starszy niż 14** nie pyta żadnej wtyczki, więc nic nie jest mu mówione, a limit nie jest tam
+  oferowany. Czujnik **Grzanie wstrzymane** jest także przy takim VT, gdy włączone jest odcięcie
+  zewnętrzne.
+
+#### Najkrótsza przerwa po grzaniu
+
+Kocioł z przekaźnikami albo z ogrzewaniem podłogowym może ruszyć znów krótko po zatrzymaniu. Każdy
+start kosztuje gaz i zużywa kocioł. **Najkrótsza przerwa po grzaniu** sprawia, że kocioł czeka
+ustawiony czas po zatrzymaniu grzania. Jest domyślnie wyłączona.
+
+- **Co robi.** Przerwa liczy się od kroku, w którym wtyczka wyłącza grzanie, z dowolnego powodu:
+  „wyłączone” z VT, limit otwartych zaworów, odcięcie zewnętrzne, tryb VT „Zatrzymany”, usterka
+  kotła albo obieg, który przestaje prosić. Nie liczy się od zgaśnięcia płomienia. Dopóki trwa,
+  nic nie rusza: żaden pokój, żadne wezwanie w mróz, żaden obieg, także zaznaczony i zasobnik.
+- **Czego nie rusza.** Nigdy nie zatrzymuje grzania, które trwa. Ciepła woda, którą kocioł grzeje
+  sam, idzie dalej, a przerwa liczy się pod nią. Zawory mieszające nie zamykają się dla niej.
+  Oddanie kotła nie jest zatrzymaniem. Restart zachowuje resztę przerwy, ale nie
+  wtedy, gdy wyłączysz w niej sterowanie: kocioł został wtedy oddany.
+- **Co kosztuje.** Pokoje dłużej czekają na ciepło, także w mróz. Zasobnik czeka do 10 minut.
+  Klimakonwektory już w trakcie przerwy dmuchają chłodnym powietrzem: zostaw przy nich 3 minuty
+  albo nie włączaj tej opcji. Wiele kotłów i tak czeka po paleniu: producenci podają od 2,5 do 5
+  minut fabrycznie. Sprawdź więc najpierw, ile czeka sam kocioł. Przerwa nie zastępuje limitu otwartych zaworów,
+  ani odwrotnie.
+- **Gdzie i jak długo.** W ustawieniach, **Tryb sterowania**, na poziomie zaawansowanym: zaznacz
+  **Najkrótsza przerwa po grzaniu** i ustaw **Długość przerwy**, od 3 do 10 minut, 5 po
+  włączeniu. Jest dostępna z VT 14 albo tam, gdzie jest już włączona. Pierwsza konfiguracja o nią nie
+  pyta: znajdziesz ją potem w ustawieniach.
+  Zacznij od 5 minut. Wydłuż o minutę, gdy starty zostają częste, a pokoje trzymają temperaturę.
+  Wartość, której nie da się użyć, wyłącza przerwę i daje zgłoszenie naprawy **Ustawień najkrótszej
+  przerwy nie da się użyć**; zapis je czyści.
+- **Co widać.** **Grzanie wstrzymane** pokazuje powód `least_pause`. VT słyszy „nie” do chwili o
+  jedno opóźnienie włączenia VT przed końcem przerwy, więc oba czekania kończą się razem. Czujnik
+  gaśnie wtedy, `may_start` zostaje `false`, a ciepło czeka do końca przerwy. **Nie daje ciepła**
+  jest włączone przez całą przerwę, gdy pokój woła, i przez opóźnienie VT zaraz po niej.
+  **Wezwanie do grzania** i **Stan sterowania** mówią **Najkrótsza przerwa po grzaniu: kocioł
+  czeka**. Gdy ktoś woła, a wstrzymuje kilka rzeczy, pokazany jest pierwszy powód z: usterka kotła, przerwa,
+  limit otwartych zaworów, odcięcie zewnętrzne, własny powód VT. Strona mówi to w wierszu stanu,
+  w **Kocioł teraz**, na rysunku i na karcie **Otwarte zawory**. Dziennik nie opisuje przerw: może
+  ich być kilkadziesiąt dziennie, a analizy nie uczą się z ich luk.
 
 ### 4.4 Temperatura wody
 
@@ -1122,7 +1455,10 @@ nie grzeje, także zimnego pokoju. Gdy sterowanie nie trzyma kotła i nic innego
 „oddane, a w pomieszczeniu grozi mróz” mówi o pokoju poniżej 5 °C
 ([Bezpieczeństwo i oddanie sterowania](#6-bezpieczeństwo-i-oddanie-sterowania)). Powyżej progu
 odcięcia zewnętrznego wezwania przeciwmrozowe VT są wstrzymane tak samo
-([Odcięcie zewnętrzne](#odcięcie-zewnętrzne)).
+([Odcięcie zewnętrzne](#odcięcie-zewnętrzne)). To samo dotyczy **Start dopiero przy otwartych
+zaworach**, gdy jest włączone: pokój blisko zera, który nie może dość otworzyć zaworu, nie dostaje
+ciepła, a zawór, którego nie da się odczytać, blokuje grzanie także w mróz
+([Start dopiero przy otwartych zaworach](#start-dopiero-przy-otwartych-zaworach)).
 
 #### Odcięcie zewnętrzne
 
@@ -1155,7 +1491,8 @@ dni, gdy pokój woła tylko na chwilę.
   zimny pokój zostaje zimny. W OpenTherm wtyczka zapisuje to, co zapisuje „wyłączone” VT:
   centralne ogrzewanie wyłączone. Kocioł, któremu każe się tylko przestać grzać, nadal robi
   ciepłą wodę. Obieg prowadzony przez inną automatykę (na przykład zasobnik ciepłej wody) nadal
-  grzeje. Przy przekaźniku na zaciskach termostatu pokojowego przekaźnik się wyłącza; to, że nie
+  grzeje, ale przy włączonym limicie otwartych zaworów tylko ten z zaznaczonym **Ma własną drogę
+  dla wody**. Przy przekaźniku na zaciskach termostatu pokojowego przekaźnik się wyłącza; to, że nie
   rusza ciepłej wody, jest założeniem, bo taki przekaźnik przełącza samo ogrzewanie pomieszczeń.
   Sprawdź to na swoim kotle. Wstrzymania VT i jego opóźnienie włączenia kończą się od razu i
   żadne nie zaczyna się, gdy odcięcie wstrzymuje.
@@ -1174,9 +1511,11 @@ dni, gdy pokój woła tylko na chwilę.
   od wylotów powietrza (kuchnia, łazienka, suszarka, komin kotła) i nie w ogrzewanym ani ciepłym
   miejscu. Czujnik w słońcu pokazuje o kilka stopni za dużo i trzyma grzanie wyłączone w chłodny
   dzień ([literatura](../specification/literature.md)).
-- **Samouczenie VT (Auto-TPI).** Przy odcięciu kocioł centralny VT nadal jest włączony, więc
-  Auto-TPI liczy te cykle jako ogrzane i może uczyć się z cykli, które nie dały ciepła. W ciepłą
-  pogodę najlepiej wyłączyć jego uczenie.
+- **Samouczenie VT (Auto-TPI).** Przy VT starszym niż 14 kocioł centralny VT przy odcięciu nadal
+  jest włączony, więc Auto-TPI liczy te cykle jako ogrzane i może uczyć się z cykli, które nie
+  dały ciepła. W ciepłą pogodę najlepiej wyłączyć jego uczenie. Od VT 14 wtyczka mówi VT, że jego
+  kocioł nie daje ciepła, i Auto-TPI pomija te cykle. Nie jest tak, gdy jedyne miejsce w VT ma inna
+  wtyczka albo Zone Boiler Demand nie dostał czujnika ([Co jest mówione VT](#co-jest-mówione-vt)).
 - **Co pokazuje.** Atrybut `outdoor_cutoff` w **Stanie sterowania** ma jedną z wartości: `off`,
   `holding`, `below`, `no_live_reading` albo `invalid`. `holding` zostaje, gdy sterowanie nie
   prowadzi kotła; dopiero jego tekst w Home Assistancie mówi wtedy, że wstrzymałoby.
@@ -1195,6 +1534,8 @@ dni, gdy pokój woła tylko na chwilę.
 - **Monitor.** Jego analizy postojów, startów i przerw pomijają okresy, gdy odcięcie
   wstrzymywało. Pomiar strat ciepła budynku pomija całe doby, w których wstrzymywało, gdy VT
   wołał.
+- **Limit otwartych zaworów** pomija tak samo przerwy i starty, które sam wywołał, a pomiar strat
+  ciepła pomija dobę, w której wstrzymywał chciane ciepło łącznie przez ponad 6 godzin.
 - **Po aktualizacji** wpis ze sterowaniem dostaje jednorazowe powiadomienie w Naprawach:
   „Odcięcie zewnętrzne działa od 20 °C”, które zatwierdzasz. Mówi, jak zmienić próg albo
   wyłączyć opcję. Nowy wpis ma odcięcie włączone, bez powiadomienia.
@@ -1203,12 +1544,16 @@ dni, gdy pokój woła tylko na chwilę.
 
 Opóźnienie włączenia ustawia się w kotle centralnym VT (od 0 do 600 sekund). Jest dla wolnych
 zaworów (na przykład głowic termoelektrycznych w ogrzewaniu podłogowym), żeby otworzyły się
-przed startem kotła i jego pompy. Wtyczka nie ma własnego opóźnienia.
+przed startem kotła i jego pompy. Wtyczka nie ma własnego opóźnienia, poza limitem otwartych
+zaworów, który czeka [czas otwierania](#start-dopiero-przy-otwartych-zaworach) przekaźnika.
 
 - Gdy VT odlicza opóźnienie, a kocioł nie grzeje, wtyczka pokazuje „wyłączone” z powodem
-  `activation_delay` i to, kiedy opóźnienie się kończy. Kocioł startuje, gdy VT włączy pomocnika.
-- **Nie daje ciepła** zostaje wtedy wyłączony: opóźnienie jest częścią każdego startu
-  ([Nie daje ciepła](#nie-daje-ciepła)).
+  `activation_delay` i to, kiedy opóźnienie się kończy. Kocioł startuje, gdy VT włączy pomocnika. Przy
+  włączonym limicie otwartych zaworów może ruszyć później: pomocnik jest włączony, a wtyczka pokazuje
+  „wyłączone” z powodem `valves_opening`, aż minie czas otwierania przekaźnika.
+- **Nie daje ciepła** zostaje wtedy wyłączony: opóźnienie jest częścią każdego startu. Zaraz po
+  tym, gdy odcięcie zewnętrzne, limit otwartych zaworów albo najkrótsza przerwa wstrzymały ciepło,
+  zostaje włączony przez opóźnienie VT, aż ciepło przyjdzie ([Nie daje ciepła](#nie-daje-ciepła)).
 - **Jeśli palnik już się pali**, gdy VT zaczyna odliczać, wtyczka grzeje dalej, aż VT włączy
   pomocnika. Zawory są już otwarte, więc czekanie nic nie daje, a zatrzymanie kosztowałoby
   dodatkowy start palnika. Zdarza się to na końcu cykli VT: VT na chwilę wyłącza pomocnika, a gdy
@@ -1558,6 +1903,10 @@ Obieg to część instalacji zasilana w jeden sposób, wybrany jako jego **Typ o
   - Bez mieszacza — sama pompa nie schładza wody —: podłoga potrzebuje swojej najwyższej wody
     oraz własnej krzywej albo stałej temperatury, a ta najwyższa woda ogranicza wodę kotła dla
     całego domu. Błędne „Tak” może wpuścić w podłogę za gorącą wodę.
+  - Gdy **Start dopiero przy otwartych zaworach** jest włączone, a obieg prosi przez encję, jego
+    prośba czeka na otwarte zawory jak prośba pokoju. Przechodzi tylko z zaznaczonym **Ma własną
+    drogę dla wody** i z **Jego droga jest otwarta**, jeśli ją wskażesz ([Obieg z własną drogą
+    dla wody](#obieg-z-własną-drogą-dla-wody)).
 - **Zawór mieszający prowadzony przez wtyczkę** — obieg za zaworem mieszającym z siłownikiem,
   najczęściej podłogówka. Wtyczka wylicza własną wodę obiegu i prowadzi zawór
   ([niżej](#obieg-za-zaworem-mieszającym)).
@@ -2020,7 +2369,7 @@ Home Assistanta 2026.11 lub nowszego.
 Przy ustawionym sterowaniu czujnik binarny **Nie daje ciepła** (`binary_sensor.boiler_gives_no_heat`
 dla wpisu o nazwie „Boiler”) jest włączony, gdy pokój liczony przez VT woła o ciepło, a kocioł go
 nie daje. Pokój z zaworem regulowanym przez VT liczy się, gdy zawór jest otwarty, także gdy jego
-głowica mówi „bezczynna”, więc czujnik może być włączony z `vt_not_calling`. Jest wyłączony, gdy kocioł daje ciepło — na tyle, na ile wtyczka nim steruje. Gdy żaden
+głowica mówi „bezczynna”, ale nie, gdy udział, który VT mu daje, wynosi 0; więc czujnik może być włączony z `vt_not_calling`. Jest wyłączony, gdy kocioł daje ciepło — na tyle, na ile wtyczka nim steruje. Gdy żaden
 pokój nie woła, jest wyłączony: żadnemu pokojowi nie brakuje ciepła, a algorytm strefy może uczyć
 się z postoju. Jego atrybut `reason` mówi, dlaczego jest włączony:
 
@@ -2030,6 +2379,13 @@ się z postoju. Jego atrybut `reason` mówi, dlaczego jest włączony:
 - **Kocioł zgłasza usterkę** (`boiler_fault`);
 - **Odcięcie zewnętrzne wstrzymuje centralne ogrzewanie** (`outdoor_cutoff`) — VT woła, ale na
   zewnątrz jest cieplej niż próg ([Odcięcie zewnętrzne](#odcięcie-zewnętrzne));
+- **Najkrótsza przerwa po grzaniu: kocioł czeka** (`least_pause`) — pokój woła albo prosi, a
+  **Najkrótsza przerwa po grzaniu** wstrzymuje grzanie
+  ([Najkrótsza przerwa po grzaniu](#najkrótsza-przerwa-po-grzaniu));
+- **Za mało otwartych zaworów** (`valves_too_closed`) i **Nie da się odczytać zaworu: grzanie
+  zablokowane** (`valves_not_known`) — pokój woła albo prosi, a wtyczka wstrzymuje grzanie przez
+  **Start dopiero przy otwartych zaworach**
+  ([Start dopiero przy otwartych zaworach](#start-dopiero-przy-otwartych-zaworach));
 - **Wtyczka nie może ręczyć za ciepło** (`handed_back`) — oddała kocioł (alarm, utracone
   połączenie z kotłem), sterowanie jest zablokowane, kocioł ma inny sterownik albo decyzja VT nie
   jest znana;
@@ -2040,7 +2396,9 @@ się z postoju. Jego atrybut `reason` mówi, dlaczego jest włączony:
 
 Opóźnienie włączenia VT go nie włącza: opóźnienie jest częścią każdego startu, jak czas, w którym
 otwiera się głowica zaworu, a algorytm strefy uczy się go razem z resztą. **Wezwanie do grzania** nadal je
-podaje (`activation_delay`).
+podaje (`activation_delay`). Jeden wyjątek: zaraz po tym, gdy odcięcie zewnętrzne, limit
+otwartych zaworów albo najkrótsza przerwa wstrzymały ciepło, czujnik zostaje włączony przez opóźnienie VT, aż ciepło
+przyjdzie.
 
 Gdy sterowanie jest wyłączone, czujnik jest niedostępny: wtyczka wtedy nie steruje kotłem i nie
 może tego ocenić. Zostawia ostatnią wartość, gdy wtyczka czeka na dane (połączenie z kotłem na
@@ -2104,7 +2462,9 @@ wstrzymuje nauki żadnej strefy; użyj czujnika tak:
 
 - **Auto-TPI** (VT 10.6.5): VT sam pomija naukę Auto-TPI, gdy jego kocioł centralny jest
   wyłączony, w termostatach oznaczonych „używany przez kocioł centralny” — więc „VT nie wzywa” i
-  jego opóźnienie włączenia nie wymagają niczego. Dla ciepłej wody, usterki kotła i oddania kotła
+  jego opóźnienie włączenia nie wymagają niczego. Od VT 14 własne wstrzymania wtyczki (odcięcie
+  zewnętrzne, limit otwartych zaworów) docierają do Auto-TPI też, bo wtyczka mówi je VT
+  ([Co jest mówione VT](#co-jest-mówione-vt)). Dla ciepłej wody, usterki kotła i oddania kotła
   VT nie ma czystej pauzy: jego akcja `set_auto_tpi_mode` domyślnie kasuje to, czego Auto-TPI się
   nauczył, i przepisuje ustawienia termostatu, więc to nie jest pauza do automatyzacji.
 
@@ -2380,7 +2740,7 @@ Pulpity. Własną stronę wtyczki możesz zabrać z menu bocznego ustawieniem op
 | Zużycie | Gaz na stopniodzień i stopniodni, gaz na stopniodzień z ostatnich 12 tygodni i zmiana wobec wczoraj według przyczyn. Przy nieznanej wartości mówi, dlaczego. Opis w całości pod tabelą. |
 | Analizy | Trzy podzakładki: starty grzania palnika, dzień po dniu z ostatnich 4 tygodni i według godzin; sygnatura energetyczna; diagnostyka: restarty interfejsu, nieudane zapłony i zaniki płomienia kotła. Opis w całości pod tabelą. |
 | Dziennik | Co wtyczka zdecydowała i dlaczego w zakresie czasu wybranym na jego górze — ostatnie 24 h, chyba że wybierzesz inny, najwyżej ostatnie 14 dni (poniżej). Opis w całości pod tabelą. |
-| Stan i alarmy | Diagnoza kotła, moce kotła wobec tego, czego potrzebuje dom, karta odcięcia zewnętrznego, wszystkie alarmy, stan sygnałów, wartości budynku i minimalna temperatura zasilania na łagodne dni. Opis w całości pod tabelą. |
+| Stan i alarmy | Diagnoza kotła, moce kotła wobec tego, czego potrzebuje dom, karta odcięcia zewnętrznego, karta otwartych zaworów, wszystkie alarmy, stan sygnałów, wartości budynku i minimalna temperatura zasilania na łagodne dni. Opis w całości pod tabelą. |
 
 **Zużycie, w całości.**
 
@@ -2488,6 +2848,10 @@ Dziennik pokazuje:
 - wezwanie ciepła;
 - każdy początek i koniec wstrzymywania centralnego ogrzewania przez odcięcie zewnętrzne, z
   temperaturą zewnętrzną, progiem i powodem końca;
+- każdy początek i koniec wstrzymywania grzania przez limit otwartych zaworów — za mało otwartych
+  zaworów albo zawór, którego nie da się odczytać — z otwarciami razem, potrzebną sumą i, na
+  końcu, z tym, jak długo trwało. Wstrzymanie, którego przyczyna się zmienia, to jedno
+  wstrzymanie: jeden dodatkowy początek z nową przyczyną po 2 minutach i jeden koniec;
 - zapisaną nastawę wody (zmiany o 1 °C i więcej);
 - potrzebę obiegu;
 - wodę obiegu za zaworem mieszającym, dopóki prowadzi go sterowanie (pierwszą wartość, potem
@@ -2538,6 +2902,11 @@ diagnostyce.
 - Moce kotła wobec tego, czego potrzebuje dom.
 - Karta **Odcięcie zewnętrzne**, widoczna, gdy odcięcie jest włączone. Mówi, czy teraz wstrzymuje
   centralne ogrzewanie, z progiem, pasmem, temperaturą zewnętrzną, skąd pochodzi i od kiedy.
+- Karta **Otwarte zawory**, widoczna, gdy włączone jest **Start dopiero przy otwartych zaworach**.
+  Mówi, czy grzanie czeka, jest zablokowane przez zawór, którego nie da się odczytać, jest zamiast
+  tego wstrzymane przez odcięcie zewnętrzne albo najkrótszą przerwę, czy nie jest wstrzymane. Pokazuje otwarcia razem,
+  sumy startu i stopu, liczbę zaworów, których nie da się odczytać, i to, czy grzanie ruszyłoby
+  teraz, gdyby VT zawołał.
 - Wszystkie alarmy, najpierw aktywne, każdy otwiera swoją historię. Ten, którego nie da się ocenić,
   mówi dlaczego, a trend, ile ma odczytów i ile potrzeba. Ten, który tu nie ma zastosowania — dryf
   histerezy, gdy palenia kończą się z wezwaniem VT, albo zbyt gorąca woda w obiegu, gdy żaden
@@ -2593,6 +2962,14 @@ diagnostyce.
 - Gdy VT woła, a odcięcie zewnętrzne wstrzymuje centralne ogrzewanie, wiersz to mówi, z progiem
   i temperaturą zewnętrzną, jeśli wtyczka je zna ([Odcięcie
   zewnętrzne](#odcięcie-zewnętrzne)).
+- Gdy najkrótsza przerwa wstrzymuje grzanie, a VT albo pokój woła, wiersz brzmi **Grzanie czeka:
+  najkrótsza przerwa po grzaniu jeszcze trwa**.
+- Gdy limit otwartych zaworów wstrzymuje grzanie, a VT albo pokój woła, wiersz też to mówi. Brzmi
+  **Grzanie czeka: otwarcia razem 30 %, do startu potrzeba 50 %**, albo **Grzanie jest zablokowane:
+  nie da się odczytać zaworu** (z nazwami zaworów, gdzie nazywa je alarm), albo **Grzanie ruszy,
+  gdy zawór będzie otwarty**. Alarm **Grzanie zablokowane: nie da się odczytać zaworu** pokazuje te same
+  nazwy w widżecie alarmów VTherm Dashboard
+  ([Start dopiero przy otwartych zaworach](#start-dopiero-przy-otwartych-zaworach)).
 - Kafelki z zadaną temperaturą wody, zasilaniem, powrotem, temperaturą zewnętrzną, płomieniem
   i liczbą wołających pokoi, tak jak liczy je wtyczka: każdy pokój raz, nazwany tak, jak
   nazywa go wtyczka. Dwa termostaty, którymi steruje termostat nadrzędny, to jeden pokój pod
@@ -2638,6 +3015,11 @@ diagnostyce.
 - Rysunek zatrzymuje się, gdy płomień gaśnie, nawet jeśli pompa kotła jeszcze chodzi.
 - Gdy odcięcie zewnętrzne wstrzymuje centralne ogrzewanie, kocioł na rysunku mówi **VT woła ·
   wstrzymane, na zewnątrz ciepło**.
+- Gdy najkrótsza przerwa wstrzymuje grzanie, kocioł na rysunku mówi **grzanie czeka · najkrótsza
+  przerwa po grzaniu**.
+- Gdy limit otwartych zaworów wstrzymuje grzanie, kocioł na rysunku mówi **grzanie czeka · za mało
+  otwartych zaworów**, **grzanie zablokowane · nie da się odczytać zaworu** albo **grzanie ruszy,
+  gdy zawór się otworzy**.
 - Gdy kocioł grzeje ciepłą wodę, obiegi stoją i są szare, bo woda idzie do zasobnika: kocioł
   daje ciepłej wodzie pierwszeństwo, to nie usterka.
 - Gdy wybrano sygnał **Pompa pracuje**, woda jest rysowana tak, jak mówi sygnał, także po
@@ -2946,7 +3328,9 @@ nie zależą.
     **Wzywa kocioł do grzania** pokazuje się, gdy sterowanie przekazuje wezwanie dalej: to
     polecenie, a nie znak, że kocioł grzeje. Gdy pokoje wołają, ale kocioł nie jest wezwany, a
     palnik nie pali albo go nie widać, pierwszy wiersz grupy mówi, dlaczego kocioł stoi: kocioł
-    centralny VT nie woła, czeka na opóźnienie włączenia albo kocioł zgłasza usterkę. Przegląd mówi
+    centralny VT nie woła. Czeka na opóźnienie włączenia. Kocioł zgłasza usterkę. Odcięcie
+    zewnętrzne wstrzymuje grzanie. Najkrótsza przerwa jeszcze trwa. Za mało zaworów jest otwartych. Nie da się odczytać zaworu.
+    Zawór jeszcze się otwiera. Przegląd mówi
     to samo w szczegółach płomienia.
     - Gdy sterowanie działa, obok **Wody z krzywej teraz** stoi **Nastawa wysłana do kotła**:
       wartość, którą sterowanie wysłało ostatnio.
@@ -3002,7 +3386,7 @@ zapomina wartość budynku tak jak na stronie, po potwierdzeniu.
 **Na przeglądzie każdego termostatu VT** widżet **Ten pokój i kocioł** pokazuje:
 
 - czy pokój woła teraz o ciepło (dla pokoju z zaworem regulowanym przez VT liczy się otwarty zawór,
-  także gdy jego głowica mówi „bezczynna”);
+  także gdy jego głowica mówi „bezczynna”, ale nie przy udziale 0);
 - że kocioł centralny VT go liczy;
 - jego obieg;
 - czy najbardziej potrzebuje ciepła w swoim obiegu;
@@ -3153,7 +3537,16 @@ dostał zawór (°C albo %) i stan napędu. Podaje też, która z sześciu regu�
 przez położenie (`rule`, jak w Stanie sterowania), i czy zawór jest zamknięty dla bezpieczeństwa
 albo się nie zamyka.
 
-Narzędzie Boiler journal wymienia też początki i końce wstrzymywania przez odcięcie zewnętrzne oraz
+Narzędzie Boiler settings podaje najkrótszą przerwę (`least_pause`): czy jest włączona, czy
+wartość nadaje się do użycia, minuty, czy teraz wstrzymuje ciepło i kiedy się kończy.
+
+Narzędzie Boiler status podaje też limit otwartych zaworów (`valve_guard`): czy wtyczka teraz
+wstrzymuje ciepło pokoi, powód i to, czy grzanie ruszyłoby, gdyby VT zawołał. Podaje sumę otwarć,
+sumy startu i stopu oraz zawory, których nie da się odczytać. Pokoje i obiegi bez ciepła nazywa tylko
+tam, gdzie są udostępnione asystentowi. Narzędzie Boiler settings podaje też stan limitu i sumę.
+
+Narzędzie Boiler journal wymienia też początki i końce wstrzymywania przez limit, początki i końce
+wstrzymywania przez odcięcie zewnętrzne oraz
 każdy zapis ustawień z każdym zmienionym polem, przed i po, z temperaturą w jednostce Home
 Assistanta.
 
@@ -3960,7 +4353,7 @@ Alarmy monitora. Informują; wtyczka dalej grzeje.
 | Częste starty | alarm: więcej startów w ostatniej godzinie niż limit — 12 albo 60 ÷ (czas blokady taktowania kotła + 2 min), gdy podasz ten czas, nigdy powyżej 12; ostrzeżenie: ponad 6 na godzinę przez ostatnie 3 godziny. Nazywa wyzwalacz startów i prawdopodobną przyczynę ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)) | sprawdź cykl w VT (10–15 min dla gazu, co najmniej 20 dla oleju), progi i opóźnienie aktywacji VT, krzywą i limity — zgodnie z przyczyną |
 | Niestabilny zapłon | 3 lub więcej paleń na ogrzewanie gaśnie w ciągu minuty od zapłonu w jednym wezwaniu do grzania (w ciągu 15 minut, gdy wezwanie nie jest znane), bez poborów ciepłej wody. Dowody dla tej reguły są słabe. Gdy wskazano liczniki kotła nieudanych startów albo za słabego sygnału płomienia (zaawansowane, Sygnały kotła), reguła zamiast tego używa tych liczników. Daje wtedy alarm przy wzroście o 3 lub więcej na którymkolwiek w ciągu doby — albo o liczbę prób zapłonu kotła, gdy ją podasz. Przy tych licznikach ostrzega też przy wzroście w 2 lub więcej z ostatnich 7 dni | zleć sprawdzenie |
 | Dryf histerezy c.o. | pasmo wł./wył. kotła z czasem się przesuwa: o więcej niż 3 °C od ostatniego dnia do dni 4–8 wcześniej (usterka). Albo przesuwa się w ciągu tygodni — mediany dzienne z ostatniego tygodnia wobec tych z 3 tygodni kończących się 3 tygodnie wcześniej, o więcej niż 3 °C albo dwa razy zwykły rozrzut z dnia na dzień. To powolny dryf: widać już około 1 °C na tydzień. Jego atrybut mówi, które. Mierzy się go na przerwach, które palnik robi sam w trakcie wezwania ciepła; gdy palenia kończą się z wezwaniem VT — jak przy sterowaniu wtyczki — takich przerw prawie nie ma i pokazuje „nie dotyczy”, zamiast zostać nieznanym. Dopóki nie da się go ocenić, mówi, ile przerw ma, a ile potrzeba | zleć sprawdzenie |
-| Brak przepływu: zawory zamknięte, pompa pracuje | pompa pracuje, a droga dla wody w każdym pokoju jest zamknięta (otwarcie 5 % lub mniej) od 5 minut. Tam, gdzie pompa po zgaśnięciu palnika pracuje dłużej, ostrzeżenie może pojawiać się częściej. Zawór liczy się według własnego otwarcia, a pokój na przekaźniku jest zamknięty, gdy przekaźnik jest wyłączony. Gdy któregoś pokoju nie da się odczytać, ostrzeżenie kasuje inny, otwarty pokój albo zatrzymanie pompy; w przeciwnym razie trzyma ono ostatni stan przez godzinę, a potem jest nieznane. Pokój, którego głowica nie podaje otwarcia zaworu, wyłącza to ostrzeżenie dla całego domu | sprawdź zawory albo obejście (bypass); gdzie woda ma inną drogę, zaznacz **Bypass lub sprzęgło hydrauliczne** |
+| Brak przepływu: zawory zamknięte, pompa pracuje | pompa pracuje, a droga dla wody w każdym pokoju jest zamknięta (otwarcie 5 % lub mniej) od 5 minut, gdy palnik pali albo jego płomień nie jest znany. Gdy wiadomo, że płomień zgasł, trwa to 10 minut, więc zwykły wybieg pompy po zatrzymaniu nie ostrzega. Raz dane, ostrzeżenie zostaje do końca swojego odcinka. Zawór liczy się według własnego otwarcia, a pokój na przekaźniku jest zamknięty, gdy przekaźnik jest wyłączony. Gdy któregoś pokoju nie da się odczytać, ostrzeżenie kasuje inny, otwarty pokój albo zatrzymanie pompy; w przeciwnym razie trzyma ono ostatni stan przez godzinę, a potem jest nieznane. Pokój, którego głowica nie podaje otwarcia zaworu, wyłącza to ostrzeżenie dla całego domu | sprawdź zawory albo obejście (bypass); gdzie woda ma inną drogę, zaznacz **Bypass lub sprzęgło hydrauliczne** |
 | Za gorąca woda w obiegu | zasilanie powyżej temperatury alarmowej obiegu przez jego czas (obieg prosto z kotła: nie podczas grzania ciepłej wody). Alarm i jego tekst wymieniają obieg | sprawdź jego maksimum |
 | Długie palenie bez nagrzewania | palnik pracuje 3 h — razem z przerwami do 30 min, więc liczy się też kocioł, który ciągle gaśnie i startuje — a pomieszczenia się nie nagrzewają. Opis w całości pod tabelą. | woda za chłodna: podnieś krzywą; jeden pokój: ten pokój; za ciepła: obniż ją — krzywą, a w kotle wł./wył. jego własną nastawę wody |
 | Pokoje wciąż wołają | pokój woła 6 h, a kocioł ani razu nie ma postoju — te same pokoje przez cały ten czas poniżej nastaw o 0,5 °C lub więcej — więcej niż zwykłe wahanie regulatora pokoju — albo przy pełnym zapotrzebowaniu w VT. Pokoje wołające na zmianę się nie liczą. Kocioł ma postój, gdy nic nie prosi o ciepło dłużej niż jeden okres regulacji pokoi: najdłuższy z najdłuższego cyklu VT, 10 minut (jeden cykl przy 6 na godzinę, BRE 2017) i czasu blokady taktowania Twojego kotła, jeśli go podasz. Przerwa, gdy ciepło jest nadal wołane, to taktowanie kotła, a nie postój. Atrybuty wymieniają pokoje, a wpis w dzienniku pokazuje każdy pokój i od kiedy wołał, a także pokój, którego termometr milczy — ostatni pomiar w VT starszy niż opóźnienie bezpieczeństwa jego termostatu — i od jak dawna (**Dlaczego**) | woda dla nich za chłodna albo ich własne regulatory; zobacz przyczynę długiego palenia |
@@ -4041,6 +4434,7 @@ Alarmy sterowania mają nazwy „Sterowanie: …”.
 | Sterowanie: polecenia często giną | 3 utracone polecenia w ciągu 24 godzin (informacja) |
 | Brak temperatury zewnętrznej (3 warianty: woda idzie za ostatnim odczytem do podanej godziny, za średnią z ostatniej doby albo za wartością na mroźny dzień; zgłoszenie naprawy) | ani czujnik zewnętrzny, ani encja pogody nie podają temperatury od 15 minut, gdy sterowanie działa; sprawdź oba — zgłoszenie znika, gdy odczyt wróci |
 | Brak pewnej temperatury zewnętrznej (te same 3 warianty; zgłoszenie naprawy) | to samo, ale wtyczka pomija czujnik zewnętrzny jako zawieszony albo pokazujący zbyt ciepło i mówi, który to powód; średnia opiera się wtedy tylko na encji pogody. Sprawdź oba — zgłoszenie znika, gdy encja pogody znów czyta albo czujnikowi znów można ufać |
+| Grzanie zablokowane: nie da się odczytać zaworu | **Start dopiero przy otwartych zaworach** wstrzymuje grzanie, a pokój, który prosi o ciepło, ma zawór albo przekaźnik, którego otwarcia nie da się odczytać (utracony albo nigdy nie podawany), albo nie da się odczytać encji „droga jest otwarta” obiegu. Taki zawór liczy się jako zamknięty. Przychodzi po 2 minutach blokady, a po starcie po 10 minutach; razem z nim zgłoszenie naprawy i zdarzenie `vtherm_smart_boiler_valve_lock`. Gaśnie, gdy wszystko, co wymienia, da się odczytać przez 2 minuty albo blokada minęła na 10 ([4.3](#blokada-nie-da-się-odczytać-zaworu)) |
 | Sterowanie: brak oznak grzania kotła | grzanie włączone przez 30 minut bez płomienia i bez wzrostu temperatury |
 | Sterowanie: monitor stale zawodzi | monitor wtyczki zawodził przez 5 minut; kocioł oddany |
 | Sterowanie: woda zmieszana za gorąca | obieg za zaworem mieszającym prowadzonym przez wtyczkę: jego woda zmieszana przez minutę o 2 °C powyżej najwyższej temperatury wody obiegu. Sterowanie zamyka zawór, na ile może, aż woda wróci do niej lub niżej ([4.10](#obieg-za-zaworem-mieszającym)) |
@@ -4052,6 +4446,12 @@ Zgłoszenia w Naprawach dotyczące sterowania:
 
 | Zgłoszenie | Znaczenie i co zrobić |
 |---|---|
+| Grzanie zablokowane (2 warianty: nie da się odczytać zaworu albo przekaźnika, albo pokój nigdy nie podaje, jak otwarte są jego zawory) | limit otwartych zaworów wstrzymuje grzanie dla pokoju, który prosi, bo nie wiadomo, czy woda ma którędy płynąć. Wymienia pokoje, zawory, obiegi, sumę teraz i sumę potrzebną. Sprawdź baterię, łącze radiowe i samo urządzenie; ciepło wraca samo. Wyjściem jest **Wyłączyć limit otwartych zaworów?**, a to, z czego rezygnujesz, mówi jego strona; nie pomaga przy zaworach, które VT reguluje sam ([4.3](#blokada-nie-da-się-odczytać-zaworu)) |
+| Grzanie zablokowane, a w pokoju jest blisko zera (2 warianty, te same dwa) | to samo, przy pokoju blisko zera: działaj od razu, rury mogą zamarznąć. Otwórz zawór ręcznie, jeśli możesz |
+| Nie da się odczytać zaworu | zaworu albo przekaźnika nie da się odczytać od 10 minut, niezależnie od tego, czy jego pokój prosi o ciepło. Limit liczy go jako zamknięty, więc grzanie może ruszyć później, a gdy taki pokój woła sam, wcale. Gaśnie, gdy da się go odczytać |
+| Pokoje od godziny czekają na ciepło: za mało otwartych zaworów | od godziny limit wstrzymuje grzanie, a wymienione pokoje są o 1 K lub więcej poniżej wartości zadanej albo ich termometru nie można ufać. Najpierw zajmij się zaworem, którego nie da się odczytać; potem obniż sumę startu, daj pokojowi większe otwarcie w VT albo wyłącz opcję |
+| Ustawień najkrótszej przerwy nie da się użyć | zapisany przełącznik albo liczba minut nie nadaje się do użycia: przerwa jest wyłączona, a sterowanie działa jak dotąd. Ustaw **Najkrótszą przerwę po grzaniu** jeszcze raz w **Trybie sterowania**; zapis to czyści |
+| Limitu otwartych zaworów nie da się użyć | zapisany przełącznik, suma, czas albo czekanie nie nadaje się do użycia: limit jest wyłączony, a sterowanie działa jak dotąd. Ustaw **Start dopiero przy otwartych zaworach** jeszcze raz w **Trybie sterowania**; zapis to czyści |
 | Nie udało się jeszcze oddać kotła | encja nastawy, przełącznik grzania albo bramka nie przyjmuje oddania. Wtyczka ponawia co minutę; w tym czasie kocioł może trzymać ostatnią temperaturę wody. Sprawdź, czy urządzenie jest dostępne. Opis w całości pod tabelą. |
 | Po oddaniu kotłem steruje inny sterownik | automatyzacja, program urządzenia albo inna integracja trzyma to, co ustawiła wtyczka. Oddanie liczy się jako zrobione, a wtyczka już tam nie zapisuje. Tam, gdzie oddanie zatrzymuje grzanie, kocioł grzeje tylko pod tamtym sterownikiem |
 | Do kotła pisze inny sterownik: sterowanie się wycofało | znów zmienił wartość wtyczki po tym, jak wtyczka raz ją przywróciła. Zatrzymaj go, potem potwierdź **Przywróć sterowanie** w naprawie (albo wyłącz i włącz sterowanie). Jeśli nadal pisze, sterowanie znów się wycofa |
@@ -4367,6 +4767,7 @@ domyślnie wyłączone.
 | Woda z krzywej teraz | woda, jaką daje teraz krzywa wtyczki, przy temperaturze zewnętrznej, której używa krzywa, trzymana między najniższą a najwyższą wodą — także przy wyłączonym sterowaniu, więc możesz ją pokazać na jednym wykresie obok wody, na której kocioł pracuje dziś. Jej atrybuty podają nachylenie, przesunięcie, wygięcie, najniższą i najwyższą wodę (bez najniższej, gdy jej nie wpisano), użytą temperaturę zewnętrzną i jej źródło; rampy ani potrzeby obiegu nie ma w wartości. **Steruje kotłem** jest wyłączone, gdy sterowanie jest wyłączone: wartość jest wtedy tylko podglądem. W odróżnieniu od **Nastawy zasilania ze sterowania** nigdy nie jest tym, co dostał kocioł; nie przy przekaźniku |
 | Wezwanie do grzania | włączone, gdy wtyczka wzywa kocioł do grzania, wyłączone z powodem, gdy nie; przy zmianie wysyłane jest zdarzenie |
 | Odcięcie zewnętrzne | tylko przy włączonym sterowaniu i opcji: włączony, gdy sterowanie wstrzymuje centralne ogrzewanie, bo na zewnątrz jest cieplej niż próg. Atrybuty podają status, od kiedy, próg, pasmo, odczytaną temperaturę zewnętrzną i jej źródło ([Odcięcie zewnętrzne](#odcięcie-zewnętrzne)) |
+| Grzanie wstrzymane | tylko przy ustawionym sterowaniu i włączonym limicie otwartych zaworów, odcięciu zewnętrznym albo najkrótszej przerwie. Włączone, gdy wtyczka sama wstrzymuje ciepło, niezależnie od tego, czy VT woła: najkrótsza przerwa, za mało otwartych zaworów, zawór, którego nie da się odczytać, albo odcięcie zewnętrzne. Wyłączone, gdy niczego nie wstrzymuje; niedostępne, gdy nie wie. Atrybuty: `reason`, `may_start`, `start_above`, `stop_below`, `openings_sum` i `openings_not_known` ([4.3](#czujnik-grzanie-wstrzymane)) |
 | Nie daje ciepła | włączone, gdy pokój woła o ciepło, a kocioł go nie daje, z powodem, także w przerwach, które kocioł robi sam, przy ustawieniu **Licz przerwy, które kocioł robi sam**; niedostępne, gdy sterowanie jest wyłączone — dla algorytmów stref ([Nie daje ciepła](#nie-daje-ciepła)) |
 | Wołające o ciepło | pokoje wołające teraz, które to są i na jakich obiegach |
 | Sterowanie: … (czujniki binarne) | alarmy sterowania: zapis nieudany lub zignorowany, inny sterownik, oddanie nieudane, utrata łączności z kotłem, oddane, a w pomieszczeniu grozi mróz, i pozostałe. Alarmy zaworu mieszającego i obiegu mieszanego przez kocioł są tylko wtedy, gdy taki obieg jest ustawiony |
@@ -4718,6 +5119,13 @@ bezpieczeństwa podłogi, z ryzykiem każdego — w [4.10](#obieg-za-zaworem-mie
   mieszającym prowadzonym przez wtyczkę: sterowanie zostaje wyłączone, dopóki go nie zaznaczysz
   (EN 1264-4). Zaznacz go dopiero wtedy, gdy ogranicznik jest na miejscu.
 - **Obieg prosi o ciepło** — nieczytelna encja o nic nie prosi, a stan sterowania to mówi.
+- **Ma własną drogę dla wody** — dla obiegu prowadzonego przez inną automatykę, który prosi przez
+  encję: jego prośba omija **Start dopiero przy otwartych zaworach**. Zaznacz tylko tam, gdzie jego
+  zawór na pewno jest otwarty, gdy prosi, np. przy zasobniku. Bez tego zasobnik zostaje zimny, gdy
+  zawory pokoi są zamknięte ([Obieg z własną drogą dla wody](#obieg-z-własną-drogą-dla-wody)).
+- **Jego droga jest otwarta** — opcjonalnie, z zaznaczeniem: `binary_sensor`, `switch`,
+  `input_boolean` albo `valve`, który jest włączony albo otwarty, gdy woda może tam płynąć. Prośba
+  przechodzi tylko wtedy. Gdy nie da się go odczytać, prośba czeka, a alarm blokady to mówi.
 - **Usuń ten obieg** — niedostępne dla jedynego obiegu.
 
 ### 12.10 Urządzenie sterujące
@@ -4799,7 +5207,8 @@ Przekaźnik ([5.4](#54-przekaźnik-kocioł-włwył)):
   jeszcze zapisywana.
 - **Odcięcie zewnętrzne** — domyślnie włączone. Powyżej progu centralne ogrzewanie zostaje
   wyłączone, nawet gdy VT woła, także przeciw mrozowi. Ciepła woda nadal grzeje, obieg
-  sterowany inną automatyką też. Potrzebny jest czujnik zewnętrzny albo encja pogody w
+  sterowany inną automatyką też (przy włączonym limicie otwartych zaworów tylko ten z zaznaczonym
+  **Ma własną drogę dla wody**). Potrzebny jest czujnik zewnętrzny albo encja pogody w
   **Ogrzewaniu**; bez bieżącego odczytu odcięcie nie wstrzymuje. Ryzyko: chłodny dzień powyżej
   progu zostaje bez ogrzewania, a czujnik w słońcu trzyma grzanie wyłączone
   ([Odcięcie zewnętrzne](#odcięcie-zewnętrzne)). Dwa poniższe pola są widoczne tylko przy
@@ -4808,8 +5217,24 @@ Przekaźnik ([5.4](#54-przekaźnik-kocioł-włwył)):
   temperatury pokoi albo wyżej.
 - **Pasmo odcięcia** — domyślnie 1 K, od 0,5 do 3 K. Grzanie wraca, gdy na zewnątrz jest o tyle
   chłodniej niż próg; formularz odrzuca punkt powrotu poniżej 9 °C. Gdy odcięcie wstrzymuje
-  grzanie, samouczenie VT może uczyć się z cykli bez ciepła: w ciepłe dni lepiej wyłącz to
-  uczenie.
+  grzanie, VT przed wersją 14 może uczyć się z cykli bez ciepła: w ciepłe dni lepiej wyłącz jego
+  samouczenie. Od VT 14 wtyczka mówi to VT i nie uczy się on z nich, poza przypadkami z
+  [Co jest mówione VT](#co-jest-mówione-vt).
+- **Start dopiero przy otwartych zaworach** — domyślnie wyłączone i oferowane tylko z VT 14 lub
+  nowszym. Kocioł startuje dopiero, gdy zawory pokoi są razem dość otwarte; potem pracuje, dopóki
+  nie zostaną poniżej niższej sumy przez czas czekania. Zawór, którego nie da się odczytać, liczy
+  się jako zamknięty i blokuje grzanie bez limitu czasu, także w mróz. Ryzyko: pokój, który woła
+  sam i za mało się otwiera, nie dostaje ciepła; zbyt niska suma chroni niewiele. Cztery pola
+  niżej pokazują się tylko, gdy opcja jest zaznaczona
+  ([Start dopiero przy otwartych zaworach](#start-dopiero-przy-otwartych-zaworach)).
+- **Start od sumy**, **Stop poniżej sumy**, **Czas otwierania siłownika przekaźnika** i
+  **Czekanie przed zatrzymaniem** — ich wartości domyślne, zakresy i ryzyka są w tabeli w 4.3. Czas
+  otwierania pokazuje się, gdy pokój ma przekaźnik. Gdy opóźnienie włączenia kotła w VT, najwyżej
+  5 minut z niego, jest dłuższe, liczy się ono.
+- **Najkrótsza przerwa po grzaniu** — domyślnie wyłączona, poziom zaawansowany, oferowana z VT 14
+  lub nowszym. Po zatrzymaniu grzania nic nie rusza, dopóki przerwa się nie skończy, także
+  zasobnik i wezwania w mróz. Ryzyko: pokoje dłużej czekają na ciepło. Z nią **Długość przerwy** —
+  od 3 do 10 minut, 5 po włączeniu ([Najkrótsza przerwa po grzaniu](#najkrótsza-przerwa-po-grzaniu)).
 
 ### 12.12 Temperatura wody z kotła
 
@@ -5332,6 +5757,10 @@ automatyzacją na prośbę, której akcją jest `script.turn_on` z Twoim skrypte
 - **„Sygnały” są wyłączone.** Płomień albo zasilanie jest nieświeże lub nieznane: sprawdź
   integrację kotła albo limit wieku sygnału ([Świeżość danych](#68-świeżość-danych)).
 - **Włączony alarm.** [Tabela alarmów](#7-alarmy-i-zgłoszenia-w-naprawach) mówi, co każdy znaczy i co zrobić.
+- **Pokój woła, a kocioł nie startuje.** Gdy włączone jest **Start dopiero przy otwartych
+  zaworach** albo **Najkrótsza przerwa po grzaniu**, spójrz na **Grzanie wstrzymane** i jego
+  atrybuty. `reason`, `openings_sum` i `start_above` mówią, czy przerwa jeszcze trwa, czy zawory są
+  dość otwarte, czy któregoś nie da się odczytać ([4.3](#czujnik-grzanie-wstrzymane)).
 - **Wszystkie pokoje grzeją tym samym niskim udziałem, a dom stygnie.** VT mógł przełączyć je w
   tryb bezpieczny: przez czas swojego opóźnienia bezpieczeństwa nie dostał nowej wartości z
   czujnika zewnętrznego albo z termometru pokojowego. Alarm „VT nie dostaje nic nowego z czujnika

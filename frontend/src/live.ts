@@ -11,6 +11,7 @@ import { isMixing, mixingFor, mixingNow, mixingValues } from "./mixing";
 import { attributeCelsius, entityCelsius, weatherCelsius } from "./units";
 import type { HassEntity, Installation } from "./types";
 import { secondAlone, secondAloneText } from "./second-circuit";
+import { namesShort } from "./valves";
 import { waterSource, waterSourceNames, waterSourceText } from "./water-source";
 
 export type Translate = (key: string, values?: Record<string, string>) => string;
@@ -38,7 +39,10 @@ export interface StatusView {
   heat: HeatState;
   /** W33: "VT calls — heating held off above {threshold} (outdoors {value})", where VT calls and
    * the outdoor cut-off holds heating off and the burner is not lit; absent otherwise. It takes
-   * the place of the burner's words (`heatWords`): nothing waits for the burner here. */
+   * the place of the burner's words (`heatWords`): nothing waits for the burner here. W61: the
+   * same place tells that the plugin's limit of open valves holds heating ("Heating waits:
+   * openings together 30 %, 50 % needed to start", "Heating is locked: a valve cannot be read",
+   * "Heating starts once the valve is open"). */
   held?: string;
   /** W45: why the boiler stands while rooms call — "Rooms call, VT's central boiler does not", "VT's
    * central boiler waits its activation delay" or "The boiler reports a fault", in the plugin's own
@@ -142,12 +146,12 @@ function codesDetail(
 
 /** Why control is as it is: while control may not run ("not allowed"), what blocks it — each
  * blocker named, so the page says what to fix (I28, the owner's decision of 2026-12-10); else
- * its reasons. `held` (W33): the outdoor cut-off is told in its own sentence, so its reason is
- * not told twice. */
+ * its reasons. `held` (W33, W61): the outdoor cut-off or the limit of open valves is told in its
+ * own sentence, so its reason is not told twice. */
 function reasonsDetail(
   inputs: LiveInputs,
   control: HassEntity,
-  held: string | null,
+  held: { text: string; skip: string } | null,
   stands: { text: string; skip: string } | null,
 ): string {
   if (control.state === "not_allowed") {
@@ -155,10 +159,10 @@ function reasonsDetail(
     if (blockers) return blockers;
   }
   // W45: the sentence of why the boiler stands leads, and the control reason that says the same is
-  // not told twice (the others stay).
-  const skip = held == null ? stands?.skip : "outdoor_cutoff";
+  // not told twice (the others stay). W61: the limit of open valves likewise, by its own reason.
+  const skip = held == null ? stands?.skip : held.skip;
   const reasons = codesDetail(control, "reasons", inputs.reasonText, skip);
-  const lead = held ?? stands?.text ?? null;
+  const lead = held?.text ?? stands?.text ?? null;
   return lead == null ? reasons : [lead, reasons].filter(Boolean).join(" · ");
 }
 
@@ -182,15 +186,52 @@ function standsWords(inputs: LiveInputs, now: BoilerNow): { text: string; skip: 
  * "VT calls — heating held off above {threshold} (outdoors {value})", in Home Assistant's unit;
  * only the figures the states give, so a past moment, which keeps neither, says "held off by the
  * outdoor cut-off" and no more. */
-function heldWords(inputs: LiveInputs, now: BoilerNow): string | null {
+function heldWords(inputs: LiveInputs, now: BoilerNow): { text: string; skip: string } | null {
   const { cutoff } = now;
-  if (!cutoff) return null;
+  if (!cutoff) return valvesWords(inputs, now);
   const { t, language } = inputs;
-  if (cutoff.threshold == null) return t("status.held_plain");
+  const skip = "outdoor_cutoff";
+  if (cutoff.threshold == null) return { text: t("status.held_plain"), skip };
   const threshold = formatTemperature(cutoff.threshold, language);
-  return cutoff.outdoor == null
-    ? t("status.held_threshold", { threshold })
-    : t("status.held", { threshold, value: formatTemperature(cutoff.outdoor, language) });
+  return {
+    text:
+      cutoff.outdoor == null
+        ? t("status.held_threshold", { threshold })
+        : t("status.held", { threshold, value: formatTemperature(cutoff.outdoor, language) }),
+    skip,
+  };
+}
+
+/** W61: the plugin's own limit of open valves holds heating off while VT or a room calls — one
+ * sentence, with the figures the states give: the openings together and the sum needed to start;
+ * for the lock, the names of the valves that cannot be read, where the alarm names them; a relay
+ * still opening, that heating starts once it is open; W4: the least pause after heating, that
+ * heating waits for its end. A figure the states do not give is left out, a past moment keeps
+ * none: the plain sentence. Never "VT does not call". */
+function valvesWords(inputs: LiveInputs, now: BoilerNow): { text: string; skip: string } | null {
+  const { valves } = now;
+  if (!valves) return null;
+  const { t, language } = inputs;
+  const skip = valves.reason;
+  if (valves.reason === "valves_opening") return { text: t("status.valves_opening"), skip };
+  // W4: the least pause after heating, told in the same place; it has no figures of the valves.
+  if (valves.reason === "least_pause") return { text: t("status.least_pause"), skip };
+  if (valves.reason === "valves_not_known") {
+    const names = namesShort(t, valves.valves);
+    // No valve cannot be read (a head that never tells its opening, a circuit whose way is not
+    // known): not "a valve cannot be read".
+    const plain = valves.notKnown === 0 ? "status.valves_locked_unread" : "status.valves_locked";
+    return { text: names ? t("status.valves_locked_named", { valves: names }) : t(plain), skip };
+  }
+  if (valves.start == null) return { text: t("status.valves_held_plain"), skip };
+  const start = formatNumber(valves.start, language, 0);
+  return {
+    text:
+      valves.sum == null
+        ? t("status.valves_held_start", { start })
+        : t("status.valves_held", { sum: formatNumber(valves.sum, language, 0), start }),
+    skip,
+  };
 }
 
 /** The status line's words for the burner and the call: the cut-off's sentence where it applies,
@@ -231,7 +272,7 @@ function statusView(inputs: LiveInputs): StatusView {
       title: controlStateText(control.state, inputs.stateText(control), t),
       detail: reasonsDetail(inputs, control, held, stands),
       heat,
-      ...(held == null ? {} : { held }),
+      ...(held == null ? {} : { held: held.text }),
       ...(stands == null ? {} : { stands: stands.text }),
       ...(water.length ? { water: water.join(" ") } : {}),
       code: control.state,

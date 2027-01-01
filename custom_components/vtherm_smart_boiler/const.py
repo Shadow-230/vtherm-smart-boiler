@@ -11,6 +11,9 @@ BOILER_CALL_EVENT = f"{DOMAIN}_boiler_call"
 # Fired at every end of a hot-water request, once: the charge started, no charge at the limit,
 # not known, or cut short by a stop — also one a start finds left on after a crash (I25.1).
 HOT_WATER_REQUEST_ENDED_EVENT = f"{DOMAIN}_hot_water_request_ended"
+# Fired once at the start and once at the end of the lock's alarm: the limit of open valves keeps
+# heating off because a valve cannot be read (W61, R11).
+VALVE_LOCK_EVENT = f"{DOMAIN}_valve_lock"
 VT_DOMAIN = "versatile_thermostat"
 # The integrations the gateway paths write through: Home Assistant's OpenTherm Gateway, and MQTT
 # for the OTGW firmware's commands.
@@ -47,6 +50,14 @@ UNREADABLE_ISSUE = "control_state_unreadable"
 # controller (naming the target and the value seen), an ignored write set to hand back, heating
 # off ignored from the start — its text naming the cause. Fixable: its button restores control.
 LATCHED_ISSUE = "control_latched"
+# W61 (R11), what the limit of open valves has to tell, ``<this>_<entry>``, live state: heating
+# locked as a valve cannot be read — fixable, its button switches the limit off —, with a text of
+# its own while a room is near freezing; a valve or relay not readable for ten minutes; and rooms
+# held for an hour.
+VALVES_NOT_KNOWN_ISSUE = "valves_not_known"
+VALVES_NOT_KNOWN_FROST = "valves_not_known_frost"
+VALVE_OPENING_LOST_ISSUE = "valve_opening_lost"
+ROOMS_HELD_LONG_ISSUE = "rooms_held_long"
 # W18 (W18-D2 b): the control store says a modulation cap 0.2.3-beta.1 set may still be in force,
 # which this version no longer removes — a persistent warning, ``<this>_<entry>``, raised once at
 # the start that reads it. Its text by the route that may hold the cap: the gateway's (this key),

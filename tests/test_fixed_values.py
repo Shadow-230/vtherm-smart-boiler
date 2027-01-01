@@ -42,6 +42,7 @@ from custom_components.vtherm_smart_boiler.core import (
     season,
     signal_check,
     stops,
+    valve_guard,
     zone_watch,
 )
 from custom_components.vtherm_smart_boiler.core import heat_now_return as old_heat_now
@@ -308,6 +309,23 @@ ROWS: list[tuple[str, Any, Any]] = [
     # Row "Heating the plugin applied goes on while VT waits its activation delay ...": 600 s, VT's
     # own range. ``controller.VT_DELAY_MAX_S`` is this very constant (imported), pinned above too.
     ("off-hold: VT's activation delay at most 600 s", off_hold.VT_DELAY_MAX_S, 600.0),
+    # W61, the guard of open valves (the plan's "The settings"): X, the sum a start needs, from 20
+    # to 100 (above 100 a room alone could never start the boiler), Y, the sum heating stops below,
+    # from 5 and at least 10 under X, both in steps of 5; T, a relay actuator's opening time, 0 to
+    # 10 minutes; W, the wait before the stop, 1 to 15 minutes, 10 where a room has a relay.
+    ("valve guard: X at least 20", valve_guard.START_MIN_PCT, 20.0),
+    ("valve guard: X at most 100", valve_guard.START_MAX_PCT, 100.0),
+    ("valve guard: Y at least 5", valve_guard.STOP_MIN_PCT, 5.0),
+    ("valve guard: Y at least 10 below X", valve_guard.GAP_PCT, 10.0),
+    ("valve guard: the form's step 5", valve_guard.STEP_PCT, 5.0),
+    ("valve guard: T from 0 min", valve_guard.OPENING_MIN_MIN, 0),
+    ("valve guard: T to 10 min", valve_guard.OPENING_MAX_MIN, 10),
+    ("valve guard: W from 1 min", valve_guard.WAIT_MIN_MIN, 1),
+    ("valve guard: W to 15 min", valve_guard.WAIT_MAX_MIN, 15),
+    ("valve guard: W 10 min where a room has a relay", valve_guard.WAIT_DEFAULT_RELAY_MIN, 10),
+    ("valve guard: of VT's delay at most 300 s counts", valve_guard.VT_OPENING_MAX_S, 300.0),
+    ("valve guard: a valve at 5 % or less is shut", valve_guard.SHUT_PCT, 5.0),
+    ("valve guard: every reading within 600 s", valve_guard.READ_ALL_S, 600.0),
 ]
 
 

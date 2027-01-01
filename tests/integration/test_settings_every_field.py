@@ -17,6 +17,7 @@ from homeassistant.core import HomeAssistant
 
 from custom_components.vtherm_smart_boiler.settings_ws import WARNINGS
 
+from .harness import FakeZones
 from .test_config_flow import (
     RELAY,
     RELAY_ANSWERS,
@@ -82,6 +83,18 @@ ROOM_TWICE = {
         ("circuit_2", "climate.fake_living"),
     )
 }
+# The same by a room's own valve: one of a room the circuit has whole, or another circuit has.
+VALVE_TWICE = {
+    (item, "devices", f"number.fake_{room}_valve_0", code)
+    for item, room, code in (
+        ("add_circuit", "bedroom", "zone_in_another_circuit"),
+        ("add_circuit", "living", "zone_in_another_circuit"),
+        ("circuit_1", "bedroom", "zone_in_another_circuit"),
+        ("circuit_2", "living", "zone_in_another_circuit"),
+        ("circuit_1", "living", "zone_whole_and_devices"),
+        ("circuit_2", "bedroom", "zone_whole_and_devices"),
+    )
+}
 REFUSED: dict[str, set[tuple[str, str, Any, str]]] = {
     "one circuit": CONTRADICTED,
     "a floor sharing it": CONTRADICTED
@@ -89,15 +102,17 @@ REFUSED: dict[str, set[tuple[str, str, Any, str]]] = {
         ("circuit_1", "convectors", "climate.fake_living", "emitter_twice"),
         ("faults", "circuit_1_alarm", 20.0, "max_flow_alarm_not_above_max"),
     },
-    "two circuits": CONTRADICTED | ROOM_TWICE | SECOND_UNSET,
+    "two circuits": CONTRADICTED | ROOM_TWICE | VALVE_TWICE | SECOND_UNSET,
     "a mixing valve": CONTRADICTED
     | ROOM_TWICE
+    | VALVE_TWICE
     | {
         ("circuit_2", "mixing_drive", "position", "mixing_entity_needed"),
         ("faults", "circuit_2_alarm", 20.0, "max_flow_alarm_not_above_max"),
     },
     "a need on a floor": CONTRADICTED
     | ROOM_TWICE
+    | VALVE_TWICE
     | SECOND_UNSET
     | {("circuit_2", "convectors", "climate.fake_bedroom", "emitter_twice")},
     "a relay": VALVE_UNSET,
@@ -213,8 +228,17 @@ async def page_saves(
 
 @pytest.mark.parametrize("house", sorted(REFUSED))
 async def test_every_field_changed_on_the_page_is_saved(
-    hass: HomeAssistant, hass_ws_client: Any, entities: dict[str, str], house: str
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    entities: dict[str, str],
+    zones: FakeZones,
+    house: str,
 ) -> None:
+    # W61: the guard's switch is refused where no room can tell its opening, so the rooms tell
+    # theirs: the sweep then switches the guard on and off like any other setting, the fields
+    # it reveals answered as a user does.
+    zones.give_valves("living", 100)
+    zones.give_valves("bedroom", 100)
     loaded_gateway(hass, GATEWAY)
     _devices(hass)  # the mixing valve's
     hass.states.async_set(RELAY, "off")

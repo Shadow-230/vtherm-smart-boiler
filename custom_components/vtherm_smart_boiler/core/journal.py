@@ -55,6 +55,21 @@ W34: a reset of a measured building value (``BUILDING_RESET``) and its undo
 (``BUILDING_RESTORED``) are entries of their own: the value (``subject``), what it was
 (``value``, none where it had none) and who pressed — ``user``, the Home Assistant user's ID,
 never a name (none: an automation). Entries kept before W34 have no user: they read as they were.
+
+W61: the limit of open valves keeping wanted heat back — ``VALVES_HELD`` once the hold has stood
+for ``VALVES_TOLD_S`` (the lock alarm's own wait), dated when it began, with its cause
+(``ValvesCause``), the sum of the openings (``value``, percent) and the sum a start needs
+(``threshold``, percent); ``VALVES_HELD_END`` at once when it ends, with how long it held
+(``duration``, from the first start) and the cause last told and the figures as last seen — only
+where its start was told. A hold that changes its cause stays one hold: once the new cause has
+stood for ``VALVES_TOLD_S`` one more ``VALVES_HELD`` is told, dated when the cause changed, with
+the new cause and figures and no end; a cause that comes back before that tells nothing. At most
+``VALVES_PAIRS_PER_DAY`` of these entries a day are told: a house that swings must not push
+everything else out of the journal (provisional, K4); at the limit a change of cause is not told
+and the end still is. A relay still opening is no hold. Entries kept before W61 read as they
+were, and so do those kept before this rule, where a change of cause was an end and a start.
+The least pause after heating (W4) is never told — there may be dozens a day —, and a hold of the
+limit that goes on after one is told from there.
 """
 
 from __future__ import annotations
@@ -67,6 +82,7 @@ from typing import Any, TypeGuard
 
 from .hot_water_request import Last, duration_to_charge
 from .outdoor_cutoff import CutoffState
+from .valve_watch import LOCK_TOLD_S
 from .why import Why, why_from_stored, why_to_stored
 
 JOURNAL_DAYS = 14
@@ -77,6 +93,10 @@ MIXING_STEP_K = 1.0  # I28.5: a mixed circuit's target, journaled on a change th
 CIRCUIT_NEED = "limit_circuit_need"  # ``core.controller.Reason.LIMIT_CIRCUIT_NEED``
 DELAY_HELD = "activation_delay_held"  # ``core.controller.Reason.ACTIVATION_DELAY_HELD`` (I23)
 DAY = 86400.0
+# W61: the limit of open valves is told once it has held this long, as the lock's alarm is, and
+# at most this many holds a day (provisional, K4).
+VALVES_TOLD_S = LOCK_TOLD_S
+VALVES_PAIRS_PER_DAY = 24
 # I20.5: an alarm's start after the plugin's start, on when the last run stopped (``Entry.cause``).
 STILL_ON = "still_on"
 
@@ -142,6 +162,21 @@ class Kind(StrEnum):
     # reset undone — ``subject`` the parameter. ``user``: who pressed (``Entry.user``).
     BUILDING_RESET = "building_reset"
     BUILDING_RESTORED = "building_restored"
+    # W61: the limit of open valves keeps wanted heat back, and stops — ``cause`` why
+    # (``ValvesCause``), ``value`` the sum of the openings and ``threshold`` the sum a start
+    # needs, percent; an end's ``duration`` the seconds it held, from the first start, and its
+    # ``cause`` the one last told. A start is dated when it began; a change of cause in a hold is
+    # one more ``VALVES_HELD`` with the new cause, dated when the cause changed, and no end.
+    VALVES_HELD = "valves_held"
+    VALVES_HELD_END = "valves_held_end"
+
+
+class ValvesCause(StrEnum):
+    """W61: why the limit of open valves holds: too few valves open, or a valve that matters
+    cannot be read (``core.controller.HeldReason``'s two valve reasons)."""
+
+    TOO_CLOSED = "too_closed"
+    NOT_KNOWN = "not_known"
 
 
 class Cause(StrEnum):
@@ -222,6 +257,16 @@ class Entry:
 
 
 @dataclass(frozen=True, slots=True)
+class ValvesHeld:
+    """W61: the limit of open valves keeps back heat that is wanted — its ``cause``, the sum of
+    the openings now and the sum a start needs, percent (``None``: not known)."""
+
+    cause: ValvesCause
+    sum_pct: float | None = None
+    limit_pct: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class Observed:
     """One look at control and the alarms."""
 
@@ -244,6 +289,34 @@ class Observed:
     # W33: the outdoor cut-off as control followed it (``ControlDecision.cutoff``); ``None``: not
     # told at this look — it stays as it was.
     cutoff: CutoffState | None = None
+    # W61: the limit of open valves keeping wanted heat back (``None``: none) where it is known at
+    # this look (``valves_known``). Not known — before control's first step, while it waits for
+    # data — the journal keeps what it had. Control not holding the boiler is known: no hold.
+    valves: ValvesHeld | None = None
+    valves_known: bool = True
+
+
+@dataclass(frozen=True, slots=True)
+class ValvesTold:
+    """W61: a hold told — its first start's moment, the cause last told, and the figures last
+    seen."""
+
+    at: float
+    cause: ValvesCause
+    sum_pct: float | None = None
+    limit_pct: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ValvesWatch:
+    """W61: the hold as followed — since when it has stood unbroken, the start told (if any), and
+    whether a start or a change of cause was left untold for the day's limit, which it stays until
+    the hold ends; ``changed``: since when a cause other than the one told has stood, and which."""
+
+    since: float | None = None
+    told: ValvesTold | None = None
+    muted: bool = False
+    changed: tuple[float, ValvesCause] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -257,6 +330,9 @@ class JournalState:
     stopped: bool = False  # I20.5: the stop journaled; nothing more follows
     # I28.5: each mixed circuit's target last journaled, while control drives it.
     mixing: Mapping[str, float] = field(default_factory=dict)
+    # W61: the limit of open valves' hold, and when the holds told in the last day began.
+    valves: ValvesWatch = field(default_factory=ValvesWatch)
+    valve_starts: tuple[float, ...] = ()
 
 
 def follow(state: JournalState, now: Observed, at: float) -> tuple[JournalState, tuple[Entry, ...]]:
@@ -276,12 +352,16 @@ def follow(state: JournalState, now: Observed, at: float) -> tuple[JournalState,
         mixing_targets=now.mixing_targets,
         mixing_closed=now.mixing_closed,
         cutoff=was_cutoff if now.cutoff is None else now.cutoff,
+        valves=now.valves,
+        valves_known=now.valves_known,
     )
     if previous is None:
         entries, water = _start(now, at)
     else:
         entries, water = _control(state, previous, now, at)
     entries.extend(_cutoff(was_cutoff, now.cutoff, at))
+    watch, starts, valves = _valves(state, now, at)
+    entries.extend(valves)
     mixing = _mixing(state, previous, now, at, entries)
     since = dict(state.since)
     before = {} if previous is None else previous.alarms
@@ -326,7 +406,10 @@ def follow(state: JournalState, now: Observed, at: float) -> tuple[JournalState,
             entries.append(_end(key, at, Ended.CLEARED, since.pop(key, None), before_found))
     # Judged now, on or off: no longer waiting to be told whether it is still on.
     was_on = {k: v for k, v in state.was_on.items() if k in now.alarms and now.alarms[k] is None}
-    return JournalState(seen, water, since, was_on, mixing=mixing), tuple(entries)
+    state = JournalState(
+        seen, water, since, was_on, mixing=mixing, valves=watch, valve_starts=starts
+    )
+    return state, tuple(entries)
 
 
 def _cutoff(before: CutoffState | None, now: CutoffState | None, at: float) -> list[Entry]:
@@ -352,6 +435,86 @@ def _cutoff(before: CutoffState | None, now: CutoffState | None, at: float) -> l
             threshold=threshold,
         )
     ]
+
+
+def _valves(
+    state: JournalState, now: Observed, at: float
+) -> tuple[ValvesWatch, tuple[float, ...], list[Entry]]:
+    """W61: the limit of open valves keeping wanted heat back. A hold is told once it has stood
+    for ``VALVES_TOLD_S``, dated when it was first seen; its end at once, with how long it held
+    (from the first start) and the cause last told, where its start was told. A told hold whose
+    cause changes stays one hold: once the new cause has stood for ``VALVES_TOLD_S`` one more
+    ``VALVES_HELD`` is told, dated when the cause changed, with no end; a cause that comes back
+    before that tells nothing. Past ``VALVES_PAIRS_PER_DAY`` starts in a day a hold is left
+    untold, and a change of cause likewise — the end is told all the same. A look
+    that does not tell it (``valves_known`` false) leaves all as it was. Returns the watch, the
+    moments the last day's starts began, and the entries."""
+    watch = state.valves
+    starts = tuple(t for t in state.valve_starts if at - DAY < t <= at)
+    if not now.valves_known:
+        return watch, starts, []
+    held = now.valves
+    if held is None:
+        end = [] if watch.told is None else [_valves_end(watch.told, at)]
+        return ValvesWatch(), starts, end
+    # A moment later than now — the wall clock set back — counts from now.
+    since = at if watch.since is None else min(watch.since, at)
+    told, muted, changed, entries = watch.told, watch.muted, watch.changed, []
+    began = None  # when the hold, or its new cause, began, once it is due to be told
+    if told is None:
+        changed = None
+        if not muted and at - since >= VALVES_TOLD_S:
+            began = since
+    else:
+        told = replace(told, sum_pct=held.sum_pct, limit_pct=held.limit_pct)
+        if held.cause is told.cause:
+            changed = None  # the cause came back before the change was told: nothing
+        elif not muted:
+            if changed is None or changed[1] is not held.cause:
+                changed = (at, held.cause)
+            if at - min(changed[0], at) >= VALVES_TOLD_S:
+                began = min(changed[0], at)
+                changed = None
+    if began is not None:
+        if len(starts) < VALVES_PAIRS_PER_DAY:
+            told = ValvesTold(
+                began if told is None else told.at, held.cause, held.sum_pct, held.limit_pct
+            )
+            starts += (began,)
+            entries.append(
+                Entry(
+                    began,
+                    Kind.VALVES_HELD,
+                    value=held.sum_pct,
+                    threshold=held.limit_pct,
+                    cause=held.cause,
+                )
+            )
+        else:
+            muted = True
+    return ValvesWatch(since, told, muted, changed), starts, entries
+
+
+def _valves_end(told: ValvesTold, at: float) -> Entry:
+    """W61: the hold ended at ``at``: its cause and the figures last seen, and how long it held."""
+    return Entry(
+        at,
+        Kind.VALVES_HELD_END,
+        value=told.sum_pct,
+        threshold=told.limit_pct,
+        cause=told.cause,
+        duration=max(0.0, at - told.at),
+    )
+
+
+def valve_starts(entries: Iterable[Entry], now: float) -> tuple[float, ...]:
+    """W61: when the holds the journal told in the last day began, so that the day's limit holds
+    across a restart."""
+    return tuple(
+        entry.at
+        for entry in entries
+        if entry.kind is Kind.VALVES_HELD and now - DAY < entry.at <= now
+    )
 
 
 def _mixing(
@@ -453,6 +616,8 @@ def stopped(state: JournalState, at: float, cause: Cause) -> tuple[JournalState,
             _end(key, at, ended, state.since.get(key), last.findings) for key in sorted(last.alarms)
         ]
     )
+    if state.valves.told is not None:  # W61: a hold told ends with the run, as the alarms do
+        entries.append(_valves_end(state.valves.told, at))
     entries.append(Entry(at, Kind.STOPPED, cause=cause))
     last = None if last is None else replace(last, alarms={}, findings={})
     return JournalState(last, state.water, {}, {}, stopped=True, mixing=state.mixing), tuple(

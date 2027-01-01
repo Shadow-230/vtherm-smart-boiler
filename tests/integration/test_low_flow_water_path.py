@@ -91,8 +91,10 @@ async def closed_house(
 ) -> list[str]:
     """Three rooms, none taking water: one on a valve at 0, one on a valve VT regulates, held at
     2 % of its opening (a minimum opening: the share VT tells is of no matter), and one on a
-    relay that is off, VT saying no device is active. The pump runs. Returns the relay's and
-    both valves' entities."""
+    relay that is off, VT saying no device is active. The pump runs and the burner burns (with
+    the flame out the warning waits longer: W61, R14). Returns the relay's and both valves'
+    entities."""
+    rig.flame = True
     zones = rig.zones
     zones.set("living", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
     (valve,) = zones.give_valves("living", 0)
@@ -125,6 +127,41 @@ async def test_closed_valves_and_relays_together_raise_the_warning_after_five_mi
     on = low_flow(rig)
     assert on.active is True
     assert rig.state("binary_sensor", "alarm_low_flow").state == "on"
+
+
+@pytest.mark.parametrize("flame", [False, None], ids=["out", "not_known"])
+async def test_the_pumps_overrun_gets_ten_minutes_with_the_flame_known_out(
+    rig: Rig, flame: bool | None
+) -> None:
+    """W61 (R14): the pump running on after the burner went out is no fault yet, so the warning
+    comes at 10 minutes of closed ways; with the flame not known it stays at 5, as before. Raised,
+    it stays, whatever the flame does."""
+    await closed_house(rig)
+    rig.flame = flame
+    await run(rig, 6 * MINUTE)
+    assert low_flow(rig).active is (flame is None)
+    await run(rig, 3 * MINUTE)
+    assert low_flow(rig).active is (flame is None)
+    await run(rig, 2 * MINUTE)
+    assert low_flow(rig).active is True
+    rig.flame = True
+    await run(rig, MINUTE)
+    rig.flame = False
+    await run(rig, MINUTE)
+    assert low_flow(rig).active is True
+
+
+async def test_a_flame_that_comes_back_over_closed_ways_gives_the_warning_at_once(
+    rig: Rig,
+) -> None:
+    """W61 (R14): past 5 minutes of closed ways in the overrun, the burner lights: the warning."""
+    await closed_house(rig)
+    rig.flame = False
+    await run(rig, 7 * MINUTE)
+    assert low_flow(rig).active is False
+    rig.flame = True
+    await run(rig, 30)
+    assert low_flow(rig).active is True
 
 
 @pytest.mark.parametrize("how", ["relay_on", "valve_above", "regulated_valve_above"])
@@ -249,7 +286,9 @@ async def test_a_relay_lost_never_closes_the_way_and_never_raises_the_warning(
 async def outside_house(rig: Rig, device: str) -> list[str]:
     """One room on a valve at 0, and a thermostat outside the boiler on purpose — a radiator the
     user left open as the circuit's bypass, marked on its circuit — on a relay (``relay_on`` /
-    ``relay_off``) or on a valve that cannot be read (``valve_lost``). The pump runs."""
+    ``relay_off``) or on a valve that cannot be read (``valve_lost``). The pump runs, the burner
+    burns."""
+    rig.flame = True
     zones = rig.zones
     zones.set("living", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
     zones.give_valves("living", 0)
@@ -349,6 +388,7 @@ async def test_a_boiler_under_control_gets_the_very_same_writes_whatever_the_val
     pump running and the valve closed past the 5 minutes (the warning is on), then the valve
     entity open, unavailable, nonsense, gone, or with a ``max`` too large for a float, give the
     boiler the same writes, minute by minute: the curve's setpoint kept alive, heating on."""
+    rig.flame = True
     rig.zones.give_valves("living", 0)
     await set_up(rig, add_entry(rig, with_pump(rig)))
     await rig.switch(True)

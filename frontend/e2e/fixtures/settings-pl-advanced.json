@@ -2051,7 +2051,7 @@
                 "required": true,
                 "default": 1.0,
                 "label": "Pasmo odcięcia",
-                "helper": "Grzanie wraca, gdy na zewnątrz jest o tyle chłodniej niż próg; domyślnie 1 °C. Gdy odcięcie wstrzymuje grzanie, samouczenie VT może uczyć się z cykli bez ciepła: w ciepłe dni lepiej wyłącz to uczenie."
+                "helper": "Grzanie wraca, gdy na zewnątrz jest o tyle chłodniej niż próg; domyślnie 1 °C. Gdy odcięcie wstrzymuje grzanie, VT przed wersją 14, a także nowszy, któremu tego nie przekazano, może uczyć się z cykli bez ciepła: w ciepłe dni lepiej wyłącz jego samouczenie."
               }
             ],
             "values": {
@@ -2063,7 +2063,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "499a7d03e3b75c96"
+            "token": "f1b7f94f0f2a1dc7"
           }
         ]
       },

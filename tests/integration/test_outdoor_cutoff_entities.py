@@ -97,7 +97,8 @@ async def test_the_binary_sensor_is_off_with_control_switched_off(rig: Rig) -> N
 
 async def test_the_binary_sensor_stays_on_with_the_helper_off(rig: Rig) -> None:
     """It says the cut-off holds and control applies it, whether or not VT's helper calls; the
-    reason ``outdoor_cutoff`` shows only where VT calls (R3)."""
+    reason ``outdoor_cutoff`` shows only where VT calls (R3) — told by its helper alone where VT
+    asks no decider, also while a room calls (W61, R18)."""
     warm(rig)
     await started(rig)
     assert rig.state("binary_sensor", BINARY_SENSOR).state == "on"

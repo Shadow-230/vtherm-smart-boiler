@@ -19,6 +19,7 @@ import type { HeatState, LiveInputs } from "./live";
 import { isMixing, mixingFor, mixingNow } from "./mixing";
 import { outdoorCutoff } from "./status";
 import type { CircuitInfo, HassEntity } from "./types";
+import { heatCallReason, valvesHeld, type ValvesHeld } from "./valves";
 
 /** R1: on, off, not known, not picked. */
 export type Reading = "on" | "off" | "unknown" | "none";
@@ -98,6 +99,12 @@ export interface BoilerNow {
   /** W33: the heat call is off for the outdoor cut-off — VT calls, the plugin holds heating off.
    * `null` for any other reason, or where the states do not say it. */
   cutoff: CutoffHeld | null;
+  /** W61: the call is off because the plugin's own limit of open valves holds heating off — too
+   * few valves open, a valve that cannot be read, or a relay still opening (the Heat call's
+   * reasons `valves_too_closed`, `valves_not_known`, `valves_opening`), with the figures the
+   * states give (`valves.ts`). W4: the same field tells the least pause after heating (`least_pause`,
+   * no figures), the plugin's other hold. `null` for any other reason. */
+  valves: ValvesHeld | null;
   burner: Burner;
   valve: ValveSide;
   /** The boiler's supply and return headers heated: burner "heating". */
@@ -215,13 +222,26 @@ function readCutoff(inputs: LiveInputs, call: Reading): CutoffHeld | null {
   return { threshold: status?.threshold ?? null, outdoor: status?.outdoor ?? null };
 }
 
+/** W61: the call is off because the limit of open valves holds heating off (R17's reasons). Said
+ * only where the call reads off; the figures come from "Heating held" and the lock's alarm where
+ * they hold them (`valvesHeld`), never guessed. Those two are not in the timeline, so a past
+ * moment would show today's figures and names: there the reason alone is told. */
+function readValves(inputs: LiveInputs, call: Reading, live: boolean): ValvesHeld | null {
+  if (call !== "off") return null;
+  const entities = inputs.installation.entities;
+  return valvesHeld(
+    callReason(inputs),
+    live ? entityOf(inputs, idOf(entities, "heating_held")) : undefined,
+    live ? entityOf(inputs, idOf(entities, "alarm_valves_not_known")) : undefined,
+  );
+}
+
 /** The Heat call's `call_reason` as the call was read: from the Heat call where it reads on or
  * off, else from Control state. Whatever the entity holds — the caller tests it. */
 function callReason(inputs: LiveInputs): unknown {
   const called = entityOf(inputs, idOf(inputs.installation.entities, "boiler_called"));
   const control = entityOf(inputs, idOf(inputs.installation.entities, "control_state"));
-  const fromHeatCall = called?.state === "on" || called?.state === "off";
-  return (fromHeatCall ? called : control)?.attributes?.call_reason;
+  return heatCallReason(called, control);
 }
 
 const STANDS: readonly string[] = ["below_threshold", "activation_delay", "boiler_fault"];
@@ -514,6 +534,7 @@ export function boilerNow(inputs: LiveInputs, live: boolean): BoilerNow {
     pumpOffered: installation.pump_offered !== false,
     noHotWater,
     cutoff: readCutoff(inputs, call),
+    valves: readValves(inputs, call, live),
     burner,
     valve,
     heatingHeated,

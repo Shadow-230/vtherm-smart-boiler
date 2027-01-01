@@ -118,6 +118,7 @@ CONSTANT_COUNTS = {
     "issues.outdoor_sensor_indoor.description",
     "issues.outdoor_sensor_indoor_weather.description",
     "issues.zone_cycle_short.description",
+    "selector.mode_note.options.guard_note_wait_short",  # W61: 10 to 15, advised wait
 }
 
 
@@ -958,9 +959,30 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
     advanced = {"level": "advanced"}
     fixed = {"control": "passive_fixed", "flow_entity": "sensor.x", "zones": ["climate.a"]}
     fields["circuit"] |= {str(m) for m in flow.circuit_schema(advanced, {}, fixed).schema}
-    # I8 (decision F3): a circuit run by other automation's request and need.
+    # I8 (decision F3): a circuit run by other automation's request and need; W61: asking by its
+    # entity, whether it has its own way for the water, and the entity that says it is open.
     other = {"control": "separate"}
     fields["circuit"] |= {str(m) for m in flow.circuit_schema(advanced, {}, other).schema}
+    ticked = {**other, "request_entity": "switch.x", "own_way": True}
+    fields["circuit"] |= {str(m) for m in flow.circuit_schema(advanced, {}, ticked).schema}
+    # W61: the guard of open valves switched on, where the running VT asks a decider and a room
+    # has a relay (its opening time).
+    from custom_components.vtherm_smart_boiler.core.valve_guard import Opening
+    from custom_components.vtherm_smart_boiler.vtherm_link import RoomOpenings
+
+    full = {
+        "boiler": {"connection": "opentherm_gw", "class": "flow_setpoint", "control_mode": "full"},
+        "control": {"write_path": "opentherm_gw", "topology": "gateway_standalone"},
+    }
+    relay_room = RoomOpenings("climate.a", True, (Opening("switch.x", relay=True, on=True),), 100.0)
+    # W4: and, at the advanced level, the least pause after heating switched on (its length).
+    guarded = flow.mode_schema(
+        {**full, "level": "advanced"},
+        None,
+        {"valve_guard": True, "least_pause": True},
+        flow.GuardView(offered=True, rooms=(relay_room,)),
+    )
+    fields["mode"] |= {str(m) for m in guarded.schema}
     # I28.1: a mixing valve the plugin runs — a fixed water through a controller's target, a
     # curve through a valve's position, a floor on it with its safety limiter.
     for mixing in (
@@ -1092,7 +1114,39 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
     selectors.setdefault(flow.MODE_NOTE, set()).update(
         (flow.WAITS_FOR_DEVICE_FILE, flow.OUTDOOR_CUTOFF_HINT)
     )
+    selectors[flow.MODE_NOTE] |= _guard_notes(flow)
     return fields, selectors
+
+
+def _guard_notes(flow: Any) -> set[str]:
+    """W61: what the guard's form can name: a house where all of it applies, with VT's activation
+    delay short, and with none."""
+    from custom_components.vtherm_smart_boiler.core.valve_guard import Opening
+    from custom_components.vtherm_smart_boiler.vtherm_link import RoomOpenings
+
+    options = {
+        "boiler": {"connection": "opentherm_gw", "class": "flow_setpoint", "control_mode": "full"}
+        | {"bypass": True},
+        "control": {"write_path": "opentherm_gw", "topology": "gateway_standalone"},
+        "circuits": [{"id": "tank", "control": "separate", "request_entity": "switch.tank"}],
+    }
+    relay = Opening("switch.x", relay=True, on=True)
+    rooms = (
+        RoomOpenings("climate.plain", False),
+        RoomOpenings("climate.small", True, (Opening("number.y", percent=5.0),), 20.0),
+        RoomOpenings("climate.odd", True, (Opening("number.z", percent=5.0),), 100.0, True),
+        RoomOpenings("climate.relay", True, (relay,), 100.0, cycle_s=60.0),
+    )
+    # The opening time that counts is the longer of VT's delay (at most 5 minutes) and the field:
+    # VT's the longer (the "vt" note), the field's (the "own" note), and under 2 minutes either
+    # way (the short note); VT's delay not told at all.
+    cases = ((60.0, 3), (600.0, 3), (60.0, 1), (0.0, 0), (None, 3))
+    found: set[str] = set()
+    for delay, field in cases:
+        answers = {"valve_guard": True, "valve_guard_wait_min": 1, "valve_guard_opening_min": field}
+        view = flow.GuardView(offered=True, rooms=rooms, vt_delay_s=delay)
+        found |= {key for key, _words in flow.guard_notes(options, answers, view)}
+    return found
 
 
 def _panel_schemas(flow: Any) -> dict[str, Any]:

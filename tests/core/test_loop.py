@@ -1351,7 +1351,13 @@ def test_a_last_command_round_trips_with_its_setpoint() -> None:
     """V3: the setpoint written is stored under its own key and read back, so the next start gives
     the same command again."""
     command = LastCommand(True, 45.5, 12.5)
-    assert command.as_dict() == {"heating": True, "setpoint": 45.5, "at": 12.5}
+    assert command.as_dict() == {
+        "heating": True,
+        "setpoint": 45.5,
+        "at": 12.5,
+        "rooms": None,
+        "stopped_at": None,  # W4: when heating was last turned off, for the least pause
+    }
     assert parse_last_command(command.as_dict()) == command
 
 
@@ -1437,3 +1443,82 @@ def test_w55_the_loop_writes_some_three_values_not_sixteen_for_a_16_k_rise() -> 
             shown = out.setpoint.value
             writes += [shown] if i >= 20 and out.setpoint.kind is WriteKind.CHANGE else []
     assert writes == pytest.approx([44.0, 45.0, 46.0])
+
+
+# --- W61.13: what the last burn was for (``LastCommand.rooms``) ----------------------------------
+
+
+@pytest.mark.parametrize("rooms", [True, False, None])
+@pytest.mark.parametrize("heating", [True, False])
+def test_a_last_command_keeps_what_the_burn_was_for_through_the_store(rooms, heating) -> None:
+    """The flag of the last burn — the rooms were heated, or not (a tank's, a passing circuit's), or
+    not known — is stored and read back as it was."""
+    command = LastCommand(heating, 45.0 if heating else None, 12.5, rooms=rooms)
+    assert command.rooms is rooms
+    assert parse_last_command(command.as_dict()) == command
+    assert parse_last_command(command.as_dict()).rooms is rooms
+
+
+def test_the_flag_is_stored_under_the_key_rooms() -> None:
+    assert LastCommand(True, 45.0, 1.0, rooms=True).as_dict()["rooms"] is True
+    assert LastCommand(True, 45.0, 1.0, rooms=False).as_dict()["rooms"] is False
+
+
+def test_a_store_without_the_flag_reads_as_not_known_and_is_used_as_before() -> None:
+    """A store an earlier run left: the flag is None, the rest is read as ever."""
+    command = parse_last_command({"heating": True, "setpoint": 40, "at": 3})
+    assert command.rooms is None
+    assert (command.heating, command.setpoint, command.at) == (True, 40.0, 3.0)
+    assert LastCommand(True, 40.0, 3.0).rooms is None
+
+
+@pytest.mark.parametrize(
+    "rooms",
+    ["yes", "true", "False", 1, 0, 1.0, float("nan"), [True], {"a": 1}],
+    ids=repr,
+)
+def test_a_flag_that_is_no_flag_reads_as_not_known_and_the_rest_is_kept(rooms) -> None:
+    """Wrong type in the store: the last command is still read — its heating and setpoint as
+    stored — and the flag is None, never a guess from the wrong value."""
+    raw = {"heating": True, "setpoint": 45.0, "at": 3.0, "rooms": rooms}
+    command = parse_last_command(raw)
+    assert command.rooms is None
+    assert (command.heating, command.setpoint, command.at) == (True, 45.0, 3.0)
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        {"heating": "yes", "setpoint": 40.0, "at": 0.0, "rooms": True},
+        {"heating": True, "setpoint": "40", "at": 0.0, "rooms": True},
+        {"heating": True, "setpoint": 40.0, "rooms": True},
+        {"rooms": True},
+    ],
+)
+def test_a_good_flag_does_not_save_a_last_command_that_cannot_be_read(raw: object) -> None:
+    with pytest.raises((TypeError, ValueError)):
+        parse_last_command(raw)
+
+
+def test_a_change_of_the_flag_is_stored_at_once_as_a_change_of_heating_is() -> None:
+    """The same heating and setpoint, but the burn is now for the rooms, or no more: a change, so
+    it is stored at once; the same flag is not. A store without the flag takes the first at once."""
+    before = LastCommand(True, 45.0, 0.0, rooms=False)
+    command, save_now = remember_command(before, True, 45.0, 10.0, rooms=True)
+    assert save_now
+    assert command.rooms is True
+    _, save_now = remember_command(before, True, 45.0, 10.0, rooms=False)
+    assert not save_now
+    rooms_on = LastCommand(True, 45.0, 0.0, rooms=True)
+    _, save_now = remember_command(rooms_on, True, 45.0, 10.0, rooms=False)
+    assert save_now
+    _, save_now = remember_command(LastCommand(True, 45.0, 0.0), True, 45.0, 10.0, rooms=False)
+    assert save_now
+
+
+def test_the_second_circuit_alone_is_stored_as_heating_off_for_the_rooms_on() -> None:
+    """Circuit 1 "off" while the second circuit alone heats the rooms: heating False, rooms True."""
+    command, save_now = remember_command(None, False, None, 10.0, rooms=True)
+    assert (command.heating, command.rooms) == (False, True)
+    assert save_now
+    assert parse_last_command(command.as_dict()) == command

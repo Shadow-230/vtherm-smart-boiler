@@ -18,6 +18,8 @@ setpoint − ``ENDED_ON_TEMPERATURE_K``, the flow at its start was below the set
 room that reports its opening had it known and at least ``OPEN_ENOUGH`` at every moment (rooms that
 never report an opening exclude nothing; in a house with more than one water the main curve's rooms
 alone tell it). Every other burn looked at is undecided: it says nothing for or against its band.
+A burn the plugin's own hold ended (W61) is read as one VT's "off" ended; one that would still count
+as short is left out whole.
 
 A day keeps, per band, the burns counted (all three kinds), those short and those undecided, in two
 lists: the main curve's burns (the CH setpoint signal, else the control's read-back) and those of
@@ -346,6 +348,7 @@ def count_water_bands(
         if any(sample.value is not None for sample in zone.valve_open)
     )
     short_burn_s = options.short_burn_s
+    ours = history.tells_ended()  # W61
     # Per list and band: [counted, short, undecided].
     tallies: dict[str, dict[int, list[int]]] = {"main": {}, "device": {}}
     for burn in find_burns(flame, first, last):
@@ -383,6 +386,8 @@ def count_water_bands(
             elif _is_short(
                 setpoints, at_start, burn.start, burn.end, demand, flow
             ) and _open_enough(history, burn.start, burn.end, waters, group, ever_reporting):
+                if ours is not None and ours(burn.start, burn.end):
+                    continue  # the plugin's own hold ended it, not the water's temperature
                 kind = _SHORT
             else:
                 kind = _UNDECIDED

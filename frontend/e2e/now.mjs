@@ -227,6 +227,43 @@ export const NOW_CASES = [
     ],
   },
   {
+    // W61 (plan-w61-enough-flow.md): VT calls, the limit of open valves holds heating off — the
+    // openings together below what a start needs — and the burner is out: the drawing says the
+    // heating waits, never that the boiler is called, and no circuit takes heat. The figures'
+    // sentences are checked by the page's unit tests (frontend/src/open-valves.test.ts).
+    name: "now-valves-held",
+    query: "&flame=0&pump=off&valves=held",
+    words: ["schematic.held_valves"],
+    absent: [
+      "schematic.called",
+      "schematic.called_burner_unknown",
+      "schematic.burning_heating",
+      "schematic.takes_heat",
+      "schematic.circulates_not_heated",
+      "status.heat_called",
+      "status.heat_called_unknown",
+      "status.heat_burning",
+      "schematic.held_locked",
+    ],
+  },
+  {
+    // W61: the same, locked: a valve that matters cannot be read.
+    name: "now-valves-locked",
+    query: "&flame=0&pump=off&valves=locked",
+    words: ["schematic.held_locked"],
+    absent: [
+      "schematic.called",
+      "schematic.called_burner_unknown",
+      "schematic.burning_heating",
+      "schematic.takes_heat",
+      "schematic.circulates_not_heated",
+      "status.heat_called",
+      "status.heat_called_unknown",
+      "status.heat_burning",
+      "schematic.held_valves",
+    ],
+  },
+  {
     // Rooms not known (no Calling for heat, R3): every circuit's rooms not seen (R4 row 12).
     // W45 (rows 4 and 5): no circuit is known closed, so the water moves — the headers to the
     // installation's last circuit, as before — and into no circuit.

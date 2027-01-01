@@ -1033,6 +1033,71 @@ The boiler's own pause (W64; `devenv/j4/vt_boiler.py`):
   is not run (a result of its own, not a pass) where the pump never stood or no run-on was seen.
   Everything is put back at the end.
 
+### The limit of open valves (W61, part one)
+
+The limit of open valves, the lock, the sensor "Heating held" and Smart Boiler as Versatile
+Thermostat's decider are tested in process, in the same three layers as the rest, and not yet on
+the test Home Assistant. The bench lacks two things the scenarios need, and one thing cannot be
+stood in for.
+
+**The tests in process.**
+
+- In `tests/core/`, with no Home Assistant: the guard and its texts (`test_valve_guard.py`,
+  `test_valve_guard_shown.py`), the lock's alarm and the two warnings (`test_valve_watch.py`), the
+  controller at each row of the order "who wins" on both paths (`test_controller_valve_guard.py`,
+  `…_rooms.py`, `…_safe.py`, `test_loop_valve_guard.py`, and `test_boiler_call.py`,
+  `test_controller_cutoff.py` and others brought along), and what the history, the starts, the
+  breaks, the days and the building values make of a hold (`test_history_held.py`,
+  `test_starts_hold.py`, `test_analyses_held.py`, `…_days.py`, `…_fixes.py`,
+  `test_journal_valves.py`). Their shared set-up is `tests/core/valve_guard_support.py`.
+- In `tests/integration/`, in Home Assistant's test process: the rooms' openings read from VT's
+  data (`test_room_openings.py`); what control writes and shows with the limit on — the sensor, the
+  alarm, the repairs and their button, the event, a restart, VT's reload, a settings save, both
+  boiler paths (`test_valve_guard.py` and the `test_valve_guard_*.py` files: told, settings, stored
+  values, history and its copy, journal, assistants' tools, diagnostics); the forms and the circuit's
+  own way (`test_valve_guard_settings.py`, `test_own_way_form.py`); and the decider
+  (`test_boiler_decider.py`, `test_vt_asks_decider.py`, `test_vendor_asks_decider.py`). The houses
+  are built by `tests/integration/guard_support.py` and `valve_guard_house.py`.
+- The least pause after heating (W4) has its own tests in the same two places, from the plan's
+  list: a second before and after its end; after a stop by VT, by the limit and by a fault; a
+  stored moment missing, not a number, in the future and a year old; its last moments with VT's
+  delay 0, 120, 600 seconds and not known; no kind of run heating in a pause, with VT's side
+  answering, refusing, raising, never asking and beside Zone Boiler Demand; a tank ticked and not;
+  hot water untouched; and a day with everything off, which writes exactly what it wrote before.
+  Their shared set-up is the limit's, with VT's delay of the stand-in below.
+- Beside them: the settings' numbers and texts (`tests/test_valve_guard_config.py`,
+  `test_own_way_config.py`, `test_valve_guard_texts*.py`, and the tests of defaults, of fixed values,
+  of translations and of the VT boundary brought along), and the page's own tests
+  (`frontend/src/open-valves*.test.ts`).
+
+**The stand-in for VT's side of the decider.** VT 13.0.2, the pinned one, asks no decider, and
+`vtherm_api` 0.15.0 only carries the registration. So the decider's tests play VT on the package's
+own `VThermAPI`: `Core` (`test_boiler_decider.py`) is a central boiler that asks the decider with
+what its own thresholds say, after the request returns or inside the call, can be "not configured"
+or not there, and obeys a "no"; `ObeyingVt` (`valve_guard_house.py`) adds VT 14's activation delay,
+announced and begun anew after each "no", and its helper turning off at once and on only after the
+delay. `test_vt_asks_decider.py` shows that the real VT 13.0.2 refuses the question as "not
+supported", so on it the limit is not offered; on the early warning's newest VT it only checks that
+the question is answered. The stand-in is built from the plan and the package's contract, not from
+VT 14's code.
+
+**What only the real VT 14 will show.** That VT 14 asks the decider when the plan says it does,
+waits its delay anew after a "no", obeys it also in "Stopped", and what its Auto-TPI then learns.
+VT 14 obeys a `True` even in "Stopped", which is why the plugin never gives one.
+The stand-in agrees with the plan; it cannot show that the plan is right. The pins
+(`VT_TESTED`, CI, `vendor/`) move to VT 14 only once it is a regular release, has been checked and
+the owner says yes.
+
+**The scenarios for the test Home Assistant, not built.** VG1 to VG6 and LT1 (the least pause on
+both paths, with VT's threshold moved as in V7 and VT told one delay early) wait for VT 14 and for
+two things the bench lacks: a VT that asks a decider (V14.1) and a way to make a relay unreadable
+(V14.2). The bench's rooms are all relays that open at once, so J4 would show that the plugin
+holds, stops and lets go, not what the limit is good for. Rooms under a VT thermostat that
+regulates a valve in percent — a simulated head with an opening and a closing number, whose
+values follow what is written and that can be made unavailable or deaf — are not built either
+(the plan's W9.6); the scenarios with valves in percent wait for them. What J4 would bring about
+and what it would not is written in [the plan](../development/plans/plan-w61-enough-flow.md), "J4".
+
 ### The starts criterion on four instances
 
 The criterion's four runs go side by side on instances 2 to 5, each deployed with

@@ -4,6 +4,7 @@ An alarm exists only where its feature is not inactive (the missing-data rule, Y
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from homeassistant.components.binary_sensor import BinarySensorEntity
@@ -23,6 +24,7 @@ from .core.hot_water_request import until
 from .core.signal_check import OutdoorStatus, link_problems
 from .core.signals import Signal
 from .core.starts import StartsLook
+from .core.valve_guard import shown_sum
 from .core.why import WATER_OF
 from .entity import (
     DEMAND_ATTRIBUTES,
@@ -87,6 +89,12 @@ async def async_setup_entry(
         cutoff = coordinator.control.options.loop.control.outdoor_cutoff
         if cutoff is not None and cutoff.on:
             entities.append(OutdoorCutoffSensor(coordinator))
+        # W61: what the plugin holds back by itself, only where it can: the limit of open valves,
+        # the outdoor cut-off or the least pause after heating (W4) is on.
+        guard = coordinator.control.options.loop.control.valve_guard
+        pause = coordinator.control.options.loop.control.least_pause
+        if any(hold is not None and hold.on for hold in (cutoff, guard, pause)):
+            entities.append(HeatingHeldSensor(coordinator))
         # Each path's own alarms (R15): the relay's only on the relay path, the boiler link's
         # and the missing confirmation not there; each only where its feature is not inactive.
         kinds = control_alarms_for(coordinator.control.options)
@@ -295,6 +303,8 @@ def starts_attributes(look: StartsLook | None) -> dict[str, Any]:
             "hot_water": split.hot_water,
             "unknown": split.unknown,
             "interface_restart": split.interface_restart,  # I22.19
+            "hold": split.hold,  # W61: after the plugin's own hold let go of wanted heat
+            "pause": split.pause,  # W4: after the least pause, which kept wanted heat waiting
         },
         "short_calls": split.short_calls,
         "cause": None if look.cause is None else look.cause.value,
@@ -493,13 +503,63 @@ class OutdoorCutoffSensor(ControlEntity, BinarySensorEntity):
         )
 
 
+def _finite(value: float | None) -> float | None:
+    """A number as an attribute: none for a value that is not a finite number, so the state stays
+    valid JSON."""
+    return value if value is not None and math.isfinite(value) else None
+
+
+class HeatingHeldSensor(ControlEntity, BinarySensorEntity):
+    """W61: "Heating held" — on while the plugin itself keeps the rooms' heat back, whether or not
+    VT calls: the least pause after heating (W4), too few open valves, a valve that cannot be read,
+    or the outdoor cut-off (``reason``). Off while it holds nothing, one of VT's activation delays
+    before a pause ends (``may_start`` stays false until then), and while it does not set the
+    boiler's heating: switched off, handed back, latched, the boiler's own fault. Unavailable while
+    it does not know — before control's first step, after a failed one, while control waits for
+    data —, never off then, as other plugins act on it. ``may_start``: whether VT's call would heat
+    the rooms now; the rest is the limit of open valves as control acts on it. No device class: a
+    signal for automations, not a problem. It exists only where the limit, the outdoor cut-off or
+    the least pause is on."""
+
+    _unrecorded_attributes = frozenset(
+        {"may_start", "start_above", "stop_below", "openings_sum", "openings_not_known"}
+    )
+
+    def __init__(self, coordinator: SmartBoilerCoordinator) -> None:
+        super().__init__(coordinator, "heating_held")
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.control.status.held_known
+
+    @property
+    def is_on(self) -> bool:
+        return self.control.status.held is not None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        status = self.control.status
+        guard = status.guard
+        # With the limit off there is no sum, and nothing that could not be read.
+        followed = guard is not None and guard.start is not None
+        return {
+            "reason": None if status.held is None else status.held.value,
+            "may_start": status.may_start,
+            "start_above": None if guard is None else _finite(guard.start),
+            "stop_below": None if guard is None else _finite(guard.stop),
+            "openings_sum": None if guard is None else shown_sum(guard.sum_pct),
+            "openings_not_known": len(guard.not_known) if guard is not None and followed else None,
+        }
+
+
 class ControlAlarmSensor(ControlEntity, BinarySensorEntity):
     """A control alarm: a write failed or was ignored from the start, commands keep getting lost,
     the boiler's confirmation is missing, another controller changed a value, a hand-back failed,
     the boiler link was lost, control stopped on an internal error, a room is near freezing
     while a hand-back that stops heating holds, no zone answers, or VT's decision is unknown.
     "Write ignored" and "confirmation missing" name their targets; "outdoor sensor left out" says
-    why and since when (W40), and "circuit mixed by the boiler given back" why (W32), all empty
+    why and since when (W40), "circuit mixed by the boiler given back" why (W32), and "heating
+    locked: a valve cannot be read" the rooms, valves and circuits it is about (W61), all empty
     while it is off."""
 
     _attr_device_class = BinarySensorDeviceClass.PROBLEM
@@ -531,6 +591,13 @@ class ControlAlarmSensor(ControlEntity, BinarySensorEntity):
         if self.kind is ControlAlarm.SECOND_CIRCUIT_LOST:
             shown = status.second_circuit if self.kind in status.alarms else None
             return {"status": None if shown is None else shown.get("fault")}
+        if self.kind is ControlAlarm.VALVES_NOT_KNOWN:
+            told = self.control.lock_told if self.kind in status.alarms else None
+            return {
+                "rooms": [] if told is None else list(told.rooms),
+                "valves": [] if told is None else list(told.valves),
+                "circuits": [] if told is None else list(told.circuits),
+            }
         return None
 
 

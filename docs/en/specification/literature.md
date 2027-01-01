@@ -810,3 +810,67 @@ plugin takes from each source is on its line.
   ([part 10](../development/reviews/2026-12-24-heating-water/10-floor-and-comfort.md), Q7.1).
 - EN 1264-3:2021 (free preview, 11 pp.): a floor's surface limit, which the floor's highest water
   serves.
+
+## The open valves and the flow
+
+As references only (W61, [plan](../development/plans/plan-w61-enough-flow.md); the makers' values and
+what was not found are in the plan's "Makers and literature"). What the plugin takes from each
+source is on its line; where no source gives a number, the scope's table of fixed values says so.
+
+- Danfoss (rev. 2025.09). *TWA-A thermal actuator, datasheet*, AI187386475671en: a spindle travel
+  time of about 3 minutes, with no separate opening and closing figure. Other thermal actuators
+  found (search extracts: Danfoss ABN A5 about 4, Afriso TSA 13 FO 3.5 and TSA 02 FO 5 to 6, Pettinaroli
+  A204 about 3.5) open in 3 to 6 minutes. The first value of a relay's opening time, 3 minutes, and
+  its range of 0 to 10. No maker gives a dead time in numbers; no opening time of a radiator head
+  driven in percent was found.
+- Salus. *PL07 manual*, p. 10, and Rehau. *STAR 20 manual*, p. 25: a jumper delays the pump and
+  boiler relays by 3 minutes after a call (and the pump's overrun by 3). Danfoss. *Icon installation
+  guide* (search extract): 180 seconds for the pump and the boiler's relay, "to prevent the pump
+  running without flow due to the delay on the actuators". Uponor. *Smatrix Wave PULSE*, IOM 1095344,
+  p. 12: "time to open and close an actuator may take a couple of minutes". Floor controllers wait 2
+  to 5 minutes, mostly 3, before pump and boiler: the same first value, as the actuators' time.
+- Intergas. *HReco installation instructions*, 88399809, §7.4 and 7.5: a least flow of 155 l/h at
+  5.4 kW to 750 l/h at 26.2 kW, and the advice to "ensure a minimal water circulation". Viessmann
+  (2015). *Vitodens 200-W*, 4605522 (search extract): 450 l/h at 12 to 60 kW, more at more; the
+  300-W needs none (its own flow sensor). Worcester Bosch and Buderus. *GB162*, 6720813171: a least
+  circulation of 0 l/h. Several makers give none, some give one, and none turns a valve's opening
+  into litres: the limit of open valves promises no maker's flow, and the scope says so.
+- Worcester Bosch (03/2022). *Technical bulletin TB 0159*: where zone valves or thermostatic
+  valves can stop the circulation completely and the boiler has no bypass of its own, an automatic
+  bypass is to be fitted, and a means of keeping circulation during the pump's overrun. The limit
+  of open valves is no replacement for a bypass, and its form and guide say so.
+- Pump overrun: Vaillant. *ecoTEC plus*, above, d.01, 5 minutes (1 to 60); Worcester Bosch and
+  Buderus. *GB162*, above, 5 minutes (0 to 60, "do not set less than 5", 24 hours where radiators
+  may freeze); Wolf. *COB* (search extract), 4 minutes; Raypak. *CPW* (search extract), 7 minutes
+  (3 to 10), "adequate if the outlet does not rise more than 5 °F after the pump stops". An ATAG
+  user saw about 15 minutes (a report, not a maker: issue 74 of `diyless/opentherm-thermostat` on
+  GitHub); a VT user saw about 3 minutes (VT's issue 2345 and discussions 2368 and 2369). The low-flow warning comes after 10 minutes
+  with the flame known out: twice the commonest overrun and the top of Raypak's range.
+- Lost input: Honeywell. *HC60NG / CM900* and *Lyric T4M* (search extract), the parameter "LC
+  fail-safe": boiler off, or 20 % on with the radio lost; Heatmiser RF receivers (search extract):
+  12 minutes of every hour after 40 minutes without a signal. Makers' answer to a lost room
+  thermometer, not to a lost valve. Not taken: the limit counts an opening it cannot read as 0 and
+  locks, the alarm says so, and the user can switch it off (scope §3, principle 12, exception 8).
+- Bennett, Elwell, Oreszczyn (2019), above: a boiler that meets too little flow stops by itself,
+  its pump running, and waits its anti-cycling time. What the limit keeps the boiler from.
+- Users of VT (issue 2345 and discussion 2369 in VT's repository, December 2026): the opening up
+  to which a radiator head stays cold was 11, 12, 20, 20 and 22 % for five radiators of one house,
+  and one user's own automation started the boiler at a sum of 50 % counting only valves at 18 % or
+  more. Reports, not makers; one house, no measurement given. The reason for a valve counting only
+  above 5 % and for a limit in the first place.
+- The makers' own waits after a burn, for the least pause (W4): Vaillant. *ecoTEC plus*, above,
+  d.02: 20 minutes by default (2 to 60), but the real wait follows the flow temperature, 6 minutes
+  at 60 °C and 1 minute at 75 °C with that setting; Intergas. *HReco* and *Xtreme* installation
+  instructions, "Antipendeltijd CV": 5 minutes by default (0 to 15); Remeha. *Tzerra* and *Calenta*
+  service manuals: an "AntiCyclus" wait after too many calls in a row, and a differential of 3 K by
+  default; Lochinvar. *Knight*, KB-SER-08: 1 minute by default (0 to 40), bypassed where the water
+  falls too fast; Bosch SSB85: 180 seconds, aborted where the supply falls far below its setpoint.
+  Other makers: Ariston 2.5 minutes (search extract), Worcester Bosch 5 minutes (a forum). So most
+  boilers wait 2.5 to 5 minutes by themselves; the pause's range of 3 to 10 minutes and its start
+  value of 5 stand on that, and the user is told to look at the boiler's own wait first. Several
+  makers end the wait early where the water falls fast; the plugin's pause does not, and says so.
+  Heinz and Streicher (2006, TU Graz, simulation, a 12 kW condensing boiler with 7 litres of
+  water): about 55,000, 25,000 and 13,000 starts a year with a pause of 2, 5 and 10 minutes.
+  A simulation of one boiler, not a promise for any house. No published trial of a pause a user
+  sets, with results in comfort and efficiency, was found; what a longer pause costs in comfort is
+  small for panels and large for fan convectors, which cool in minutes.

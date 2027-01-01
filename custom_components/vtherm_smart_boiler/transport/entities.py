@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
+from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
+
 from ..const import MQTT_DOMAIN, OPENTHERM_GW_DOMAIN
 from ..core.hand_back import RestartKind
 from ..core.limits import Grid
@@ -245,6 +247,16 @@ def read_on_off(hass: HomeAssistant, entity_id: str) -> bool | None:
     """An on/off entity (e.g. an echo of heating on/off); anything else is unknown."""
     state = hass.states.get(entity_id)
     return None if state is None else parse_binary(state.state)
+
+
+def read_way_open(hass: HomeAssistant, entity_id: str) -> bool | None:
+    """W61 (R8): whether the way for the water a circuit run by other automation has is open — a
+    sensor, a switch, a helper or a valve: "on" or "open" is yes; any other state, "opening" too,
+    is no (the water may not flow yet); unavailable, unknown or no such entity cannot be read."""
+    state = hass.states.get(entity_id)
+    if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+        return None
+    return state.state in ("on", "open")
 
 
 def read_weather_temperature(hass: HomeAssistant, entity_id: str) -> Reading:

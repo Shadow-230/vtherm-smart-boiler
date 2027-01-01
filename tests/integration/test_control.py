@@ -6679,7 +6679,13 @@ async def test_the_last_command_is_stored_at_once(
     await rig.switch(True)
     first = last_command(hass_storage, rig)
     # The setpoint as control gave it to the writer, in °C (the gateway gets it rounded).
-    assert first == {"heating": True, "setpoint": pytest.approx(EXPECTED, abs=0.05), "at": at}
+    assert first == {
+        "heating": True,
+        "setpoint": pytest.approx(EXPECTED, abs=0.05),
+        "at": at,
+        "rooms": True,  # W61: the room called, so the burn was for the rooms
+        "stopped_at": None,  # W4: heating is on, so no stop to count a pause from
+    }
 
     # Colder outside: the outdoor average, and with it the setpoint, rises by small steps.
     rig.outdoor = OUTDOOR - 10.0
@@ -8711,8 +8717,9 @@ def control_entities() -> list[tuple[str, str]]:
     "Reset comfort correction" button and
     every control alarm the rig has: the gateway path's — the relay's exist on the relay path
     only (X8, R15), a mixing valve's only with one (I28.4), that of a circuit the boiler mixes
-    itself only with one (W32) — without the outdoor sensor's, whose check needs a weather entity
-    the rig does not have (the missing-data rule, Y4)."""
+    itself only with one (W32), the valves' only with "Start only with enough valves open" on
+    (W61) — without the outdoor sensor's, whose check needs a weather entity the rig does not have
+    (the missing-data rule, Y4)."""
     return [
         ("binary_sensor", "control"),
         ("sensor", "control_state"),
@@ -8724,6 +8731,7 @@ def control_entities() -> list[tuple[str, str]]:
             if kind not in control_module.RELAY_ONLY_ALARMS | control_module.MIXING_ALARMS
             and kind is not control_module.ControlAlarm.SECOND_CIRCUIT_LOST
             and kind is not control_module.ControlAlarm.OUTDOOR_SENSOR_SUSPECT
+            and kind is not control_module.ControlAlarm.VALVES_NOT_KNOWN
         ),
     ]
 
@@ -15085,6 +15093,8 @@ async def test_the_diagnosis_reasons_come_with_their_text(
             "unknown": 5,
             "short_calls": 40,
             "interface_restart": 0,  # I22.19
+            "hold": 0,  # W61
+            "pause": 0,  # W4
         },
         "cause": "vt_setup",
     }

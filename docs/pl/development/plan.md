@@ -15,14 +15,13 @@ Nic nie jest teraz w pracy.
 
 Pogrupowane według wydania, do którego dana rzecz jest przeznaczona. 0.5 i 0.6 tylko odczytują i
 liczą; nic w nich nie zmienia tego, co trafia do kotła. 0.4 zmienia sterowanie, każda część domyślnie
-wyłączona. Kolejność i numery są decyzją właściciela z 2026-12-28; 0.3.3 dodał 2026-12-30.
+wyłączona. Kolejność i numery są decyzją właściciela z 2026-12-28.
 
 | Planowane na | Kod | Co | Plan |
 |---|---|---|---|
 | 0.4 | 0.3 | Plan 0.4 i dalszych: dość przepływu wody i mniej startów (0.4), dane z kotła (0.5), skąd biorą się starty (0.6) i wydania po nich; każda rzecz niżej dostaje najpierw własny plan kroku | [`plan-0.3.md`](../../en/development/plans/plan-0.3.md) |
-| 0.4 | W61 | Kocioł rusza tylko przy dość otwartych zaworach: najmniejsza suma otwarć, z jednym progiem startu i niższym progiem stopu, także w czasie wybiegu pompy; wtyczka sama wstrzymuje kocioł (właściciel, 2026-12-28); domyślnie wyłączone (propozycja); od VT 13.1.0, na razie wersji wstępnej; potrzebny plan szczegółowy | w `plan-0.3.md` |
-| 0.4 | W9 | Ostatni otwarty zawór trzymany otwarty, aż pompa kotła stanie; z wyboru; razem z W61, które potrzebuje tego samego | w `plan-0.3.md` |
-| 0.4 | W2, W4 | Najkrótszy czas pracy i najkrótszy postój kotła, każdy jako stała liczba ustawiana przez użytkownika, oba domyślnie wyłączone (właściciel, 2026-12-28); zabezpieczenia mają pierwszeństwo | w `plan-0.3.md` |
+| 0.4 | W61 | Reszta po części pierwszej (zrobionej, niżej): pokoje z zaworami w procentach na stanowisku i scenariusze VG1 do VG6 dla testowego Home Assistanta (czekają na VT 14 i na stanowisko, które pyta decydenta i potrafi uczynić przekaźnik nieczytelnym); przypięcia przeniesione na VT 14, gdy będzie zwykłym wydaniem, zostanie sprawdzony i właściciel powie tak | w planie W61 |
+| 0.4 | W9 | Ostatni otwarty zawór trzymany otwarty, aż pompa kotła stanie; z wyboru; razem z W61, które potrzebuje tego samego; niezbudowane | w planie W61 |
 | 0.5 | W24 | Prąd zużywany przez kocioł: moc teraz, ostatnie 24 godziny oraz pobór przy włączonym i wyłączonym palniku, z gniazdka z pomiarem; natężenie prądu to otwarte pytanie (🔒) | [`plan-w24-boiler-electricity.md`](../../en/development/plans/plan-w24-boiler-electricity.md) |
 | 0.5 | W25 | Prąd jonizacji płomienia (OpenTherm ID 36), tam gdzie ma go jakaś encja | w planie W28 |
 | 0.5 | W26 | Własne liczniki kotła: starty i godziny, do sprawdzenia liczby startów wtyczki; pierwsze w 0.5, razem z panelem ustawień i kartą, z których korzystają pozostałe odczyty | [`plan-w26-boiler-counters.md`](../../en/development/plans/plan-w26-boiler-counters.md) |
@@ -51,7 +50,6 @@ wyłączona. Kolejność i numery są decyzją właściciela z 2026-12-28; 0.3.3
 | Później | — | Bez trybu monitorowania dla całej wtyczki: wyłączenie albo same podpowiedzi osobno dla każdej funkcji automatycznej | w `plan-0.3.md` |
 | Później | — | Po wydaniu Zone Boiler Demand (dawniej VTherm Fine-Grained Demand): Smart Boiler dostosowany do niej (teksty o progach VT; sprawdzanie, czy pokój sam wezwie kocioł, już ustaje, gdy jest ona włączona) | w `plan-0.3.md` |
 | Później | B0 | Stanowisko porównujące wersje sterowania na symulatorze, pewnie we własnym repozytorium; nic nie zbudowano; czeka na decyzje właściciela (B0); niczego nie wstrzymuje | [`plan-b0-bench.md`](../../en/development/plans/plan-b0-bench.md) |
-| Później | W59 | Jedna zasada w każdym domu: pokój woła, gdy VT mówi, że grzeje, niezależnie od typu termostatu i obiegu; w większości miejsc zrobiona z W32, zostały obiegi sterowane inną automatyką i komunikat o kotle, który nie grzeje przy wyłączonym sterowaniu. Najpierw sprawdzić liczbę startów kotła | w `plan-0.3.md` |
 | Później | — | Inne przełączniki (encja zaworu jako włącznik grzania, polecenia przekaźnika poza włącznikiem), jeśli ktoś poprosi | w `plan-0.3.md` |
 | Później | — | Relacje między pokojami jako osobna wtyczka, mniejsza niż Smart Boiler (z `plan-i16-long-burn.md`) | w `plan-0.3.md` |
 | Później, odłożone | T1, T12 | Szablony urządzeń: ankieta testerów (T1) czeka, aż będą testerzy; pełny J4 (T12) czeka, aż uruchomi go właściciel | w `plan-t-device-templates-2.md` |
@@ -68,8 +66,12 @@ w wydanie wstępne, weszło też w każde wydanie po nim.
 
 | Wydanie | Kod | Co | Plan |
 |---|---|---|---|
-| Następne wydanie | W64 | „Nie daje ciepła” także wtedy, gdy kocioł sam robi przerwę: Versatile Thermostat woła, palnik nie pali, a pompa stoi, żeby SmartPI 1.2.1 mógł to nadrobić; jeden przełącznik dla całego kotła, domyślnie wyłączony, i tylko tam, gdzie pompa kotła ma sygnał | [`plan-w64-boiler-pause.md`](../../en/development/plans/plan-w64-boiler-pause.md) |
-| Następne wydanie | — | To, co nie pozwala sterowaniu działać, podawane asystentom AI razem z powodem, dla którego alarmu nie da się ocenić, i pokazywane jako problem w Przeglądzie VTherm Dashboard; testy na SmartPI 1.2.1 | brak planu |
+| Następne wydanie | W61 | Część pierwsza: kocioł rusza tylko przy dość otwartych zaworach — najmniejsza suma otwarć, jeden próg startu i niższy próg stopu; blokada, gdy nie da się odczytać zaworu, z alarmem i sposobem wyjścia z niej; czujnik „Grzanie wstrzymane”; Smart Boiler jako decydent Versatile Thermostat; pokój woła według reguły VT 14 (W59 dla pokoi, których zawory reguluje VT); własna droga wody obiegu; ostrzeżenie o małym przepływie po 10 minutach, gdy wiadomo, że płomień zgasł; widoczne na stronie, w dzienniku, w narzędziach asystentów i w diagnostyce; domyślnie wyłączone. Działa tylko z Versatile Thermostat 14; ze sprawdzoną wersją 13 nie jest oferowane | [`plan-w61-enough-flow.md`](../../en/development/plans/plan-w61-enough-flow.md) |
+| Następne wydanie | W4 | Najkrótsza przerwa kotła po grzaniu, 3 do 10 minut, stała liczba ustawiana przez użytkownika, domyślnie wyłączona (właściciel, 2026-12-28); liczona od kroku, który zatrzymuje grzanie, nigdy nie przerywa palenia; oferowana tam, gdzie VT pyta decydenta (VT 14). Najkrótszy czas pracy (W2) odpadł (właściciel, 2027-01-01) | w planie W61 |
+| Następne wydanie | W59 | Jedna zasada w każdym domu: pokój woła, gdy VT mówi, że grzeje, niezależnie od typu termostatu i obiegu; w większości miejsc zrobiona z W32, w pozostałych z częścią pierwszą W61 | w `plan-0.3.md` |
+| 0.3.3 | W64 | „Nie daje ciepła” także wtedy, gdy kocioł sam robi przerwę: Versatile Thermostat woła, palnik nie pali, a pompa stoi, żeby SmartPI 1.2.1 mógł to nadrobić; jeden przełącznik dla całego kotła, domyślnie wyłączony, i tylko tam, gdzie pompa kotła ma sygnał | [`plan-w64-boiler-pause.md`](../../en/development/plans/plan-w64-boiler-pause.md) |
+| 0.3.3 | — | Podłogówka za zaworem mieszającym, który ustawia wtyczka, zaczyna krzywą od nachylenia 0,5, a zapisane już nachylenie zostaje; formularz ostrzega przed zbyt stromą własną krzywą podłogówki; jaśniejsze opisy ustawień obiegu | brak planu |
+| 0.3.3 | — | To, co nie pozwala sterowaniu działać, podawane asystentom AI razem z powodem, dla którego alarmu nie da się ocenić, i pokazywane jako problem w Przeglądzie VTherm Dashboard; testy na SmartPI 1.2.1 | brak planu |
 | 0.3.2 | W21 | Ostrzeżenie o milczącym czujniku zewnętrznym: alarm i zgłoszenie w Naprawach, gdy czujnika nie ma od połowy opóźnienia bezpieczeństwa VT, zanim VT ograniczy ogrzewanie pokoi, które potrzebują dużo ciepła, albo gdy VT już ograniczył pokój; strona i VTherm Dashboard podają czujnik i pokoje dotąd ograniczone; tylko informacja | [`plan-w21-vt-safety-warning.md`](../../en/development/plans/plan-w21-vt-safety-warning.md) |
 | 0.3.2 | W29 | Interfejs kotła: jedna karta w Analizach, w Diagnostyce, z jego restartami, nieudanymi zapłonami i zanikami płomienia z ostatnich 24 godzin i 7 dni; formularz odrzuca czujnik, który nie może pokazać restartu; bez fałszywego alarmu o niestabilnym zapłonie po restarcie bramki; w instrukcji opis, jak polecić bramce OpenTherm pytać o nieudane zapłony, zaniki płomienia, prąd płomienia i kod diagnostyczny (wtyczka nic nie wysyła) | [`plan-w29-gateway-health.md`](../../en/development/plans/plan-w29-gateway-health.md) |
 | 0.3.2 | W63 | Przebudowana zakładka „Analizy” na stronie: trzy podzakładki (praca palnika, energia, diagnostyka); starty palnika jako słupki dla każdego dnia i każdej godziny zamiast siatki godzin; sygnatura energetyczna z wynikiem na początku i pusta karta, która mówi, czego brakuje; dni z innym źródłem gazu pominięte. Nic nie zmienia w sterowaniu | [`plan-w63-analyses-tab.md`](../../en/development/plans/plan-w63-analyses-tab.md) |
@@ -289,8 +291,9 @@ i małymi krokami: każde wydanie zbiera dane dla następnego.
 | 0.3.1 | 2026-12-28 | Ostrzeżenie o małym przepływie czyta zawory i przekaźniki takie, jakie są, i pojawia się po 5 minutach zamiast 15 |
 | 0.3.2-beta.1 | 2026-12-29 | Wydanie wstępne 0.3.2, dokładnie ten sam kod |
 | 0.3.2 | 2026-12-30 | Ostrzeżenie o milczącym czujniku zewnętrznym, zanim VT ograniczy ogrzewanie pokoi; policzone restarty interfejsu kotła, nieudane zapłony i zaniki płomienia; Analizy w trzech podzakładkach; spokojniejszy zawór mieszający tam, gdzie wtyczka ustawia jego pozycję |
-| 0.3.3 | cel: do ustalenia | „Nie daje ciepła” także w przerwach, które kocioł robi sam (W64), z przełącznikiem, domyślnie wyłączonym |
-| 0.4 | cel: do ustalenia; czeka na zwykłe wydanie VT 13.1.0 | Dość przepływu wody i mniej startów: najmniejsza suma otwarć zaworów, zawór trzymany, aż pompa stanie, najkrótszy czas pracy i postój; każde domyślnie wyłączone |
+| 0.3.3-beta.1 | 2026-12-30 | Wydanie wstępne 0.3.3, ten sam kod wtyczki |
+| 0.3.3 | 2027-01-01 | „Nie daje ciepła” także w przerwach, które kocioł robi sam (W64), z przełącznikiem, domyślnie wyłączonym; łagodniejszy początek krzywej dla podłogówki za zaworem mieszającym; asystenci i Przegląd mówią, co nie pozwala sterowaniu działać; testy na SmartPI 1.2.1 |
+| 0.4 | cel: do ustalenia; czeka na zwykłe wydanie VT 14 | Dość przepływu wody i mniej startów: najmniejsza suma otwarć zaworów, zawór trzymany, aż pompa stanie, i najkrótszy postój; każde domyślnie wyłączone |
 | 0.5 | cel: do ustalenia | Dane z kotła, tylko odczyt i pokazanie |
 | 0.6 | cel: do ustalenia | Skąd biorą się starty, tylko obserwacja i liczenie |
 | Później | cel: 2027 | Kolejność ustalana przy planowaniu: więcej obiegów, temperatura wody, tryb podobny do termostatu, lepsza znajomość kotła, doradca, nauka po stronie wody, mniej startów, gdy właściciel zdecyduje |

@@ -43,7 +43,18 @@ ended the burn before it, as the publications say:
 
 Where the outdoor cut-off held heating off while VT called (W33-D14), no heat was asked: the call
 is read through ``History.heat_asked``, so a pause there is a rest, not the boiler cycling and not
-a gap in the call.
+a gap in the call. A break the plugin's other holds (W61) began, ending the burn before it, is left
+out whole, with no cause and no count: it is neither the boiler's nor the rooms'. One of the
+boiler's or of VT's own in which a hold kept wanted heat back later is a rest where its time outside
+the holds already makes it one — the rooms warm again in the morning, the hold at its end —, and
+left out otherwise. An idle hold, nobody wanting heat, changes nothing. So while the limit holds
+wanted heat back and the boiler heats for a circuit with a way of its own for the water, that
+circuit's breaks are left out too, its starts counted all the same: the history does not tell whose
+burn a break ended, and judged by the rooms held back it would read as water too cold.
+
+The least pause after heating (W4) never ends a burn and leaves no break out: a break with one in it
+is classed as without it. Heat wanted in the pause is a call, and a flame going out once the pause
+has begun went out by the plugin's own command: the call had ended, so it is no boiler cycling.
 
 Each break is counted in the outdoor band (``core.season.band_of``, the bands the diagnosis
 already weighs by) of the outdoor reading as the flame went out; no reading, not a number or
@@ -82,11 +93,11 @@ from itertools import pairwise
 from typing import Any
 
 from .cycles import ClassifiedBurn
-from .history import History, ZoneSeries
+from .history import History, HoldKind, ZoneSeries
 from .interface_restart import made_the_stop
 from .metrics import DHW_KINDS
 from .season import BAND_K, band_of
-from .series import Series
+from .series import Series, duration_where
 from .signals import SIGNAL_SPECS, Signal
 from .stops import REST_MIN_S, Call, history_call, pause_in, room_short
 from .water_source import DEVICE_WATER, MAIN_GROUP, ONE_WATER, HouseWaters
@@ -159,13 +170,14 @@ def classify_breaks(
     down: Sequence[tuple[float, float]] = (),
     rooms: Sequence[ZoneSeries] = (),
     restarts: Sequence[float] = (),
+    holds: Series[str] | None = None,
 ) -> tuple[Break, ...]:
     """Each break between two of ``burns`` (every kind, as found from ``flame``) within
     ``[start, end)``, by its cause (the module): ``call`` whether anything asked for heat
     (``None``: none of it kept), ``rest_s`` the rest that makes a stop, ``dhw`` the hot-water
     signal where mapped, ``down`` the ``[from, to)`` intervals the plugin was not running,
     ``rooms`` the rooms kept (none: the rooms unknown), ``restarts`` when the boiler's
-    interface restarted (I22.19)."""
+    interface restarted (I22.19), ``holds`` the plugin's own holds, for the least pause (W4)."""
     ordered = sorted(
         (b for b in burns if b.burn.end > start and b.burn.start < end),
         key=lambda b: b.burn.start,
@@ -175,7 +187,8 @@ def classify_breaks(
         off, on = before.burn.end, after.burn.start
         if on <= off or off < start or on > end:
             continue
-        cause = _cause(flame, before, call, off, on, rest_s, dhw, down, rooms, restarts)
+        paused = holds is not None and holds.value_at(off) == HoldKind.PAUSE
+        cause = _cause(flame, before, call, off, on, rest_s, dhw, down, rooms, restarts, paused)
         found.append(Break(off, on, cause, outdoor_reading(outdoor, off)))
     return tuple(found)
 
@@ -191,6 +204,7 @@ def _cause(
     down: Sequence[tuple[float, float]],
     rooms: Sequence[ZoneSeries],
     restarts: Sequence[float] = (),
+    paused: bool = False,
 ) -> BreakCause:
     if any(since < on and until > off for since, until in down):
         return BreakCause.RESTART
@@ -208,7 +222,8 @@ def _cause(
         return BreakCause.HOT_WATER
     if pause.unsure:
         return BreakCause.UNKNOWN
-    at_off = next(iter(call.segments(off, on))).value
+    # W4: in the least pause the plugin had turned heating off already: the call had ended.
+    at_off = False if paused else next(iter(call.segments(off, on))).value
     if at_off is True:
         short = rooms_short(rooms, off)
         if short is True:
@@ -410,13 +425,23 @@ def look_at_breaks(
     """The breaks of the history kept within ``[start, end)``, by band: the call as I20.1 reads
     it (``core.stops.history_call``), the outdoor (the history's, or ``outdoor``: the analysis's,
     a stuck sensor left out), the hot-water signal, the plugin's downtimes, the rooms kept,
-    the interface's restarts (I22.19), the house's ``waters`` (W32). ``None`` without a flame
-    signal mapped (S-43)."""
+    the interface's restarts (I22.19), the house's ``waters`` (W32), less the breaks the plugin's
+    own holds made (W61). ``None`` without a flame signal mapped (S-43)."""
     if not history.is_mapped(Signal.FLAME):
         return None
     flame = history.signal(Signal.FLAME)
     weather = history.outdoor() if outdoor is None else outdoor
     call = history_call(history)
+    holds = history.own_holds(start, end)
+    lit_at = {b.burn.end: b.burn.start for b in burns}  # the burn before a break, by its end
+
+    def ours(found: Break) -> bool:
+        if history.ended_by_hold(lit_at[found.start], found.start):
+            return True
+        if found.cause is BreakCause.REST:
+            return False  # a rest by its time outside the holds: the call is not known in them
+        held = duration_where(holds, found.start, found.end, lambda kind: kind == HoldKind.HELD)
+        return held > 0.0
 
     def bands(rooms: Iterable[ZoneSeries], holder: str | None) -> BreakBands:
         found = classify_breaks(
@@ -431,7 +456,9 @@ def look_at_breaks(
             down=down,
             rooms=tuple(rooms),
             restarts=history.interface_restarts,
+            holds=holds,
         )
+        found = tuple(b for b in found if not ours(b))
         if holder is not None:
             found = tuple(
                 b for b in found if waters.given(history.water, holder, b.start - 1.0, b.start)

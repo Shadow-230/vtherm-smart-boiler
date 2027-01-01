@@ -177,7 +177,10 @@ from .core.analysis import Analysis, analyse
 from .core.building import EarlyValue, heating_days, trusted, trusted_load_model
 from .core.comfort_rules import heating_starts
 from .core.controller import (
+    ControlMode,
+    HeldReason,
     OutageWindow,
+    Reason,
     circuit_group,
     follow_outage,
     house_waters,
@@ -209,9 +212,12 @@ from .core.diagnosis import LoadBasis
 from .core.freshness import Rhythm, automatic_limit, observe, signal_limit
 from .core.heat import Heat, heat_available, heat_through_any
 from .core.history import (
+    KEPT_BACK,
     History,
+    HoldKind,
     UnitsSeen,
     ZoneSeries,
+    hold_kind,
     rooms_from_stored,
     rooms_to_stored,
     water_from_stored,
@@ -219,6 +225,7 @@ from .core.history import (
     with_downtime,
 )
 from .core.history_store import FORMAT as HISTORY_FORMAT
+from .core.history_store import HELD as HOLDS
 from .core.history_store import (
     OUTDOOR_CUTOFF,
     Kind,
@@ -315,6 +322,7 @@ from .core.stops import StopsLook, keep_calling_why, look_at_stops, rest_period_
 from .core.stuck_draw import STUCK_DRAW_S, DrawHistory, DrawSeen, judge_draw, still_warned
 from .core.stuck_request import STUCK_REQUEST_S, request_stuck
 from .core.supply import circuit_return, circuit_supply
+from .core.valve_guard import GuardStatus
 from .core.vt_safety import OutdoorSilence
 from .core.water import direct_cap
 from .core.water_bands import WaterBands
@@ -362,7 +370,8 @@ from .vtherm_link import (
 )
 
 if TYPE_CHECKING:
-    from .control import ControlUnit
+    from .boiler_decider import BoilerDecider
+    from .control import ControlStatus, ControlUnit
     from .heat_now_return import HeatNowReturn
     from .hot_water_request import HotWaterRequest
     from .journal import Journal
@@ -555,6 +564,8 @@ CONTROL_KEY = ""
 # W33-D14: likewise, whether control held heating off by the outdoor cut-off — no entity ID has
 # a space in it.
 CUTOFF_KEY = " outdoor_cutoff"
+# W61: likewise, what the plugin held back (``core.history.HoldKind``).
+HELD_KEY = " held"
 # W33-D14: the cut-off's series in the history's copy — fed live by the control unit
 # (``_record_control_state``); where the copy is not used, or for the gap after it, rebuilt from
 # the recorder through the plugin's "Outdoor cut-off" binary sensor, which shows the same rule.
@@ -567,9 +578,17 @@ CUTOFF_SOURCE: dict[str, Any] = {
     "band": 0.0,
     "read": "control",
 }
+# W61: the holds' series likewise, rebuilt through the plugin's "Heating held" binary sensor.
+HELD_SOURCE: dict[str, Any] = {**CUTOFF_SOURCE, "kind": Kind.TEXT.value}
 UNAVAILABLE_STATES = ("unavailable", "unknown")
 # W33-D14: the "Outdoor cut-off" binary sensor's recorded state as the cut-off's series takes it.
 _CUTOFF_SHOWN: dict[str, bool] = {"on": True, "off": False}
+# W61: "Heating held" likewise: its "on" does not say whether anyone wanted heat. An "on" of the
+# least pause after heating (W4) is told apart (``_held_recorded``).
+_HELD_SHOWN: dict[str, HoldKind] = {"on": HoldKind.SHOWN, "off": HoldKind.NONE}
+# W61: between a hold and VT's activation delay after it a few steps may say "VT does not call";
+# a long burn's held time goes on over that much (as ``control.HOLD_BRIDGE_S``).
+HELD_BRIDGE_S = 60.0
 
 
 # P-101: the entry of this integration, its runtime data typed.
@@ -788,6 +807,10 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self.long_run = LongRun()
         self.long_run_totals: dict[str, float] = {}
         self._long_run_at: float | None = None
+        # W61: wanted heat was kept back at the last look at it, and the last moment it was, VT's
+        # activation delay after the hold included; ``None`` once that is over.
+        self._heat_kept = False
+        self._heat_kept_at: float | None = None
         # I16.2: each event's evidence by the journal's subject, taken as it came on; the journal
         # keeps it with the event's entry (live only: the journal's store keeps what was taken).
         self.whys: dict[str, Why] = {}
@@ -858,6 +881,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         # W33-D14: likewise the plugin's own "Outdoor cut-off" binary sensor: its recorded states
         # rebuild the cut-off's series where the history's copy is not used.
         self._cutoff_entity: str | None = None
+        self._held_entity: str | None = None  # W61: likewise "Heating held", for the holds' series
         self._stopped = False
         self._started_at: float | None = None  # when this run began following the entities
         # The entities the platforms create now (disabled ones too), by domain and unique ID —
@@ -874,6 +898,8 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self.hot_water_request: HotWaterRequest | None = None
         self.heat_now_return: HeatNowReturn | None = None
         # -- end of I22's attributes
+        # W61: what VT asks before its boiler's command; set at setup, beside the control unit.
+        self.boiler_decider: BoilerDecider | None = None
         # Control left the options while a hand-back was still owed: this unit only hands back.
         self.hand_back_unit: ControlUnit | None = None
         self.stored_control: dict[str, Any] = {}
@@ -1514,7 +1540,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         if raw is None:
             return "no copy yet"
         entity_ids = self._recorded_entities()
-        fingerprint = _accepting_copy_without_cutoff(raw, self._store_fingerprint())
+        fingerprint = _accepting_older_copy(raw, self._store_fingerprint())
         window = now - HISTORY_DAYS * DAY
         read = await self.hass.async_add_executor_job(
             history_from_stored, raw, fingerprint, now, window
@@ -1771,7 +1797,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             include_start_time_state=first,
             significant_changes_only=False,  # every change, as the live history keeps
             minimal_response=False,
-            no_attributes=entity_id != self.config.weather,
+            no_attributes=entity_id not in (self.config.weather, self._held_entity),
         ).get(entity_id, [])
         low = -math.inf if first else start
         return [
@@ -1800,9 +1826,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
 
     def _recorded_entities(self) -> list[str]:
         """What is read back from the recorder: the history's entities and, where there is one,
-        the plugin's own control-state sensor (P-96) and its "Outdoor cut-off" binary sensor
-        (W33-D14) — as the registry names them now, so a rename is followed. Never VT's
-        climates (I12.7b). Called in the event loop."""
+        the plugin's own control-state sensor (P-96) and its binary sensors "Outdoor cut-off"
+        (W33-D14) and "Heating held" (W61) — as the registry names them now, so a rename is
+        followed. Never VT's climates (I12.7b). Called in the event loop."""
         entity_ids = self._history_entities()
         registry = er.async_get(self.hass)
         entry_id = self.config_entry.entry_id
@@ -1816,6 +1842,11 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         )
         if self._cutoff_entity is not None:
             entity_ids.append(self._cutoff_entity)
+        self._held_entity = registry.async_get_entity_id(
+            "binary_sensor", DOMAIN, f"{entry_id}_heating_held"
+        )
+        if self._held_entity is not None:
+            entity_ids.append(self._held_entity)
         return entity_ids
 
     def _units(self, entity_ids: Sequence[str]) -> dict[str, object]:
@@ -1844,11 +1875,12 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
     ) -> History | None:
         """I14.19: the recorder's states over ``[start, until)`` as a history, off the event loop
         — one entity at a time, so only one entity's rows are ever held, and without their
-        attributes but where they carry the value (the weather's temperature): a signal's unit
-        is its entity's now (``units``). Rebuilt as ``_rebuild`` does, with the plugin's
-        downtime unknown up to ``end``. ``first``: read first; ``None`` where the recorder has
-        nothing of it — it reaches no further back. ``into``: appended to that history (the
-        history's copy, its bands carrying on); ``rows``: each entity's rows counted there."""
+        attributes but where they carry what is read (the weather's temperature, the reason of
+        "Heating held"): a signal's unit is its entity's now (``units``). Rebuilt as ``_rebuild``
+        does, with the plugin's downtime unknown up to ``end``. ``first``: read first; ``None``
+        where the recorder has nothing of it — it reaches no further back. ``into``: appended to
+        that history (the history's copy, its bands carrying on); ``rows``: each entity's rows
+        counted there."""
         history = self._empty_history() if into is None else into
         ordered = [first, *(e for e in entity_ids if e != first)] if first else list(entity_ids)
         for entity_id in ordered:
@@ -1860,7 +1892,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 include_start_time_state=True,
                 significant_changes_only=False,  # every change, as the live history keeps
                 minimal_response=False,
-                no_attributes=entity_id != self.config.weather,
+                no_attributes=entity_id not in (self.config.weather, self._held_entity),
             ).get(entity_id, [])
             if rows is not None:
                 rows[entity_id] = rows.get(entity_id, 0) + len(found)
@@ -1915,9 +1947,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         for name, series in named_series(older).items():
             at = first.get(keys.get(name, ""))
             named[name] = series if at is None else series.tail(-math.inf, at)
-            if name == OUTDOOR_CUTOFF and len(named[name]):
-                # W33-D14: no recorder row marks the plugin's downtime in the control unit's own
-                # series: what it held before a stop is not known to hold through it — unknown
+            if name in (OUTDOOR_CUTOFF, HOLDS) and len(named[name]):
+                # W33-D14, W61: no recorder row marks the plugin's downtime in the control unit's
+                # own series: what it held before a stop is not known to hold through it — unknown
                 # from the downtime's start until this run records it again.
                 named[name] = Series(
                     with_downtime(
@@ -1935,19 +1967,25 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 _append(merged.control_state, t, value)
             elif key == CUTOFF_KEY:
                 _append(merged.outdoor_cutoff, t, value)
+            elif key == HELD_KEY:
+                self._append_hold(merged, t, value)
             else:
                 self._record(key, value, t, merged, memory)
+        if self.control is None and len(merged.held) and self._started_at is not None:
+            # W61: control removed since: nothing tells on, and its last hold must not last.
+            _append(merged.held, self._started_at, None)
         # Put in place series by series, the history's own objects kept.
         history = self.history
         for name, series in named_series(merged).items():
             if name.startswith("circuit."):
                 entity = name.removeprefix("circuit.")
                 history.circuits_asking.setdefault(entity, Series()).assign(series)
-            elif name == OUTDOOR_CUTOFF:
+            elif name in (OUTDOOR_CUTOFF, HOLDS):
                 continue  # below: named only where kept, so it may be missing from ``history``
             elif (kept := named_series(history).get(name)) is not None:
                 kept.assign(series)
         history.outdoor_cutoff.assign(merged.outdoor_cutoff)
+        history.held.assign(merged.held)
         if final:
             self._live = None
 
@@ -1966,6 +2004,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             keys[f"circuit.{entity}"] = entity
         keys["control_state"] = CONTROL_KEY
         keys[OUTDOOR_CUTOFF] = CUTOFF_KEY
+        keys[HOLDS] = HELD_KEY
         return keys
 
     def _outdoor_memory(self, history: History, entity_id: str) -> float | None:
@@ -2005,10 +2044,11 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             series["setpoint_read_back"] = self._source(config.setpoint_read_back, Kind.NUMBER)
         if self._control_entity is not None:
             series["control_state"] = self._source(self._control_entity, Kind.TEXT)
-        # W33-D14: the cut-off's series, fed by the control unit alone — named in every copy, so
-        # a change of mode never makes one unusable; a copy written before it is still used
-        # (``_accepting_copy_without_cutoff``).
+        # W33-D14, W61: the cut-off's and the holds' series, fed by the control unit alone — named
+        # in every copy, so a change of mode never makes one unusable; a copy written before them
+        # is still used (``_accepting_older_copy``).
         series[OUTDOOR_CUTOFF] = dict(CUTOFF_SOURCE)
+        series[HOLDS] = dict(HELD_SOURCE)
         return {
             "format": HISTORY_FORMAT,
             "plugin": _plugin_version(self.hass),
@@ -2090,18 +2130,57 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
     def _record_control_state(self) -> None:
         """P-96: the control unit's state now, into the live history — and W33-D14: whether
         control holds heating off by the outdoor cut-off (``ControlStatus.cutoff_holds``), the
-        series the analyses take VT's call less."""
+        series the analyses take VT's call less; W61: what the plugin held back (``_hold_of``)."""
         if self.control is not None:
             status = self.control.status
             mode = status.mode.value
             holds = status.cutoff_holds is True
+            held = _hold_of(status)
             now = dt_util.utcnow().timestamp()
             if self._live is not None:
                 self._live.append((CONTROL_KEY, mode, now))
                 self._live.append((CUTOFF_KEY, holds, now))
+                self._live.append((HELD_KEY, held, now))
             _append(self.history.control_state, now, mode)
             _append(self.history.outdoor_cutoff, now, holds)
+            self._append_hold(self.history, now, held)
+            self._keeps_heat_back(now)
             self._record_water(water_given(status.mode, status.water_source), now)
+
+    def _append_hold(self, history: History, t: float, kind: HoldKind | None) -> None:
+        """W61: a sample of what the plugin held back — kept where the limit of open valves, the
+        outdoor cut-off or the least pause after heating (W4) is on, or the history holds some
+        already: elsewhere the series stays empty and every analysis reads as without it."""
+        if self.control is None:
+            return
+        control = self.control.options.loop.control
+        own = (control.outdoor_cutoff, control.valve_guard, control.least_pause)
+        if any(hold is not None and hold.on for hold in own) or len(history.held):
+            _append(history.held, t, kind)
+
+    def _keeps_heat_back(self, now: float) -> bool:
+        """W61: whether the plugin keeps wanted heat back now, for the long burn: in a hold, while
+        a relay opens, and — VT's helper being off still — through VT's activation delay right
+        after a hold (``NoHeat.gap``), ``HELD_BRIDGE_S`` between the two included. While control
+        waits for data the last answer stands, its command standing too. ``False`` with control
+        off, handed back or beside another controller."""
+        if self.control is None:
+            return False
+        status = self.control.status
+        if status.mode is ControlMode.WAITING_DATA:
+            return self._heat_kept_at is not None
+        in_gap = self._heat_kept_at is not None and status.no_heat.gap
+        kept = _hold_of(status) in KEPT_BACK or (
+            in_gap and Reason.ACTIVATION_DELAY.value in status.reasons
+        )
+        if kept or self._heat_kept:  # seen at the last look: it lasted until this one
+            self._heat_kept_at = now
+        self._heat_kept = kept
+        at = self._heat_kept_at
+        if at is not None and not kept:
+            within = status.no_heat.gap and now - min(at, now) <= HELD_BRIDGE_S
+            self._heat_kept_at = min(at, now) if within else None
+        return self._heat_kept_at is not None
 
     def _record_water(self, given: tuple[str, ...] | None, now: float) -> None:
         """W32: whose water it is, into the rooms' history — only where the house has more than
@@ -2373,6 +2452,27 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             # showed it; anything but "on" or "off" (unavailable, unknown) is unknown.
             held = None if state is None else _CUTOFF_SHOWN.get(state.state)
             _append(history.outdoor_cutoff, t, held)
+        if entity_id == self._held_entity:
+            # W61: whether the plugin held heating back, as "Heating held" showed it; who wanted
+            # heat is told by the other series (``History.hold_at``).
+            _append(history.held, t, self._held_recorded(state))
+
+    def _held_recorded(self, state: State | None) -> HoldKind | None:
+        """W61: a recorded state of "Heating held" as the holds' series takes it; ``None``, not
+        known, for anything but "on" and "off". W4: an "on" whose ``reason`` is the least pause is
+        that, never the limit's hold; without a reason recorded, where the pause is on and the limit
+        of open valves off."""
+        kind = None if state is None else _HELD_SHOWN.get(state.state)
+        if state is None or kind is not HoldKind.SHOWN:
+            return kind
+        reason = state.attributes.get("reason")
+        if reason is None and self.control is not None:
+            control = self.control.options.loop.control
+            guard, pause = control.valve_guard, control.least_pause
+            paused = pause is not None and pause.on and not (guard is not None and guard.on)
+        else:
+            paused = reason == HeldReason.LEAST_PAUSE
+        return HoldKind.SHOWN_PAUSE if paused else kind
 
     def _note_unit(self, entity_id: str, state: State | None, t: float) -> None:
         """I17.2: the unit a live state states, where it is another than the last one seen —
@@ -2607,6 +2707,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             asking,
             self.dhw_now(snapshot),
             group,
+            held=self._keeps_heat_back(now),
         )
         step = 0.0 if self._long_run_at is None else min(max(0.0, now - self._long_run_at), 600.0)
         self._long_run_at = now
@@ -3366,6 +3467,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 if signal in self.history.signals
             ],
             tries=limits.ignition_tries,  # the boiler's tries before a lockout, where given
+            ended_by_hold=self.history.tells_ended(),  # W61: the plugin's own stops are none
         )
         too_hot = self._circuit_too_hot(snapshot, now)
         if too_hot is not None:
@@ -3391,6 +3493,8 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 self.dhw_now(snapshot),
                 self.config.installation.boiler.bypass,
                 has_dhw=options.has_dhw,
+                # W61 (R14): a pump that only runs on after the burner gets longer.
+                flame=snapshot.flag(Signal.FLAME, self._max_age(Signal.FLAME)),
             )
         alarms[AlarmKind.OUTDOOR_SILENT] = self._outdoor_silent(
             now, previous.get(AlarmKind.OUTDOOR_SILENT)
@@ -4895,17 +4999,41 @@ def _emitters(installation: Installation) -> dict[str, str]:
     return {zone.zone_id: zone.emitter.value for zone in installation.zones}
 
 
-def _accepting_copy_without_cutoff(raw: object, fingerprint: dict[str, Any]) -> dict[str, Any]:
-    """W33-D14: the fingerprint a history's copy is checked against — without the cut-off's
-    series where the copy names none (written before the cut-off was kept): its absence is no
-    change in what the other series are read from, and the copy reads as no cut-off. Any other
-    difference still makes the copy unusable (``history_from_stored``)."""
+def _hold_of(status: ControlStatus) -> HoldKind | None:
+    """W61: what the plugin held back at this control step, as the history keeps it: nothing with
+    control off, handed back, beside another controller or under the boiler's own fault
+    (``may_start``, ``held``); ``None``, not known, where "Heating held" is not. The least pause
+    after heating (W4) to its end, also once "Heating held" no longer shows it — but for three kinds
+    of steps, told as without the pause (``ControlStatus.without_pause``): the one that ended the
+    burn, whose hold, the limit's say, is what ended it — with none ``IDLE`` where nobody wants
+    heat, else ``NONE`` —, any while the outdoor cut-off holds, whose rules stand there, and any at
+    which the limit keeps wanted heat back as well."""
+    acts = status.may_start is not None and status.mode is not ControlMode.BOILER_FAULT
+    opening = acts and status.guard is not None and status.guard.status is GuardStatus.OPENING
+    pausing = acts and status.pause_until is not None
+    held = status.held is not None if status.held_known else None
+    wanted = status.heat_wanted is True
+    plain = status.without_pause if pausing and held is not None else None
+    if plain is not None and (plain.began or status.cutoff_holds or (plain.held and plain.wanted)):
+        kind = hold_kind(plain.held, plain.wanted, opening)
+        if kind in KEPT_BACK or status.cutoff_holds:
+            return kind
+        return HoldKind.NONE if wanted else HoldKind.IDLE
+    return hold_kind(held, wanted, opening, pausing)
+
+
+def _accepting_older_copy(raw: object, fingerprint: dict[str, Any]) -> dict[str, Any]:
+    """W33-D14, W61: the fingerprint a history's copy is checked against — without the cut-off's
+    series, the holds' or both where the copy names none (written before they were kept): their
+    absence is no change in what the other series are read from, and the copy reads as no cut-off
+    and no hold told. Any other difference still makes the copy unusable
+    (``history_from_stored``)."""
     stored = raw.get("fingerprint") if isinstance(raw, Mapping) else None
     kept = stored.get("series") if isinstance(stored, Mapping) else None
-    if not isinstance(kept, Mapping) or OUTDOOR_CUTOFF in kept:
+    if not isinstance(kept, Mapping):
         return fingerprint
-    series = dict(fingerprint["series"])
-    series.pop(OUTDOOR_CUTOFF, None)
+    missing = {OUTDOOR_CUTOFF, HOLDS} - set(kept)
+    series = {name: source for name, source in fingerprint["series"].items() if name not in missing}
     return {**fingerprint, "series": series}
 
 

@@ -8,7 +8,8 @@ weather, the gas meter, the helper VT's central boiler switches), the two device
 that VT names in ``entry_infos`` (the room thermometer, the window sensor, the humidity sensor),
 the rooms' own valves and relays VT names there too — the opening entity of an ``over_valve`` or
 of an ``over_climate`` whose valve VT regulates, the relays of an ``over_switch`` — read as they
-stand for the low-flow warning only, never for control (W62), and Home Assistant's
+stand for the low-flow warning (W62) and the valve guard (W61, which holds the boiler's heat while
+the rooms' valves are too closed), and Home Assistant's
 information about integrations and entries (VT loaded or not). One exception reads VT's own
 entities: its central boiler's two thresholds, the ``number`` entities the user picks (I14.12),
 for the analyses and the advice only, never for control (the owner's of 2026-12-01,
@@ -23,7 +24,8 @@ says there whose entity it is:
 2. ``config_entries.async_entries`` always names a domain, and VT's only where the plugin asks
    whether VT is loaded.
 3. A state's ``.attributes`` gives only Home Assistant's own attribute names (``HA_ATTRIBUTES``),
-   read at once or through one local name: never an attribute VT adds to its climates.
+   read at once or through one local name: never an attribute VT adds to its climates. The one
+   exception is the plugin's own (``OWN_ATTRIBUTES``).
 
 TB-16 (``test_vtherm_names.py``) keeps VT's names in the two link modules; this guard keeps
 VT's entities out of every module.
@@ -59,6 +61,14 @@ HA_ATTRIBUTES = frozenset(
         "unit_of_measurement",
     }
 )
+
+# An attribute of the plugin's own, read from its own entity's recorded state: the function and the
+# name, and whose it is.
+OWN_ATTRIBUTES = {
+    ("coordinator.py", "SmartBoilerCoordinator._held_recorded", "reason"): (
+        'the sensor "Heating held", its history read back from the recorder (W4)'
+    ),
+}
 
 # Where a state's attributes are read by a name not written out, or handed on whole: the
 # function, and what it reads. A name written out is still checked there.
@@ -107,6 +117,14 @@ READS: dict[tuple[str, str], str] = {
         "names in entry_infos: the user's own devices, their states and the valve's max, for "
         "the low-flow warning only, never for control (W62)"
     ),
+    # W61.2: the same devices for the valve guard — each valve's opening and each relay's state
+    # with the time it last changed — read as the user's own entities.
+    ("vtherm_link.py", "VThermLink._opening"): (
+        "the valve entities (VT's underlying_entity_ids of an over_valve, "
+        "opening_degree_entity_ids of an over_climate whose valve VT regulates) and the relays "
+        "of an over_switch, which VT names in entry_infos: the user's own devices — their "
+        "states, the valve's max and a relay's last change — for the valve guard (W61, R1, R2)"
+    ),
     ("vtherm_link.py", "VThermLink.capabilities"): (
         "VT loaded: the state of VT's config entries, nothing in them (gap 19)"
     ),
@@ -128,6 +146,13 @@ READS: dict[tuple[str, str], str] = {
     ("feature_manager.py", "FeatureRegistration.start"): (
         "Home Assistant's signal of a changed entry and its component-loaded event: VT's "
         "entries' domain and state only, to register with a new API"
+    ),
+    # boiler_decider.py (W61, R21): where Zone Boiler Demand is set up, the plugin leaves VT's one
+    # decider place before that plugin's own setup begins.
+    ("boiler_decider.py", "BoilerDecider.start"): (
+        "Home Assistant's signal of a changed entry: Zone Boiler Demand's domains only, to leave "
+        "VT's decider place when its entry is added or switched on and to take it when it is "
+        "removed"
     ),
     # dashboard.py (plan-vd-vtherm-dashboard.md, VD1)
     ("dashboard.py", "DashboardPlugin.start"): (
@@ -173,7 +198,12 @@ READS: dict[tuple[str, str], str] = {
     ("control.py", "ControlUnit._vt_boiler_blockers"): _HELPER + ", whether it exists",
     ("control.py", "ControlUnit._vt_heat"): _HELPER,
     ("control.py", "ControlUnit._follow_vt_boiler"): (
-        _HELPER + "; VT's central boiler event (decision 1)"
+        _HELPER + "; VT's central boiler event (decision 1); the ways of the circuits other "
+        "automation runs, the user's own entities (W61, R8)"
+    ),
+    ("control.py", "ControlUnit._device_name"): (
+        "the name of a room's valve or relay VT names through entry_infos, for the words of the "
+        "lock's alarm and its warnings only (W61, R11)"
     ),
     ("control.py", "ControlUnit._relay_blockers"): _RELAY,
     ("control.py", "ControlUnit._integration_missing"): (
@@ -232,6 +262,7 @@ READS: dict[tuple[str, str], str] = {
     ("forecasts.py", "ForecastRecorder.async_take"): "the weather the user picks",
     ("journal.py", "Journal.async_follow"): "Home Assistant's stop event",
     ("repairs.py", "entry_busy"): _OWN_ENTRY,
+    ("repairs.py", "ValveGuardOffFlow._switch_off"): _OWN_ENTRY,
     ("repairs.py", "async_release"): _OWN_ENTRY,
     ("repairs.py", "_async_release_stored"): _OWN_ENTRY,
     # W32: the "Restore control" repair finds the control unit of its own entry by its ID.
@@ -254,6 +285,7 @@ READS: dict[tuple[str, str], str] = {
     ("transport/entities.py", "EntityTransport.reading"): "a boiler signal the user picks",
     ("transport/entities.py", "read_temperature"): "a water temperature the user picks",
     ("transport/entities.py", "read_on_off"): _USER,
+    ("transport/entities.py", "read_way_open"): _USER,
     ("transport/entities.py", "read_weather_temperature"): "the weather the user picks",
     ("transport/entities.py", "read_bounds"): _WRITE,
     ("transport/entities.py", "temperature_unit_of"): _USER,
@@ -285,6 +317,7 @@ READS: dict[tuple[str, str], str] = {
         "the restart indicator the user picked: whether it can be read now (W29)"
     ),
     ("llm.py", "_own_entity_exposed"): "the plugin's own config entries",
+    ("llm.py", "_valve_name"): "the name of a valve or relay the limit counts as shut (W61)",
     # I22.2: the hot-water request — "hot water active", the signal the user picks: its changes.
     ("hot_water_request.py", "HotWaterRequest._follow"): (
         "the hot-water signal the user picks: its changes"
@@ -444,7 +477,11 @@ def _attribute_problems(
             yield f"{module}:{line} {name}: a state's attributes used other than by one name"
         elif keyed and key is None and not handed_on:
             yield f"{module}:{line} {name}: a state's attribute read by a name not written out"
-        elif key is not None and key not in HA_ATTRIBUTES:
+        elif (
+            key is not None
+            and key not in HA_ATTRIBUTES
+            and (module, name, key) not in OWN_ATTRIBUTES
+        ):
             yield f"{module}:{line} {name}: reads the attribute {key!r}, not Home Assistant's"
 
 
@@ -549,6 +586,13 @@ def test_every_listed_read_is_still_there() -> None:
             "def relay_hvac_modes(state):\n    return state.attributes.get('specific_states')\n",
             "transport/entities.py",
             "transport/entities.py:2 relay_hvac_modes: reads the attribute 'specific_states', "
+            "not Home Assistant's",
+        ),
+        # The plugin's own attribute, in a function it is not listed for.
+        (
+            "def relay_hvac_modes(state):\n    return state.attributes.get('reason')\n",
+            "transport/entities.py",
+            "transport/entities.py:2 relay_hvac_modes: reads the attribute 'reason', "
             "not Home Assistant's",
         ),
         # The same through a local name.

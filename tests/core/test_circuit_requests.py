@@ -8,8 +8,10 @@ from __future__ import annotations
 import pytest
 
 from custom_components.vtherm_smart_boiler.core.circuit_requests import (
+    CircuitsPassing,
     OtherAutomation,
     circuits_asking,
+    circuits_passing,
 )
 
 MIXER = OtherAutomation("floor", zones=frozenset({"climate.bath"}), requests=True, needed=35.0)
@@ -159,3 +161,118 @@ def test_a_circuit_not_answered_is_as_before() -> None:
     plain = OtherAutomation("floor", requests=True, needed=50.0)
     assert plain.grouped is False
     assert circuits_asking((plain,), {"floor": True}, {"floor": 47.5}, frozenset()).floor == 47.5
+
+
+# --- W61, R8: a circuit with its own way for the water passes the guard of open valves ---------
+
+TANK = OtherAutomation("tank", requests=True, needed=40.0, own_way=True)
+TANK_WAY = OtherAutomation("tank", requests=True, needed=40.0, own_way=True, way_told=True)
+PLAIN = OtherAutomation("tank", requests=True, needed=40.0)
+
+
+def test_no_circuits_pass_nothing() -> None:
+    assert circuits_passing((), {}, {}) == CircuitsPassing()
+    assert circuits_passing((), {"tank": True}, {"tank": True}) == CircuitsPassing((), ())
+
+
+def test_the_defaults_are_no_own_way_and_no_entity_for_it() -> None:
+    assert (PLAIN.own_way, PLAIN.way_told) == (False, False)
+
+
+def test_a_circuit_ticked_and_asking_by_its_entity_passes() -> None:
+    assert circuits_passing((TANK,), {"tank": True}, {}) == CircuitsPassing(("tank",), ())
+
+
+def test_a_circuit_not_ticked_never_passes_however_it_asks() -> None:
+    found = circuits_passing((PLAIN,), {"tank": True}, {"tank": True})
+    assert found == CircuitsPassing((), ())
+
+
+@pytest.mark.parametrize("reading", [False, None], ids=["quiet", "unreadable"])
+def test_a_circuit_that_does_not_ask_passes_nothing_and_is_never_unread(reading) -> None:
+    """Without the request reading True nothing passes, and a way that cannot be read is no
+    problem to report where nothing asks."""
+    for way in (True, False, None):
+        found = circuits_passing((TANK_WAY,), {"tank": reading}, {"tank": way})
+        assert found == CircuitsPassing((), ()), way
+
+
+def test_a_circuit_without_an_entity_asks_through_its_rooms_alone_and_never_passes() -> None:
+    """It has no entry in the requests: it is not "asking by its entity"."""
+    assert circuits_passing((TANK, TANK_WAY), {}, {"tank": True}) == CircuitsPassing((), ())
+    rooms = OtherAutomation("floor", zones=frozenset({"climate.bath"}), own_way=True, needed=35.0)
+    assert circuits_passing((rooms,), {"floor": True}, {"floor": True}) == CircuitsPassing((), ())
+
+
+def test_a_circuit_without_its_own_entity_setting_does_not_pass_through_its_rooms() -> None:
+    rooms = OtherAutomation("floor", zones=frozenset({"climate.bath"}), own_way=True, needed=35.0)
+    assert rooms.requests is False
+    assert circuits_passing((rooms,), {"floor": None}, {}) == CircuitsPassing((), ())
+
+
+@pytest.mark.parametrize(
+    ("way", "passing", "unread"),
+    [(True, ("tank",), ()), (False, (), ()), (None, (), ("tank",))],
+    ids=["open", "closed", "unreadable"],
+)
+def test_a_way_told_decides_by_its_reading(way, passing, unread) -> None:
+    found = circuits_passing((TANK_WAY,), {"tank": True}, {"tank": way})
+    assert found == CircuitsPassing(passing, unread)
+
+
+def test_a_way_told_and_missing_from_the_readings_is_unread() -> None:
+    assert circuits_passing((TANK_WAY,), {"tank": True}, {}) == CircuitsPassing((), ("tank",))
+
+
+def test_a_way_not_told_ignores_what_the_readings_say() -> None:
+    """Without the tick of "an entity says whether its way is open" the ways' readings are not
+    looked at — a stray key for the circuit changes nothing."""
+    for way in (True, False, None):
+        found = circuits_passing((TANK,), {"tank": True}, {"tank": way})
+        assert found == CircuitsPassing(("tank",), ()), way
+
+
+def kind_of(value: object) -> str:
+    """A name the same in every test worker: an object's own text holds its address."""
+    return type(value).__name__
+
+
+@pytest.mark.parametrize(
+    "way", ["open", "on", "closed", 1, 0, 1.0, float("nan"), object()], ids=kind_of
+)
+def test_a_way_reading_of_a_wrong_kind_never_passes(way) -> None:
+    """Only a True opens the guard: text, a number or NaN from a wrong reader never does."""
+    found = circuits_passing((TANK_WAY,), {"tank": True}, {"tank": way})
+    assert found.passing == ()
+
+
+@pytest.mark.parametrize("request_", ["on", 1, float("nan"), object()], ids=kind_of)
+def test_a_request_of_a_wrong_kind_never_passes(request_) -> None:
+    for circuit in (TANK, TANK_WAY):
+        found = circuits_passing((circuit,), {"tank": request_}, {"tank": True})
+        assert found.passing == ()
+
+
+def test_the_circuits_are_listed_in_their_own_order_each_by_its_own_readings() -> None:
+    one = OtherAutomation("a", requests=True, own_way=True)
+    two = OtherAutomation("b", requests=True, own_way=True, way_told=True)
+    three = OtherAutomation("c", requests=True, own_way=True, way_told=True)
+    four = OtherAutomation("d", requests=True, own_way=True, way_told=True)
+    five = OtherAutomation("e", requests=True)
+    found = circuits_passing(
+        (five, one, two, three, four),
+        {"a": True, "b": True, "c": True, "d": True, "e": True},
+        {"a": False, "b": True, "c": None, "d": False, "e": True},
+    )
+    assert found == CircuitsPassing(("a", "b"), ("c",))
+
+
+def test_a_stray_key_of_another_circuit_is_no_reading_of_this_one() -> None:
+    found = circuits_passing((TANK_WAY,), {"tank": True, "other": True}, {"other": True})
+    assert found == CircuitsPassing((), ("tank",))
+
+
+def test_a_circuit_listed_twice_does_not_crash() -> None:
+    found = circuits_passing((TANK, TANK), {"tank": True}, {})
+    assert found.unread == ()
+    assert set(found.passing) == {"tank"}

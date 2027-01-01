@@ -16,7 +16,10 @@ from .const import (
     CAP_NOT_RELEASED_ISSUE,
     CONTROL,
     DOMAIN,
+    ROOMS_HELD_LONG_ISSUE,
     UNREADABLE_ISSUE,
+    VALVE_OPENING_LOST_ISSUE,
+    VALVES_NOT_KNOWN_ISSUE,
     has_control_section,
     owes_hand_back,
     stored_flag,
@@ -75,6 +78,12 @@ CUTOFF_ON_ISSUE = "outdoor_cutoff_on"
 # W33-D13: the stored outdoor cut-off cannot be used, so it is off and control runs. Live state,
 # as ``control_options_invalid``: raised or deleted at each setup from the stored value.
 CUTOFF_INVALID_ISSUE = "outdoor_cutoff_invalid"
+# W61 (R9): the stored guard of open valves cannot be used, so it holds nothing and control runs.
+# Live state as above: raised or deleted at each setup from the stored value.
+VALVE_GUARD_INVALID_ISSUE = "valve_guard_invalid"
+# W4: the stored least pause after heating cannot be used, so there is none and control runs.
+# Live state as above.
+LEAST_PAUSE_INVALID_ISSUE = "least_pause_invalid"
 # The issues a control unit raises for a hand-back without a latch (decision 7, Y1).
 HAND_BACK_ISSUES = ("hand_back_boiler_link_lost", "hand_back_control_error")
 # I22.2: "heat hot water now" as a request, for automations and administrators.
@@ -95,6 +104,7 @@ CARRY_EXPIRY_KEY = f"{DOMAIN}_reload_carry_expiry"
 # Loaded through Home Assistant's import executor before first use: importing them in the event
 # loop would read them from disk there.
 _RUNTIME_MODULES = (
+    "boiler_decider",
     "config",
     "coordinator",
     "control",
@@ -124,6 +134,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
     from homeassistant.util import dt as dt_util
 
     from . import dashboard, feature_manager
+    from .boiler_decider import BoilerDecider
     from .config import ConfigError, EntryConfig
     from .control import ControlUnit
     from .coordinator import SmartBoilerCoordinator
@@ -199,6 +210,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
             control = ControlUnit(hass, coordinator, config.control, raw=raw)
             control.restore(coordinator.stored_control, carry)
             coordinator.control = control
+            # W61: what VT asks before its boiler's command; it registers at the setup's end.
+            coordinator.boiler_decider = BoilerDecider(
+                hass, wanted=_holds_heating_back(config), vt_heat=control._vt_heat
+            )
         else:
             coordinator.hand_back_unit = _hand_back_unit(
                 hass, coordinator, config, coordinator.stored_control, carry
@@ -217,6 +232,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
             await _async_save_told_valves(coordinator)
         _report_control_problem(hass, entry, config)
         _report_outdoor_cutoff(hass, entry, config)
+        _report_valve_guard(hass, entry, config)
+        _report_least_pause(hass, entry, config)
         _report_thermostat_kind(hass, entry, config)
         _report_technology(hass, entry, config)
         _report_circuit_water(hass, entry, config)
@@ -285,6 +302,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
         else:
             if withdraw is not None:
                 entry.async_on_unload(withdraw)
+        if coordinator.boiler_decider is not None:
+            # W61 (R21): the very last, after everything that can fail or wait: VT decides anew
+            # at the registration, and again once it goes. It never raises.
+            entry.async_on_unload(coordinator.boiler_decider.start())
     except Exception as err:
         retried = isinstance(err, ConfigEntryNotReady)  # by Home Assistant itself, again and again
         await _async_setup_failed(hass, entry, coordinator, forwarded=forwarded, retried=retried)
@@ -450,6 +471,22 @@ async def _async_setup_failed(
     if hasattr(entry, "runtime_data"):
         # Not left for the options flow or a listener to take for a running entry.
         object.__delattr__(entry, "runtime_data")
+
+
+def _holds_heating_back(config: EntryConfig) -> bool:
+    """W61 (R21): whether control, as configured, can hold heating back from VT's call: the guard
+    of open valves, the outdoor cut-off or the least pause after heating (W4) on. One that cannot
+    be used holds nothing, so there is nothing to tell VT of it."""
+    from .core.least_times import pause_problem
+
+    options = config.control
+    guard, cutoff = options.loop.control.valve_guard, options.loop.control.outdoor_cutoff
+    pause = options.loop.control.least_pause
+    return (
+        (guard is not None and guard.on and options.valve_guard_problem is None)
+        or (cutoff is not None and cutoff.on and options.outdoor_cutoff_problem is None)
+        or (pause is not None and pause.on and not pause_problem(pause.minutes))
+    )
 
 
 def _units(coordinator: SmartBoilerCoordinator) -> list[ControlUnit]:
@@ -1331,9 +1368,16 @@ async def async_unload_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry)
     control = coordinator.control
     # I23.5 (R1.8): the reload a settings save asked for, and only that one, may carry control.
     carry = _carry_asked(hass, entry)
-    for unit in _units(coordinator):
-        # Hand back before anything else goes — unless the settings save carries control.
-        await unit.async_stop(carry=carry and unit is control)
+    try:
+        for unit in _units(coordinator):
+            # Hand back before anything else goes — unless the settings save carries control.
+            await unit.async_stop(carry=carry and unit is control)
+    finally:
+        if coordinator.boiler_decider is not None:
+            # W61: no step follows that would change what VT is told. Here, not by the entry's
+            # own list alone: Home Assistant skips that one where the rest of the unload fails,
+            # and VT would be told "no heat" until a restart.
+            coordinator.boiler_decider.stop()
     carried = None if control is None else control.carried
     unloaded = False
     try:
@@ -1566,6 +1610,12 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         FROST_ISSUE,
         CUTOFF_ON_ISSUE,  # W33: the outdoor cut-off on by default after the upgrade
         CUTOFF_INVALID_ISSUE,  # W33: the stored outdoor cut-off cannot be used
+        VALVE_GUARD_INVALID_ISSUE,  # W61: the stored guard of open valves cannot be used
+        LEAST_PAUSE_INVALID_ISSUE,  # W4: the stored least pause after heating cannot be used
+        # W61 (R11): its lock for an opening not read, an opening lost, rooms held for an hour.
+        VALVES_NOT_KNOWN_ISSUE,
+        VALVE_OPENING_LOST_ISSUE,
+        ROOMS_HELD_LONG_ISSUE,
         CAP_NOT_RELEASED_ISSUE,  # a modulation cap an earlier version may have left (W18)
         # P-94: the installation's warnings (Y3), and the setup left unfinished (I14.4).
         *(f"{INSTALLATION_ISSUE}_{code.value}" for code in INSTALLATION_WARNINGS),
@@ -1672,6 +1722,87 @@ def _report_outdoor_cutoff(hass: HomeAssistant, entry: ConfigEntry, config: Entr
         severity=ir.IssueSeverity.WARNING,
         translation_key=CUTOFF_INVALID_ISSUE,
         translation_placeholders={"switch": switch, "threshold": threshold, "band": band},
+    )
+
+
+def _report_valve_guard(hass: HomeAssistant, entry: ConfigEntry, config: EntryConfig) -> None:
+    """W61 (R9), at each setup: the stored guard of open valves that cannot be used — its issue
+    raised while it cannot, where control is set up and not monitoring only; the guard holds
+    nothing meanwhile and control runs —, else deleted, so a value fixed and saved clears it at
+    the save's reload. Nothing is raised for a guard that is off: its numbers are not judged."""
+    from homeassistant.helpers import issue_registry as ir
+
+    from .control_config import GUARD_KEYS, cutoff_controlled
+
+    issue_id = f"{VALVE_GUARD_INVALID_ISSUE}_{entry.entry_id}"
+    problem = config.control.valve_guard_problem
+    if not cutoff_controlled(entry.options) or not config.control.configured or problem is None:
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
+        return
+    # The raw reason goes to the log, not into a translated text (U9); the issue names the values
+    # as stored.
+    logging.getLogger(__name__).warning(
+        "The stored guard of open valves cannot be used (%s), so it holds nothing; control runs",
+        problem,
+    )
+    section = entry.options.get(CONTROL)
+    stored = section if isinstance(section, Mapping) else {}
+    switch, start, stop, opening, wait = (
+        "-" if stored.get(key) is None else str(stored.get(key)) for key in GUARD_KEYS
+    )
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=VALVE_GUARD_INVALID_ISSUE,
+        translation_placeholders={
+            "switch": switch,
+            "start": start,
+            "stop": stop,
+            "opening": opening,
+            "wait": wait,
+        },
+    )
+
+
+def _report_least_pause(hass: HomeAssistant, entry: ConfigEntry, config: EntryConfig) -> None:
+    """W4, at each setup: the stored least pause after heating that cannot be used — its issue
+    raised while it cannot, where control is set up and not monitoring only; there is no pause
+    meanwhile and control runs —, else deleted, so a value fixed and saved clears it at the
+    save's reload. Nothing is raised for a pause that is off."""
+    from homeassistant.helpers import issue_registry as ir
+
+    from .control_config import LEAST_PAUSE, LEAST_PAUSE_MIN, cutoff_controlled
+    from .core.least_times import pause_problem
+
+    issue_id = f"{LEAST_PAUSE_INVALID_ISSUE}_{entry.entry_id}"
+    pause = config.control.loop.control.least_pause
+    usable = pause is None or not pause.on or not pause_problem(pause.minutes)
+    if not cutoff_controlled(entry.options) or not config.control.configured or usable:
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
+        return
+    section = entry.options.get(CONTROL)
+    stored = section if isinstance(section, Mapping) else {}
+    switch, minutes = (
+        "-" if stored.get(key) is None else str(stored.get(key))
+        for key in (LEAST_PAUSE, LEAST_PAUSE_MIN)
+    )
+    logging.getLogger(__name__).warning(
+        "The stored least pause after heating cannot be used (switch: %s, minutes: %s), so there "
+        "is none; control runs",
+        switch,
+        minutes,
+    )
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=LEAST_PAUSE_INVALID_ISSUE,
+        translation_placeholders={"switch": switch, "minutes": minutes},
     )
 
 

@@ -2051,7 +2051,7 @@
                 "required": true,
                 "default": 1.0,
                 "label": "Cut-off band",
-                "helper": "Heating comes back once outdoors is this much below the threshold; default 1 °C. While it holds, VT's self-learning may learn from cycles with no heat: best switch that learning off in warm weather."
+                "helper": "Heat returns once outdoors is this much below the threshold; default 1 °C. While it holds, VT before version 14, or newer but not told of it, may learn from cycles with no heat: best switch its learning off in warm weather."
               }
             ],
             "values": {
@@ -2063,7 +2063,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "499a7d03e3b75c96"
+            "token": "f1b7f94f0f2a1dc7"
           }
         ]
       },

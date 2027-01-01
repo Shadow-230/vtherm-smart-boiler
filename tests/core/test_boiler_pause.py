@@ -1163,12 +1163,18 @@ REASON_OF = {
 BOTH_OFF = {"flame": False, "pump": False, "dhw": False}
 
 
+def told_for(gap: str) -> NoHeat:
+    """The sensor as it is told for the cause; only the cut-off, a hold of the plugin's own, begins
+    a gap that VT's delay after it goes on (W61, R20)."""
+    return NoHeat(True, REASON_OF[gap], gap=gap == "outdoor_cutoff")
+
+
 @pytest.mark.parametrize("gap", list(GAPS))
 def test_one_gap_is_told_as_one_straight_to_the_pause_and_back(gap: str) -> None:
     """R3: from each reason the sensor was on for, straight to ``boiler_pause`` and back, never
     "off" between — else SmartPI would take the minute between for heat."""
     mode, reasons, cause = GAPS[gap]
-    cause_told = NoHeat(True, REASON_OF[gap])
+    cause_told = told_for(gap)
     house = House()
     wait = house.earn()
     told = [house.look(wait + at, mode, reasons, **cause) for at in (0, 10, 20)]
@@ -1194,7 +1200,7 @@ def test_a_gap_with_the_pump_not_believed_is_told_as_off(gap: str) -> None:
     mode, reasons, cause = GAPS[gap]
     cause = cause | ({"pump": False} if gap == "hot_water" else {})
     house = House()
-    assert house.look(0, mode, reasons, **cause) == NoHeat(True, REASON_OF[gap])
+    assert house.look(0, mode, reasons, **cause) == told_for(gap)
     assert house.look(10, ControlMode.HEATING, (Reason.DEMAND,), **BOTH_OFF) == GIVEN
     for at in (60, 70, 200, 3600):
         assert house.look(at, ControlMode.HEATING, (Reason.DEMAND,)) == GIVEN

@@ -32,6 +32,7 @@ the same place under `docs/pl/`.
 | [Test environment](testing/test-environment.md) | current | [yes](../pl/testing/test-environment.md) |
 | [Test reports: how they are made](testing/reports/README.md) | current | [yes](../pl/testing/reports/README.md) |
 | [Test report in progress](testing/reports/unreleased.md) | current | no |
+| [Test report of 0.3.3](testing/reports/0.3.3.md) | history | no |
 | [Test report of 0.3.2](testing/reports/0.3.2.md) | history | no |
 | [Test report of 0.3.1](testing/reports/0.3.1.md) | history | no |
 | [Test report of 0.3.0](testing/reports/0.3.0.md) | history | no |

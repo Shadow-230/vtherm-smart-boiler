@@ -26,6 +26,18 @@ over elsewhere: ``History.zone_calling``) and each room's demand — each heatin
   (``core.interface_restart.made_the_stop``) — and VT's call did not come after it: the start
   that ends the stop it made, once control's commands went out again, whatever else would have
   been told. Kept: the pause. Home Assistant's own restarts are not looked at here.
+- **after the plugin's hold** (``HOLD``, W61): the plugin kept wanted heat back for at least
+  ``HOLD_TOLD_S`` without a break, let go after the burn before, and the flame came within
+  ``link_s`` and VT's activation delay of that — VT waits its delay anew after the plugin's "no".
+  The call seen then is the plugin's own doing, not VT's setting. Kept: the pause. A relay's
+  opening right after such a hold belongs to it, however long: the hold lets go at its end. A
+  shorter hold, with an opening after it or not, an idle one, or only a relay's opening tells
+  nothing: the morning's first room, whose valve opens past the limit within two minutes, stays
+  VT's call. The cut-off's holds are not meant (below).
+- **after the least pause** (``PAUSE``, W4): the same, where the least pause after heating alone
+  kept wanted heat waiting: something else than the plugin's limit had ended the burn before, and
+  the rooms soon called again. Where the limit of open valves held in it too — ended the burn the
+  pause follows, or went on after it — the start is ``HOLD``'s. Kept: the pause.
 
 Where the outdoor cut-off held heating off while VT called (W33-D14), no heat was asked: the call
 is ``History.zone_calling``'s, which reads VT's call through ``History.heat_asked``, so those
@@ -33,14 +45,16 @@ spans start nothing and break no call held — the call comes back, and a start 
 when the cut-off lets go.
 
 Hot water is looked at first: a combi's heating start after a draw comes with the call held all
-along, and the draw is what stopped the burner. The interface's restart is looked at last: only
-VT's call, coming after the stop it made, keeps the start its own.
+along, and the draw is what stopped the burner — after a hold of the plugin's only where hot water
+ended after it. The interface's restart is looked at last: only VT's call, or the plugin's hold,
+coming after the stop it made, keeps the start its own.
 
 While control ran and heated (its recorded state ``heating`` or ``fallback``), VT's "off" shorter
 than the hold control gives it (``core.controller.VT_OFF_HOLD_S``, I12.23, I17.1) did not end
 the boiler's call — the boiler was never told to stop — so it does not break the call here either:
 the flame coming back inside such an off, or after it, is the burner's own restart. Where control
-did not run or did not heat, or its state is not recorded, every "off" ends the call.
+did not run or did not heat, or its state is not recorded, every "off" ends the call. So does one
+the plugin's own hold made or stood through: the boiler was told to stop.
 
 ``link_s`` — "shortly before" and "right after" — is the plugin's own choice: ``LINK_S``, 5 min.
 A boiler waits out its anti-cycling time after a burn before it lights again — 3 min with most
@@ -70,6 +84,9 @@ none — ``MIXED``.
 - Hot water dominating: ``HOT_WATER`` — nothing to change for heating. Not told: ``UNKNOWN``.
 - The interface's restarts dominating (I22.19): ``INTERFACE_RESTARTS`` — the boiler's interface
   restarting again and again; nothing to change in VT or the boiler.
+- The plugin's holds dominating (W61): ``HOLDS`` — the limit of open valves makes the starts, not
+  VT and not the boiler. The least pause's (W4): ``PAUSES`` — heat is wanted again within the
+  pause after most burns: the pause spreads the starts, it does not make them.
 
 **The why** (I16.2): when the frequent-starts warning or alarm comes on, ``starts_why`` keeps the
 window's starts with their triggers, the split and the cause, and what is known of it — for VT's
@@ -84,17 +101,19 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from enum import StrEnum
+from itertools import groupby
 from statistics import fmean
 from typing import Any
 
 from .alarms import HOUR, SUSTAINED_S, Level
 from .controller import VT_OFF_HOLD_S, ControlMode
 from .cycles import ClassifiedBurn
-from .history import History
+from .history import HELD_WANTED, KEPT_BACK, History, HoldKind, holds_any
 from .interface_restart import made_the_stop
 from .metrics import CH_KINDS, DEFAULT_SHORT_BURN_S, DHW_KINDS
-from .series import Series
+from .series import Segment, Series
 from .signals import Signal
+from .valve_guard import OPENING_MAX_MIN
 from .water_source import DEVICE_WATER, MAIN_GROUP, ONE_WATER, HouseWaters
 from .why import Fact, Row, Unit, Why, bounded
 from .zone_call import CallAnswer, VtThresholds, ZoneCall, ZoneLoad
@@ -107,6 +126,7 @@ FEW_ROOMS = 2  # "one or few" rooms: the plugin's choice
 # heated).
 HOLDING = frozenset({ControlMode.HEATING, ControlMode.FALLBACK})
 DOMINANT_SHARE = 0.5  # a trigger with more than this share of the starts dominates
+HOLD_TOLD_S = 2 * MIN  # W61: wanted heat kept back this long makes the start after it (ours)
 
 
 def link_window(anti_cycling_min: float | None) -> float:
@@ -133,6 +153,8 @@ class Trigger(StrEnum):
     HOT_WATER = "hot_water"  # right after hot water
     UNKNOWN = "unknown"  # not told
     INTERFACE_RESTART = "interface_restart"  # I22.19: after the boiler's interface restarted
+    HOLD = "hold"  # W61: the plugin let go of wanted heat it had kept back
+    PAUSE = "pause"  # W4: the least pause after heating, which kept wanted heat waiting, ended
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,7 +174,7 @@ class Start:
     call_at: float | None = None  # CALL: when the call came
     call_s: float | None = None  # CALL: how long it lasted; ``None`` while it lasts, or not known
     rooms: tuple[RoomAtCall, ...] = ()  # CALL: the rooms calling as it came
-    pause_s: float | None = None  # RESTART, INTERFACE_RESTART: the pause since the burn before
+    pause_s: float | None = None  # RESTART, INTERFACE_RESTART, HOLD, PAUSE: since the burn
     flow_over_k: float | None = None  # RESTART: the flow over its setpoint as that burn stopped
     modulation: float | None = None  # RESTART: the modulation as it stopped, %
     hot_water_at: float | None = None  # HOT_WATER: when hot water ended
@@ -188,7 +210,8 @@ def classify_starts(
     """Each heating burn seen to start within ``[start, end)``, by its trigger; ``burns`` all the
     burns found around it — of every kind — so the burn before a start is known. ``until``: how
     far the history reaches (now; ``end`` by default): a call still on then has no length yet.
-    ``delay_s``: VT's activation delay, where known — added to ``link_s`` for the rooms' call."""
+    ``delay_s``: VT's activation delay, where known — added to ``link_s`` for the rooms' call and
+    after a hold of the plugin's."""
     horizon = max(end, end if until is None else until)
     ordered = sorted(burns, key=lambda b: b.burn.start)
     picked = [
@@ -203,6 +226,26 @@ def classify_starts(
     low = min(start, ordered[first - 1].burn.end if first > 0 else start) - link_s - delay
     context = _Context(history, ordered, low, horizon, link_s, delay)
     return tuple(context.start(index, b.burn.start) for index, b in picked)
+
+
+def _hold_ends(parts: Iterable[Segment[str]]) -> list[tuple[float, Trigger]]:
+    """W61: when each hold that tells the start after it let go, and as what: wanted heat kept
+    back without a break, ``HELD_WANTED`` for ``HOLD_TOLD_S`` or more of it, a relay's opening
+    after it its last part. ``PAUSE`` where it was the least pause after heating (W4) alone: no
+    ``HELD`` in it, nor before it since the plugin last held nothing — the step at which the limit
+    of open valves ended the burn, say, nobody wanting heat for a while after it."""
+    ends = []
+    limit = False
+    for kept, group in groupby(parts, lambda part: part.value in KEPT_BACK):
+        hold = list(group)
+        held = [part for part in hold if part.value in HELD_WANTED]
+        if not kept:
+            limit = limit and all(holds_any(part.value) for part in hold)
+            continue
+        limit = limit or any(part.value == HoldKind.HELD for part in held)
+        if sum(part.duration for part in held) >= HOLD_TOLD_S:
+            ends.append((hold[-1].end, Trigger.HOLD if limit else Trigger.PAUSE))
+    return ends
 
 
 class _Context:
@@ -227,8 +270,14 @@ class _Context:
         self.call = (
             None
             if call is None
-            else held_through(call, history.control_state, low, end, history.outdoor_cutoff)
+            else held_through(
+                call, history.control_state, low, end, history.outdoor_cutoff, history.held
+            )
         )
+        # From twice ``HOLD_TOLD_S`` and a relay's longest opening before ``low``: of a hold that
+        # ended there enough is seen.
+        reach = low - 2 * HOLD_TOLD_S - OPENING_MAX_MIN * MIN
+        self.hold_ends = _hold_ends(history.own_holds(reach, end).segments(reach, end))
         self.dhw = history.signals.get(Signal.DHW_ACTIVE)
         self.flow = history.signals.get(Signal.FLOW)
         setpoint = history.signals.get(Signal.CH_SETPOINT)
@@ -242,7 +291,7 @@ class _Context:
         before = self.burns[index - 1] if index > 0 else None
         told = self._told(t, before)
         if (
-            told.trigger is not Trigger.CALL
+            told.trigger not in (Trigger.CALL, Trigger.HOLD, Trigger.PAUSE)
             and before is not None
             and made_the_stop(self.history.interface_restarts, before.burn.end)
         ):
@@ -253,6 +302,12 @@ class _Context:
     def _told(self, t: float, before: ClassifiedBurn | None) -> Start:
         pause_from = None if before is None else before.burn.end
         hot = self._hot_water_end(t)
+        let_go = self._hold_end(t, pause_from)
+        if let_go is not None:
+            ended, trigger = let_go
+            if hot is not None and hot >= ended:
+                return Start(t, Trigger.HOT_WATER, hot_water_at=hot)
+            return Start(t, trigger, pause_s=None if pause_from is None else t - pause_from)
         call = self.call
         # VT's own helper comes on after VT's delay; the rooms' call, before it.
         helper = self.history.vt_called.value_at(t) is not None
@@ -269,6 +324,15 @@ class _Context:
         if before is not None and on_from <= before.burn.end:
             return self._restarted(t, before)
         return Start(t, Trigger.UNKNOWN)
+
+    def _hold_end(self, t: float, pause_from: float | None) -> tuple[float, Trigger] | None:
+        """W61: when the plugin last let go of wanted heat it had kept back for ``HOLD_TOLD_S`` or
+        more, and what held it last, within ``link_s`` and VT's activation delay before ``t`` and
+        not before the burn before ended; ``None`` where it did not."""
+        since = t - self.link_s - self.delay_s
+        if pause_from is not None:
+            since = max(since, pause_from)
+        return max((hold for hold in self.hold_ends if since <= hold[0] <= t), default=None)
 
     def _called(self, call: Series[bool], t: float, came: float) -> Start:
         ended = _off_at(call, t, self.end)
@@ -332,13 +396,15 @@ def held_through(
     start: float,
     end: float,
     cutoff: Series[bool] | None = None,
+    holds: Series[str] | None = None,
 ) -> Series[bool]:
     """The call over ``[start, end)`` as the boiler got it (I17.1): an "off" between two "on"s,
     shorter than ``VT_OFF_HOLD_S``, that began while control's recorded state was one that holds
     it (``HOLDING``) did not end the call — it stays on through it. Every other stretch as it
     was; without control's state recorded, the call itself. W33-D14: not an "off" the outdoor
     cut-off (``cutoff``, true while it held) made — control did tell the boiler to stop then, and
-    that "off" ends the call."""
+    that "off" ends the call. W61: nor one that any hold of the plugin's (``holds``,
+    ``History.held``) made or stood in."""
     if not len(control):
         return call
     parts = list(call.segments(start, end))
@@ -352,20 +418,21 @@ def held_through(
             and parts[index + 1].value is True
             and part.duration < VT_OFF_HOLD_S
             and control.value_before(part.start) in HOLDING
-            and not _cutoff_within(cutoff, part.start, part.end)
+            and not _within(cutoff, part.start, part.end, lambda held: held is True)
+            and not _within(holds, part.start, part.end, holds_any)
         ):
             value = True
         held.append(part.start, value)
     return held
 
 
-def _cutoff_within(cutoff: Series[bool] | None, start: float, end: float) -> bool:
-    """Whether the outdoor cut-off held at any moment of ``[start, end)``."""
-    if cutoff is None or not len(cutoff):
+def _within(
+    series: Series[Any] | None, start: float, end: float, holds: Callable[[object], bool]
+) -> bool:
+    """Whether ``holds`` is true of the series at any moment of ``[start, end)``."""
+    if series is None or not len(series):
         return False
-    if cutoff.value_at(start) is True:
-        return True
-    return any(cutoff.value_at(t) is True for t in cutoff.times_between(start, end))
+    return any(holds(series.value_at(t)) for t in (start, *series.times_between(start, end)))
 
 
 def _on_since(
@@ -421,10 +488,20 @@ class StartSplit:
     unknown: int = 0
     short_calls: int = 0
     interface_restart: int = 0  # I22.19: last, so a split built in order reads as before
+    hold: int = 0  # W61: after the plugin's own holds; last, likewise
+    pause: int = 0  # W4: after the least pause after heating; last, likewise
 
     @property
     def total(self) -> int:
-        return self.call + self.restart + self.hot_water + self.unknown + self.interface_restart
+        return (
+            self.call
+            + self.restart
+            + self.hot_water
+            + self.unknown
+            + self.interface_restart
+            + self.hold
+            + self.pause
+        )
 
     def __add__(self, other: StartSplit) -> StartSplit:
         return StartSplit(
@@ -434,6 +511,8 @@ class StartSplit:
             self.unknown + other.unknown,
             self.short_calls + other.short_calls,
             self.interface_restart + other.interface_restart,
+            self.hold + other.hold,
+            self.pause + other.pause,
         )
 
     def to_dict(self) -> dict[str, int]:
@@ -442,7 +521,7 @@ class StartSplit:
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> StartSplit:
         """A kept split; raises ``KeyError``, ``TypeError`` or ``ValueError`` when broken. One
-        kept before I22.19 has no interface restarts: none."""
+        kept before I22.19 has no interface restarts, one before W61 no holds, W4 no pauses."""
         return cls(
             int(data["call"]),
             int(data["restart"]),
@@ -450,6 +529,8 @@ class StartSplit:
             int(data["unknown"]),
             int(data["short_calls"]),
             int(data.get("interface_restart", 0)),
+            int(data.get("hold", 0)),
+            int(data.get("pause", 0)),
         )
 
 
@@ -468,6 +549,8 @@ def split_starts(
         counts[Trigger.UNKNOWN],
         short,
         counts[Trigger.INTERFACE_RESTART],
+        counts[Trigger.HOLD],
+        counts[Trigger.PAUSE],
     )
 
 
@@ -484,6 +567,8 @@ class Cause(StrEnum):
     UNKNOWN = "unknown"  # the triggers not told
     MIXED = "mixed"  # no trigger dominates
     INTERFACE_RESTARTS = "interface_restarts"  # I22.19: the boiler's interface restarting
+    HOLDS = "holds"  # W61: the plugin's own holds of wanted heat
+    PAUSES = "pauses"  # W4: the least pause after heating, heat wanted again in it
 
 
 def starts_cause(split: StartSplit, minimum_above_load: bool | None) -> Cause | None:
@@ -509,6 +594,10 @@ def starts_cause(split: StartSplit, minimum_above_load: bool | None) -> Cause | 
         return Cause.UNKNOWN
     if dominates(split.interface_restart):
         return Cause.INTERFACE_RESTARTS
+    if dominates(split.hold):
+        return Cause.HOLDS
+    if dominates(split.pause):
+        return Cause.PAUSES
     return Cause.MIXED
 
 
@@ -644,6 +733,10 @@ def starts_why(
         Fact("by_interface_restart", float(split.interface_restart), Unit.COUNT),
         Fact("short_calls", float(split.short_calls), Unit.COUNT),
     ]
+    if split.hold:  # W61: told only where there was one
+        facts.append(Fact("by_hold", float(split.hold), Unit.COUNT))
+    if split.pause:  # W4: likewise
+        facts.append(Fact("by_pause", float(split.pause), Unit.COUNT))
     rows: tuple[Row, ...] = ()
     if cause in VT_CAUSES:
         thresholds = setup.thresholds
@@ -741,6 +834,8 @@ _START_FACTS: Mapping[Trigger, Callable[[Start], tuple[Fact, ...]]] = {
     ),
     Trigger.UNKNOWN: lambda s: (),
     Trigger.INTERFACE_RESTART: lambda s: (Fact("pause", s.pause_s, Unit.DURATION),),
+    Trigger.HOLD: lambda s: (Fact("pause", s.pause_s, Unit.DURATION),),
+    Trigger.PAUSE: lambda s: (Fact("pause", s.pause_s, Unit.DURATION),),
 }
 
 

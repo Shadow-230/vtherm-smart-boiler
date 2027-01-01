@@ -148,7 +148,7 @@ describe("the boiler diagnosis's reasons", () => {
         value: 2.4,
         limit: 1.5,
         upper: 3,
-        triggers: { ...split, interface_restart: 0 }, // an older plugin's split: none counted
+        triggers: { ...split, interface_restart: 0, hold: 0, pause: 0 }, // an older plugin's split: none counted
         cause: "vt_setup",
       },
       { code: "few_starts", kind: "fine", value: 1, limit: 1.5 },
@@ -320,7 +320,7 @@ describe("what each figure means (I15.3)", () => {
       value: 2.4,
       limit: 1.5,
       upper: 3,
-      triggers: { call: 41, restart: 9, hot_water: 4, interface_restart: 0, unknown: 2, short_calls: 30 },
+      triggers: { call: 41, restart: 9, hot_water: 4, interface_restart: 0, hold: 0, unknown: 2, short_calls: 30 },
       cause: "vt_setup",
     };
     expect(reasonFigures(some, EN)).toEqual(["VT called 41 · lit again 9 · after hot water 4 · not told 2"]);
@@ -329,7 +329,7 @@ describe("what each figure means (I15.3)", () => {
         "its activation delay, or lengthen the rooms' cycle — see the VT thresholds tile on the Overview tab.",
     );
     expect(reasonCause(some, PL)).toContain("kafelek „Progi VT” w zakładce Przegląd");
-    const zero = { call: 0, restart: 0, hot_water: 0, interface_restart: 0, unknown: 0, short_calls: 0 };
+    const zero = { call: 0, restart: 0, hot_water: 0, interface_restart: 0, hold: 0, unknown: 0, short_calls: 0 };
     const none = { ...some, triggers: zero };
     expect(reasonFigures({ ...none, cause: undefined }, EN)).toEqual([]);
     expect(reasonCause({ ...none, cause: undefined }, EN)).toBe("");
@@ -347,7 +347,7 @@ describe("what each figure means (I15.3)", () => {
       kind: "problem",
       value: 4.2,
       limit: 3,
-      triggers: { call: 41, restart: 9, hot_water: 4, interface_restart: 0, unknown: 2, short_calls: 30 },
+      triggers: { call: 41, restart: 9, hot_water: 4, interface_restart: 0, hold: 0, unknown: 2, short_calls: 30 },
       triggers_days: 8,
     };
     const season = { window: 29, method: "season" as const, day: 2.1 };

@@ -21,6 +21,7 @@ import type { LiveInputs } from "./live";
 import { isMixing, mixingDetail, mixingFor, mixingNow, mixingSettings, ownWater, waterReading } from "./mixing";
 import { secondCircuitNow, secondDetail } from "./second-circuit";
 import type { CircuitInfo, Installation } from "./types";
+import type { ValveReason } from "./valves";
 import { waterSource } from "./water-source";
 
 export type HotWater = "tank" | "instant" | "none";
@@ -327,9 +328,18 @@ export function circuitWords(state: CircuitState): string {
   }
 }
 
+/** W61: the drawing's words while the limit of open valves holds heating off, by its reason. */
+const HELD_VALVES: Record<ValveReason, string> = {
+  valves_too_closed: "schematic.held_valves",
+  valves_not_known: "schematic.held_locked",
+  valves_opening: "schematic.held_opening",
+  least_pause: "schematic.held_pause", // W4: the least pause after heating, the plugin's other hold
+};
+
 /** R5: the boiler's words inside the drawing, by what the burner does and the call. W45: "burning ·
  * no room calls" only where `noRoomCalls` says so (B1), "idle · the pump runs" while the pump
- * signal is on and the burner idle (B2) — the cut-off's own words first. */
+ * signal is on and the burner idle (B2) — the cut-off's own words first, then the limit of open
+ * valves' (W61). */
 export function boilerWords(now: BoilerNow): string {
   const words: Record<Burner, string> = {
     heating: now.noRoomCalls ? "schematic.burning_no_call" : "schematic.burning_heating",
@@ -338,7 +348,14 @@ export function boilerWords(now: BoilerNow): string {
     hot_water_unlit: "schematic.hot_water_unlit",
     waiting: "schematic.called",
     // W33: VT calls and the outdoor cut-off holds heating off — not "called, the burner waits".
-    idle: now.cutoff ? "schematic.held_cutoff" : now.pump === "on" ? "schematic.idle_pump" : "schematic.idle",
+    // W61: likewise where the plugin's own limit of open valves holds heating off.
+    idle: now.cutoff
+      ? "schematic.held_cutoff"
+      : now.valves
+        ? HELD_VALVES[now.valves.reason]
+        : now.pump === "on"
+          ? "schematic.idle_pump"
+          : "schematic.idle",
     unknown: now.call === "on" ? "schematic.called_burner_unknown" : "schematic.burner_unknown",
   };
   return words[now.burner];

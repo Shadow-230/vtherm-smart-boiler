@@ -19,6 +19,15 @@ W33: the outdoor cut-off beginning to hold heating off, and ending, are journale
 (``core.journal``) from control's status while control holds the boiler; while it does not, the
 cut-off only "would hold" and the journal says nothing of it.
 
+W61: the limit of open valves keeping wanted heat back (``valves_held``, ``valves_held_end``),
+from control's status: the guard holds — too few valves open, or a valve that matters cannot be
+read; a relay still opening is none — while someone wants the heat (``ControlStatus.heat_wanted``).
+While control does not set the boiler's heating by its mode — off, handed back, also after an
+error in its step — the guard holds nothing, so the hold ends; while it waits for data, or after a
+step that failed without a hand-back, the journal does not know and keeps what it had. A hold
+is dated when it began, which is earlier than the look that tells it: it is put in its place by
+time.
+
 W34: a reset of a measured building value, and its undo, are journaled (``building_reset``,
 ``building_restored``) with who pressed — the Home Assistant user's ID, none for an automation —
 by the coordinator's reset and undo.
@@ -31,6 +40,7 @@ this run started with to those just stored; the MQTT top topic and node only as 
 from __future__ import annotations
 
 import logging
+import math
 from collections.abc import Iterable, Mapping
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
@@ -42,7 +52,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import JOURNAL_STORE_VERSION, journal_store_key
 from .core.alarms import AlarmKind
-from .core.controller import ControlMode
+from .core.controller import ControlMode, HeldReason
 from .core.hot_water_request import Last
 from .core.journal import (
     Cause,
@@ -51,6 +61,8 @@ from .core.journal import (
     JournalState,
     Kind,
     Observed,
+    ValvesCause,
+    ValvesHeld,
     building_reset,
     building_restored,
     entry_from_stored,
@@ -68,9 +80,11 @@ from .core.journal import (
     settings_saved,
     start_cause,
     stopped,
+    valve_starts,
 )
 from .core.outdoor_cutoff import CutoffState
 from .core.signal_check import OutdoorStatus
+from .core.valve_guard import shown_sum
 from .core.why import Why
 
 if TYPE_CHECKING:
@@ -143,6 +157,7 @@ def observed(coordinator: SmartBoilerCoordinator) -> Observed:
     for unknown in status.unknown_alarms:
         alarms.setdefault(f"alarm_{unknown.value}", None)
     controlling = status.mode not in NOT_HOLDING
+    valves, valves_known = _valves_told(status, controlling)
     return Observed(
         controlling=controlling,
         called=status.boiler_called,
@@ -168,7 +183,49 @@ def observed(coordinator: SmartBoilerCoordinator) -> Observed:
         # by the rule control's step applied (``ControlStatus.cutoff_holds``), as the binary
         # sensor and the history's series read it.
         cutoff=_cutoff_told(status, controlling),
+        valves=valves,
+        valves_known=valves_known,
     )
+
+
+_VALVES_CAUSE = {
+    HeldReason.VALVES_TOO_CLOSED: ValvesCause.TOO_CLOSED,
+    HeldReason.VALVES_NOT_KNOWN: ValvesCause.NOT_KNOWN,
+}
+
+
+def _valves_told(status: ControlStatus, controlling: bool) -> tuple[ValvesHeld | None, bool]:
+    """W61: the limit of open valves as the journal is told it, and whether that is known. While
+    control does not set the boiler's heating by its mode (off, handed back — also after an error
+    in its step —, not allowed) the guard holds nothing: known, and none, so a hold told ends.
+    Held: the guard holds (``ControlStatus.held``: a relay still opening is none) and heat is
+    wanted (``heat_wanted``), with the sum and the sum a start needs in whole percent. Not known —
+    ``held_known`` false: a step that failed without a hand-back, control waiting for data — or
+    heat wanted not known: none is told, and the journal keeps what it had. Otherwise known, and
+    none."""
+    if not controlling:
+        return None, True
+    if not status.held_known:
+        return None, False
+    cause = None if status.held is None else _VALVES_CAUSE.get(status.held)
+    if cause is None:
+        return None, True  # the cut-off's hold has its own entries
+    if status.heat_wanted is None:
+        return None, False
+    if not status.heat_wanted:
+        return None, True
+    guard = status.guard
+    if guard is None:
+        return ValvesHeld(cause), True
+    total = shown_sum(guard.sum_pct)  # as the sensor shows it: rounded down
+    return ValvesHeld(cause, None if total is None else float(total), _percent(guard.start)), True
+
+
+def _percent(value: float | None) -> float | None:
+    """A percent as it is journaled: whole; none for a value that is not a finite number."""
+    if value is None or not math.isfinite(value):
+        return None
+    return float(round(value))
 
 
 def _cutoff_told(status: ControlStatus, controlling: bool) -> CutoffState | None:
@@ -239,7 +296,10 @@ class Journal:
             kept_version=self._kept_version,
             version=self._version,
         )
-        self._state = JournalState(was_on=on_at_stop(self._entries))
+        self._state = JournalState(
+            was_on=on_at_stop(self._entries),
+            valve_starts=valve_starts(self._entries, self._now()),
+        )
         self._add([Entry(self._now(), Kind.STARTED, cause=cause)])
 
         @callback
@@ -431,7 +491,15 @@ class Journal:
         added = list(entries)
         if not added:
             return
-        self._entries = prune([*self._entries, *added], self._now())
+        merged = list(self._entries)
+        for entry in added:
+            index = len(merged)
+            if entry.kind is Kind.VALVES_HELD:
+                # W61: a hold is dated when it began, before the look that tells it (oldest first).
+                while index > 0 and merged[index - 1].at > entry.at:
+                    index -= 1
+            merged.insert(index, entry)
+        self._entries = prune(merged, self._now())
         if save:
             self._store.async_delay_save(self._stored, SAVE_DELAY_S)
 

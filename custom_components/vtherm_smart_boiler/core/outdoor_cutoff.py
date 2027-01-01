@@ -147,7 +147,11 @@ def _finite(value: object) -> float | None:
     """``value`` as a finite number; ``None`` for anything else (a flag, NaN, ±inf, text)."""
     if isinstance(value, bool) or not isinstance(value, int | float):
         return None
-    return float(value) if math.isfinite(value) else None
+    try:
+        number = float(value)
+    except OverflowError:  # an integer too large for a float
+        return None
+    return number if math.isfinite(number) else None
 
 
 def cutoff_problem(threshold: object, band: object) -> CutoffProblem | None:

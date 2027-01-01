@@ -24,7 +24,8 @@ Order of precedence, checked on every tick:
    protection; ``ControlInputs.boiler_fault``): the usual "off" — heating off, the water as
    decided; the relay off — with no hand-back and no latch, as the boiler cannot heat. It ends
    in the step the fault reads off, unknown or unavailable. In the recognition period it takes
-   nothing new: a command held goes on as "off", none is written.
+   nothing new: a command held goes on as "off", none is written. So it is there where the guard
+   of open valves (point 7) has become a hold.
 6. Otherwise heating on or off, decided at every step from VT's decision — VT's central boiler,
    with its own thresholds and activation delay, switches a helper the plugin follows (I12,
    ``ControlInputs.vt_heat``); VT's "off" is followed once it has held the hold in force
@@ -42,7 +43,8 @@ Order of precedence, checked on every tick:
    recorded, the fallback setpoint — the curve at −15 °C — applies (the owner's answer of
    I14.11), with zones known; FALLBACK is shown only while heating is wanted. Frost protection
    is VT's (I12, decision 4): its frost preset and central mode make the rooms call, and its central
-   boiler turns the helper on — but the outdoor cut-off (point 7) holds them off too. Decision 3
+   boiler turns the helper on — but the guard of open valves (point 7) and the outdoor cut-off
+   (point 8) hold them off too. Decision 3
    (``core.zone_watch``) decides what missing zone data means:
    - in the recognition period (after a start, or when every zone went away at once: VT
      reloading) nothing new is decided: the command held before — this session's, or the last
@@ -55,17 +57,49 @@ Order of precedence, checked on every tick:
      once, without a latch; otherwise heating is off, with the water at the lowest temperature
      where no outdoor temperature is known — never the design flow. Either way control resumes
      by itself the step a zone answers again.
-7. The outdoor cut-off (W33, the owner's decisions of 2026-12-16 and 2026-12-18;
+7. The guard of open valves (W61, ``core.valve_guard``, ``ControlConfig.valve_guard`` — off unless
+   given): the boiler starts only with the rooms' valves open enough together, and stops when they
+   are nearly shut. Followed at every step, control on or off. Before it comes only a circuit run
+   by other automation that asks by its entity and has its own way for the water (R8, a tank): it
+   heats through the guard and the cut-off. While the guard holds (``GuardState.holding``) nothing
+   else asks: heating is off for VT's call and for every other circuit, the circuit the boiler
+   mixes itself included, and only such a circuit still sets the water. VT's "on" counts as never
+   applied, so no hold of VT's "off" follows. Too closed or locked ends the claims on the water
+   and VT's holds at once, as at "Stopped"; a relay still opening leaves the claims, but beside such
+   a circuit: that is an ordinary start, as VT's activation delay is. While the guard holds the
+   comfort correction only steps back towards 0. In the recognition period a "heat" kept goes on
+   until the guard is too closed or locked; then it is "off" to the period's end, but for a circuit
+   that passes, or may once its entities are read.
+8. The outdoor cut-off (W33, the owner's decisions of 2026-12-16 and 2026-12-18;
    ``core.outdoor_cutoff``, ``ControlConfig.outdoor_cutoff`` — off in ``core`` unless given):
    after the boiler's fault, the recognition period and decision 3, before VT's call. Its state is
    followed at every step, control on or off, on the outdoor value the curve uses; while it holds,
    VT's call is held off, VT's frost calls included — heating off as at VT's "off", the water
    decided as there, nothing handed back. VT's off-hold and the hold through its activation delay
-   end at once, as at "Stopped"; when it ends, VT's "on" applies at the same step. Its reason,
-   ``outdoor_cutoff``, shows only where VT's helper is on (VT calls); with VT's helper off the
-   reasons are as without it, ``activation_delay`` included. A circuit run by other automation
-   asking still heats on top of it, as on top of VT (it may feed a tank). The circuits' holds on
-   the boiler's water end as at "Stopped", and the comfort correction is frozen while it holds.
+   end at once, as at "Stopped"; when it ends, VT's "on" applies at the same step. A circuit run by
+   other automation asking still heats on top of it, as on top of VT (it may feed a tank). The
+   circuits' holds on the boiler's water end as at "Stopped", and the comfort correction is frozen
+   while it holds.
+9. The least pause after heating (W4, ``core.least_times``, ``ControlConfig.least_pause`` — off
+   unless given), before points 7 and 8 and after the boiler's fault: once the plugin turned
+   heating off, nothing starts before the pause is over, no frost call and no circuit that passes
+   the guard either. It counts from the step that turned all heating off, the second circuit's too,
+   for whatever reason but a hand-back (``_heat_asked``), is followed at every step, control on or
+   off, and never stops a burn: a "heat" kept in the recognition period goes on. It is part of an
+   ordinary start, as VT's activation delay is: the claims on the water stay, so no mixing valve
+   closes and opens for it, and VT's "on" in it counts as never applied. Told (R13): ``held`` ends
+   one of VT's activation delays before the pause, so that VT waits its delay within it;
+   ``may_start`` stays false to its end, and heat still waits.
+
+Points 7 to 9 are the plugin's own holds (W61, "Who wins"; ``_want_heat`` is the one place of that
+order, for both paths). Of two that hold, the upper one's reason is shown, and only where VT would
+call (R18: ``_calls``) or, in the pause and at the guard, a circuit it holds asks; else VT's own
+reason, as without them, ``activation_delay`` included — but in the pause, where VT waiting its
+delay is a call kept back too. The guard's lock is always named. Beside that each decision
+says what holds the rooms' heat back, whoever calls (``ControlDecision.held``), whether VT's call
+would heat now (``may_start``) and whether anyone wants heat such a hold would keep back
+(``heat_wanted``). Where a burn for the rooms ends at the step, the guard goes out as judged without
+it, as a new one takes the higher sum: the command and its reasons are those decided before.
 
 VT's activation delay is VT's own (I12): while VT's central boiler waits it out — its event said
 so and the helper is still off (``ControlInputs.vt_delay``) — "off" carries the reason
@@ -200,7 +234,14 @@ from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 
-from .circuit_requests import CircuitsAsking, OtherAutomation, circuits_asking
+from .circuit_requests import (
+    CircuitsAsking,
+    CircuitsPassing,
+    OtherAutomation,
+    circuits_asking,
+    circuits_awaited,
+    circuits_passing,
+)
 from .comfort_rules import (
     TRIM_DAY_K,
     TRIM_MAX_K,
@@ -228,12 +269,24 @@ from .curve import (
 )
 from .demand import Demand, boiler_demand, zone_wants_heat
 from .installation import MixingTarget
+from .least_times import PauseConfig, PauseState, PauseStatus, follow_pause
 from .limits import FlowLimits, LimitCode, install_cap, limit_flow
 from .mixing import X_FLOW_MARGIN_K, MixingCircuit, WaterStep, usable
 from .off_hold import DEFAULT_HOLD_S as OFF_HOLD_DEFAULT_S
 from .off_hold import VT_DELAY_MAX_S, hold_in_force
 from .outdoor_cutoff import CutoffConfig, CutoffState, follow_cutoff
 from .readings import READING_TOLERANCE_K, ZONE_OPEN, ZoneState
+from .valve_guard import (
+    READ_ALL_S,
+    GuardConfig,
+    GuardRoom,
+    GuardState,
+    GuardStatus,
+    RoomWay,
+    follow_guard,
+    opening_time_s,
+    room_asks,
+)
 from .water import (
     GroupNeed,
     Mixer,
@@ -387,8 +440,24 @@ class Reason(StrEnum):
     # excess before its mixer, not the main curve (I28.3, W32). The code is from when only
     # circuits behind a mixing valve had any.
     MIXING_ONLY = "mixing_only"
-    # W33: VT calls (its helper on) and the outdoor cut-off holds heating off. Never with VT's
-    # helper off: there the reasons are as without the cut-off.
+    # W61: the guard of open valves holds heating off: too few valves open, an opening or a
+    # circuit's way that cannot be read (the lock), a relay's actuator still opening.
+    VALVES_TOO_CLOSED = "valves_too_closed"
+    VALVES_NOT_KNOWN = "valves_not_known"
+    VALVES_OPENING = "valves_opening"
+    # W33: the outdoor cut-off holds heating off. This and the guard's: only where VT would call
+    # (R18), but for the lock; never beside ``ACTIVATION_DELAY``.
+    OUTDOOR_CUTOFF = "outdoor_cutoff"
+    # W4: the least pause after heating keeps heat back that VT or a circuit asks for; likewise.
+    LEAST_PAUSE = "least_pause"
+
+
+class HeldReason(StrEnum):
+    """Which of the plugin's own holds keeps the rooms' heat back (``ControlDecision.held``)."""
+
+    LEAST_PAUSE = "least_pause"
+    VALVES_TOO_CLOSED = "valves_too_closed"
+    VALVES_NOT_KNOWN = "valves_not_known"
     OUTDOOR_CUTOFF = "outdoor_cutoff"
 
 
@@ -406,6 +475,27 @@ _LIMIT_REASON = {
     LimitCode.BOILER_MAX: Reason.LIMIT_BOILER_MAX,
     LimitCode.CIRCUIT_NEED: Reason.LIMIT_CIRCUIT_NEED,
 }
+_GUARD_REASON = {
+    GuardStatus.HELD: Reason.VALVES_TOO_CLOSED,
+    GuardStatus.LOCKED: Reason.VALVES_NOT_KNOWN,
+    GuardStatus.OPENING: Reason.VALVES_OPENING,
+}
+# The plugin's own holds: their reasons stand instead of VT's own, its activation delay's too.
+_HOLD_REASONS = frozenset({*_GUARD_REASON.values(), Reason.OUTDOOR_CUTOFF, Reason.LEAST_PAUSE})
+# W61: too closed or locked — what ends VT's holds and the rooms' claims on the water, and turns a
+# "heat" kept in the recognition period off. A relay still opening is no such hold (R12).
+GUARD_STOPS = frozenset({GuardStatus.HELD, GuardStatus.LOCKED})
+# ... and the guard not at work: no option, switched off, or a stored value it cannot use.
+_GUARD_OFF = frozenset({GuardStatus.OFF, GuardStatus.INVALID})
+# The modes in which the plugin does not set the boiler's heating: nothing of its holds applies.
+_NOT_SETTING = frozenset(
+    {
+        ControlMode.DISABLED,
+        ControlMode.NOT_ALLOWED,
+        ControlMode.HANDED_BACK,
+        ControlMode.WAITING_DATA,
+    }
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -476,6 +566,10 @@ class ControlConfig:
     # heats as before W33; "on at 20 °C with 1 K" is the settings' default, applied where the
     # stored options are read (``control_config``).
     outdoor_cutoff: CutoffConfig | None = None
+    # W61: the guard of open valves — ``None``: off, as in the settings at first.
+    valve_guard: GuardConfig | None = None
+    # W4: the least pause after heating — ``None``: off, as in the settings at first.
+    least_pause: PauseConfig | None = None
 
     def __post_init__(self) -> None:
         if self.decision_interval_s <= 0:
@@ -521,6 +615,9 @@ class ControlInputs:
     # ``VT_DELAY_MARGIN_S`` from its announcement.
     vt_delay_at: float | None = None
     vt_delay_s: float | None = None
+    # W61 (R2): the same as VT last told it, for the guard's opening time alone: it stands while VT
+    # reloads, when ``vt_delay_s`` is not known.
+    vt_delay_told_s: float | None = None
     # I26.2: the hold of VT's "off" in force, in seconds (``core.off_hold``), held within 0 — no
     # hold, VT's "off" followed at once — and 180 s; no finite number holds ``VT_OFF_HOLD_S``.
     vt_off_hold_s: float = VT_OFF_HOLD_S
@@ -534,6 +631,11 @@ class ControlInputs:
     # recognition period runs. ``target_ready``: the write target can take it — until it can,
     # nothing is written.
     restored_command: BoilerCommand | None = None
+    # W61 (R6): whether the rooms were heated under it; ``None``: not known, its heating decides.
+    restored_rooms: bool | None = None
+    # W4: when the plugin last turned heating off, as stored before the restart — also where the
+    # command stored with it is not given again. Used at the first step only.
+    restored_stop: float | None = None
     target_ready: bool = True
     # Boiler protection (Y1): the boiler has reported its own fault that stops it for five
     # minutes — the control unit holds it on its clock; an unknown fault counts as none.
@@ -564,6 +666,18 @@ class ControlInputs:
     # none: the curve takes it where it is colder than the value standing in
     # (``core.curve.update_outdoor``). ``None`` in every other case, a stuck sensor's too.
     outdoor_warm_sensor: float | None = None
+    # W61: the rooms' valves and relays as they read now, those of rooms outside the boiler too,
+    # each with its circuit; whether it asks, its way and whether VT has started it the controller
+    # fills in. And whether the way of each circuit with its own is open, as its entity reads
+    # (R8; ``None``: unreadable).
+    openings: tuple[GuardRoom, ...] = ()
+    circuit_ways: Mapping[str, bool | None] = field(default_factory=dict)
+    # R18: whether VT would call were the plugin not holding heat back: what its own thresholds
+    # say. ``None``: not known — VT's helper on stands for it; with ``rooms_decide`` a room that
+    # calls does too: VT asks a decider, so its helper may be off for the hold alone, and the
+    # plugin does not know its answer. Without, VT asks nobody: its helper tells by itself.
+    vt_would_call: bool | None = None
+    rooms_decide: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -659,6 +773,20 @@ class ControlState:
     # is among those enabled last: it stays so while the boiler is wanted and no known room calls.
     # In memory only; after a start, or a hand-back, both are.
     first_enabled: bool = True
+    # W61: the guard of open valves, followed at every step — control on or off — and never stored;
+    # whether the last step heated for any cause but a circuit that passes the guard (R8), a second
+    # circuit heating alone included; and when each room was last told to ask for heat or not, which
+    # stands while VT reloads it (R6).
+    guard: GuardState = field(default_factory=GuardState)
+    heats_rooms: bool = False
+    asked: Mapping[str, tuple[float, bool]] = field(default_factory=dict)
+    # W61 (R8): the "heat" the recognition period keeps was, before the restart, for a circuit that
+    # passes the guard alone, and one passes or may once it is read; and whether one has passed.
+    kept_for_circuit: bool = False
+    circuit_passed: bool = False
+    # W4: the least pause, followed at every step — control on or off — and kept through a
+    # hand-back and a new session: control switched on again inside a pause waits for its rest.
+    pause: PauseState = field(default_factory=PauseState)
 
 
 @dataclass(frozen=True, slots=True)
@@ -706,6 +834,19 @@ class VtFollowed:
 
 
 @dataclass(frozen=True, slots=True)
+class WithoutPause:
+    """W4: a step in the least pause as it would be told without one, for the history: whether the
+    pause ``began`` at it (the step turned heating off), whether the guard or the cut-off
+    ``held`` at it, and whether heat was ``wanted`` that they kept back. ``circuit``: a circuit of
+    other automation asks that would be heated, on top of the cut-off too, which then holds not."""
+
+    began: bool
+    held: bool
+    wanted: bool
+    circuit: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class ControlDecision:
     mode: ControlMode
     command: BoilerCommand | None  # what the boiler should do now; None: write nothing
@@ -747,6 +888,23 @@ class ControlDecision:
     # plugin runs that can all follow, for those valves. ``None`` at every other step, also where a
     # group with no other such valve in the house joins and lifts the setpoint at once (W55).
     step: WaterStep | None = None
+    # W61: the guard of open valves at this step, at every step, and the circuits whose "its way is
+    # open" cannot be read while it is on (R8).
+    guard: GuardState = field(default_factory=GuardState)
+    unread_ways: tuple[str, ...] = ()
+    # W4: the least pause at this step, at every step; a stop at this step begins it here.
+    pause: PauseState = field(default_factory=PauseState)
+    # W61: which of the plugin's holds keeps the rooms' heat back now, whether or not VT calls
+    # (``None``: none; a relay still opening is none), and whether VT's call would heat the rooms
+    # now. Both ``None`` while the plugin does not set the boiler's heating.
+    held: HeldReason | None = None
+    may_start: bool | None = None
+    # W61: whether anyone wants heat that a hold of the plugin's keeps back, or would, at every
+    # step and whatever the reason shown (``_heat_wanted``): for the history, never for control.
+    heat_wanted: bool = False
+    # W4: while the least pause runs, the step as without it; ``None`` else. For the history alone:
+    # what ended the burn, and the cut-off's hours, are told by it.
+    without_pause: WithoutPause | None = None
 
 
 def clock_start(since: float | None, now: float) -> float:
@@ -851,6 +1009,7 @@ def _release(
         water_needs={},
         water_falling=False,
         first_enabled=True,
+        heats_rooms=False,
     )
     return new_state, ControlDecision(mode, None, hand_back=state.controlling, reasons=(reason,))
 
@@ -896,10 +1055,11 @@ def follow_link(state: ControlState, inputs: ControlInputs, config: ControlConfi
 def decide(
     state: ControlState, inputs: ControlInputs, config: ControlConfig
 ) -> tuple[ControlState, ControlDecision]:
-    """One tick of the controller. The boiler link, the zones and the outdoor cut-off (W33, after
-    the outdoor update, on the value the curve uses) are followed first, at every step — switched
-    off, latched or blocked alike — and every decision says whether the link is lost (X2),
-    whether every zone or VT's decision is unknown (decision 3) and the cut-off's state."""
+    """One tick of the controller. The boiler link, the zones, the outdoor cut-off (W33, after
+    the outdoor update, on the value the curve uses), the guard of open valves (W61) and the least
+    pause after heating (W4) are followed first, at every step — switched off, latched or blocked
+    alike — and every decision says whether the link is lost (X2), whether every zone or VT's
+    decision is unknown (decision 3), and the state of those three."""
     now = inputs.now
     outdoor = update_outdoor(
         state.outdoor,
@@ -942,17 +1102,50 @@ def decide(
         zones=watch,
         rooms=rooms,
     )
-    stopped = stopped_by_central_mode(inputs.zones) or cutoff.holding
-    state = _follow_water(state, inputs, config, stopped=stopped)
+    ways = _passing_now(inputs, config)
+    guard_before, heated = state.guard, _heated_rooms(state, inputs, config)
+    guard, asked = _follow_guard(state, inputs, config, ways.unread, heating=heated)
+    if guard.status in _GUARD_OFF:
+        ways = CircuitsPassing()  # no guard at work: no circuit is told apart
+    asked_heat = _heat_asked(state, inputs, config)
+    pause = _follow_pause(state, inputs, config, heating=asked_heat)
     recognition = in_recognition(watch)
+    # R8: a request lost again after it passed is waited for too, but not once the guard let the
+    # rooms have the heat as well: it is no longer the circuit's alone.
+    passed = state.circuit_passed or bool(ways.passing)
+    alone = not (passed and guard.status is GuardStatus.FREE)
+    kept = recognition and alone and _kept_for_circuit(state, inputs)
+    kept = kept and (bool(ways.passing) or _circuit_awaited(guard, inputs, config))
+    awaited = kept and not ways.passing
+    state = replace(
+        state,
+        guard=guard,
+        asked=asked,
+        kept_for_circuit=kept,
+        circuit_passed=kept and passed,
+        pause=pause,
+    )
+    every_circuit = config
+    if guard.holding:
+        # R7, R8: only the circuits that pass are there to ask, for heat, for water and by name.
+        through = tuple(o for o in config.other_automation if o.circuit_id in ways.passing)
+        config = replace(config, other_automation=through)
+    stopped = stopped_by_central_mode(inputs.zones) or cutoff.holding or guard.status in GUARD_STOPS
+    # Beside a circuit that passes, a relay still opening ends the rooms' claims too: its heat would
+    # else open the mixing valves the plugin runs, which open for any heat of the boiler's.
+    beside = guard.holding and (bool(ways.passing) or awaited) and not state.heats_rooms
+    state = _follow_water(state, inputs, config, stopped=stopped or beside)
     # I23: the "heat" the start's recognition period kept counts, as it ends, as VT's "on"
     # applied: VT's "off" then is held from now.
     vt_from = replace(state, vt_heat_applied=True, vt_off_since=None) if kept_heat_ends else state
-    # "Stopped", and the outdoor cut-off holding (W33), end VT's holds at once.
-    vt = follow_vt(vt_from, inputs, stopped)
+    # "Stopped", the outdoor cut-off holding (W33) and the guard (W61) end VT's holds at once; a
+    # relay still opening too, where it follows a burn: heating is off then, nothing to hold.
+    vt = follow_vt(vt_from, inputs, stopped or guard.holding)
     state = replace(
         state,
-        vt_heat_applied=vt.heat,
+        # VT's "on" under the guard, or in a pause (W4), is not applied: no later "off" of VT's is
+        # held for it, also where a circuit that passes heated meanwhile.
+        vt_heat_applied=False if vt.heat and (guard.holding or pause.pausing) else vt.heat,
         vt_off_since=vt.off_since,
         vt_wait_since=vt.wait_since,
         vt_delay_held=vt.through_delay,
@@ -965,7 +1158,34 @@ def decide(
     if not recognition:
         watch = replace(watch, unjudged_since=unjudged_since(watch.unjudged_since, unjudged, now))
         state = replace(state, zones=watch)
-    state, decision = _decide(state, inputs, config, demand)
+    calls = replace(_calls(state, inputs, every_circuit, demand, ways.passing), awaited=awaited)
+    state, decision = _decide(state, inputs, config, calls)
+    ended = heated and not state.heats_rooms and decision.mode not in _NOT_SETTING
+    if ended and guard.status is GuardStatus.FREE:
+        # The burn ended at this step, and a new one takes X: the guard is told so at once, not a
+        # step late. Judged anew from the guard before the step, so no time counts twice; what the
+        # step decided stands. A guard that held already stays: it is what ended the burn.
+        before = replace(state, guard=guard_before)
+        guard, _asked = _follow_guard(before, inputs, config, ways.unread, heating=False)
+        state, calls = replace(state, guard=guard), replace(calls, guard=guard.status)
+    if asked_heat and state.controlling and not _heat_asked(state, inputs, config):
+        # W4: this step turned heating off, by a command of its own — a hand-back leaves nothing
+        # controlled. The pause begins here and is told so at once; what the step decided stands.
+        pause = follow_pause(pause, config.least_pause, now, heating=False, stopped_at=now)
+        state = replace(state, pause=pause)
+        calls = replace(calls, pausing=pause.pausing, pause_told=_pause_told(pause, inputs))
+    held, may_start = _told_of_holds(state, decision, calls, recognition)
+    without_pause = None
+    if pause.pausing:
+        plain = replace(calls, pausing=False, pause_told=False)
+        else_held, _may_start = _told_of_holds(state, decision, plain, recognition)
+        began = asked_heat  # a pause never runs while heat is asked for, so it began here
+        limited = calls.guard in GUARD_STOPS
+        if began and limited:
+            held = else_held  # told for this one step: a history read back knows what ended it
+        circuit = calls.passing or (calls.circuits and calls.guard not in _GUARD_REASON)
+        holds = else_held is not None and (limited or not circuit)
+        without_pause = WithoutPause(began, holds, _heat_wanted(plain), circuit)
     return state, replace(
         decision,
         link_lost=link.lost,
@@ -976,16 +1196,292 @@ def decide(
         demand=demand,
         mixing=_mixing_needs(state, inputs, config),
         cutoff=cutoff,
+        guard=guard,
+        unread_ways=ways.unread,
+        pause=pause,
+        held=held,
+        may_start=may_start,
+        heat_wanted=_heat_wanted(calls),
+        without_pause=without_pause,
     )
 
 
+# --- W4: the least pause after heating ----------------------------------------------------------
+
+
+def _heat_asked(state: ControlState, inputs: ControlInputs, config: ControlConfig) -> bool:
+    """R15: whether the plugin asks the boiler for any heat: for the rooms, for a circuit of other
+    automation, or for the second circuit alone with the boiler's own heating off. As the last
+    command stands — a stale step writes nothing, so it changes nothing —, or, before control has
+    the boiler, as a restart gives it again."""
+    command = state.command if state.controlling else inputs.restored_command
+    return (command is not None and command.ch_enable) or _heated_rooms(state, inputs, config)
+
+
+def _follow_pause(
+    state: ControlState, inputs: ControlInputs, config: ControlConfig, *, heating: bool
+) -> PauseState:
+    """The pause as the step begins (``core.least_times.follow_pause``): from the last stop known,
+    at the first step the one stored before a restart."""
+    first = state.pause.status is PauseStatus.OFF  # with the option on no later step is "off"
+    stopped_at = inputs.restored_stop if first else state.pause.stopped_at
+    return follow_pause(
+        state.pause, config.least_pause, inputs.now, heating=heating, stopped_at=stopped_at
+    )
+
+
+def _pause_told(pause: PauseState, inputs: ControlInputs) -> bool:
+    """R13: whether the pause still counts as a hold: until one of VT's activation delays before
+    its end, as VT's settings give that delay now, so that VT waits it within the pause and both
+    end together. To the end where the delay is not known or 0; never where it is longer."""
+    if pause.until is None:
+        return False
+    delay = inputs.vt_delay_s
+    early = delay if delay is not None and math.isfinite(delay) and delay > 0.0 else 0.0
+    return inputs.now < pause.until - early
+
+
+# --- W61: the guard of open valves, and who asks beside VT --------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class _Calls:
+    """Who calls for heat at this step and what holds it back: all ``_want_heat`` goes by.
+
+    ``demand``: VT's decision as applied, and the rooms; ``vt_would_call`` (R18): whether VT would
+    call were the plugin not holding heat back; ``delay_held``, ``off_held``: VT's "on" is the hold
+    through its delay (I23), or that of its "off" (I26); ``passing``: a circuit of other automation
+    asks by its entity and passes the guard (R8); ``awaited``: none does now, and the "heat" kept
+    for one since a restart may go on, but nothing starts (``_circuit_awaited``); ``circuits``: one
+    asks that does not pass, or through its rooms; ``unknown``: the entity of one cannot be read;
+    ``guard``, ``cutoff``, ``pausing``: the plugin's own holds; ``pause_told``: the pause is told
+    as one still (R13); ``vt_waits``: VT waits its activation delay, its helper still off."""
+
+    demand: Demand
+    vt_would_call: bool = False
+    vt_waits: bool = False
+    delay_held: bool = False
+    off_held: bool = False
+    passing: bool = False
+    awaited: bool = False
+    circuits: bool = False
+    unknown: bool = False
+    guard: GuardStatus = GuardStatus.OFF
+    cutoff: bool = False
+    pausing: bool = False
+    pause_told: bool = False
+
+
+def _calls(
+    state: ControlState,
+    inputs: ControlInputs,
+    config: ControlConfig,
+    demand: Demand,
+    passing: Collection[str],
+) -> _Calls:
+    """The calls at this step, once VT's decision, the guard and the cut-off were followed.
+    ``config``: with every circuit, those the guard holds included. A circuit that passes and whose
+    rooms want heat as well asks through them too, as any other.
+
+    R18: VT would call as its own thresholds say, where that is known; else with its helper on, or,
+    where the rooms decide (``ControlInputs.rooms_decide``), with a room that calls. Not where its
+    decision is not known, or no zone is: decision 3 keeps heating off there by itself."""
+    quiet = dict.fromkeys(passing, False)
+    others = circuits_asking(
+        config.other_automation,
+        {**inputs.circuit_requests, **quiet},
+        inputs.circuit_needs,
+        _wanting(inputs, config),
+    )
+    would_call = inputs.vt_would_call
+    if demand.wanted is None:
+        would_call = False
+    elif would_call is None:
+        would_call = demand.wanted or (inputs.rooms_decide and demand.zones_calling > 0)
+    return _Calls(
+        demand,
+        vt_would_call=would_call,
+        vt_waits=demand.wanted is not None and _vt_delays(inputs),
+        delay_held=state.vt_delay_held,
+        off_held=state.vt_off_held,
+        passing=bool(passing),
+        circuits=bool(others.asking),
+        unknown=bool(others.unknown),
+        guard=state.guard.status,
+        cutoff=state.cutoff.holding,
+        pausing=state.pause.pausing,
+        pause_told=_pause_told(state.pause, inputs),
+    )
+
+
+def _passing_now(inputs: ControlInputs, config: ControlConfig) -> CircuitsPassing:
+    """R8: the circuits that pass the guard now; none without a guard."""
+    if config.valve_guard is None:
+        return CircuitsPassing()
+    return circuits_passing(config.other_automation, inputs.circuit_requests, inputs.circuit_ways)
+
+
+def _kept_for_circuit(state: ControlState, inputs: ControlInputs) -> bool:
+    """R8: whether the "heat" kept since a restart was for a circuit that passes the guard alone:
+    the store says the rooms were not heated. Once turned off it is never kept again."""
+    if state.controlling:
+        command = state.command
+        return state.kept_for_circuit and command is not None and command.ch_enable
+    restored = inputs.restored_command
+    return restored is not None and restored.ch_enable and inputs.restored_rooms is False
+
+
+def _circuit_awaited(guard: GuardState, inputs: ControlInputs, config: ControlConfig) -> bool:
+    """R8: whether such a "heat" goes on with no circuit read to pass now: for ``READ_ALL_S`` from
+    the guard's first step at most, while one may still turn out to (``circuits_awaited``)."""
+    if guard.started_at is None or inputs.now - guard.started_at >= READ_ALL_S - _EPSILON:
+        return False
+    return circuits_awaited(config.other_automation, inputs.circuit_requests, inputs.circuit_ways)
+
+
+def _heated_rooms(state: ControlState, inputs: ControlInputs, config: ControlConfig) -> bool:
+    """Whether a burn for the rooms runs as the step begins: the last step heated them, or a restart
+    gives that burn again, so that it goes on between the two sums (R6). What was stored with the
+    command says whether it was for the rooms: a second circuit the boiler mixes itself may heat
+    alone with the boiler's own heating off — with no such circuit the store contradicts itself, and
+    "off" is no burn —, and a circuit that passes the guard heats no room (R8)."""
+    if state.controlling:
+        return state.heats_rooms
+    restored = inputs.restored_command
+    if restored is None:
+        return False
+    if inputs.restored_rooms and not restored.ch_enable:
+        return any(group.mixer is Mixer.BOILER for group in config.own_water)
+    return restored.ch_enable if inputs.restored_rooms is None else inputs.restored_rooms
+
+
+def _follow_guard(
+    state: ControlState,
+    inputs: ControlInputs,
+    config: ControlConfig,
+    unread_ways: Sequence[str],
+    *,
+    heating: bool,
+) -> tuple[GuardState, dict[str, tuple[float, bool]]]:
+    """The guard after this step (``core.valve_guard.follow_guard``), and when each room was last
+    told to ask or not. ``heating``: a burn for the rooms runs (``_heated_rooms``)."""
+    option, now = config.valve_guard, inputs.now
+    if option is None or not option.on:
+        return follow_guard(state.guard, option, (), now, heating=False, opening_s=0.0), {}
+    followed_from = state.guard.started_at
+    settled = followed_from is not None and now - min(followed_from, now) >= READ_ALL_S - _EPSILON
+    zones = {zone.zone_id: zone for zone in inputs.zones}
+    ways = _mixed_ways(state, inputs, config, heating)
+    asked: dict[str, tuple[float, bool]] = {}
+    rooms: list[GuardRoom] = []
+    for room in inputs.openings:
+        way = RoomWay.OPEN if room.circuit is None else ways.get(room.circuit, RoomWay.OPEN)
+        zone = None if room.room_id in config.outside_zones else zones.get(room.room_id)
+        asks, started = False, True  # outside the boiler: its valve counts, and it never asks
+        if zone is not None:
+            last = state.asked.get(room.room_id)
+            if zone.started:
+                last = (now, room_asks(zone))
+            elif last is not None:
+                last = (min(last[0], now), last[1])
+                if now - last[0] > READ_ALL_S + _EPSILON:
+                    # No reload any more: only a thermostat still there, set to heat, asks.
+                    last = (last[0], zone.heating_enabled is True and not zone.central_off)
+                    started = False
+            if last is not None:  # told in this run, now or while VT reloads the room
+                asks = last[1]
+                asked[room.room_id] = last
+            else:
+                asks, started = room_asks(zone, settled=settled), False
+        rooms.append(replace(room, asks=asks, way=way, started=started))
+    vt_delay_s = inputs.vt_delay_told_s if inputs.vt_delay_s is None else inputs.vt_delay_s
+    guard = follow_guard(
+        state.guard,
+        option,
+        rooms,
+        now,
+        heating=heating,
+        opening_s=opening_time_s(vt_delay_s, option.opening_min),
+        unread_ways=unread_ways,
+    )
+    return guard, asked
+
+
+def _mixed_ways(
+    state: ControlState, inputs: ControlInputs, config: ControlConfig, heating: bool
+) -> dict[str, RoomWay]:
+    """How the water gets to the rooms of each circuit whose mixing valve the plugin runs, by the
+    water of the last step. Closed for safety; or closed as the circuit neither called nor was
+    held: that valve opens once the boiler heats, but only where one of its rooms calls for the
+    water now. With none, nothing would open it, and a start counted on it would only be stopped
+    again. While VT has started none of its rooms — after a restart — nothing tells who calls: a
+    burn for the rooms that goes on (``heating``) then counts it as open (R6), until ``READ_ALL_S``
+    after VT last told one of them, or after the guard's first step: a room with a dead device is
+    never started."""
+    if not config.mixing:
+        return {}
+    now = inputs.now
+    groups = water_groups(config)
+    by_id = {group.group_id: group for group in groups}
+    rooms = _water_rooms(inputs, config)
+    callers = water_callers(rooms, now, config.zone_max_age_s)
+    held = held_groups(state.water, now)
+    ways: dict[str, RoomWay] = {}
+    for circuit in config.mixing:
+        key = circuit_group(circuit.circuit_id)
+        way = RoomWay.SHUT_SAFETY
+        if circuit.circuit_id not in inputs.mixing_closed:
+            own = group_rooms(by_id[key], groups, rooms)
+            not_told = bool(own) and not any(zone.started for zone in own)
+            told_at = [state.asked[zone.zone_id][0] for zone in own if zone.zone_id in state.asked]
+            since = max(told_at, default=state.guard.started_at)
+            waits = since is None or now - min(since, now) <= READ_ALL_S + _EPSILON
+            if key in held or (heating and not_told and waits):
+                way = RoomWay.OPEN
+            elif any(zone.zone_id in callers for zone in own):
+                way = RoomWay.SHUT_IDLE
+        ways[circuit.circuit_id] = way
+    return ways
+
+
+def _told_of_holds(
+    state: ControlState, decision: ControlDecision, calls: _Calls, recognition: bool
+) -> tuple[HeldReason | None, bool | None]:
+    """What holds the rooms' heat back (``ControlDecision.held``) and whether VT's call would heat
+    them now (``may_start``), after the step (``state``, ``decision``). In the recognition period
+    the cut-off holds nothing that goes on, and nothing starts: what is kept decides. The pause
+    (W4) comes before the other two; in its last moments (R13) ``held`` is what they say, and
+    ``may_start`` stays false."""
+    if decision.mode in _NOT_SETTING:
+        return None, None
+    if decision.mode is ControlMode.BOILER_FAULT:
+        return None, False
+    guard_stops = calls.guard in GUARD_STOPS
+    command = decision.command
+    kept = recognition and ((command is not None and command.ch_enable) or state.heats_rooms)
+    held = None
+    if calls.pause_told:
+        held = HeldReason.LEAST_PAUSE
+    elif guard_stops:
+        held = HeldReason(_GUARD_REASON[calls.guard].value)
+    elif calls.cutoff and not kept:
+        held = HeldReason.OUTDOOR_CUTOFF
+    if recognition:
+        return held, kept and not guard_stops
+    # No room known: nothing can ask, whatever VT's helper shows (decision 3).
+    vt_on = replace(calls.demand, wanted=True if calls.demand.fresh_zones > 0 else None)
+    may_start, _reason = _want_heat(replace(calls, demand=vt_on, passing=False, circuits=False))
+    return held, may_start
+
+
 def _decide(
-    state: ControlState, inputs: ControlInputs, config: ControlConfig, demand: Demand
+    state: ControlState, inputs: ControlInputs, config: ControlConfig, calls: _Calls
 ) -> tuple[ControlState, ControlDecision]:
     """Whether control may decide at all — switched off, a latch, the blockers, the boiler
     link, the read-back, in that order — then a boiler fault, the recognition period and
     decision 3's end state, then the heating decision (the table in
-    ``tests/core/test_controller.py`` pins the order, P-115)."""
+    ``tests/core/test_controller.py`` pins the order, P-115). ``config``: while the guard of open
+    valves holds, with the circuits that pass it alone."""
     stopped = _stopped(state, inputs)
     if stopped is not None:
         return stopped
@@ -1000,12 +1496,12 @@ def _decide(
         if recognition:
             held = _held(state, inputs)
             off = None if held is None else replace(held, ch_enable=False)
-            return _keep(state, now, off, fault=True)
-        return _heating_decision(state, inputs, config, demand, fault=True)
-    nothing_new = _nothing_new(state, inputs, config, demand, recognition)
+            return _keep(state, now, off, because=Reason.BOILER_FAULT)
+        return _heating_decision(state, inputs, config, calls, fault=True)
+    nothing_new = _nothing_new(state, inputs, config, calls, recognition)
     if nothing_new is not None:
         return nothing_new
-    return _heating_decision(state, inputs, config, demand)
+    return _heating_decision(state, inputs, config, calls)
 
 
 def _stopped(
@@ -1074,16 +1570,18 @@ def _nothing_new(
     state: ControlState,
     inputs: ControlInputs,
     config: ControlConfig,
-    demand: Demand,
+    calls: _Calls,
     recognition: bool,
 ) -> tuple[ControlState, ControlDecision] | None:
-    """The recognition period keeps what is held and decides nothing new; a restored command
+    """The recognition period keeps what is held and decides nothing new, but for the guard of
+    open valves (``_keep_under_guard``); a restored command
     still waiting for its write target when it ends gives way this step; and nothing that can ask
     for heat hands the boiler to a working thermostat (decision 3). ``None``: the heating
     decision follows."""
-    now = inputs.now
+    now, demand = inputs.now, calls.demand
     if recognition:
-        return _keep(state, now, _held(state, inputs))
+        heated = _heated_rooms(state, inputs, config)
+        return _keep_under_guard(state, now, _held(state, inputs), calls, heated)
     if inputs.restored_command is not None and not state.controlling and not inputs.target_ready:
         # The recognition period ended while the restored command still waited for its write
         # target: nothing new this step — the owed hand-back goes first; the next step
@@ -1095,15 +1593,65 @@ def _nothing_new(
     return None
 
 
+def _keep_under_guard(
+    state: ControlState,
+    now: float,
+    held: BoilerCommand | None,
+    calls: _Calls,
+    heated: bool,
+) -> tuple[ControlState, ControlDecision]:
+    """The recognition period with the guard of open valves (W61): a "heat" kept goes on until the
+    valves are too closed or locked — one that was for a circuit that passes alone, until the guard
+    holds at all —, and beyond only for a circuit that passes, while it asks, or after a restart
+    until that can be read (``_circuit_awaited``). Then it is "off", as for a fault, and stays off
+    to the period's end. The guard is named where it turned a "heat" off, and else as in the heating
+    decision (``_heat_wanted``). ``heated``: what is kept heated the rooms (``_heated_rooms``).
+
+    In a pause (W4) what is kept is an "off", which starts nothing; the pause is named, before the
+    guard, where heat is asked for or a hold was named before — but for a lock nobody else calls
+    beside, which names itself (R17)."""
+    if held is not None and calls.pausing:
+        named_before = not _HOLD_REASONS.isdisjoint(state.reasons)
+        if _heat_called(calls) or (named_before and calls.guard is not GuardStatus.LOCKED):
+            return _keep(state, now, held, because=Reason.LEAST_PAUSE)
+    passing_only = held is not None and held.ch_enable and not heated
+    stops = calls.guard in GUARD_STOPS or (passing_only and calls.guard is GuardStatus.OPENING)
+    if held is None or not stops:
+        return _keep(state, now, held, heated=heated)
+    if held.ch_enable and calls.passing:
+        return _keep(state, now, held, because=Reason.CIRCUIT_ASKS)
+    if held.ch_enable and calls.awaited:
+        unread = Reason.CIRCUIT_REQUEST_UNKNOWN if calls.unknown else Reason.CIRCUIT_ASKS
+        return _keep(state, now, held, because=unread)
+    because = _GUARD_REASON[calls.guard]
+    turned_off = (
+        held.ch_enable
+        or heated
+        or not _HOLD_REASONS.isdisjoint(state.reasons)
+        or _heat_wanted(calls)
+    )
+    return _keep(
+        state, now, replace(held, ch_enable=False), because=because if turned_off else None
+    )
+
+
 def _keep(
-    state: ControlState, now: float, held: BoilerCommand | None, *, fault: bool = False
+    state: ControlState,
+    now: float,
+    held: BoilerCommand | None,
+    *,
+    heated: bool = False,
+    because: Reason | None = None,
 ) -> tuple[ControlState, ControlDecision]:
     """The recognition period: nothing new is decided. The command held before goes on, with
-    its keep-alives; without one nothing is written. ``fault``: the boiler reports its own
-    fault — the command held goes on as "off" (Y1)."""
+    its keep-alives; without one nothing is written. ``heated``: it heated the rooms.
+    ``because``: what comes before that, the rooms' heat ended by it — the boiler's own fault (Y1)
+    and the guard of open valves (W61), the command given as "off", or a circuit that passes the
+    guard, for which alone "heat" goes on."""
+    fault = because is Reason.BOILER_FAULT
     reasons: tuple[Reason, ...] = (Reason.ZONES_RECOGNITION,)
-    if fault:
-        reasons = (*reasons, Reason.BOILER_FAULT)
+    if because is not None:
+        reasons = (*reasons, because)
     if held is None:
         waiting = replace(state, mode=ControlMode.WAITING_DATA, reasons=reasons, decided_at=None)
         return waiting, ControlDecision(ControlMode.WAITING_DATA, None, reasons=reasons)
@@ -1119,6 +1667,7 @@ def _keep(
         target=target,
         reasons=reasons,
         last_step_at=now,
+        heats_rooms=because is None and heated,
     )
     return kept, ControlDecision(mode, held, reasons=reasons, target=target)
 
@@ -1154,7 +1703,7 @@ def _heating_decision(
     state: ControlState,
     inputs: ControlInputs,
     config: ControlConfig,
-    demand: Demand,
+    calls: _Calls,
     *,
     fault: bool = False,
 ) -> tuple[ControlState, ControlDecision]:
@@ -1162,8 +1711,8 @@ def _heating_decision(
     ``fault``: the boiler reports its own fault that stops it — heating off, the water decided as
     usual (Y1)."""
     if config.on_off:
-        return _on_off_decision(state, inputs, config, demand, fault=fault)
-    cutoff = state.cutoff.holding
+        return _on_off_decision(state, inputs, config, calls, fault=fault)
+    demand = calls.demand
     now = inputs.now
     outdoor = state.outdoor
     # Only time under a command of the plugin's counts.
@@ -1177,10 +1726,8 @@ def _heating_decision(
     counted_s = min(MAX_STEP_S, step_s)
     asks = _circuits(inputs, config)
     for_water = _circuits_for_water(inputs, config)  # but for the rooms marked outside (R1)
-    want_heat, heat_reason = _want_heat(
-        demand, fault, bool(asks.asking), state.vt_delay_held, state.vt_off_held, cutoff=cutoff
-    )
-    waiting = _vt_waits(inputs, want_heat)
+    want_heat, heat_reason = _want_heat(calls, fault)
+    waiting = _vt_waits(inputs, want_heat, heat_reason)
     # Decision 3's "off": every zone unknown, or VT's decision unknown, and no working thermostat
     # to hand the boiler to — nothing asks for heat.
     nobody_asks = demand.wanted is None and not asks.asking
@@ -1309,7 +1856,7 @@ def _heating_decision(
 
     mode = _heating_mode(fault, want_heat, outdoor.effective is None)
     reasons = (*water_reasons[:1], heat_reason, *water_reasons[1:])
-    if asks.unknown:
+    if calls.unknown:
         reasons = (*reasons, Reason.CIRCUIT_REQUEST_UNKNOWN)
     if waiting:
         reasons = (*reasons, Reason.ACTIVATION_DELAY)
@@ -1328,6 +1875,7 @@ def _heating_decision(
         water_reasons=water_reasons,
         decided_at=decided_at,
         correction=correction,
+        heats_rooms=_heats_rooms(calls, fault),
     )
     return new_state, ControlDecision(
         mode,
@@ -1348,7 +1896,7 @@ def _on_off_decision(
     state: ControlState,
     inputs: ControlInputs,
     config: ControlConfig,
-    demand: Demand,
+    calls: _Calls,
     *,
     fault: bool = False,
 ) -> tuple[ControlState, ControlDecision]:
@@ -1358,16 +1906,12 @@ def _on_off_decision(
     Modes HEATING and IDLE, and BOILER_FAULT with the relay off while the boiler reports its own
     fault (Y1); never FALLBACK, as no outdoor temperature is needed."""
     now = inputs.now
-    cutoff = state.cutoff.holding
-    asks = _circuits(inputs, config)
-    want_heat, heat_reason = _want_heat(
-        demand, fault, bool(asks.asking), state.vt_delay_held, state.vt_off_held, cutoff=cutoff
-    )
-    waiting = _vt_waits(inputs, want_heat)
+    want_heat, heat_reason = _want_heat(calls, fault)
+    waiting = _vt_waits(inputs, want_heat, heat_reason)
     reasons: tuple[Reason, ...] = (
         (heat_reason, Reason.ACTIVATION_DELAY) if waiting else (heat_reason,)
     )
-    if asks.unknown:
+    if calls.unknown:
         reasons = (*reasons, Reason.CIRCUIT_REQUEST_UNKNOWN)
     mode = ControlMode.HEATING if want_heat else ControlMode.IDLE
     if fault:
@@ -1385,6 +1929,7 @@ def _on_off_decision(
         decided_at=now,
         correction=0.0,
         last_step_at=now,
+        heats_rooms=_heats_rooms(calls, fault),
     )
     return new_state, ControlDecision(
         mode,
@@ -1411,7 +1956,9 @@ def follow_vt(state: ControlState, inputs: ControlInputs, stopped: bool = False)
       every room off by its central mode (``stopped``, ``stopped_by_central_mode``): VT's
       "Stopped" is no TPI cycle's boundary, so its "off" applies at once, a hold running ended
       (the owner's decision of 2026-12-07, after J4 asked). ``stopped`` is also given while the
-      outdoor cut-off holds (W33): its holds end, and none starts, as at "Stopped".
+      outdoor cut-off (W33) or the guard of open valves (W61) holds: its holds end, and none
+      starts, as at "Stopped". With the guard on, a step that heated only for a circuit that passes
+      it did not heat here: heat for a tank is no burn of the rooms' to go on.
     - **Through VT's activation delay** (I23): an "off" while VT says it waits its delay
       (``ControlInputs.vt_delay``) stands as "on" where the last step heated — the heating
       decision's "on", a hold, or the recognition period's kept command — until the wait has
@@ -1431,6 +1978,8 @@ def follow_vt(state: ControlState, inputs: ControlInputs, stopped: bool = False)
     waits = inputs.vt_delay and vt_heat is False
     wait_since = _wait_since(state, inputs) if waits else None
     heated = state.mode in (ControlMode.HEATING, ControlMode.FALLBACK)
+    if state.guard.status not in _GUARD_OFF:
+        heated = heated and state.heats_rooms
     if vt_heat is not False or not heated or stopped or not _flows(inputs):
         return VtFollowed(vt_heat, wait_since=wait_since)
     off_since = clock_start(state.vt_off_since, now)
@@ -1476,48 +2025,90 @@ def _delay_bound(delay_s: float | None) -> float | None:
     return min(delay_s, VT_DELAY_MAX_S) + VT_DELAY_MARGIN_S
 
 
-def _vt_waits(inputs: ControlInputs, want_heat: bool) -> bool:
+def _vt_delays(inputs: ControlInputs) -> bool:
+    """VT's central boiler waits its activation delay now, its helper still off."""
+    return inputs.vt_delay and inputs.vt_heat is False
+
+
+def _vt_waits(inputs: ControlInputs, want_heat: bool, reason: Reason) -> bool:
     """VT's central boiler waits its activation delay while heating is off for it: the reason
     ``activation_delay`` beside "off" (I12). Heating on — a circuit asking, or held through the
-    wait (I23) — shows no wait."""
-    return inputs.vt_delay and inputs.vt_heat is False and not want_heat
+    wait (I23) — shows no wait; nor does a hold of the plugin's own, named by ``reason``: no heat
+    would come once the wait is over (R18)."""
+    return _vt_delays(inputs) and not want_heat and reason not in _HOLD_REASONS
 
 
-def _want_heat(
-    demand: Demand,
-    fault: bool = False,
-    asking: bool = False,
-    held: bool = False,
-    off_held: bool = False,
-    *,
-    cutoff: bool = False,
-) -> tuple[bool, Reason]:
-    """Whether to heat now and why: never while the boiler reports its own fault that stops it
-    (Y1); then the outdoor cut-off (``cutoff``, W33): while it holds, VT's call — its frost calls
-    included — is held off, with the reason ``outdoor_cutoff`` only where VT calls (its helper
-    on); with VT's helper off or unknown, the reasons are as without it. Then VT's decision (I12)
-    — VT's central mode and its frost protection act on the zones themselves; ``held``: VT's "on"
-    is the hold through its activation delay (I23), which says so; ``off_held``: it is the hold of
-    VT's "off" (I12.23), which says so too (W46: ``vt_off_held``, never beside
-    ``activation_delay_held``) — else a circuit run by other automation asking (``asking``, I8,
-    decision F3: by itself, on top of VT's decision and of the cut-off — it may feed a tank). VT's
-    decision unknown and nothing asking asks for nothing (decision 3): heating off, or the working
-    thermostat's, before this."""
-    if fault:
+def _want_heat(calls: _Calls, fault: bool = False) -> tuple[bool, Reason]:
+    """Whether to heat now and why, for both paths: the one place of the order of the plan's "Who
+    wins" (``docs/en/development/plans/plan-w61-enough-flow.md``), its rows by number.
+
+    - 3: never while the boiler reports its own fault that stops it (Y1).
+    - 6: nor before the least pause after heating is over, whoever asks (W4).
+    - 7: a circuit run by other automation that passes the guard (R8), through 8 and 9.
+    - 8: the guard of open valves holds everything else off (W61).
+    - 9: the outdoor cut-off holds VT's call off, its frost calls included (W33); a circuit that
+      asks heats on top of it, as it may feed a tank.
+    - 10 to 14: VT's decision (I12) — VT's central mode and its frost protection act on the zones
+      themselves —, which says where its "on" is the hold through its activation delay (I23) or
+      that of its "off" (I12.23, W46); else a circuit that asks (I8, decision F3); else nothing asks
+      (decision 3).
+
+    R18: a hold shows its own reason only where it holds a call back; else the reason is the one
+    without it. The guard's lock is always named."""
+    demand = calls.demand
+    if fault:  # 3
         return False, Reason.BOILER_FAULT
-    if cutoff and demand.wanted:
-        if asking:
-            return True, Reason.CIRCUIT_ASKS
-        return False, Reason.OUTDOOR_CUTOFF
-    if demand.wanted:
-        if held:
-            return True, Reason.ACTIVATION_DELAY_HELD
-        return True, Reason.VT_OFF_HELD if off_held else Reason.DEMAND
-    if asking:
+    if calls.pausing:  # 6
+        if _heat_called(calls):
+            return False, Reason.LEAST_PAUSE
+        locked = calls.guard is GuardStatus.LOCKED
+        return False, Reason.VALVES_NOT_KNOWN if locked else _nobody_calls(demand)
+    if calls.passing:  # 7
         return True, Reason.CIRCUIT_ASKS
-    if demand.wanted is None:
-        return False, _unknown(demand)
-    return False, Reason.NO_DEMAND
+    guard_reason = _GUARD_REASON.get(calls.guard)
+    if guard_reason is not None:  # 8
+        return False, guard_reason if _heat_wanted(calls) else _nobody_calls(demand)
+    if calls.cutoff and not calls.circuits:  # 9
+        return False, Reason.OUTDOOR_CUTOFF if calls.vt_would_call else _nobody_calls(demand)
+    if demand.wanted and not calls.cutoff:  # 10 to 12
+        if calls.delay_held:
+            return True, Reason.ACTIVATION_DELAY_HELD
+        return True, Reason.VT_OFF_HELD if calls.off_held else Reason.DEMAND
+    if calls.circuits:  # 13
+        return True, Reason.CIRCUIT_ASKS
+    return False, _nobody_calls(demand)  # 14
+
+
+def _heats_rooms(calls: _Calls, fault: bool) -> bool:
+    """Whether this step heats, but for a circuit that passes the guard (R8): its heat is no burn of
+    the rooms', which the guard would let go on below the sum it takes to start one (R6)."""
+    heats, _reason = _want_heat(replace(calls, passing=False), fault)
+    return heats
+
+
+def _heat_called(calls: _Calls) -> bool:
+    """Whether anyone calls for heat that the least pause keeps back (W4): VT would, or waits its
+    activation delay, so its own threshold is reached; or a circuit asks, one with its own way or
+    one that heats on top of the cut-off too."""
+    return calls.vt_would_call or calls.vt_waits or calls.passing or calls.circuits
+
+
+def _heat_wanted(calls: _Calls) -> bool:
+    """R18: whether anyone wants heat that a hold of the plugin's keeps back, or would: always
+    where the guard is locked, else VT's call or a circuit that asks; in the least pause whoever
+    it keeps waiting (``_heat_called``). The guard's reason is shown only then. A circuit beside
+    the outdoor cut-off alone does not count: it heats on top of it."""
+    if calls.pausing and _heat_called(calls):
+        return True
+    on_top = calls.cutoff and calls.guard not in _GUARD_REASON
+    return (
+        calls.guard is GuardStatus.LOCKED or calls.vt_would_call or (calls.circuits and not on_top)
+    )
+
+
+def _nobody_calls(demand: Demand) -> Reason:
+    """VT's own reason for no heat: its decision or every room unknown, else nobody calls."""
+    return _unknown(demand) if demand.wanted is None else Reason.NO_DEMAND
 
 
 def _unknown(demand: Demand) -> Reason:
@@ -1676,7 +2267,8 @@ def _follow_water(
     stopped: bool,
 ) -> ControlState:
     """When each group last called, after this step. The boiler's fault ends every hold, whoever
-    calls. "Stopped" and the outdoor cut-off (``stopped``) end those of VT's rooms; a circuit run by
+    calls. "Stopped", the outdoor cut-off and the guard of open valves once too closed or locked
+    (``stopped``) end those of VT's rooms; a circuit run by
     other automation that asks then goes on having its water, as the boiler goes on heating for it
     (``_want_heat``), but holds nothing once it stops asking. A group that neither calls nor is held
     is no longer remembered as having joined (W55); its last need stays until the next setpoint
@@ -1892,10 +2484,13 @@ def _second_circuit(
     itself — is to do. Whether the boiler heats is decided as ever (``want_heat``); the rooms only
     choose which circuit is enabled: whoever claims the water, and while nobody does the circuits
     enabled last. Where the second one's water is made of the first one's (EMS-ESP), the first
-    always heats with the boiler."""
+    always heats with the boiler. While the guard of open valves holds, a boiler that heats does so
+    for a circuit that passes it alone: none of this one's rooms calls then (W61)."""
     need = chosen.second
     if need is None:
         return state, want_heat, None
+    if want_heat and state.guard.holding:
+        need = replace(need, calling=False, claims=False)
     first = bool(chosen.claiming or asks.asking)
     known = first or need.claims
     if want_heat and known and need.own_setpoint:
@@ -2104,11 +2699,11 @@ def _correction(
     the rises and the trims within the last day, and rule 3's baseline. ``held``: a cap or a
     clip holds the setpoint — no rise and no deeper trim; ``floored``: a lower limit does — no
     deeper trim. Frozen — no move either way — while hot water runs or the outdoor cut-off holds
-    (W33); no move away from 0 while the weather is extreme or unknown (rule 5), while every step
-    back towards 0 passes — the rooms satisfied or too warm, a room short or 70 % open below the
-    curve, rule 3's step back —, the cautious side (M1 of the part-2 check); moving away from 0
-    only while the starts are known and do not rise, stepping back while they do (rule 3). From 0
-    the rise comes first; with no rise, the trim (I13.3)."""
+    (W33); no move away from 0 while the weather is extreme or unknown (rule 5) or the guard of open
+    valves holds (W61), while every step back towards 0 passes — the rooms satisfied or too warm, a
+    room short or 70 % open below the curve, rule 3's step back —, the cautious side (M1 of the
+    part-2 check); moving away from 0 only while the starts are known and do not rise, stepping
+    back while they do (rule 3). From 0 the rise comes first; with no rise, the trim (I13.3)."""
     now = inputs.now
     rises, trims = _within_day(state.rises, now), _within_day(state.trims, now)
     if not config.comfort_correction:
@@ -2123,6 +2718,7 @@ def _correction(
     )
     baseline = follow_baseline(baseline, state.correction, now)
     starts = inputs.starts
+    steady = not extreme and not state.guard.holding  # rule 5, and the plugin's own hold (W61)
     known = _counted(inputs, config)
     judged = _judged(inputs, config)  # a room's temperature only where it is trusted
     found = _Found(
@@ -2130,7 +2726,7 @@ def _correction(
         judged,
         short=any(is_short(z) for z in judged),
         rose=starts is not None and baseline is not None and starts_rose(baseline, starts, now),
-        may_move=not extreme and starts is not None and may_rise(baseline, starts, now),
+        may_move=steady and starts is not None and may_rise(baseline, starts, now),
         rise_s=rise_seconds((z.cycle_s for z in known), CORRECTION_RISE_S),
     )
     began = state.correction

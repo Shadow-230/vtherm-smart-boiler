@@ -12,7 +12,13 @@ entity, its recorder history allowed), the rooms elsewhere; a circuit run by oth
 asking for heat counts as a call too (I12.18, ``circuits_asking``). Where the outdoor cut-off held
 heating off while VT called (W33, ``outdoor_cutoff``), VT's call was not heat asked of the boiler:
 ``History.heat_asked`` is the one place that says so, and the analyses of the boiler's pauses,
-stops, starts and breaks read the call through it. ``rooms_to_stored`` and
+stops, starts and breaks read the call through it.
+
+Where the plugin holds heating back it also tells VT "no" (W61), and VT's helper goes off by the
+plugin's own word: "off" is then not "VT does not call". So the history keeps the holds
+themselves, as ``held`` (``HoldKind``), the cut-off's among them, and ``heat_asked`` reads it too;
+what a hold was, and whether it ended a burn, is told here for every analysis. Without the series,
+or with nothing known in it, each analysis reads as it did before W61. ``rooms_to_stored`` and
 ``rooms_from_stored`` turn the rooms into the store's data and back: each series one line of
 text, as Home Assistant writes its stores indented, one number per line otherwise.
 """
@@ -23,16 +29,110 @@ import math
 from bisect import bisect_right
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
+from enum import StrEnum
+from itertools import groupby, pairwise
 from typing import Any
 
 from .readings import ZONE_OPEN, ZoneState
-from .series import Sample, Series
+from .series import Sample, Series, duration_where
 from .signals import Signal
 
 # The rooms' series in the store, in ``ZoneSeries.series`` order; the flags among them.
 STORED_SERIES = ("temperature", "target", "heating_enabled", "calling", "on_percent", "valve_open")
 _FLAGS = frozenset({"heating_enabled", "calling"})
 STORED_DECIMALS = 3  # a temperature to a thousandth of a degree, an opening to 0.1 %
+# W61: a burn was ended by the plugin's own hold where one began in it this long before the flame
+# went out — the command's way and the boiler's own stop —, or this long after: the flame's report
+# and the step that recorded the hold come in any order (ours, provisional).
+HOLD_STOP_BEFORE_S = 120.0
+HOLD_STOP_AFTER_S = 10.0
+# W61: a hold beside the outdoor cut-off's shorter than this is none: read from the recorder, the
+# edges of "Heating held" and of "Outdoor cut-off" lie a fraction of a second apart, in any order.
+OWN_HOLD_LEAST_S = 1.0
+# W61: neither heating nor keeping wanted heat back this long, and a hold after it is a new call:
+# three of control's steps (10 s), as a hold that follows a burn's end comes within one or two.
+QUIET_LEAST_S = 30.0
+# Control's state with the boiler told not to heat: ``core.controller.ControlMode.IDLE``, which
+# cannot be imported here (the controller reads ``core.off_hold``, and that this module).
+CONTROL_IDLE = "idle"
+
+
+class HoldKind(StrEnum):
+    """What the plugin held back at a moment (W61, W33), as ``History.held`` keeps it."""
+
+    NONE = "none"  # nothing held
+    IDLE = "idle"  # held, and nobody wanted heat
+    HELD = "held"  # held while heat was wanted
+    OPENING = "opening"  # only a relay's opening is waited for (R12), heat wanted
+    PAUSE = "pause"  # the least pause after heating kept wanted heat waiting (W4), to its end
+    # Held, as the recorder shows the sensor "Heating held": who wanted heat is not told there.
+    SHOWN = "shown"
+    SHOWN_PAUSE = "shown_pause"  # likewise, and its reason was the least pause (W4)
+
+
+# The holds as the recorder shows them.
+_SHOWN = frozenset({HoldKind.SHOWN, HoldKind.SHOWN_PAUSE})
+# The holds of wanted heat: the plugin's word against the call, not a part of every start.
+HELD_WANTED = frozenset({HoldKind.HELD, HoldKind.PAUSE})
+# The kinds that kept wanted heat from the rooms. "Idle" kept none: nothing stopped for it.
+KEPT_BACK = HELD_WANTED | {HoldKind.OPENING}
+
+
+def hold_kind(
+    held: bool | None, wanted: bool, opening: bool, pausing: bool = False
+) -> HoldKind | None:
+    """The kind of one control step, the one place that makes it: ``held``, as "Heating held"
+    shows it (``None``: not known); ``wanted``, whether anyone wanted heat
+    (``ControlDecision.heat_wanted``); ``opening``, whether a relay's opening is waited for;
+    ``pausing``, whether the least pause after heating runs — to its end, also in its last
+    moments, when "Heating held" no longer shows it (R13). It comes before any other hold."""
+    if held is None:
+        return None
+    if pausing:
+        return HoldKind.PAUSE if wanted else HoldKind.IDLE
+    if held:
+        return HoldKind.HELD if wanted else HoldKind.IDLE
+    return HoldKind.OPENING if opening and wanted else HoldKind.NONE
+
+
+def _kind(value: object) -> HoldKind | None:
+    """A value of ``History.held``; an unknown or foreign one is not known."""
+    try:
+        return HoldKind(value) if isinstance(value, str) else None
+    except ValueError:
+        return None
+
+
+def holds_any(value: object) -> bool:
+    """Whether a value of ``History.held`` is any hold, whoever wanted heat."""
+    return _kind(value) not in (None, HoldKind.NONE)
+
+
+def _keeps_back(value: object) -> bool:
+    return _kind(value) in KEPT_BACK
+
+
+def _is_true(value: object) -> bool:
+    return value is True
+
+
+def _stops_heat(before: object, after: object) -> bool:
+    """Whether a hold of wanted heat that can end a burn begins as ``after`` follows ``before``.
+    Never the least pause after heating (W4): it only follows a burn that something else ended,
+    and the step that ended it is kept as that, the limit's hold among them."""
+    return _keeps_back(after) and not _keeps_back(before) and _kind(after) is not HoldKind.PAUSE
+
+
+def _without_slivers(holds: Series[str], start: float, end: float) -> Series[str]:
+    """``holds`` over ``[start, end)``, each hold — any kinds, one right after the other — shorter
+    than ``OWN_HOLD_LEAST_S`` as ``NONE``."""
+    found: Series[str] = Series()
+    for held, group in groupby(holds.segments(start, end), lambda part: holds_any(part.value)):
+        parts = list(group)
+        sliver = held and parts[-1].end - parts[0].start < OWN_HOLD_LEAST_S
+        for part in parts:
+            found.append(part.start, HoldKind.NONE if sliver else part.value)
+    return found
 
 
 @dataclass
@@ -84,6 +184,16 @@ class ZoneSeries:
         flag is not known (as ``History.zone_calling`` counts it)."""
         return combine([self.calling, self.valve_open, self.on_percent], start, end, _zone_calls)
 
+    def asks_at(self, t: float) -> bool:
+        """Whether the room asked for heat at ``t``, as ``core.valve_guard.room_asks`` tells it
+        live: a share above 0 in a mode that heats, VT's action only where no share is known."""
+        if self.heating_enabled.value_at(t) is False:
+            return False
+        for share in (self.on_percent.value_at(t), self.valve_open.value_at(t)):
+            if share is not None:
+                return share > 0.0
+        return self.calling.value_at(t) is True
+
     def series(self) -> tuple[Series[Any], ...]:
         return (
             self.temperature,
@@ -128,6 +238,10 @@ class History:
     # called, ``DEVICE_WATER`` while control did not hold the boiler; unknown where control did not
     # say. Kept only where the house has a group beyond the main one (``HouseWaters.given``).
     water: Series[tuple[str, ...]] = field(default_factory=Series)
+    # W61: what the plugin held back (``HoldKind``), as its own control recorded it, the cut-off's
+    # holds included: ``outdoor_cutoff`` says which those are, and where both hold at a moment the
+    # cut-off's rules stand. Empty without control or before W61; a foreign text is not known.
+    held: Series[str] = field(default_factory=Series)
 
     def signal(self, signal: Signal) -> Series[Any]:
         """The series of a signal; empty (always unknown) when not mapped."""
@@ -156,23 +270,223 @@ class History:
         cut-off did not hold; ``False`` where VT did not call or the cut-off held while it did;
         ``None`` where VT's call is not known (the cut-off acts only where VT calls, so a held
         cut-off tells nothing then). VT's own series where no cut-off is kept: the call as it
-        stood before the cut-off."""
-        called, held = self.vt_called, self.outdoor_cutoff
+        stood before the cut-off. W61: ``False`` too in any other hold of the plugin's
+        (``own_holds``), whatever VT's helper says, unknown too — the plugin's own "no" turns it
+        off. Under the cut-off its own rule stands, so a house with it alone reads as before."""
+        called, cutoff = self.vt_called, self.outdoor_cutoff
         first = called.first_time
-        if first is None or not len(held):
-            return called
-        times = sorted({s.t for s in called} | {s.t for s in held if s.t >= first})
-        return Series((t, _heat_asked(called.value_at(t), held.value_at(t))) for t in times)
+        if not self.holds_told:
+            if first is None or not len(cutoff):
+                return called
+            times = sorted({s.t for s in called} | {s.t for s in cutoff if s.t >= first})
+            return Series((t, _heat_asked(called.value_at(t), cutoff.value_at(t))) for t in times)
+        since = math.inf if first is None else first
+        asked: Series[bool] = Series()
+        own = self.own_holds(-math.inf, math.inf)
+        moments = {s.t for s in called} | {s.t for s in own}
+        for t in sorted(moments | {s.t for s in cutoff if s.t >= since}):
+            value = _heat_asked(called.value_at(t), cutoff.value_at(t))
+            if holds_any(own.value_at(t)):
+                value = False
+            if value is not None or t >= since or len(asked):
+                asked.append(t, value)
+        return asked
 
     def cutoff_held_while_called(self, start: float, end: float) -> bool:
         """W33-D14: whether the cut-off held while VT called at any moment of ``[start, end)`` —
-        a day the heating threshold's fit leaves out whole (``core.building``). ``False``
-        without either series."""
-        called, held = self.vt_called, self.outdoor_cutoff
-        if end <= start or not len(called) or not len(held):
+        a day the heating threshold's fit leaves out whole (``core.building``). W61: or while it
+        kept wanted heat back, as VT's helper is off then — as the plugin recorded it itself: for a
+        hold read back from the recorder (``SHOWN``) only the helper tells, as a room asking is no
+        call of VT's. The least pause (W4) is none of the cut-off's: where both hold, the cut-off's
+        is kept. ``False`` without the cut-off's series, or with neither of the others."""
+        called, cutoff = self.vt_called, self.outdoor_cutoff
+        if end <= start or not len(cutoff):
             return False
-        times = sorted({start, *called.times_between(start, end), *held.times_between(start, end)})
-        return any(called.value_at(t) is True and held.value_at(t) is True for t in times)
+        inputs: tuple[Series[Any], ...] = (called, cutoff, self.held)
+        return any(
+            cutoff.value_at(t) is True
+            and (called.value_at(t) is True or _kind(self.held.value_at(t)) is HoldKind.HELD)
+            for t in {start, *_times_within(inputs, start, end)}
+        )
+
+    # --- W61: the plugin's own holds ---------------------------------------------------------
+
+    @property
+    def holds_told(self) -> bool:
+        """Whether ``held`` says anything at all; without it every analysis reads as before."""
+        return any(_kind(sample.value) is not None for sample in self.held)
+
+    def hold_at(self, t: float) -> HoldKind | None:
+        """The hold at ``t``; ``None`` where not known. One read back from the recorder
+        (``SHOWN``, ``SHOWN_PAUSE``) kept wanted heat back where VT's helper was on, or a room or a
+        circuit asked — not a circuit beside the outdoor cut-off, which heats on top of it."""
+        kind = _kind(self.held.value_at(t))
+        if kind not in _SHOWN:
+            return kind
+        wanted = (
+            self.vt_called.value_at(t) is True
+            or any(zone.asks_at(t) for zone in self.zones.values())
+            or (
+                self.outdoor_cutoff.value_at(t) is not True
+                and any(asks.value_at(t) is True for asks in self.circuits_asking.values())
+            )
+        )
+        if not wanted:
+            return HoldKind.IDLE
+        return HoldKind.PAUSE if kind is HoldKind.SHOWN_PAUSE else HoldKind.HELD
+
+    def holds(self, start: float, end: float) -> Series[str]:
+        """``hold_at`` over ``[start, end)``, ``None`` where not known."""
+        found: Series[str] = Series()
+        if not len(self.held):
+            return found
+        for part in self.held.segments(start, end):
+            moments = {part.start}
+            if _kind(part.value) in _SHOWN:
+                moments |= _times_within(self._who_asks(), part.start, part.end)
+            for t in sorted(moments):
+                found.append(t, self.hold_at(t))
+        return found
+
+    def own_holds(self, start: float, end: float) -> Series[str]:
+        """``holds`` without the outdoor cut-off's: ``NONE`` wherever that held, as its own rules
+        (W33) stand there — and for a hold shorter than ``OWN_HOLD_LEAST_S``."""
+        if not self.holds_told:
+            return Series()
+
+        def but_cutoff(values: Sequence[Any]) -> str | None:
+            kind, cutoff = values
+            return HoldKind.NONE if cutoff is True else kind
+
+        # A little beyond the window, so a hold cut by its edge is not taken for a short one.
+        low, high = start - OWN_HOLD_LEAST_S, end + OWN_HOLD_LEAST_S
+        told = combine([self.holds(low, high), self.outdoor_cutoff], low, high, but_cutoff)
+        return _without_slivers(told, low, high).window(start, end)
+
+    def held_back(self, t: float) -> bool:
+        """Whether the plugin held heating back at ``t``: by the cut-off or any other hold,
+        whoever wanted heat."""
+        return self.outdoor_cutoff.value_at(t) is True or holds_any(self.held.value_at(t))
+
+    def held_wanted_s(self, start: float, end: float) -> float:
+        """The seconds of ``[start, end)`` in which wanted heat was held back, the cut-off's own
+        and a relay's opening left out, and so the least pause after heating (W4): a part of each
+        start, whose minutes over a day take no heat from it. Of a hold read back from the
+        recorder (``SHOWN``) only while VT's helper was on: this leaves whole days out, and a room
+        asking is no call of VT's."""
+
+        def wanted(values: Sequence[Any]) -> bool:
+            own, held, called = values
+            return own == HoldKind.HELD and (_kind(held) is not HoldKind.SHOWN or called is True)
+
+        inputs: list[Series[Any]] = [self.own_holds(start, end), self.held, self.vt_called]
+        return duration_where(combine(inputs, start, end, wanted), start, end, _is_true)
+
+    def kept_back_within(self, start: float, end: float) -> bool:
+        """Whether wanted heat was kept back at any moment of ``[start, end)``: by a hold, a
+        relay's opening or the cut-off. ``False`` where no hold is told (``holds_told``)."""
+        if not self.holds_told:
+            return False
+        kept = duration_where(self.holds(start, end), start, end, _keeps_back)
+        return kept > 0.0 or duration_where(self.outdoor_cutoff, start, end, _is_true) > 0.0
+
+    def wanted_held_again(self, start: float, end: float) -> float | None:
+        """The first moment of ``[start, end)`` at which the plugin began to keep wanted heat back
+        — by a hold, a relay's opening or the cut-off — after a quiet of ``QUIET_LEAST_S`` or more
+        within it: control did not heat (``control_state``) and kept no wanted heat back. Within
+        the least pause after heating (W4) after any step of it with nobody wanting heat
+        (``IDLE``), however short: that step proves the call had ended — also where the limit held
+        between the two —; and there only heat a room or VT wants (``_called_in_pause``). ``None``
+        where there was none — a hold as the burn ends only goes on with a call that never ended
+        —, no hold is told, or control's state is not known."""
+        if not self.holds_told:
+            return None
+
+        def told(values: Sequence[Any]) -> str | None:
+            """The kind that held: one of ``KEPT_BACK``, or a quiet's; ``None`` in neither."""
+            own, every, cutoff, control = values
+            kind = _kind(every if cutoff is True else own)
+            if kind in KEPT_BACK or control == CONTROL_IDLE:
+                return kind
+            return None
+
+        inputs: list[Series[Any]] = [self.own_holds(start, end), self.holds(start, end)]
+        inputs += [self.outdoor_cutoff, self.control_state]
+        quiet_from: float | None = None
+        nobody = False
+        kept_from: float | None = None  # wanted heat kept back since, right after an idle step
+        for part in combine(inputs, start, end, told).segments(start, end):
+            if part.value in KEPT_BACK:
+                waited = quiet_from is not None and part.start - quiet_from >= QUIET_LEAST_S
+                if nobody:
+                    kept_from = part.start
+                if part.value != HoldKind.PAUSE:
+                    if waited:
+                        return part.start
+                elif waited or kept_from is not None:
+                    since = part.start if kept_from is None else kept_from
+                    called = self._called_in_pause(since, part.end)
+                    if called is not None:
+                        return called
+                quiet_from = None
+            else:
+                kept_from = None
+                if part.value is None:
+                    quiet_from = None
+                elif quiet_from is None:
+                    quiet_from = part.start
+            nobody = part.value == HoldKind.IDLE
+        return None
+
+    def _called_in_pause(self, start: float, end: float) -> float | None:
+        """The first moment of ``[start, end)``, wanted heat kept back in the least pause (W4) from
+        ``start`` on, at which a room or VT wanted it: ``start`` itself unless a circuit run by
+        other automation asked then; else once VT's helper is on, or a room asks that did not just
+        before — one that did had not made VT call. ``None`` where the series tell neither."""
+        if not any(asks.value_at(start) is True for asks in self.circuits_asking.values()):
+            return start
+        before = math.nextafter(start, -math.inf)
+        rooms = [zone for zone in self.zones.values() if not zone.asks_at(before)]
+        for t in sorted({start, *_times_within(self._who_asks(), start, end)}):
+            if self.vt_called.value_at(t) is True or any(zone.asks_at(t) for zone in rooms):
+                return t
+        return None
+
+    def ended_by_hold(self, start: float, end: float) -> bool:
+        """Whether the plugin's own hold ended the burn ``[start, end)``: one of wanted heat began
+        after the burn's start, within ``HOLD_STOP_BEFORE_S`` before its end or
+        ``HOLD_STOP_AFTER_S`` after it — one from before the burn, a relay's opening it waited for
+        say, tells nothing of its end. Not an idle hold: it follows every burn VT's own "off" ends,
+        and stops none — nor the least pause after heating (W4), whoever wants heat in it
+        (``_stops_heat``). Nor the cut-off's: no heat was asked from there on (``heat_asked``),
+        which each analysis reads already."""
+        low = max(start, math.nextafter(end - HOLD_STOP_BEFORE_S, -math.inf))
+        high = math.nextafter(end + HOLD_STOP_AFTER_S, math.inf)
+        return any(_stops_heat(a.value, b.value) for a, b in pairwise(self.own_holds(low, high)))
+
+    def tells_ended(self) -> Callable[[float, float], bool] | None:
+        """``ended_by_hold`` for an analysis that leaves such burns out; ``None``, nothing left
+        out, where no hold is told."""
+        return self.ended_by_hold if self.holds_told else None
+
+    def helper_told(self) -> Series[bool]:
+        """VT's helper, not known where the plugin held heating back (``held_back``): its "off" may
+        be the plugin's own word. VT's own series where no hold is told."""
+        if not self.holds_told:
+            return self.vt_called
+        told: Series[bool] = Series()
+        inputs: tuple[Series[Any], ...] = (self.vt_called, self.outdoor_cutoff, self.held)
+        for t in sorted({s.t for series in inputs for s in series}):
+            told.append(t, None if self.held_back(t) else self.vt_called.value_at(t))
+        return told
+
+    def _who_asks(self) -> list[Series[Any]]:
+        """Every series a hold read back from the recorder is judged by (``hold_at``)."""
+        found: list[Series[Any]] = [self.vt_called, self.outdoor_cutoff]
+        found += self.circuits_asking.values()
+        for zone in self.zones.values():
+            found += (zone.heating_enabled, zone.on_percent, zone.valve_open, zone.calling)
+        return found
 
     def zone_demand(self, start: float, end: float) -> Series[bool] | None:
         """True while the boiler was called for heat; ``None`` without VT's call or room data.
@@ -213,11 +527,11 @@ class History:
     def _vt_call_or(
         self, rooms: Series[bool] | None, start: float, end: float
     ) -> Series[bool] | None:
-        """The heat asked (``heat_asked``: VT's call less the cut-off's spans) where VT's
-        helper's state is known, ``rooms`` where it is not."""
-        if not len(self.vt_called):
-            return rooms
+        """The heat asked (``heat_asked``: VT's call less the plugin's holds) where VT's helper's
+        state or a hold is known, ``rooms`` where neither is."""
         asked = self.heat_asked()
+        if not len(asked):
+            return rooms
         inputs = [asked] if rooms is None else [asked, rooms]
         return combine(inputs, start, end, _first_known)
 
@@ -256,6 +570,7 @@ class History:
             control_state=self.control_state.window(start, end),
             interface_restarts=tuple(t for t in self.interface_restarts if start <= t <= end),
             water=self.water.window(start, end),
+            held=self.held.window(start, end),
         )
 
     def prepend(self, older: History) -> None:
@@ -277,6 +592,7 @@ class History:
         self.setpoint_read_back.prepend(older.setpoint_read_back)
         self.control_state.prepend(older.control_state)
         self.water.prepend(older.water)
+        self.held.prepend(older.held)
         self.interface_restarts = tuple(
             sorted({*older.interface_restarts, *self.interface_restarts})
         )
@@ -295,6 +611,7 @@ class History:
         self.setpoint_read_back.drop_before(t)
         self.control_state.drop_before(t)
         self.water.drop_before(t)
+        self.held.drop_before(t)
         self.interface_restarts = tuple(m for m in self.interface_restarts if m >= t)
 
 
@@ -651,4 +968,5 @@ def history_size(history: History) -> int:
     found += sum(len(series) for zone in history.zones.values() for series in zone.series())
     found += len(history.weather) + len(history.vt_called) + len(history.control_state)
     found += len(history.setpoint_read_back) + len(history.outdoor_cutoff) + len(history.water)
+    found += len(history.held)
     return found + sum(len(series) for series in history.circuits_asking.values())

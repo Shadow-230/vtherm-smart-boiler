@@ -426,13 +426,15 @@ class SecondDrive:
         recognition: bool,
         dhw: bool | None,
         boiler_fault: bool = False,
+        guard_off: bool = False,
     ) -> None:
         """One step. ``need``: what the controller decided for the circuit, ``None`` where it
         decided nothing new. ``controlling``: control holds the boiler and may write — else the
         circuit is handed back; ``recognition``: only what was held is repeated — as "off" while
         the boiler reports a fault that stops it (``boiler_fault``), as the first circuit's
-        command. An error here is this circuit's own: logged, the circuit given back, the
-        boiler's control going on."""
+        command, or while the rooms' valves are too closed or not known (``guard_off``, W61). An
+        error here is this circuit's own: logged, the circuit given back, the boiler's control
+        going on."""
         self.took, self._dhw = False, dhw
         try:
             await self._async_follow(
@@ -440,7 +442,7 @@ class SecondDrive:
                 need,
                 controlling=controlling,
                 recognition=recognition,
-                boiler_fault=boiler_fault,
+                kept_off=boiler_fault or guard_off,
             )
         except Exception:
             if self.fault is SecondFault.INTERNAL_ERROR:
@@ -463,7 +465,7 @@ class SecondDrive:
         *,
         controlling: bool,
         recognition: bool,
-        boiler_fault: bool,
+        kept_off: bool,
     ) -> None:
         await self._async_hand_back_left(now, controlling=controlling)
         if self._options is None or self._config is None:
@@ -478,7 +480,7 @@ class SecondDrive:
             if not self.holding and self._state.fault is None:
                 return  # nothing new in the recognition period
             # What was held goes on; giving back waits for no decision.
-            inputs = replace(inputs, boiler_wanted=self._state.heats and not boiler_fault)
+            inputs = replace(inputs, boiler_wanted=self._state.heats and not kept_off)
         elif need is None:
             return
         else:

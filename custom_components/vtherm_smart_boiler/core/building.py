@@ -115,12 +115,20 @@ class DayPoint:
     before. ``cutoff_held``: the outdoor cut-off held heating off at some moment of the day while
     VT called (W33-D14, ``History.cutoff_held_while_called``) — the fit leaves such a day out
     whole: with only those hours taken out, its energy would fall against an unchanged mean and
-    pull the fit down."""
+    pull the fit down. ``held_long``: the plugin's other holds kept wanted heat back for over
+    ``HELD_LONG_S`` that day (W61) — left out likewise; a day of shorter holds stays, as leaving
+    each of those out would leave no fit."""
 
     outdoor_mean: float
     energy_kwh: float
     start: float | None = None
     cutoff_held: bool = False
+    held_long: bool = False
+
+    @property
+    def kept_cold(self) -> bool:
+        """Whether the plugin's own holds make the day no measure of the house."""
+        return self.cutoff_held or self.held_long
 
 
 @dataclass(frozen=True, slots=True)
@@ -134,6 +142,7 @@ class LoadFit:
 
 
 MIN_FIT_DAYS = 7
+HELD_LONG_S = 6 * 3600.0  # W61: wanted heat held back for longer in a day bends the fit (ours)
 # P-31: the heating threshold is fitted only over at least this spread of daily outdoor
 # temperatures, and weighs fully from ``FULL_SPREAD_K`` on; a standard error above
 # ``MAX_THRESHOLD_ERROR_K`` caps its confidence (provisional, K4).
@@ -184,8 +193,9 @@ def change_point(days: Sequence[DayPoint], threshold: float) -> float | None:
     squared error — once ``MIN_FIT_DAYS`` days lie on each side of ``threshold`` (the one in
     use) and of the point found; ``None`` otherwise, or where no point gives more energy, on
     average, to the days colder than it. Days the outdoor cut-off held heating off while VT
-    called (``DayPoint.cutoff_held``, W33-D14) are not counted, on either side."""
-    known = [d for d in days if d.energy_kwh >= 0 and not d.cutoff_held]
+    called (``DayPoint.cutoff_held``, W33-D14), or its other holds did for long (``held_long``,
+    W61), are not counted, on either side."""
+    known = [d for d in days if d.energy_kwh >= 0 and not d.kept_cold]
     below = sum(1 for d in known if d.outdoor_mean < threshold)
     if below < MIN_FIT_DAYS or len(known) - below < MIN_FIT_DAYS:
         return None
@@ -239,9 +249,10 @@ def fit_daily_load(
     range is wider than ``MAX_USED_RANGE_SHARE`` is capped at ``CLAMPED_CONFIDENCE``.
     ``None`` when the data cannot support a fit. W33-D14: a day the outdoor cut-off held heating
     off while VT called (``DayPoint.cutoff_held``) is left out whole, before anything else; a day
-    on which it held while VT did not call stays.
+    on which it held while VT did not call stays. W61: so is a day on which the plugin's other
+    holds kept wanted heat back for long (``DayPoint.held_long``).
     """
-    days = [d for d in days if not d.cutoff_held]
+    days = [d for d in days if not d.kept_cold]
     split = change_point(days, threshold.value)
     cut = threshold.value if split is None else split
     usable, adjacent = _in_time_order(
@@ -453,12 +464,12 @@ def _early_withheld(days: int, spread: float, relative: bool) -> EarlyValue:
 
 def heating_days(days: Sequence[DayPoint], threshold: float) -> list[DayPoint]:
     """The heating days an early value rests on: finite and possible, colder than ``threshold``,
-    with heat, and not held by the outdoor cut-off (the fit's own days). One filter for the
-    early values and for the counts shown beside a reset, so they agree."""
+    with heat, and not held off by the plugin itself (``DayPoint.kept_cold``: the fit's own days).
+    One filter for the early values and for the counts shown beside a reset, so they agree."""
     return [
         d
         for d in days
-        if not d.cutoff_held
+        if not d.kept_cold
         and math.isfinite(d.outdoor_mean)
         and math.isfinite(d.energy_kwh)
         and abs(d.outdoor_mean) <= EARLY_MAX_OUTDOOR

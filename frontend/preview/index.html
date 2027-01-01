@@ -33,6 +33,8 @@
   Assistant's fields are not loaded; a circuit without a name, a long entity name).
   ?cutoff=holding (W33: 22.5 °C outdoors, the outdoor cut-off at 20 °C holding central heating off
   while VT calls — control idle, the heat call off for that reason, the burner unlit).
+  ?valves=held|locked (W61: the limit of open valves holding heating off while VT calls — too few
+  valves open, 30 % of the 50 % a start needs; or locked, a valve that cannot be read).
   W45 (Boiler now once the rooms stop calling): ?calling=none (no room calls and VT's central boiler
   no more, the heat call still on: the hold of VT's "off", Control state's reasons saying so — W46,
   outdoor_sensor and vt_off_held), ?calling=first (the bedroom alone, on
@@ -104,20 +106,25 @@
   const alone = query.get("alone");
   // W33, ?cutoff=holding: the outdoor cut-off holds central heating off while VT calls.
   const cutoff = !off && query.get("cutoff") === "holding";
+  // W61, ?valves=held|locked: the limit of open valves holds heating off while VT calls.
+  const valves = !off && !cutoff && ["held", "locked"].includes(query.get("valves")) ? query.get("valves") : null;
+  const valvesReason = { held: "valves_too_closed", locked: "valves_not_known" }[valves] ?? null;
   // W45: the rooms that call now, the one not known, VT's helper and why the heat call is off.
   const callingNow = { none: [], first: [zones[1]] }[query.get("calling")] ?? [zones[0], zones[1]];
   const unknownZones = query.get("unknown") ? [zones[4]] : [];
-  const reason = off || cutoff ? null : query.get("reason");
+  const reason = off || cutoff ? null : (valvesReason ?? query.get("reason"));
   const reasonWords = {
     below_threshold: ["pokoje wołają, kocioł centralny VT nie", "rooms call, VT's central boiler does not"],
     activation_delay: ["kocioł centralny VT czeka na opóźnienie włączenia", "VT's central boiler waits its activation delay"],
     boiler_fault: ["kocioł zgłasza usterkę", "the boiler reports a fault"],
     no_demand: ["żaden pokój nie woła", "no room calls"],
+    valves_too_closed: ["Za mało otwartych zaworów", "Too few valves open"],
+    valves_not_known: ["Nie da się odczytać zaworu: grzanie zablokowane", "A valve cannot be read: heating locked"],
   }[reason] ?? ["", ""];
   // ?ramp=1: the setpoint sent is still on its way to the curve's water, step by step.
   const ramp = !off && !cutoff && !reason && Boolean(query.get("ramp"));
   const curveWater = ramp ? 45.6 : 41.1;
-  const vtHelper = query.get("vt") ?? (off || reason || query.get("calling") === "none" ? "off" : "on");
+  const vtHelper = query.get("vt") ?? (off || (reason && !valves) || query.get("calling") === "none" ? "off" : "on");
   const states = Object.fromEntries([
     off
       ? entity("sensor.control_state", "disabled", {
@@ -173,6 +180,14 @@
       : entity("sensor.control_setpoint", String(T(ramp ? 33.5 : 41.0)), { unit_of_measurement: U, requested: T(ramp ? 33.5 : 41.0), read_back: T(ramp ? 33.5 : 41.0) }),
     entity("sensor.curve_water_now", String(T(curveWater)), { unit_of_measurement: U, device_class: "temperature" }),
     entity("binary_sensor.boiler_called", cutoff || reason ? "off" : "on", cutoff ? { call_reason: "outdoor_cutoff" } : reason ? { call_reason: reason } : undefined),
+    // W61: "Heating held" with the limit's figures, and the lock's alarm with what it names.
+    entity("binary_sensor.heating_held", valves ? "on" : "off", {
+      reason: valvesReason, may_start: !valves, start_above: 50, stop_below: 25,
+      openings_sum: valves ? 30 : 140, openings_not_known: valves === "locked" ? 1 : 0,
+    }),
+    entity("binary_sensor.valves_not_known", valves === "locked" ? "on" : "off", valves === "locked"
+      ? { rooms: [lang === "pl" ? "Sypialnia" : "Bedroom"], valves: [lang === "pl" ? "Zawór w sypialni" : "Bedroom valve"], circuits: [] }
+      : undefined),
     // W45: the helper VT's central boiler switches; the page reads it now, not only in its history.
     entity("input_boolean.vt_boiler", vtHelper),
     entity("sensor.flow", "40.6", { unit_of_measurement: "°C" }),
@@ -381,6 +396,7 @@
       alarm_flue_gas_high: "binary_sensor.flue_gas_high", alarm_write_failed: "binary_sensor.write_failed",
       alarm_boiler_link_lost: "binary_sensor.link_lost", long_burn: "binary_sensor.long_burn",
       outdoor_sensor_problem: "binary_sensor.outdoor_problem",
+      heating_held: "binary_sensor.heating_held", alarm_valves_not_known: "binary_sensor.valves_not_known",
       loss_coefficient: "sensor.loss", heating_threshold: "sensor.threshold",
       lowest_water_suggestion: "sensor.lowest_water",
       reset_loss_coefficient: "button.reset_loss", reset_heating_threshold: "button.reset_threshold",

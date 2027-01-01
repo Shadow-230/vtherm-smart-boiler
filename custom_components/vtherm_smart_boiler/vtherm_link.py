@@ -58,6 +58,12 @@ valves and relays ``entry_infos`` names — an over_valve's, an over_climate's r
 an over_switch's relays — read from Home Assistant, a valve's state over its ``max``, a relay's
 state beside VT's own ``is_device_active`` (``_water_path``, ``core.water_path``); VT's share of
 the valve (``valve_open``) stays what control and the analyses read.
+
+The rooms' openings (W61, for the start only with enough valves open, ``core.valve_guard``): the
+same devices, each with its own reading rather than a room's widest (``VThermLink.openings``), and
+from ``entry_infos`` the closed position VT leaves a valve at, the largest openings its user set
+and the cycle. What cannot be read is not known, never guessed. While VT reloads a thermostat, the
+devices it named last go on being read by their own states.
 """
 
 from __future__ import annotations
@@ -88,6 +94,7 @@ from homeassistant.util import dt as dt_util
 from .const import DOMAIN, OPENTHERM_GW_DOMAIN, VT_DOMAIN
 from .core.quiet_thermometer import safety_delay_s
 from .core.readings import ZoneState
+from .core.valve_guard import Opening
 from .core.vt_safety import (
     DEFAULT_MINIMUM,
     OutdoorSilence,
@@ -112,6 +119,10 @@ HANDED_OVER_KEY = f"{DOMAIN}_vt_handed_over"
 # VT's central boiler settings as a thermostat last handed them over in this Home Assistant run
 # (I12): while VT reloads its thermostats none is held, and the last ones stand.
 VT_SETTINGS_KEY = f"{DOMAIN}_vt_central_boiler"
+# Likewise (W61) VT's activation delay as last told (``vt_delay_last_told``), and by thermostat
+# the valves and relays it last named (``_NamedDevices``): both stand while VT reloads.
+VT_DELAY_KEY = f"{DOMAIN}_vt_activation_delay"
+NAMED_DEVICES_KEY = f"{DOMAIN}_vt_named_devices"
 # VT's central boiler commands, as ``entry_infos`` carries them from VT's central entry (VT 10.6.5
 # ``const.py``). Set up means both commands: VT's own flow sets "use a central boiler" from them and
 # deletes them when it is unticked (``config_flow.py`` 109–112, 1317–1321). That flag is not read:
@@ -218,6 +229,13 @@ OVER_VALVE = "thermostat_over_valve"
 OPENING_DEGREE = "opening_degree_entity_ids"
 INVERSE_SWITCH = "inverse_switch_command"
 _RELAY_DOMAINS = ("switch.", "input_boolean.")
+# W61: what the user set in VT for the valves it drives, of an over_valve and of an over_climate it
+# regulates by valve alike (VT 10.4.0 to 13.0.2 ``thermostat_valve.py``,
+# ``thermostat_climate_valve.py``; both steps of ``config_schema.py`` ask for them): VT leaves a
+# closed valve at 100 minus ``max_closing_degree`` (0 to 100, normally 100), and opens the valves
+# no further than ``max_opening_degrees``, a text with one whole number for each, "80,100".
+MAX_CLOSING = "max_closing_degree"
+MAX_OPENINGS = "max_opening_degrees"
 # W21 (the warning about the outdoor sensor, never for control; VT 13.0.2 ``const.py``,
 # ``feature_safety_manager.py``): the outdoor sensor VT names in ``entry_infos`` — the user's own
 # device —, its safety minimum, the outdoor clock ``vtherm_api`` declares beside the room's
@@ -302,6 +320,25 @@ class VtCentralBoiler:
             if command.entity_id != helper or does not in allowed or command.attribute:
                 return VtBoilerCheck.NOT_HELPER, command.entity_id
         return None, None
+
+
+@dataclass(frozen=True, slots=True)
+class RoomOpenings:
+    """W61: a room's valves and relays, each as it reads now (``VThermLink.openings``).
+
+    ``tells``: whether the room's thermostat names devices that tell an opening at all — not a
+    plain over_climate, nor a thermostat VT has not handed over in this Home Assistant run.
+    ``reach``: the most its devices can add up to, percent points; ``None`` where it tells none.
+    ``reach_unread``: VT's largest openings are set but cannot be read, so each counts as 100.
+    ``regulated``: an over_climate whose valves VT regulates. ``cycle_s``: VT's cycle."""
+
+    room_id: str
+    tells: bool
+    openings: tuple[Opening, ...] = ()
+    reach: float | None = None
+    reach_unread: bool = False
+    regulated: bool = False
+    cycle_s: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -846,10 +883,14 @@ def _safe_minimum(raw: object) -> float:
 
 def _seconds(raw: object) -> float | None:
     """A number of seconds from a thermostat's settings; ``None`` where missing, not a finite
-    number or below 0."""
-    if isinstance(raw, int | float) and not isinstance(raw, bool) and math.isfinite(raw):
-        return float(raw) if raw >= 0 else None
-    return None
+    number or below 0. A whole number too large for a float is not known, never an error."""
+    if not isinstance(raw, int | float) or isinstance(raw, bool):
+        return None
+    try:
+        seconds = float(raw)
+    except OverflowError:
+        return None
+    return seconds if math.isfinite(seconds) and seconds >= 0 else None
 
 
 def vt_activation_delay(hass: HomeAssistant) -> float | None:
@@ -863,8 +904,101 @@ def vt_activation_delay(hass: HomeAssistant) -> float | None:
     return None
 
 
+def vt_delay_last_told(hass: HomeAssistant) -> float | None:
+    """W61 (R2): VT's activation delay for the guard's opening time alone: ``vt_activation_delay``,
+    and while VT holds no thermostat at all — it reloads them — the one this function last read in
+    this Home Assistant run, if any."""
+    if not _handed_over(hass):
+        last = hass.data.get(VT_DELAY_KEY)
+        return last if isinstance(last, float) else None
+    delay = vt_activation_delay(hass)
+    hass.data[VT_DELAY_KEY] = delay  # ``None`` too: VT tells none now, no earlier one stands for it
+    return delay
+
+
+@dataclass(frozen=True, slots=True)
+class _NamedDevices:
+    """W61: what a thermostat's ``entry_infos`` say of its valves or relays, kept in
+    ``hass.data`` (``NAMED_DEVICES_KEY``) for while VT reloads it. ``device_ids`` is empty where
+    it names none that tell an opening; ``parent``: it drives other VT thermostats (I14.8)."""
+
+    device_ids: tuple[str, ...] = ()
+    relays: bool = False
+    inverted: bool = False
+    shut_at: float = 0.0
+    reach: float | None = None
+    reach_unread: bool = False
+    regulated: bool = False
+    cycle_s: float | None = None
+    parent: bool = False
+
+
+def _named_devices(infos: Mapping[str, Any], parent: bool) -> _NamedDevices:
+    """W61: a thermostat's valves or relays from its ``entry_infos`` (``_path_devices``), each
+    once, with what VT's settings say of them."""
+    cycle = _cycle_min(infos)
+    cycle_s = None if cycle is None else cycle * 60.0
+    regulated = (
+        infos.get(THERMOSTAT_TYPE) == OVER_CLIMATE
+        and infos.get(AUTO_REGULATION_MODE) == AUTO_REGULATION_VALVE
+    )
+    found = _path_devices(infos)
+    if found is None:
+        return _NamedDevices(regulated=regulated, cycle_s=cycle_s, parent=parent)
+    valve, entity_ids, inverted = found
+    device_ids = tuple(dict.fromkeys(entity_ids))
+    if not valve:
+        return _NamedDevices(
+            device_ids,
+            relays=True,
+            inverted=inverted,
+            reach=100.0 * len(device_ids),
+            cycle_s=cycle_s,
+            parent=parent,
+        )
+    largest = _largest_openings(infos.get(MAX_OPENINGS))
+    # VT pairs the numbers with the valves in their order; a valve past the last one has none.
+    by_position = dict(enumerate(largest or ()))
+    return _NamedDevices(
+        device_ids,
+        shut_at=_shut_at(infos.get(MAX_CLOSING)),
+        reach=sum(by_position.get(entity_ids.index(device), 100.0) for device in device_ids),
+        reach_unread=largest is None,
+        regulated=regulated,
+        cycle_s=cycle_s,
+        parent=parent,
+    )
+
+
+def _shut_at(max_closing: object) -> float:
+    """W61: where VT leaves a closed valve, percent: 100 minus its ``max_closing_degree``; 0
+    where that is missing or no number from 0 to 100."""
+    if (
+        isinstance(max_closing, int | float)
+        and not isinstance(max_closing, bool)
+        and 0 <= max_closing <= 100  # false for NaN
+    ):
+        return 100.0 - float(max_closing)
+    return 0.0
+
+
+def _largest_openings(raw: object) -> tuple[float, ...] | None:
+    """W61: the largest openings the user set in VT, percent, in the valves' order — a text of
+    whole numbers with commas between them, as VT reads it; empty where none is set; ``None``
+    for anything that cannot be read so, or a number that is not above 0 and at most 100."""
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        return ()
+    if not isinstance(raw, str):
+        return None
+    try:
+        largest = [int(item.strip()) for item in raw.split(",")]
+    except ValueError:
+        return None
+    return tuple(map(float, largest)) if all(0 < item <= 100 for item in largest) else None
+
+
 def _path_devices(infos: Mapping[str, Any]) -> tuple[bool, tuple[str, ...], bool] | None:
-    """W62: the devices that tell a zone's way for the water, from its ``entry_infos`` —
+    """W62, W61: the devices that tell a zone's way for the water, from its ``entry_infos`` —
     ``(is a valve, their entity IDs, inverted)``; ``None`` where the zone cannot tell it: another
     type of thermostat, an over_climate VT does not regulate by valve, no list, an empty one,
     an item that is no entity ID, or relays that are no ``switch`` or ``input_boolean``."""
@@ -1238,6 +1372,69 @@ class VThermLink:
             return None, None
         return state.state, state.attributes.get("max")
 
+    def openings(self, rooms: Iterable[str] | None = None) -> tuple[RoomOpenings, ...]:
+        """W61: each room's valves and relays as they read now, for the start only with enough
+        valves open: the plugin's rooms (``rooms``), or those named — one outside the boiler on
+        purpose too —, each once. While VT holds no thermostat for a room, the devices it named
+        last in this Home Assistant run go on being read. A parent over other VT thermostats is
+        left out, as in ``zone_loads``: its devices are its children's."""
+        asked = list(dict.fromkeys(self.rooms() if rooms is None else rooms))
+        named = self._follow_named(asked)
+        found = []
+        for room_id in asked:
+            devices = named.get(room_id, _NamedDevices())
+            if devices.parent:
+                continue
+            found.append(
+                RoomOpenings(
+                    room_id,
+                    tells=bool(devices.device_ids),
+                    openings=tuple(self._opening(item, devices) for item in devices.device_ids),
+                    reach=devices.reach,
+                    reach_unread=devices.reach_unread,
+                    regulated=devices.regulated,
+                    cycle_s=devices.cycle_s,
+                )
+            )
+        return tuple(found)
+
+    def _follow_named(self, asked: Sequence[str]) -> Mapping[str, _NamedDevices]:
+        """W61: the devices each thermostat names now, or named last while VT holds none for it.
+        One VT holds is read anew, and forgotten where it is neither asked for nor counted by VT's
+        central boiler; one VT does not hold is forgotten once Home Assistant's registry no longer
+        lists its entity (removed or renamed), as ``rooms`` forgets it."""
+        kept: dict[str, _NamedDevices] = self._hass.data.setdefault(NAMED_DEVICES_KEY, {})
+        marked = _marked(self._hass)
+        over_others = parents(self._hass)
+        registry = er.async_get(self._hass)
+        for room_id in {*asked, *kept}:
+            if room_id not in marked:
+                if registry.async_get(room_id) is None:
+                    kept.pop(room_id, None)
+            elif room_id in asked or marked[room_id]:
+                infos = _entry_infos(vt_thermostat(self._hass, room_id))
+                kept[room_id] = _named_devices(infos, room_id in over_others)
+            else:
+                kept.pop(room_id, None)
+        return kept
+
+    def _opening(self, device_id: str, devices: _NamedDevices) -> Opening:
+        """W61: a valve or relay VT drives — the user's device, named in the thermostat's
+        ``entry_infos`` — as it reads now from Home Assistant: a valve's opening in percent of its
+        own maximum (``core.water_path.valve_reading``), a relay's on or off, turned round where
+        VT is told so, and since when; not known for any other state, or none."""
+        state = self._hass.states.get(device_id)
+        text = None if state is None else state.state
+        if not devices.relays:
+            share = valve_reading(text, None if state is None else state.attributes.get("max"))
+            percent = None if share is None else share * 100.0
+            return Opening(device_id, percent=percent, shut_at=devices.shut_at)
+        if state is None or text not in ("on", "off"):
+            return Opening(device_id, relay=True)
+        on = (text == "off") if devices.inverted else (text == "on")
+        since = state.last_changed.timestamp() if on else None
+        return Opening(device_id, relay=True, on=on, on_since=since)
+
     def _humidity(self, infos: Mapping[str, Any]) -> float | None:
         """The relative humidity, %, of the humidity sensor VT names for a room — the user's
         device —, read from Home Assistant; ``None`` where VT names none or it reads no number
@@ -1404,6 +1601,10 @@ class VThermLink:
     def activation_delay(self) -> float | None:
         """I16.4: VT's central boiler activation delay in seconds (``vt_activation_delay``)."""
         return vt_activation_delay(self._hass)
+
+    def delay_last_told(self) -> float | None:
+        """W61 (R2): that delay, as last told while VT reloads (``vt_delay_last_told``)."""
+        return vt_delay_last_told(self._hass)
 
     def zone_loads(self) -> list[ZoneLoad]:
         """I16.3: each room's ``zone_load``, a parent over other VT thermostats left out
