@@ -3916,8 +3916,11 @@ każdej wersji Versatile Thermostat.
 | sterowanie jest wyłączone | wyłączony, `may_start` puste | nieznany, `not_controlling` | niedostępny |
 | kocioł jest oddany albo sterowanie zablokowane | wyłączony, `may_start` puste | nieznany, `not_controlling` | włączony z `handed_back`; wyłączony, gdy żaden pokój nie woła |
 | kocioł zgłasza usterkę | wyłączony, `may_start` to `false` | wyłączony, `boiler_fault` | włączony z `boiler_fault`; wyłączony, gdy żaden pokój nie woła |
-| wtyczka czeka na dane | niedostępny | nieznany, `waiting_data` | ostatnia wartość |
-| Home Assistant startuje | wyłączony z pustym `may_start` albo niedostępny | nieznany | niedostępny, aż wtyczka będzie wiedzieć |
+| sterowanie zawodzi przez własny błąd, a kocioł jest oddany | niedostępny, dopóki zawodzi | nieznany, `not_controlling` | włączony z `handed_back` |
+| wtyczka czeka na dane kotła | niedostępny | nieznany, `waiting_data` | ostatnia wartość |
+| żaden pokój nie odpowiada albo decyzja VT nie jest znana | jak zwykle | nieznany, `waiting_data` | włączony z `handed_back` |
+| po restarcie, gdy wtyczka trzyma się swojego ostatniego polecenia | jak zwykle | włączony, jeśli było to polecenie grzania, inaczej nieznany z `waiting_data` | niedostępny do końca startu Home Assistanta |
+| Home Assistant startuje, a takiego polecenia nie ma | wyłączony, `may_start` puste | nieznany, `not_controlling` | niedostępny |
 
 Sam Versatile Thermostat słyszy tylko „bez ciepła”, bez powodu: w jego interfejsie dla wtyczek nie ma
 na niego miejsca ([Co jest mówione VT](#co-jest-mówione-vt)).

@@ -16,19 +16,24 @@ from typing import Any
 import pytest
 from homeassistant.core import CoreState
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry, async_capture_events
 
+import custom_components.vtherm_smart_boiler.control as control_module
 from custom_components.vtherm_smart_boiler.const import DOMAIN
 from custom_components.vtherm_smart_boiler.core.signals import Signal
 
 from .test_control import (  # the fixtures come with them
+    START,
     VT_DELAY,
     FakeRelay,
     Rig,
+    not_started,
     options,
     relay,  # noqa: F401
+    restorable,
     rig,  # noqa: F401
     set_up,
+    start_with_stored,
     without_control,
 )
 from .valve_guard_house import MINUTE, PATHS, House, open_house, quiet, valve_room
@@ -157,19 +162,74 @@ async def test_at_the_boilers_fault_heating_held_is_off_and_may_start_is_false(r
 
 
 async def test_while_home_assistant_starts_none_of_them_says_heat_would_come(rig: Rig) -> None:
-    """The guide's row "Home Assistant starts": ``may_start`` is never "true", and the two others do
-    not say "off"."""
+    """The guide's row "Home Assistant starts, and there is no such command": ``may_start`` is never
+    "true", and the two others do not say "off"."""
     valve_room(rig, "living", 60)
     rig.zones.set_helper("on")
     rig.hass.set_state(CoreState.starting)
     house = await open_house(rig, guard=None, cutoff=False)
     for _ in range(6):
         await house.run(20)
-        held, call, heat = read(house)
-        assert held in {("unavailable", None, None), ("off", None, None)}
-        assert call[0] == "unknown"
-        assert heat == ("unavailable", None)
+        assert read(house) == (
+            ("off", None, None),
+            ("unknown", "not_controlling"),
+            ("unavailable", None),
+        )
         assert not house.lit()
+
+
+@pytest.mark.parametrize(
+    ("heating", "may_start", "call"),
+    [(True, True, ("on", None)), (False, False, ("unknown", "waiting_data"))],
+    ids=["heat", "off"],
+)
+async def test_after_a_restart_the_last_command_goes_on_and_is_told(
+    rig: Rig,
+    hass_storage: dict[str, Any],
+    heating: bool,
+    may_start: bool,
+    call: tuple[str, str | None],
+) -> None:
+    """The guide's row "after a restart, while the plugin goes on with its last command": VT's rooms
+    are not there yet. "Heat call" is on with a command to heat, else not known, and "Gives no
+    heat" waits for the end of Home Assistant's start."""
+    rig.hass.set_state(CoreState.starting)
+    not_started(rig)
+    command = {"heating": heating, "setpoint": 45.0, "at": START.timestamp()}
+    await start_with_stored(rig, hass_storage, restorable(rig, last_command=command), "0.2.2")
+    house = House(rig, "water")
+    for _ in range(3):
+        await house.run(20)
+        assert read(house) == (("off", None, may_start), call, ("unavailable", None))
+
+
+async def test_a_step_that_fails_leaves_none_of_them_as_it_was(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The guide's row "control fails by an error of its own": the boiler heated and is handed
+    back. "Heat call" stays "on" no more — it is no longer the plugin's call —, and the event says
+    so once; "Heating held" is not known, and "Gives no heat" says why none can be promised."""
+    valve_room(rig, "living", 60)
+    rig.zones.set_helper("on")
+    house = await open_house(rig, guard=None, cutoff=False)
+    await house.run(MINUTE)
+    assert read(house) == (("off", None, True), ("on", None), ("off", None))
+    told = async_capture_events(rig.hass, f"{DOMAIN}_boiler_call")
+
+    def broken(*args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(control_module, "loop_step", broken)
+    house.allow_error = True
+    await house.run(MINUTE)
+    assert read(house) == (
+        ("unavailable", None, None),
+        ("unknown", "not_controlling"),
+        ("on", "handed_back"),
+    )
+    assert [(e.data["boiler_called"], e.data["call_reason"]) for e in told] == [
+        (None, "not_controlling")
+    ]
 
 
 @pytest.mark.parametrize("delay", [300, 420], ids=["as_long", "longer"])

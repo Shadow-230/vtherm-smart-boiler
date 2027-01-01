@@ -3792,8 +3792,11 @@ Versatile Thermostat.
 | control is switched off | off, `may_start` empty | unknown, `not_controlling` | unavailable |
 | the boiler is handed back, or control is blocked | off, `may_start` empty | unknown, `not_controlling` | on with `handed_back`; off when no room calls |
 | the boiler reports a fault | off, `may_start` is `false` | off, `boiler_fault` | on with `boiler_fault`; off when no room calls |
-| the plugin waits for data | unavailable | unknown, `waiting_data` | its last value |
-| Home Assistant starts | off with `may_start` empty, or unavailable | unknown | unavailable until the plugin can tell |
+| control fails by an error of its own, and the boiler is handed back | unavailable while it fails | unknown, `not_controlling` | on with `handed_back` |
+| the plugin waits for the boiler's data | unavailable | unknown, `waiting_data` | its last value |
+| no room answers, or VT's decision is not known | as usual | unknown, `waiting_data` | on with `handed_back` |
+| after a restart, while the plugin goes on with its last command | as usual | on if that command was to heat, else unknown with `waiting_data` | unavailable until Home Assistant has started |
+| Home Assistant starts, and there is no such command | off, `may_start` empty | unknown, `not_controlling` | unavailable |
 
 Versatile Thermostat itself is told only "no heat", without the reason: its plugin interface has no
 place for one ([What is told to VT](#what-is-told-to-vt)).

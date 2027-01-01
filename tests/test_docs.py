@@ -1446,7 +1446,7 @@ def test_the_guide_lists_every_code_of_why_there_is_no_heat(lang: str) -> None:
             if row.cells[column] == yes
         }
         assert told == set(sensors[key]["state_attributes"][attribute]["state"]), key
-    # "Heating held names the first of them in the table's order": the controller's own order.
+    # "Heating held names the first of them in the table's order".
     held = [code for code, row in zip(listed, found[0].rows, strict=True) if row.cells[2] == yes]
     assert held == HELD_IN_ORDER
 

@@ -3508,6 +3508,8 @@ class ControlUnit:
                 held_known=False,
                 may_start=None,
                 heat_wanted=None,
+                boiler_called=None,  # handed back: no longer the plugin's call, whatever it was
+                call_reason=CallReason.NOT_CONTROLLING.value,
                 lock=None,
                 pause_until=None,
                 without_pause=None,
