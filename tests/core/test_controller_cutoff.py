@@ -201,29 +201,50 @@ def test_a_reading_in_the_band_keeps_the_hold_and_below_it_heats_on() -> None:
 # --- holding, VT's helper off ------------------------------------------------------------------
 
 
-def test_holding_with_rooms_calling_while_vts_helper_is_off_keeps_todays_reasons() -> None:
-    """VT's central boiler below its thresholds while rooms call: the reasons as today, the
-    status ``holding``, never ``outdoor_cutoff`` there."""
-    state, [decision] = run([inputs(0.0, vt_heat=False)])
+def test_holding_with_vt_not_calling_by_its_thresholds_keeps_todays_reasons() -> None:
+    """VT's central boiler below its thresholds while rooms call and SB is told VT would not call
+    (``vt_would_call`` False, W61 R18): the reasons as today, the status ``holding``, never
+    ``outdoor_cutoff`` there.
+
+    Brought along for W61: before, only VT's helper on counted as "VT calls"; now, where
+    ``vt_would_call`` is known it says so, and where it is not the helper off with rooms calling
+    does (the next test)."""
+    state, [decision] = run([inputs(0.0, vt_heat=False, vt_would_call=False)])
     assert off(decision)
     assert Reason.OUTDOOR_CUTOFF not in decision.reasons
     assert Reason.NO_DEMAND in decision.reasons
     assert state.cutoff.status == "holding"
-    _state, [today] = run([inputs(0.0, vt_heat=False)], CONFIG)
+    _state, [today] = run([inputs(0.0, vt_heat=False, vt_would_call=False)], CONFIG)
     assert decision.reasons == today.reasons
 
 
-def test_holding_while_vt_waits_its_delay_shows_the_delay_not_the_cutoff() -> None:
-    """VT's helper off and ``vt_delay``: off, ``activation_delay`` as today, no
-    ``outdoor_cutoff``; VT's helper then on: ``outdoor_cutoff``, the delay gone, still off. With
-    the option off: today's reasons exactly (the helper on heats)."""
+def test_holding_with_rooms_calling_while_vts_helper_is_off_names_the_cutoff_r18() -> None:
+    """W61 R18 mends W33: where VT's own thresholds would call (``vt_would_call`` True, or not
+    known and rooms calling), the cut-off is named as the reason although VT's helper is off —
+    it is SB's own "off" that is the reason the helper is off. The command and the status are
+    as before."""
+    for would_call in (True, None):
+        state, [decision] = run([inputs(0.0, vt_heat=False, vt_would_call=would_call)])
+        assert off(decision)
+        assert Reason.OUTDOOR_CUTOFF in decision.reasons, would_call
+        assert state.cutoff.status == "holding"
+
+
+def test_holding_while_vt_waits_its_delay_names_the_cutoff_beside_the_delay() -> None:
+    """VT's helper off and ``vt_delay``, rooms calling: off, ``activation_delay`` as today, and —
+    W61 R18 — ``outdoor_cutoff`` beside it, since VT would call; VT's helper then on:
+    ``outdoor_cutoff``, the delay gone, still off. With the option off: today's reasons exactly
+    (the helper on heats).
+
+    Brought along for W61: this test pinned "no ``outdoor_cutoff`` while VT waits". With
+    ``vt_would_call`` False the reasons are the old ones."""
     waiting = [inputs(t, vt_heat=False, vt_delay=True) for t in (0.0, 10.0, 20.0)]
     on = inputs(30.0, vt_heat=True)
     _state, decisions = run([*waiting, on])
     for d in decisions[:3]:
         assert off(d)
         assert Reason.ACTIVATION_DELAY in d.reasons
-        assert Reason.OUTDOOR_CUTOFF not in d.reasons
+        assert Reason.OUTDOOR_CUTOFF in d.reasons
     assert off(decisions[3])
     assert Reason.OUTDOOR_CUTOFF in decisions[3].reasons
     assert Reason.ACTIVATION_DELAY not in decisions[3].reasons
@@ -231,7 +252,12 @@ def test_holding_while_vt_waits_its_delay_shows_the_delay_not_the_cutoff() -> No
     assert [Reason.ACTIVATION_DELAY in d.reasons for d in today] == [True, True, True, False]
     assert off(today[2])
     assert heats(today[3])
-    for with_option, without in zip(decisions[:3], today[:3], strict=True):
+    never = [
+        inputs(t, vt_heat=False, vt_delay=True, vt_would_call=False) for t in (0.0, 10.0, 20.0)
+    ]
+    _state, quiet = run(never)
+    for with_option, without in zip(quiet, today[:3], strict=True):
+        assert Reason.OUTDOOR_CUTOFF not in with_option.reasons
         assert with_option.reasons == without.reasons
 
 
@@ -244,12 +270,19 @@ def test_holding_with_vt_calling_and_a_delay_flag_still_says_the_cutoff() -> Non
 
 
 def test_holding_with_vts_decision_unknown_changes_nothing_of_decision_3() -> None:
-    """VT's decision unknown asks for nothing, as today; the cut-off adds no reason."""
+    """VT's decision unknown asks for nothing, as today: the same mode and command.
+
+    Brought along for W61 R18: this test also pinned "the cut-off adds no reason" here. Now, where
+    rooms call and ``vt_would_call`` is not known, the cut-off is named (VT would call by the
+    rooms); told VT would not call, it adds no reason, as before."""
     _state, [decision] = run([inputs(0.0, vt_heat=None)])
     _state, [today] = run([inputs(0.0, vt_heat=None)], CONFIG)
     assert decision.mode == today.mode
     assert decision.command == today.command
-    assert Reason.OUTDOOR_CUTOFF not in decision.reasons
+    _state, [quiet] = run([inputs(0.0, vt_heat=None, vt_would_call=False)])
+    assert quiet.mode == today.mode
+    assert quiet.command == today.command
+    assert Reason.OUTDOOR_CUTOFF not in quiet.reasons
 
 
 # --- VT's frost calls, VT's holds ----------------------------------------------------------------
