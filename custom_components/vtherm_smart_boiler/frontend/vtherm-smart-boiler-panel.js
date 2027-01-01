@@ -253,22 +253,22 @@ var C = class extends HTMLElement {
 };
 C.elementStyles = [], C.shadowRootOptions = { mode: "open" }, C[y("elementProperties")] = /* @__PURE__ */ new Map(), C[y("finalized")] = /* @__PURE__ */ new Map(), v?.({ ReactiveElement: C }), (h.reactiveElementVersions ??= []).push("2.1.2");
 // node_modules/lit-html/lit-html.js
-var w = globalThis, T = (e) => e, E = w.trustedTypes, D = E ? E.createPolicy("lit-html", { createHTML: (e) => e }) : void 0, ee = "$lit$", O = `lit$${Math.random().toFixed(9).slice(2)}$`, te = "?" + O, ne = `<${te}>`, re = document, ie = () => re.createComment(""), ae = (e) => e === null || typeof e != "object" && typeof e != "function", oe = Array.isArray, se = (e) => oe(e) || typeof e?.[Symbol.iterator] == "function", ce = "[ 	\n\f\r]", k = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, le = /-->/g, ue = />/g, de = RegExp(`>|${ce}(?:([^\\s"'>=/]+)(${ce}*=${ce}*(?:[^ \t\n\f\r"'\`<>=]|("|')|))|$)`, "g"), fe = /'/g, pe = /"/g, me = /^(?:script|style|textarea|title)$/i, he = (e) => (t, ...n) => ({
+var w = globalThis, T = (e) => e, ee = w.trustedTypes, E = ee ? ee.createPolicy("lit-html", { createHTML: (e) => e }) : void 0, te = "$lit$", D = `lit$${Math.random().toFixed(9).slice(2)}$`, ne = "?" + D, re = `<${ne}>`, ie = document, ae = () => ie.createComment(""), oe = (e) => e === null || typeof e != "object" && typeof e != "function", se = Array.isArray, ce = (e) => se(e) || typeof e?.[Symbol.iterator] == "function", le = "[ 	\n\f\r]", O = /<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g, ue = /-->/g, de = />/g, k = RegExp(`>|${le}(?:([^\\s"'>=/]+)(${le}*=${le}*(?:[^ \t\n\f\r"'\`<>=]|("|')|))|$)`, "g"), fe = /'/g, pe = /"/g, me = /^(?:script|style|textarea|title)$/i, he = (e) => (t, ...n) => ({
 	_$litType$: e,
 	strings: t,
 	values: n
-}), A = he(1), j = he(2), ge = Symbol.for("lit-noChange"), M = Symbol.for("lit-nothing"), _e = /* @__PURE__ */ new WeakMap(), ve = re.createTreeWalker(re, 129);
+}), A = he(1), j = he(2), ge = Symbol.for("lit-noChange"), M = Symbol.for("lit-nothing"), _e = /* @__PURE__ */ new WeakMap(), ve = ie.createTreeWalker(ie, 129);
 function ye(e, t) {
-	if (!oe(e) || !e.hasOwnProperty("raw")) throw Error("invalid template strings array");
-	return D === void 0 ? t : D.createHTML(t);
+	if (!se(e) || !e.hasOwnProperty("raw")) throw Error("invalid template strings array");
+	return E === void 0 ? t : E.createHTML(t);
 }
 var be = (e, t) => {
-	let n = e.length - 1, r = [], i, a = t === 2 ? "<svg>" : t === 3 ? "<math>" : "", o = k;
+	let n = e.length - 1, r = [], i, a = t === 2 ? "<svg>" : t === 3 ? "<math>" : "", o = O;
 	for (let t = 0; t < n; t++) {
 		let n = e[t], s, c, l = -1, u = 0;
-		for (; u < n.length && (o.lastIndex = u, c = o.exec(n), c !== null);) u = o.lastIndex, o === k ? c[1] === "!--" ? o = le : c[1] === void 0 ? c[2] === void 0 ? c[3] !== void 0 && (o = de) : (me.test(c[2]) && (i = RegExp("</" + c[2], "g")), o = de) : o = ue : o === de ? c[0] === ">" ? (o = i ?? k, l = -1) : c[1] === void 0 ? l = -2 : (l = o.lastIndex - c[2].length, s = c[1], o = c[3] === void 0 ? de : c[3] === "\"" ? pe : fe) : o === pe || o === fe ? o = de : o === le || o === ue ? o = k : (o = de, i = void 0);
-		let d = o === de && e[t + 1].startsWith("/>") ? " " : "";
-		a += o === k ? n + ne : l >= 0 ? (r.push(s), n.slice(0, l) + ee + n.slice(l) + O + d) : n + O + (l === -2 ? t : d);
+		for (; u < n.length && (o.lastIndex = u, c = o.exec(n), c !== null);) u = o.lastIndex, o === O ? c[1] === "!--" ? o = ue : c[1] === void 0 ? c[2] === void 0 ? c[3] !== void 0 && (o = k) : (me.test(c[2]) && (i = RegExp("</" + c[2], "g")), o = k) : o = de : o === k ? c[0] === ">" ? (o = i ?? O, l = -1) : c[1] === void 0 ? l = -2 : (l = o.lastIndex - c[2].length, s = c[1], o = c[3] === void 0 ? k : c[3] === "\"" ? pe : fe) : o === pe || o === fe ? o = k : o === ue || o === de ? o = O : (o = k, i = void 0);
+		let d = o === k && e[t + 1].startsWith("/>") ? " " : "";
+		a += o === O ? n + re : l >= 0 ? (r.push(s), n.slice(0, l) + te + n.slice(l) + D + d) : n + D + (l === -2 ? t : d);
 	}
 	return [ye(e, a + (e[n] || "<?>") + (t === 2 ? "</svg>" : t === 3 ? "</math>" : "")), r];
 }, xe = class e {
@@ -282,8 +282,8 @@ var be = (e, t) => {
 		}
 		for (; (i = ve.nextNode()) !== null && c.length < s;) {
 			if (i.nodeType === 1) {
-				if (i.hasAttributes()) for (let e of i.getAttributeNames()) if (e.endsWith(ee)) {
-					let t = u[o++], n = i.getAttribute(e).split(O), r = /([.?@])?(.*)/.exec(t);
+				if (i.hasAttributes()) for (let e of i.getAttributeNames()) if (e.endsWith(te)) {
+					let t = u[o++], n = i.getAttribute(e).split(D), r = /([.?@])?(.*)/.exec(t);
 					c.push({
 						type: 1,
 						index: a,
@@ -291,45 +291,45 @@ var be = (e, t) => {
 						strings: n,
 						ctor: r[1] === "." ? Ee : r[1] === "?" ? De : r[1] === "@" ? Oe : Te
 					}), i.removeAttribute(e);
-				} else e.startsWith(O) && (c.push({
+				} else e.startsWith(D) && (c.push({
 					type: 6,
 					index: a
 				}), i.removeAttribute(e));
 				if (me.test(i.tagName)) {
-					let e = i.textContent.split(O), t = e.length - 1;
+					let e = i.textContent.split(D), t = e.length - 1;
 					if (t > 0) {
-						i.textContent = E ? E.emptyScript : "";
-						for (let n = 0; n < t; n++) i.append(e[n], ie()), ve.nextNode(), c.push({
+						i.textContent = ee ? ee.emptyScript : "";
+						for (let n = 0; n < t; n++) i.append(e[n], ae()), ve.nextNode(), c.push({
 							type: 2,
 							index: ++a
 						});
-						i.append(e[t], ie());
+						i.append(e[t], ae());
 					}
 				}
 			} else if (i.nodeType === 8) {
-				if (i.data === te) c.push({
+				if (i.data === ne) c.push({
 					type: 2,
 					index: a
 				});
 				else {
 					let e = -1;
-					for (; (e = i.data.indexOf(O, e + 1)) !== -1;) c.push({
+					for (; (e = i.data.indexOf(D, e + 1)) !== -1;) c.push({
 						type: 7,
 						index: a
-					}), e += O.length - 1;
+					}), e += D.length - 1;
 				}
 			}
 			a++;
 		}
 	}
 	static createElement(e, t) {
-		let n = re.createElement("template");
+		let n = ie.createElement("template");
 		return n.innerHTML = e, n;
 	}
 };
 function Se(e, t, n = e, r) {
 	if (t === ge) return t;
-	let i = r === void 0 ? n._$Cl : n._$Co?.[r], a = ae(t) ? void 0 : t._$litDirective$;
+	let i = r === void 0 ? n._$Cl : n._$Co?.[r], a = oe(t) ? void 0 : t._$litDirective$;
 	return i?.constructor !== a && (i?._$AO?.(!1), a === void 0 ? i = void 0 : (i = new a(e), i._$AT(e, n, r)), r === void 0 ? n._$Cl = i : (n._$Co ??= [])[r] = i), i !== void 0 && (t = Se(e, i._$AS(e, t.values), i, r)), t;
 }
 var Ce = class {
@@ -343,7 +343,7 @@ var Ce = class {
 		return this._$AM._$AU;
 	}
 	u(e) {
-		let { el: { content: t }, parts: n } = this._$AD, r = (e?.creationScope ?? re).importNode(t, !0);
+		let { el: { content: t }, parts: n } = this._$AD, r = (e?.creationScope ?? ie).importNode(t, !0);
 		ve.currentNode = r;
 		let i = ve.nextNode(), a = 0, o = 0, s = n[0];
 		for (; s !== void 0;) {
@@ -353,7 +353,7 @@ var Ce = class {
 			}
 			a !== s?.index && (i = ve.nextNode(), a++);
 		}
-		return ve.currentNode = re, r;
+		return ve.currentNode = ie, r;
 	}
 	p(e) {
 		let t = 0;
@@ -377,7 +377,7 @@ var Ce = class {
 		return this._$AB;
 	}
 	_$AI(e, t = this) {
-		e = Se(this, e, t), ae(e) ? e === M || e == null || e === "" ? (this._$AH !== M && this._$AR(), this._$AH = M) : e !== this._$AH && e !== ge && this._(e) : e._$litType$ === void 0 ? e.nodeType === void 0 ? se(e) ? this.k(e) : this._(e) : this.T(e) : this.$(e);
+		e = Se(this, e, t), oe(e) ? e === M || e == null || e === "" ? (this._$AH !== M && this._$AR(), this._$AH = M) : e !== this._$AH && e !== ge && this._(e) : e._$litType$ === void 0 ? e.nodeType === void 0 ? ce(e) ? this.k(e) : this._(e) : this.T(e) : this.$(e);
 	}
 	O(e) {
 		return this._$AA.parentNode.insertBefore(e, this._$AB);
@@ -386,7 +386,7 @@ var Ce = class {
 		this._$AH !== e && (this._$AR(), this._$AH = this.O(e));
 	}
 	_(e) {
-		this._$AH !== M && ae(this._$AH) ? this._$AA.nextSibling.data = e : this.T(re.createTextNode(e)), this._$AH = e;
+		this._$AH !== M && oe(this._$AH) ? this._$AA.nextSibling.data = e : this.T(ie.createTextNode(e)), this._$AH = e;
 	}
 	$(e) {
 		let { values: t, _$litType$: n } = e, r = typeof n == "number" ? this._$AC(e) : (n.el === void 0 && (n.el = xe.createElement(ye(n.h, n.h[0]), this.options)), n);
@@ -401,9 +401,9 @@ var Ce = class {
 		return t === void 0 && _e.set(e.strings, t = new xe(e)), t;
 	}
 	k(t) {
-		oe(this._$AH) || (this._$AH = [], this._$AR());
+		se(this._$AH) || (this._$AH = [], this._$AR());
 		let n = this._$AH, r, i = 0;
-		for (let a of t) i === n.length ? n.push(r = new e(this.O(ie()), this.O(ie()), this, this.options)) : r = n[i], r._$AI(a), i++;
+		for (let a of t) i === n.length ? n.push(r = new e(this.O(ae()), this.O(ae()), this, this.options)) : r = n[i], r._$AI(a), i++;
 		i < n.length && (this._$AR(r && r._$AB.nextSibling, i), n.length = i);
 	}
 	_$AR(e = this._$AA.nextSibling, t) {
@@ -427,10 +427,10 @@ var Ce = class {
 	}
 	_$AI(e, t = this, n, r) {
 		let i = this.strings, a = !1;
-		if (i === void 0) e = Se(this, e, t, 0), a = !ae(e) || e !== this._$AH && e !== ge, a && (this._$AH = e);
+		if (i === void 0) e = Se(this, e, t, 0), a = !oe(e) || e !== this._$AH && e !== ge, a && (this._$AH = e);
 		else {
 			let r = e, o, s;
-			for (e = i[0], o = 0; o < i.length - 1; o++) s = Se(this, r[n + o], t, o), s === ge && (s = this._$AH[o]), a ||= !ae(s) || s !== this._$AH[o], s === M ? e = M : e !== M && (e += (s ?? "") + i[o + 1]), this._$AH[o] = s;
+			for (e = i[0], o = 0; o < i.length - 1; o++) s = Se(this, r[n + o], t, o), s === ge && (s = this._$AH[o]), a ||= !oe(s) || s !== this._$AH[o], s === M ? e = M : e !== M && (e += (s ?? "") + i[o + 1]), this._$AH[o] = s;
 		}
 		a && !r && this.j(e);
 	}
@@ -474,13 +474,13 @@ var Ce = class {
 		Se(this, e);
 	}
 }, Ae = {
-	M: ee,
-	P: O,
-	A: te,
+	M: te,
+	P: D,
+	A: ne,
 	C: 1,
 	L: be,
 	R: Ce,
-	D: se,
+	D: ce,
 	V: Se,
 	I: we,
 	H: Te,
@@ -494,7 +494,7 @@ var Me = (e, t, n) => {
 	let r = n?.renderBefore ?? t, i = r._$litPart$;
 	if (i === void 0) {
 		let e = n?.renderBefore ?? null;
-		r._$litPart$ = i = new we(t.insertBefore(ie(), e), e, void 0, n ?? {});
+		r._$litPart$ = i = new we(t.insertBefore(ae(), e), e, void 0, n ?? {});
 	}
 	return i._$AI(e), i;
 }, Ne = globalThis, N = class extends C {
@@ -1295,7 +1295,7 @@ var Fe = {
 			advice_water_other: "The burner stops on its own water temperature, but most of these stops are not known to be on the main curve's water. Look first at the circuits with water of their own.",
 			advice_restarts: "Either the boiler's smallest flame is above the house's need, or the water is warmer than the rooms take. The house's heat loss, once known, tells which.",
 			advice_hot_water: "Nothing to change for heating.",
-			advice_holds: "“Start only with enough valves open” stops heating and lets go again. Lengthen “Wait before the stop”, or lower “Start from a sum of”, in Control mode. With relays, wait one cycle or more. With everything shut it stops after 3 minutes, whatever that wait.",
+			advice_holds: "“Start only with enough valves open” stops heating and lets go again. Lengthen “Wait before the stop”, or lower “Start from a sum of”, in Control mode. With relays, wait one cycle or more. With everything shut it stops after 3 minutes at the latest, even with a longer wait.",
 			advice_pauses: "The boiler starts again as soon as the least pause is over, so VT calls almost without a break. A longer pause saves more starts. Look also at the thresholds and the activation delay of VT's central boiler, or at Zone Boiler Demand's settings if you use it.",
 			advice_unknown: "VT's call or hot water was not seen around most starts.",
 			advice_mixed: "See the starts below.",
@@ -1371,6 +1371,7 @@ var Fe = {
 					title: "This room and the boiler",
 					calling: "Calls for heat now",
 					held_open: "No, held open for the pump",
+					held_open_only: "held open for the pump",
 					counted: "Counted by VT's central boiler",
 					circuit: "Circuit",
 					water: "Water for this room",
@@ -2281,7 +2282,7 @@ var Fe = {
 			advice_water_other: "Palnik gaśnie sam, na temperaturze wody, ale nie wiadomo, czy większość tych zgaśnięć była na wodzie krzywej głównej. Najpierw sprawdź obiegi z własną wodą.",
 			advice_restarts: "Albo najmniejszy płomień kotła przewyższa potrzeby domu, albo woda jest cieplejsza, niż pomieszczenia odbierają. Rozstrzygną to straty ciepła domu, gdy będą znane.",
 			advice_hot_water: "Dla ogrzewania nie ma czego zmieniać.",
-			advice_holds: "„Start dopiero przy otwartych zaworach” wstrzymuje grzanie i znów je zwalnia. Wydłuż „Czekanie przed zatrzymaniem” albo obniż „Start od sumy” w Trybie sterowania. Przy przekaźnikach czekaj co najmniej jeden cykl. Gdy wszystko zamknięte, grzanie staje po 3 minutach bez względu na to czekanie.",
+			advice_holds: "„Start dopiero przy otwartych zaworach” wstrzymuje grzanie i znów je zwalnia. Wydłuż „Czekanie przed zatrzymaniem” albo obniż „Start od sumy” w Trybie sterowania. Przy przekaźnikach czekaj co najmniej jeden cykl. Gdy wszystko zamknięte, grzanie staje najpóźniej po 3 minutach, także przy dłuższym czekaniu.",
 			advice_pauses: "Kocioł rusza znów, gdy tylko skończy się najkrótsza przerwa, więc VT wzywa prawie bez przerwy. Dłuższa przerwa oszczędza więcej startów. Spójrz też na progi i opóźnienie załączenia kotła centralnego VT albo, jeśli używasz Zone Boiler Demand, na jej ustawienia.",
 			advice_unknown: "Przy większości startów nie było widać wezwania VT ani ciepłej wody.",
 			advice_mixed: "Zobacz starty poniżej.",
@@ -2357,6 +2358,7 @@ var Fe = {
 					title: "Ten pokój i kocioł",
 					calling: "Woła o ciepło teraz",
 					held_open: "Nie, zawór otwarty dla pompy",
+					held_open_only: "zawór otwarty dla pompy",
 					counted: "Liczony przez kocioł centralny VT",
 					circuit: "Obieg",
 					water: "Woda dla tego pokoju",
@@ -6361,10 +6363,17 @@ function Js(e, t, n) {
 	return a?.held === !0 && a.reason === r && (a.sum != null && a.sum >= a.start || (i.sum = a.sum, i.start = a.start)), i;
 }
 function Ys(e, t) {
-	let n = (Array.isArray(e.circuits) ? e.circuits : []).flatMap((e) => Array.isArray(e?.zones) ? e.zones : []), r = t[e.entities?.valve_held ?? ""];
-	if (r && r.state !== "on") return /* @__PURE__ */ new Set();
-	let i = r?.attributes?.rooms, a = Array.isArray(i) ? new Set(Gs(i)) : null, o = e.room_names ?? {}, s = t[e.entities?.demand_count ?? ""]?.attributes?.calling_zones, c = n.filter((e) => typeof e?.entity_id != "string" || Array.isArray(s) && s.includes(e.entity_id) ? !1 : a ? a.has((o[e.entity_id] ?? e.entity_id).trim()) : e.held_open === !0);
-	return new Set(c.map((e) => e.entity_id));
+	let n = t[e.entities?.valve_held ?? ""];
+	if (n && n.state !== "on") return /* @__PURE__ */ new Set();
+	let r = t[e.entities?.demand_count ?? ""], i = r?.state;
+	if (typeof i != "string" || i.trim() === "" || !Number.isFinite(Number(i))) return /* @__PURE__ */ new Set();
+	let a = r?.attributes?.calling_zones, o = n?.attributes?.zones, s = n?.attributes?.rooms, c = e.room_names ?? {}, l = Array.isArray(s) ? new Set(Gs(s)) : null, u = (e) => Array.isArray(o) ? o.includes(e.entity_id) : l ? l.has((c[e.entity_id] ?? e.entity_id).trim()) : e.held_open === !0, d = /* @__PURE__ */ new Set(), f = /* @__PURE__ */ new Map();
+	for (let t of Array.isArray(e.circuits) ? e.circuits : []) {
+		let e = (Array.isArray(t?.zones) ? t.zones : []).filter((e) => typeof e?.entity_id == "string");
+		for (let t of new Set(e.map((e) => e.entity_id))) f.set(t, (f.get(t) ?? 0) + 1);
+		for (let t of e) u(t) && d.add(t.entity_id);
+	}
+	return new Set([...d].filter((e) => f.get(e) === 1 && !(Array.isArray(a) && a.includes(e))));
 }
 function Xs(e, t, n, r) {
 	if (n !== "alarm_valves_not_known" && n !== "alarm_valve_not_closed" || !r) return [];
@@ -6525,10 +6534,10 @@ function xc(e, t) {
 		"unknown"
 	].includes(b.state) ? dc(b.attributes?.unknown_zones) : null, S = Array.isArray(n.circuits) ? n.circuits : [], C = new Set(S.map((e) => e.id)), w = _?.attributes ?? {}, T = /* @__PURE__ */ new Set();
 	if (Array.isArray(w.calling_circuits)) for (let e of w.calling_circuits) typeof e == "string" && C.has(e) && T.add(e);
-	let E = Array.isArray(w.calling_zones) ? new Set(w.calling_zones.filter((e) => typeof e == "string")) : null, D = /* @__PURE__ */ new Map();
-	for (let e of S) for (let t of new Set(hc(e).map((e) => e.id))) D.set(t, (D.get(t) ?? 0) + 1);
-	let ee = (e) => (D.get(e.id) ?? 0) > 1, O = qn(e.states[Q(g, "control_state") ?? ""]);
-	function te(e) {
+	let ee = Array.isArray(w.calling_zones) ? new Set(w.calling_zones.filter((e) => typeof e == "string")) : null, E = /* @__PURE__ */ new Map();
+	for (let e of S) for (let t of new Set(hc(e).map((e) => e.id))) E.set(t, (E.get(t) ?? 0) + 1);
+	let te = (e) => (E.get(e.id) ?? 0) > 1, D = qn(e.states[Q(g, "control_state") ?? ""]);
+	function ne(e) {
 		let t = hc(e), n = t.some((e) => e.kind === "floor") && t.some((e) => e.kind === "radiator"), r = t.some((e) => e.kind === "floor") ? "floor" : "radiator", i = (e, t, i = !1) => {
 			if (e === "closed") return {
 				open: e,
@@ -6554,7 +6563,7 @@ function xc(e, t) {
 			};
 		}, a = !1;
 		if (Hn(e)) {
-			let t = Jn(O, e.id);
+			let t = Jn(D, e.id);
 			a = t != null && (t.state === "safety" || t.safety != null) && !t.notClosing && t.state !== "no_value";
 		}
 		if (!v) return i("unknown", null, a);
@@ -6568,22 +6577,22 @@ function xc(e, t) {
 				floor: t("floor")
 			});
 		}
-		if (E) {
-			let e = t.filter((e) => E.has(e.id)), n = e.filter((e) => !ee(e)), r = n.length ? "open" : "unknown", a = (t) => n.some((e) => e.kind === t) ? "open" : e.length === n.length && e.length > 0 ? "closed" : "unknown";
+		if (ee) {
+			let e = t.filter((e) => ee.has(e.id)), n = e.filter((e) => !te(e)), r = n.length ? "open" : "unknown", a = (t) => n.some((e) => e.kind === t) ? "open" : e.length === n.length && e.length > 0 ? "closed" : "unknown";
 			return i(r, o === "bad" ? null : {
 				radiator: a("radiator"),
 				floor: a("floor")
 			});
 		}
-		return i(t.some(ee) ? "unknown" : "open", null);
+		return i(t.some(te) ? "unknown" : "open", null);
 	}
-	let ne = dc(w.calling_circuits), re = dc(w.calling_zones), ie = re == null && w.calling_zones != null || (re ?? []).some((e) => !D.has(e)) || t && (x ?? []).some((e) => !D.has(e));
-	function ae(e, n) {
-		return n.safetyClosed ? !0 : ie || !v || n.open === "open" || ne == null || ne.includes(e.id) ? !1 : !t || x != null && !hc(e).some((e) => x.includes(e.id));
+	let re = dc(w.calling_circuits), ie = dc(w.calling_zones), ae = ie == null && w.calling_zones != null || (ie ?? []).some((e) => !E.has(e)) || t && (x ?? []).some((e) => !E.has(e));
+	function oe(e, n) {
+		return n.safetyClosed ? !0 : ae || !v || n.open === "open" || re == null || re.includes(e.id) ? !1 : !t || x != null && !hc(e).some((e) => x.includes(e.id));
 	}
-	let oe = t && v ? Ys(n, e.states) : /* @__PURE__ */ new Set();
-	function se(e, t) {
-		let n = t.safetyClosed ? [] : hc(e).filter((e) => oe.has(e.id) && !ee(e)), r = (e) => t.branches[e] !== "open" && n.some((t) => t.kind === e), i = {
+	let se = t ? Ys(n, e.states) : /* @__PURE__ */ new Set();
+	function ce(e, t) {
+		let n = t.safetyClosed ? [] : hc(e).filter((e) => se.has(e.id)), r = (e) => t.branches[e] !== "open" && n.some((t) => t.kind === e), i = {
 			radiator: r("radiator"),
 			floor: r("floor")
 		};
@@ -6599,12 +6608,12 @@ function xc(e, t) {
 			heldOpen: i
 		};
 	}
-	let ce = /* @__PURE__ */ new Set(), k = [];
+	let le = /* @__PURE__ */ new Set(), O = [];
 	for (let e of S) {
-		if (ce.has(e.id)) continue;
-		ce.add(e.id);
-		let t = te(e), n = se(e, t), r = n.heldOpen && t.open === "closed" ? "held_open" : yc(u, d, c, t.open, v);
-		k.push({
+		if (le.has(e.id)) continue;
+		le.add(e.id);
+		let t = ne(e), n = ce(e, t), r = n.heldOpen && t.open === "closed" ? "held_open" : yc(u, d, c, t.open, v);
+		O.push({
 			id: e.id,
 			open: n.open,
 			branches: n.branches,
@@ -6613,10 +6622,10 @@ function xc(e, t) {
 			state: r,
 			heated: r === "heat",
 			moving: m && n.open === "open",
-			knownClosed: ae(e, n)
+			knownClosed: oe(e, n)
 		});
 	}
-	let le = m && k.some((e) => e.open === "open" || !e.knownClosed), ue = n.heat_demand, de = $(e, typeof ue == "string" && ue !== "" ? ue : null), fe = t && y === 0 && dc(w.calling_zones)?.length === 0 && ne?.length === 0 && x?.length === 0 && de?.state === "off";
+	let ue = m && O.some((e) => e.open === "open" || !e.knownClosed), de = n.heat_demand, k = $(e, typeof de == "string" && de !== "" ? de : null), fe = t && y === 0 && dc(w.calling_zones)?.length === 0 && re?.length === 0 && x?.length === 0 && k?.state === "off";
 	return {
 		live: t,
 		call: i,
@@ -6631,14 +6640,14 @@ function xc(e, t) {
 		burner: u,
 		valve: d,
 		heatingHeated: f,
-		heatingMoving: le,
+		heatingMoving: ue,
 		pumpAtWork: c === "on" || m || h,
 		noRoomCalls: fe,
 		stands: uc(e, i, y),
 		tankHeated: p,
 		tankMoving: h,
 		roomsKnown: v,
-		circuits: k
+		circuits: O
 	};
 }
 function Sc(e) {
@@ -8229,14 +8238,14 @@ function ju(e) {
 			text: e == null ? "—" : `${G(e, r, 1)} bar`
 		});
 	}
-	let E = H(y("outdoor"));
-	if (E != null) {
+	let ee = H(y("outdoor"));
+	if (ee != null) {
 		let e = h.x + h.width - 75;
 		x.push({
 			kind: "value",
 			x: e,
 			y: 108,
-			text: K(E, r),
+			text: K(ee, r),
 			caption: i("tiles.outdoor")
 		});
 	}
@@ -8278,9 +8287,9 @@ function ju(e) {
 		end: !0,
 		minor: !0
 	}));
-	let D = m.length >= 4;
+	let E = m.length >= 4;
 	for (let e of m) {
-		let a = e.mixing?.live && !D ? [e.mixing.fed, ...e.mixing.brief].join(" · ") : Au(e, r, i);
+		let a = e.mixing?.live && !E ? [e.mixing.fed, ...e.mixing.brief].join(" · ") : Au(e, r, i);
 		if (x.push({
 			kind: "text",
 			x: e.cx,
@@ -8289,11 +8298,11 @@ function ju(e) {
 			detail: a,
 			room: _ - au,
 			minor: !0,
-			...D ? { small: !0 } : {},
-			...e.mixing?.live && !D ? { full: [e.mixing.fed, ...e.mixing.parts].join(" · ") } : {},
+			...E ? { small: !0 } : {},
+			...e.mixing?.live && !E ? { full: [e.mixing.fed, ...e.mixing.parts].join(" · ") } : {},
 			...e.waterNow ? { waterNow: e.waterNow } : {},
 			...e.state === "held_open" ? { heldOpen: i(du(e.state)) } : {}
-		}), e.mixing?.live && !D) {
+		}), e.mixing?.live && !E) {
 			let t = e.branches ? Kl : Ul;
 			x.push({
 				kind: "value",
@@ -8305,7 +8314,7 @@ function ju(e) {
 			});
 		}
 		let o = t.circuits.find((t) => t.id === e.id);
-		if (o && tr(o) && !D) {
+		if (o && tr(o) && !E) {
 			if (o.supply_sensor && !e.mixing?.live) {
 				let t = e.branches ? Kl : Ul;
 				x.push({
@@ -8754,12 +8763,12 @@ var Ru = class extends N {
 				left: `${(n.x * 100).toFixed(2)}%`,
 				top: `${(n.y * 100).toFixed(2)}%`
 			};
-		}, g = Va(p.waterFrom + 5, p.waterTo, 10), _ = g.map((e) => `M0 ${(Ra(p, 0, e.at).y * Pu).toFixed(1)}H${Nu}`).join(""), v = Ra(p, 0, p.waterFrom).x * Nu, y = Ia(e), b = [y.lowest, y.highest].filter((e) => e !== null).map((e) => `M0 ${(Ra(p, 0, e).y * Pu).toFixed(1)}H${Nu}`).join(""), x = Na(this.controlState()), S = wo(this.installation), C = (e) => x != null && (e === "main" ? S : [e]).some((e) => x.groups.includes(e)), w = (e, t) => C(e) ? this.t("water_source.in_use", { name: t }) : t, T = (e) => Co(e.line), E = x != null && !C("main"), D = u ? h(u.outdoor, u.water) : null, ee = d ? h(d.outdoor, d.water) : null, O = t ? h(e.design_outdoor, vo(e, t)) : null, te = i?.outdoor ?? 0, ne = [
+		}, g = Va(p.waterFrom + 5, p.waterTo, 10), _ = g.map((e) => `M0 ${(Ra(p, 0, e.at).y * Pu).toFixed(1)}H${Nu}`).join(""), v = Ra(p, 0, p.waterFrom).x * Nu, y = Ia(e), b = [y.lowest, y.highest].filter((e) => e !== null).map((e) => `M0 ${(Ra(p, 0, e).y * Pu).toFixed(1)}H${Nu}`).join(""), x = Na(this.controlState()), S = wo(this.installation), C = (e) => x != null && (e === "main" ? S : [e]).some((e) => x.groups.includes(e)), w = (e, t) => C(e) ? this.t("water_source.in_use", { name: t }) : t, T = (e) => Co(e.line), ee = x != null && !C("main"), E = u ? h(u.outdoor, u.water) : null, te = d ? h(d.outdoor, d.water) : null, D = t ? h(e.design_outdoor, vo(e, t)) : null, ne = i?.outdoor ?? 0, re = [
 			i ? `${this.t("curve.where")}: ${c(i.outdoor)} → ${c(i.water)}${r ? `. ${this.offText(r)}` : ""}` : this.t("curve.title"),
 			...l.map((e) => this.mixingWhereText(e)),
 			...C("main") ? [w(ka, this.t("water_source.main"))] : [],
 			...l.filter((e) => C(T(e))).map((e) => w(T(e), e.name))
-		].join(". "), re = this.saved ? bo(this.saved, te) : null, ie = m ? bo(m, te) : null, ae = oo(e), oe = ae.filter((e) => !io.includes(e)), se = t ? go(e, t) : {}, ce = this.editable(e), k = l.find((e) => e.line.id === this.chosen && ce.some((t) => t.id === e.line.id)) ?? null, le = new Set(this.changedCircuits(e).map((e) => e.id)), ue = l.filter((e) => le.has(e.line.id)), de = k?.points ? bo(k.points, te) : null, fe = k && le.has(k.line.id) ? this.circuitAnswers[k.line.id]?.points ?? null : null, pe = k ? fe ? bo(fe, te) : le.has(k.line.id) ? null : de : null;
+		].join(". "), ie = this.saved ? bo(this.saved, ne) : null, ae = m ? bo(m, ne) : null, oe = oo(e), se = oe.filter((e) => !io.includes(e)), ce = t ? go(e, t) : {}, le = this.editable(e), O = l.find((e) => e.line.id === this.chosen && le.some((t) => t.id === e.line.id)) ?? null, ue = new Set(this.changedCircuits(e).map((e) => e.id)), de = l.filter((e) => ue.has(e.line.id)), k = O?.points ? bo(O.points, ne) : null, fe = O && ue.has(O.line.id) ? this.circuitAnswers[O.line.id]?.points ?? null : null, pe = O ? fe ? bo(fe, ne) : ue.has(O.line.id) ? null : k : null;
 		return this.frame(A`<div class="cols"><div class="col">
       <div class="where">
         <div class="muted small">${this.t("curve.where")}</div>
@@ -8776,16 +8785,16 @@ var Ru = class extends N {
           ${g.map((e) => A`<span style="top: ${h(0, e.at).top}">${e.label}</span>`)}
         </div>
         <div class="plot-wrap">
-          <div class="plot" role="img" aria-label=${ne}>
+          <div class="plot" role="img" aria-label=${re}>
             <svg viewBox="0 0 ${Nu} ${Pu}" preserveAspectRatio="none" aria-hidden="true">
               ${j`
                 <path class="grid" d=${_ + `M${v.toFixed(1)} 0V${Pu}`}></path>
                 <path class="limit" d=${b}></path>
-                <path class=${t ? "saved" : E ? "line idle" : "line"} d=${this.saved ? za(p, this.saved, Nu, Pu) : ""}></path>
+                <path class=${t ? "saved" : ee ? "line idle" : "line"} d=${this.saved ? za(p, this.saved, Nu, Pu) : ""}></path>
                 <path class="line" d=${m ? za(p, m, Nu, Pu) : ""}></path>
               `}
               ${l.map((e) => e.points ? j`<path class="mixing c${e.line.colour}${C(T(e)) ? " in-use" : ""}" data-circuit=${e.line.id} d=${za(p, e.points, Nu, Pu)}></path>` : M)}
-              ${ue.map((e) => {
+              ${de.map((e) => {
 			let t = this.circuitAnswers[e.line.id]?.points;
 			return t && t.length > 1 ? j`<path class="mixing-draft c${e.line.colour}" data-circuit-draft=${e.line.id} d=${za(p, t, Nu, Pu)}></path>` : M;
 		})}
@@ -8809,11 +8818,11 @@ var Ru = class extends N {
             <span class="limit-label low" style="top: ${h(0, y.lowest ?? p.waterFrom).top}"
               >${y.lowest === null ? this.t("curve.lowest_none") : this.t("curve.lowest", { value: c(y.lowest) })}</span
             >
-            ${D ? A`<span class="now" style="left: ${D.left}; top: ${D.top}"></span>` : M}
-            ${ee ? A`<span class="boiler" style="left: ${ee.left}; top: ${ee.top}"></span>` : M}
-            ${O && t && !k ? A`<button
+            ${E ? A`<span class="now" style="left: ${E.left}; top: ${E.top}"></span>` : M}
+            ${te ? A`<span class="boiler" style="left: ${te.left}; top: ${te.top}"></span>` : M}
+            ${D && t && !O ? A`<button
                   class="handle"
-                  style="left: ${O.left}; top: ${O.top}"
+                  style="left: ${D.left}; top: ${D.top}"
                   aria-label=${this.t("curve.handle", {
 			outdoor: c(e.design_outdoor),
 			water: c(vo(e, t))
@@ -8836,60 +8845,60 @@ var Ru = class extends N {
       </div>
       <div class="legend">
         <span><i class="dot now-dot"></i>${this.t("curve.legend_now")}</span>
-        ${ee ? A`<span><i class="diamond"></i>${this.t("curve.legend_boiler")}</span>` : M}
+        ${te ? A`<span><i class="diamond"></i>${this.t("curve.legend_boiler")}</span>` : M}
         ${a ? o.length ? A`<span><i class="dot past-dot"></i>${this.t("curve.legend_days_boiler")}</span>` : M : A`<span><i class="dot past-dot"></i>${this.t("curve.legend_days")}</span>`}
         ${t ? A`<span><i class="dash"></i>${this.t("curve.legend_saved")}</span>
               <span><i class="solid"></i>${this.t("curve.legend_draft")}</span>` : M}
         ${x ? A`<span data-circuit=${ka} ?data-in-use=${C(ka)}
-              ><i class="${t ? "dash" : "solid"} ${E ? "idle" : ""}"></i>${w(ka, this.t("water_source.main"))}</span
+              ><i class="${t ? "dash" : "solid"} ${ee ? "idle" : ""}"></i>${w(ka, this.t("water_source.main"))}</span
             >` : M}
         ${l.map((e) => A`<span data-circuit=${e.line.id} ?data-in-use=${C(T(e))}
             ><i class="mix-dash c${e.line.colour}"></i>${w(T(e), this.mixingLegend(e))}</span
           >`)}
-        ${ue.map((e) => A`<span data-circuit-draft=${e.line.id}
+        ${de.map((e) => A`<span data-circuit-draft=${e.line.id}
             ><i class="mix-solid c${e.line.colour}"></i>${this.t("curve.legend_mixing_draft", { name: e.name })}</span
           >`)}
       </div>
       </div><div class="col">
       ${t ? A`<div class="preview">
             <p class="muted small">${this.t("curve.preview_hint")}</p>
-            ${ce.length ? A`<div class="which" role="group" aria-labelledby="which-label">
+            ${le.length ? A`<div class="which" role="group" aria-labelledby="which-label">
                   <span class="muted small" id="which-label">${this.t("curve.which")}</span>
                   <button
                     class="outline"
                     data-curve="main"
-                    aria-pressed=${k ? "false" : "true"}
+                    aria-pressed=${O ? "false" : "true"}
                     @click=${() => this.chosen = ""}
                   >
                     ${this.t("curve.which_main")}
                   </button>
-                  ${l.filter((e) => ce.some((t) => t.id === e.line.id)).map((e) => A`<button
+                  ${l.filter((e) => le.some((t) => t.id === e.line.id)).map((e) => A`<button
                         class="outline"
                         data-curve=${e.line.id}
-                        aria-pressed=${k?.line.id === e.line.id ? "true" : "false"}
+                        aria-pressed=${O?.line.id === e.line.id ? "true" : "false"}
                         @click=${() => this.chosen = e.line.id}
                       >
                         <i class="dot mix-dot c${e.line.colour}" aria-hidden="true"></i>${e.name}
                       </button>`)}
                 </div>` : M}
-            ${k ? A`${jo.map((t) => this.circuitControl(e, k.line, t))}
-                  ${de != null && pe != null ? A`<p>
+            ${O ? A`${jo.map((t) => this.circuitControl(e, O.line, t))}
+                  ${k != null && pe != null ? A`<p>
                         ${this.t("curve.preview_effect_mixing", {
-			name: k.name,
-			outdoor: c(te),
-			saved: c(de),
+			name: O.name,
+			outdoor: c(ne),
+			saved: c(k),
 			draft: c(pe)
 		})}
                       </p>` : M}
-                  ${(le.has(k.line.id) ? this.circuitAnswers[k.line.id]?.problems ?? [] : []).map((e) => A`<p class="problem" role="alert">${this.problemText(e)}</p>`)}` : A`${ae.filter((e) => io.includes(e)).map((n) => this.control(e, t, n))}
-                  ${re != null && ie != null ? A`<p>${this.t("curve.preview_effect", {
-			outdoor: c(te),
-			saved: c(re),
-			draft: c(ie)
+                  ${(ue.has(O.line.id) ? this.circuitAnswers[O.line.id]?.problems ?? [] : []).map((e) => A`<p class="problem" role="alert">${this.problemText(e)}</p>`)}` : A`${oe.filter((e) => io.includes(e)).map((n) => this.control(e, t, n))}
+                  ${ie != null && ae != null ? A`<p>${this.t("curve.preview_effect", {
+			outdoor: c(ne),
+			saved: c(ie),
+			draft: c(ae)
 		})}</p>` : M}
                   ${(this.draftAnswer?.problems ?? []).map((e) => A`<p class="problem" role="alert">${this.problemText(e)}</p>`)}`}
-            ${oe.length ? A`<h4>${this.t("curve.pace")}</h4>
-                  ${oe.map((n) => this.control(e, t, n))}` : M}
+            ${se.length ? A`<h4>${this.t("curve.pace")}</h4>
+                  ${se.map((n) => this.control(e, t, n))}` : M}
             <div class="actions">
               <button
                 class="primary"
@@ -8903,7 +8912,7 @@ var Ru = class extends N {
               <button
                 class="text"
                 @click=${() => {
-			this.setDraft(ho(e)), this.circuitDrafts = Io(ce), this.circuitAnswers = {};
+			this.setDraft(ho(e)), this.circuitDrafts = Io(le), this.circuitAnswers = {};
 		}}
               >
                 ${this.t("curve.reset")}
@@ -8914,14 +8923,14 @@ var Ru = class extends N {
             <dialog aria-labelledby="save-title" @cancel=${() => this.confirmSave = !1}>
               <h2 id="save-title">${this.t("curve.save_title")}</h2>
               <dl>
-                ${ae.filter((e) => e in se).map((t) => A`<dt>${this.t(`curve.param.${t}`)}</dt>
+                ${oe.filter((e) => e in ce).map((t) => A`<dt>${this.t(`curve.param.${t}`)}</dt>
                       <dd>
                         ${this.valueText(e, t, mo(e, t))}
-                        → ${this.valueText(e, t, se[t] ?? null)}
+                        → ${this.valueText(e, t, ce[t] ?? null)}
                       </dd>`)}
-                ${io.some((e) => e in se) ? A`<dt>${this.t("curve.save_point")}</dt>
+                ${io.some((e) => e in ce) ? A`<dt>${this.t("curve.save_point")}</dt>
                       <dd>${c(e.design_flow)} → ${c(vo(e, t))}</dd>` : M}
-                ${ue.map((t) => {
+                ${de.map((t) => {
 			let n = Lo(t.line, this.circuitDrafts[t.line.id]);
 			return jo.filter((e) => e in n).map((r) => A`<dt data-circuit=${t.line.id}>
                         ${this.t("curve.param_mixing", {
@@ -8951,7 +8960,7 @@ var Ru = class extends N {
             <dt>${this.t("curve.limits")}</dt>
             <dd>${y.lowest === null ? "—" : c(y.lowest)} / ${c(y.highest)}</dd>
             ${y.lowest === null ? A`<dd class="hint">${this.t("curve.lowest_missing")}</dd>` : M}
-            ${oe.map((t) => A`<dt>${this.t(`curve.param.${t}`)}</dt>
+            ${se.map((t) => A`<dt>${this.t(`curve.param.${t}`)}</dt>
                 <dd>${this.valueText(e, t, mo(e, t))}</dd>`)}
             ${l.map((e) => A`<dt data-circuit=${e.line.id}>${e.name}</dt>
                 <dd>${this.mixingSetting(e.line)}</dd>`)}
@@ -12170,7 +12179,7 @@ var jf = class extends N {
     `;
 	}
 	plotBlock(e, t, n, r, i, a, o) {
-		let { from: s, to: c, width: l, moment: u, lang: d, marks: f } = r, p = t.filter((e) => !this.hiddenLines.has(e.key)), { low: m, high: h, ticks: g } = mf(p.flatMap((e) => e.slices.flatMap((e) => [e.low, e.high]).filter((e) => e != null)), Af(e, V())), _ = Math.max(1, c - s), v = (e) => (Math.min(c, Math.max(s, e)) - s) / _ * l, y = (e) => (h - e) / (h - m) * n, b = g.map((e) => `M0 ${y(e).toFixed(1)}H${l}`).join("") + f.map((e) => `M${v(e).toFixed(1)} 0V${n}`).join(""), x = o ? this.t("timeline.chart_circuit", { name: Da(o.name, (e, t) => this.t(e, t)) }) : this.t(e === "water" ? "timeline.chart_water" : "timeline.chart_hot_water"), S = (e) => K(Sr(e.celsius, u), d), C = (e) => this.t(Of[e.kind]), w = (e) => e.colour == null ? "" : ` c${e.colour}`, T = o ? "safety" : "charge", E = [...p.filter((e) => !kf.has(e.kind)), ...p.filter((e) => kf.has(e.kind))];
+		let { from: s, to: c, width: l, moment: u, lang: d, marks: f } = r, p = t.filter((e) => !this.hiddenLines.has(e.key)), { low: m, high: h, ticks: g } = mf(p.flatMap((e) => e.slices.flatMap((e) => [e.low, e.high]).filter((e) => e != null)), Af(e, V())), _ = Math.max(1, c - s), v = (e) => (Math.min(c, Math.max(s, e)) - s) / _ * l, y = (e) => (h - e) / (h - m) * n, b = g.map((e) => `M0 ${y(e).toFixed(1)}H${l}`).join("") + f.map((e) => `M${v(e).toFixed(1)} 0V${n}`).join(""), x = o ? this.t("timeline.chart_circuit", { name: Da(o.name, (e, t) => this.t(e, t)) }) : this.t(e === "water" ? "timeline.chart_water" : "timeline.chart_hot_water"), S = (e) => K(Sr(e.celsius, u), d), C = (e) => this.t(Of[e.kind]), w = (e) => e.colour == null ? "" : ` c${e.colour}`, T = o ? "safety" : "charge", ee = [...p.filter((e) => !kf.has(e.kind)), ...p.filter((e) => kf.has(e.kind))];
 		return A`<div class="block" data-chart=${e} data-circuit=${o?.id ?? M}>
       <div class="legend" role="group" aria-label=${x}>
         ${o ? A`<span class="key title">${Da(o.name, (e, t) => this.t(e, t))}</span>` : M}
@@ -12208,7 +12217,7 @@ var jf = class extends N {
 			return j`<rect class=${T} x=${Math.min(v(e), l - r).toFixed(1)} y="0" width=${r.toFixed(1)} height=${n}></rect>`;
 		})}
             ${j`<path class="grid" d=${b}></path>`}
-            ${E.map((e) => {
+            ${ee.map((e) => {
 			if (kf.has(e.kind)) return j`<path class="line dashed${w(e)}" data-line=${e.key} d=${Tr(e.shown, s, c, m, h, l, n)}></path>`;
 			let t = Sf(e.slices, v, y);
 			return e.kind === "flow" ? j`<path class="band" data-line="flow-band" d=${t.band}></path><path class="line flow" data-line="flow" d=${t.mean}></path>` : j`<path class="line ${e.kind}${w(e)}" data-line=${e.key} d=${t.mean}></path>`;
@@ -13457,7 +13466,7 @@ var gp = class extends N {
 	room(e) {
 		let t = hp(this.current) ?? "en", n = e.deficit, r = n !== null && n < 0, i = (e, n) => P(t, e, n), a = (e) => cu(e.name, e.control, i), o = e.circuits.map(a).join(", ");
 		return A`<dl>
-      ${this.line(this.t("calling"), e.held_open === !0 && e.calling !== !0 ? this.t("held_open") : this.yesNo(e.calling))}
+      ${this.line(this.t("calling"), e.held_open === !0 && e.calling !== !0 ? this.t(e.calling === !1 ? "held_open" : "held_open_only") : this.yesNo(e.calling))}
       ${this.line(this.t("counted"), this.t("yes"))}
       ${this.line(this.t("circuit"), o || this.missing())}
       ${this.water(e, a)}
