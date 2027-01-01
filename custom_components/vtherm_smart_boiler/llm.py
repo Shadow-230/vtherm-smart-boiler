@@ -550,7 +550,8 @@ class BoilerStatusTool(ReadTool):
         "start if VT called (may_start), the sum now (openings_sum), the sum a start needs "
         "(start_above) and the one it stops below (stop_below), the valves that cannot be read "
         "(not_known, named only where exposed; not_known_count) and the rooms that cannot be "
-        "served for it (locked_rooms). While held is true, the boiler stays off whether or not "
+        "served for it (locked_rooms, named only where their thermostat is exposed; "
+        "locked_rooms_count). While held is true, the boiler stays off whether or not "
         "VT calls: that is the plugin's own limit, never 'VT does not call'. The water it asks "
         "and the boiler confirmed, the water the heating curve gives now, "
         "and each circuit behind a mixing valve it runs (its target, the mixed water, what the "
@@ -809,7 +810,8 @@ def _valve_guard_now(ask: Ask, control: Any) -> dict[str, Any]:
     start needs and the one heating stops below are whole percent, ``None`` while the limit is off
     or not known. ``not_known``: the valves that cannot be read, counted as closed — each named
     where its entity is exposed to the assistant, else only counted in ``not_known_count`` —, and
-    ``locked_rooms``: the rooms that cannot be served for it. Nothing here says VT does not call:
+    ``locked_rooms``: the rooms that cannot be served for it, named likewise where their thermostat
+    is exposed, all counted in ``locked_rooms_count``. Nothing here says VT does not call:
     a hold of the plugin's is its own."""
     status = control.status
     option = control.options.loop.control.valve_guard
@@ -827,17 +829,22 @@ def _valve_guard_now(ask: Ask, control: Any) -> dict[str, Any]:
         "reason_text": ask.text("binary_sensor", "heating_held", "reason", reason),
         "may_start": status.may_start if known else None,
         "openings_sum": None if total is None or not math.isfinite(total) else round(total),
-        "start_above": guard.start if guard is not None and followed else None,
-        "stop_below": guard.stop if guard is not None and followed else None,
+        "start_above": _percent(guard.start) if guard is not None and followed else None,
+        "stop_below": _percent(guard.stop) if guard is not None and followed else None,
         "not_known_count": None if unread is None else len(unread),
         "not_known": None
         if unread is None
         else [
             _valve_name(ask, valve) for valve in unread if _exposed(ask.hass, ask.assistant, valve)
         ],
+        "locked_rooms_count": None
+        if guard is None or not followed
+        else len(ask.coordinator.link.zone_names(guard.lock_rooms)),
         "locked_rooms": None
         if guard is None or not followed
-        else ask.coordinator.link.zone_names(guard.lock_rooms),
+        else ask.coordinator.link.zone_names(
+            [room for room in guard.lock_rooms if _exposed(ask.hass, ask.assistant, room)]
+        ),
     }
 
 
@@ -2186,7 +2193,8 @@ def _worked_out(ask: Ask, options: Mapping[str, Any]) -> list[dict[str, Any]]:
             None,
             "control",
         )
-        add("valve_guard_sum", None if total is None else round(total), "%", "control")
+        shown = None if total is None or not math.isfinite(total) else round(total)
+        add("valve_guard_sum", shown, "%", "control")
     return told
 
 

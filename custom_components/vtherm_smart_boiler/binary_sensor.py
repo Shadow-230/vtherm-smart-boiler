@@ -4,6 +4,7 @@ An alarm exists only where its feature is not inactive (the missing-data rule, Y
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from homeassistant.components.binary_sensor import BinarySensorEntity
@@ -499,6 +500,12 @@ class OutdoorCutoffSensor(ControlEntity, BinarySensorEntity):
         )
 
 
+def _finite(value: float | None) -> float | None:
+    """A number as an attribute: none for a value that is not a finite number, so the state stays
+    valid JSON."""
+    return value if value is not None and math.isfinite(value) else None
+
+
 class HeatingHeldSensor(ControlEntity, BinarySensorEntity):
     """W61: "Heating held" — on while the plugin itself keeps the rooms' heat back, whether or not
     VT calls: too few open valves, a valve that cannot be read, or the outdoor cut-off
@@ -534,9 +541,9 @@ class HeatingHeldSensor(ControlEntity, BinarySensorEntity):
         return {
             "reason": None if status.held is None else status.held.value,
             "may_start": status.may_start,
-            "start_above": None if guard is None else guard.start,
-            "stop_below": None if guard is None else guard.stop,
-            "openings_sum": None if total is None else round(total),
+            "start_above": None if guard is None else _finite(guard.start),
+            "stop_below": None if guard is None else _finite(guard.stop),
+            "openings_sum": None if total is None or not math.isfinite(total) else round(total),
             "openings_not_known": len(guard.not_known) if guard is not None and followed else None,
         }
 
