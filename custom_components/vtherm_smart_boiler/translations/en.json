@@ -37,7 +37,7 @@
           "off_setpoint": "The setpoint meant to switch heating off where there is no heating switch; default {off_setpoint_default}. A low setpoint may not stop the pump. Not written yet: this version needs a heating switch.",
           "outdoor_cutoff": "On by default: above the threshold, central heating stays off even when VT calls, frost calls too. Hot water still heats, and so does a circuit run by other automation. Needs an outdoor sensor or weather entity under “Heating”.",
           "outdoor_cutoff_temperature": "Default {cutoff_default}. A sensor in the sun or a warm spot reads high and keeps heating off: mount it in the shade. A lost sensor holds an hour, then lets go or the weather entity decides; a source silent for 6 hours lets go.",
-          "outdoor_cutoff_band": "Heating comes back once outdoors is this much below the threshold; default {cutoff_band_default}. While it holds, VT's self-learning may learn from cycles with no heat: best switch that learning off in warm weather.",
+          "outdoor_cutoff_band": "Heating comes back once outdoors is this much below the threshold; default {cutoff_band_default}. While it holds, VT before version 14 may learn from cycles with no heat: best switch its self-learning off in warm weather.",
           "valve_guard": "The boiler starts only once the rooms' valves are open enough together. No replacement for a bypass. A room calling alone that opens too little, or whose valve cannot be read, gets no heat, in frost too.",
           "valve_guard_start": "The openings of all valves added up, in percent. An open relay is 100. Choose no more than a room that must be able to call alone can open.",
           "valve_guard_stop": "Below this sum heating stops, once the wait set here is over. At least 10 below the first number; about half of it is a good start.",
@@ -511,7 +511,8 @@
       "outdoor_cutoff_band_out_of_range": "Pick a cut-off band from {cutoff_band_min} to {cutoff_band_max}.",
       "outdoor_cutoff_below_floor": "Heating would come back only below {cutoff_floor}: raise the threshold or narrow the band.",
       "valve_guard_no_opening": "No room tells how far its valves are open, so the limit could never be met and no heating would start. Switch it on only where VT drives valves in percent or relays.",
-      "valve_guard_start_out_of_range": "Pick a start sum from {guard_start_min} to {guard_start_max}.",
+      "valve_guard_no_rooms_yet": "Versatile Thermostat has not handed its rooms over yet. Finish the setup without this option, then switch it on in the plugin's settings, Control mode.",
+      "valve_guard_start_out_of_range":"Pick a start sum from {guard_start_min} to {guard_start_max}.",
       "valve_guard_stop_out_of_range": "Pick a stop sum from {guard_stop_min} to {guard_stop_max}: at least 10 below the start sum.",
       "valve_guard_opening_out_of_range": "Pick an opening time from {guard_opening_min} to {guard_opening_max}.",
       "valve_guard_wait_out_of_range": "Pick a wait from {guard_wait_min} to {guard_wait_max}.",
@@ -640,7 +641,7 @@
           "off_setpoint": "The setpoint meant to switch heating off where there is no heating switch; default {off_setpoint_default}. A low setpoint may not stop the pump. Not written yet: this version needs a heating switch.",
           "outdoor_cutoff": "On by default: above the threshold, central heating stays off even when VT calls, frost calls too. Hot water still heats, and so does a circuit run by other automation. Needs an outdoor sensor or weather entity under “Heating”.",
           "outdoor_cutoff_temperature": "Default {cutoff_default}. A sensor in the sun or a warm spot reads high and keeps heating off: mount it in the shade. A lost sensor holds an hour, then lets go or the weather entity decides; a source silent for 6 hours lets go.",
-          "outdoor_cutoff_band": "Heating comes back once outdoors is this much below the threshold; default {cutoff_band_default}. While it holds, VT's self-learning may learn from cycles with no heat: best switch that learning off in warm weather.",
+          "outdoor_cutoff_band": "Heating comes back once outdoors is this much below the threshold; default {cutoff_band_default}. While it holds, VT before version 14 may learn from cycles with no heat: best switch its self-learning off in warm weather.",
           "valve_guard": "The boiler starts only once the rooms' valves are open enough together. No replacement for a bypass. A room calling alone that opens too little, or whose valve cannot be read, gets no heat, in frost too.",
           "valve_guard_start": "The openings of all valves added up, in percent. An open relay is 100. Choose no more than a room that must be able to call alone can open.",
           "valve_guard_stop": "Below this sum heating stops, once the wait set here is over. At least 10 below the first number; about half of it is a good start.",
@@ -1087,7 +1088,8 @@
       "outdoor_cutoff_band_out_of_range": "Pick a cut-off band from {cutoff_band_min} to {cutoff_band_max}.",
       "outdoor_cutoff_below_floor": "Heating would come back only below {cutoff_floor}: raise the threshold or narrow the band.",
       "valve_guard_no_opening": "No room tells how far its valves are open, so the limit could never be met and no heating would start. Switch it on only where VT drives valves in percent or relays.",
-      "valve_guard_start_out_of_range": "Pick a start sum from {guard_start_min} to {guard_start_max}.",
+      "valve_guard_no_rooms_yet": "Versatile Thermostat has not handed its rooms over yet. Finish the setup without this option, then switch it on in the plugin's settings, Control mode.",
+      "valve_guard_start_out_of_range":"Pick a start sum from {guard_start_min} to {guard_start_max}.",
       "valve_guard_stop_out_of_range": "Pick a stop sum from {guard_stop_min} to {guard_stop_max}: at least 10 below the start sum.",
       "valve_guard_opening_out_of_range": "Pick an opening time from {guard_opening_min} to {guard_opening_max}.",
       "valve_guard_wait_out_of_range": "Pick a wait from {guard_wait_min} to {guard_wait_max}.",
@@ -1389,7 +1391,7 @@
         "guard_note_reach_unread": "Rooms whose largest valve opening could not be read, counted as fully open: {rooms}.",
         "guard_note_time_vt": "A relay counts as open once on for VT's activation delay for the boiler: {minutes} min, at most 5 counted.",
         "guard_note_time_vt_short": "Under 2 minutes that delay protects little with relays: thermal actuators need 3 to 5.",
-        "guard_note_time_own": "VT's activation delay for the boiler is 0, so a relay counts as open once on for {minutes} min, as set here.",
+        "guard_note_time_own": "VT's activation delay for the boiler is 0 or not known, so a relay counts as open once on for {minutes} min, as set here.",
         "guard_note_short_cycle": "Rooms whose VT cycle is not longer than the opening time ({minutes} min): their relay counts only when on through the whole cycle: {rooms}.",
         "guard_note_wait_short": "With relays a wait under {minutes} minutes brings many more starts."
       }
@@ -3097,7 +3099,7 @@
               "unknown": "Not told: VT's call or hot water was not seen around most starts",
               "mixed": "No one cause: VT's calls, the boiler's own restarts and hot water share the starts",
               "interface_restarts": "The boiler's interface restarts: the starts come right after it restarted (its restart indicator). Nothing to change in VT or the boiler; look at the interface's power supply and connection",
-              "holds": "The limit of open valves stops heating and lets go again, and the boiler starts right after. Lengthen “Wait before the stop”, or lower “Start from a sum of”, in Control mode; with relays wait one cycle or more"
+              "holds": "The limit of open valves stops heating and lets go again, and the boiler starts right after. Lengthen “Wait before the stop”, or lower “Start from a sum of”, in Control mode under “Start only with enough valves open”; with relays wait one cycle or more"
             }
           }
         }
@@ -4746,7 +4748,7 @@
     },
     "valve_guard_invalid": {
       "title": "The limit of open valves cannot be used",
-      "description": "So the limit is off: it holds no heating back, and control runs as before. Stored: switch {switch}, start {start}, stop {stop}, opening time {opening}, wait {wait}. Open the plugin's settings, “Control mode”, and set the limit again; saving clears this notice."
+      "description": "So the limit is off: it holds no heating back, and control runs as before. Stored: switch {switch}, start {start}, stop {stop}, opening time {opening}, wait {wait}. Open the plugin's settings, “Control mode”, and set “Start only with enough valves open” again; saving clears this notice."
     },
     "valves_not_known": {
       "title": "Heating is locked: a valve cannot be read",
@@ -4754,7 +4756,7 @@
         "step": {
           "confirm": {
             "title": "Switch the limit of open valves off?",
-            "description": "The limit of open valves keeps the boiler from heating, as it cannot tell whether water can flow. Rooms: {rooms}. Valves and relays that cannot be read: {valves}. Circuits whose way cannot be read: {circuits}. Openings now: {sum} %, needed: {limit} %.\n\nFirst check the battery, the radio link and the device itself. Once it can be read, heating comes back by itself.\n\nConfirm to switch the limit off. Heating then starts as soon as Versatile Thermostat calls, but also with too few valves open: the boiler may get too little water, run hot and start often. The limit stays off until you switch it on again in the settings. This does not help with valves Versatile Thermostat regulates itself: it does not call for them while it cannot read them. Close this window to keep the limit."
+            "description": "The limit of open valves keeps the boiler from heating, as it cannot tell whether water can flow. Rooms: {rooms}. Valves and relays that cannot be read: {valves}. Circuits whose way cannot be read: {circuits}. Openings now: {sum} %, needed: {limit} %.\n\nFirst check the battery, the radio link and the device itself. Once it can be read, heating comes back by itself.\n\nConfirm to switch the limit off. Heating then starts as soon as Versatile Thermostat calls, but also with too few valves open: the boiler may get too little water, run hot and start often. The limit stays off until you switch “Start only with enough valves open” on again in the settings. This does not help with valves Versatile Thermostat regulates itself: it does not call for them while it cannot read them. Close this window to keep the limit."
           }
         },
         "abort": {
@@ -4770,7 +4772,7 @@
         "step": {
           "confirm": {
             "title": "Switch the limit of open valves off?",
-            "description": "A room is near freezing, and the limit of open valves keeps the boiler from heating, as it cannot tell whether water can flow. Act now: pipes may freeze. Rooms without heat: {rooms}. Valves and relays that cannot be read: {valves}. Circuits whose way cannot be read: {circuits}. Openings now: {sum} %, needed: {limit} %.\n\nOpen the valve by hand if you can, and check its battery, the radio link and the device itself. Once it can be read, heating comes back by itself.\n\nConfirm to switch the limit off. Heating then starts as soon as Versatile Thermostat calls, but also with too few valves open: the boiler may get too little water, run hot and start often. The limit stays off until you switch it on again in the settings. This does not help with valves Versatile Thermostat regulates itself: it does not call for them while it cannot read them. Close this window to keep the limit."
+            "description": "A room is near freezing, and the limit of open valves keeps the boiler from heating, as it cannot tell whether water can flow. Act now: pipes may freeze. Rooms without heat: {rooms}. Valves and relays that cannot be read: {valves}. Circuits whose way cannot be read: {circuits}. Openings now: {sum} %, needed: {limit} %.\n\nOpen the valve by hand if you can, and check its battery, the radio link and the device itself. Once it can be read, heating comes back by itself.\n\nConfirm to switch the limit off. Heating then starts as soon as Versatile Thermostat calls, but also with too few valves open: the boiler may get too little water, run hot and start often. The limit stays off until you switch “Start only with enough valves open” on again in the settings. This does not help with valves Versatile Thermostat regulates itself: it does not call for them while it cannot read them. Close this window to keep the limit."
           }
         },
         "abort": {
@@ -4786,7 +4788,7 @@
     },
     "rooms_held_long": {
       "title": "Rooms have waited an hour for heat: too few valves open",
-      "description": "{rooms}: {short} or more below the set temperature, or a room whose thermometer cannot be trusted. For an hour the limit of open valves has kept heating off, as the openings together did not reach {limit} %. If a valve cannot be read, see to it first. Otherwise one of these helps: a lower start sum (“Control mode”, “Start from a sum of”), a larger opening for the room in Versatile Thermostat, or the limit switched off. Lower the sum only as far as the water still has a way, such as a bypass. This notice goes once the rooms get heat."
+      "description": "{rooms}: {short} or more below the set temperature, or a room whose thermometer cannot be trusted. For an hour the limit of open valves has kept heating off, as the openings together did not reach {limit} %. If a valve cannot be read, see to it first. Otherwise one of these helps: a lower start sum (“Control mode”, “Start from a sum of”), a larger opening for the room in Versatile Thermostat, or “Start only with enough valves open” switched off. Lower the sum only as far as the water still has a way, such as a bypass. This notice goes once the rooms get heat."
     },
     "frost_moved_to_vt": {
       "title": "Frost protection is now Versatile Thermostat's alone",
