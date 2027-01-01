@@ -22,8 +22,9 @@ cut-off only "would hold" and the journal says nothing of it.
 W61: the limit of open valves keeping wanted heat back (``valves_held``, ``valves_held_end``),
 from control's status: the guard holds — too few valves open, or a valve that matters cannot be
 read; a relay still opening is none — while someone wants the heat (``ControlStatus.heat_wanted``).
-While control does not set the boiler's heating the guard holds nothing, so the hold ends; before
-its first step and while it waits for data the journal does not know and keeps what it had. A hold
+While control does not set the boiler's heating by its mode — off, handed back, also after an
+error in its step — the guard holds nothing, so the hold ends; while it waits for data, or after a
+step that failed without a hand-back, the journal does not know and keeps what it had. A hold
 is dated when it began, which is earlier than the look that tells it: it is put in its place by
 time.
 
@@ -155,7 +156,7 @@ def observed(coordinator: SmartBoilerCoordinator) -> Observed:
     for unknown in status.unknown_alarms:
         alarms.setdefault(f"alarm_{unknown.value}", None)
     controlling = status.mode not in NOT_HOLDING
-    valves, valves_known = _valves_told(status)
+    valves, valves_known = _valves_told(status, controlling)
     return Observed(
         controlling=controlling,
         called=status.boiler_called,
@@ -192,13 +193,17 @@ _VALVES_CAUSE = {
 }
 
 
-def _valves_told(status: ControlStatus) -> tuple[ValvesHeld | None, bool]:
-    """W61: the limit of open valves as the journal is told it, and whether that is known. Held:
-    the guard holds (``ControlStatus.held``: none while control does not set the heating, a relay
-    still opening is none) and heat is wanted (``heat_wanted``), with the sum and the sum a start
-    needs in whole percent. Not known — ``held_known`` false: before control's first step, a step
-    that failed, control waiting for data — or heat wanted not known: none is told, and the
-    journal keeps what it had. Otherwise known, and none."""
+def _valves_told(status: ControlStatus, controlling: bool) -> tuple[ValvesHeld | None, bool]:
+    """W61: the limit of open valves as the journal is told it, and whether that is known. While
+    control does not set the boiler's heating by its mode (off, handed back — also after an error
+    in its step —, not allowed) the guard holds nothing: known, and none, so a hold told ends.
+    Held: the guard holds (``ControlStatus.held``: a relay still opening is none) and heat is
+    wanted (``heat_wanted``), with the sum and the sum a start needs in whole percent. Not known —
+    ``held_known`` false: a step that failed without a hand-back, control waiting for data — or
+    heat wanted not known: none is told, and the journal keeps what it had. Otherwise known, and
+    none."""
+    if not controlling:
+        return None, True
     if not status.held_known:
         return None, False
     cause = None if status.held is None else _VALVES_CAUSE.get(status.held)

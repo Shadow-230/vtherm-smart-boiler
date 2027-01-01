@@ -125,7 +125,53 @@ def _valve_guard(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:
     heat a hold keeps back, the lock's alarm (what it names, by entity ID, and the figures it
     told; never a name) and who tells VT whether its boiler may heat (``boiler_decider``) with
     what VT's thresholds would say. Valves, relays and rooms by entity ID, for the redaction to
-    replace. ``None`` without control."""
+    replace. ``None`` without control. A part that cannot be read fails the section, never the
+    file: it says ``failed`` (the decider's part, on its own)."""
+    try:
+        return _read_valve_guard(coordinator)
+    except Exception:  # the diagnostics still answer, with what could be read
+        _LOGGER.exception("Could not read the limit of open valves for the diagnostics")
+        return {"failed": True}
+
+
+def _decider(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:
+    """W61: who tells VT whether its boiler may heat, and what VT's thresholds would say; the part
+    says ``failed`` where it cannot be read."""
+    decider = coordinator.boiler_decider
+    if decider is None:
+        return None
+    try:
+        return {"state": decider.state.value, "would_call": decider.would_call}
+    except Exception:  # the rest of the section is still given
+        _LOGGER.exception("Could not read VT's boiler decider for the diagnostics")
+        return {"failed": True}
+
+
+def _guard_entities(coordinator: SmartBoilerCoordinator) -> frozenset[str]:
+    """W61: every entity ID the guard's state and the lock name in the control status, which the
+    dump of ``status`` carries as it is — also one that is gone altogether. Where they cannot be
+    taken from the dump, anything in their text that looks like one: a part that fails must not let
+    one through."""
+    control = coordinator.control
+    if control is None:
+        return frozenset()
+    parts: list[Any] = []
+    try:
+        status = control.status
+        parts = [status.guard, status.lock]
+        return frozenset().union(
+            *(_named_entities(asdict(part)) for part in parts if part is not None)
+        )
+    except Exception:
+        _LOGGER.exception("Could not list the limit of open valves' entities for the diagnostics")
+        return frozenset(found for part in parts for found in _looks_like_entities(repr(part)))
+
+
+def _looks_like_entities(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9_]+\.[a-z0-9_]+", text)
+
+
+def _read_valve_guard(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:
     control = coordinator.control
     if control is None:
         return None
@@ -134,7 +180,6 @@ def _valve_guard(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:
     guard = status.guard
     lock = status.lock
     told = control.lock_told
-    decider = coordinator.boiler_decider
     return {
         "settings": None if config is None else asdict(config),
         "problem": control.options.valve_guard_problem,
@@ -167,9 +212,7 @@ def _valve_guard(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:
             "limit": None if told is None else told.limit_pct,
             "frost": None if told is None else told.frost,
         },
-        "decider": None
-        if decider is None
-        else {"state": decider.state.value, "would_call": decider.would_call},
+        "decider": _decider(coordinator),
     }
 
 
@@ -470,7 +513,6 @@ async def async_get_config_entry_diagnostics(
     # them, are hidden wherever they stand, also one that is gone altogether — a valve that is
     # not read is often that.
     valves = _valve_guard(coordinator)
-    guard = None if coordinator.control is None else coordinator.control.status.guard
     redact = _Redactor(
         hass,
         _named_entities(entry.options)
@@ -478,7 +520,7 @@ async def async_get_config_entry_diagnostics(
         | _changed_entities(saves)
         | _named_entities(silence)
         | _named_entities(valves)
-        | _named_entities(None if guard is None else asdict(guard)),
+        | _guard_entities(coordinator),
     )
     analysis = data.analysis
     summary: dict[str, Any] | None = None
