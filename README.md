@@ -66,6 +66,8 @@ signal says so.
   VT regulates in percent, and never in place of a bypass the boiler's maker asks for.
 - **"Gives no heat" sensor:** tells the rooms' algorithms, such as SmartPI, that the boiler gives no
   heat. Counting the boiler's own pauses too is off by default.
+- **Why there is no heat:** sensors say whether heat is called, held or missing, each with its reason
+  as a fixed code that any automation or plugin may read.
 
 **Circuits, up to four**
 
