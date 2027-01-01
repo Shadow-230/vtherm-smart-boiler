@@ -143,9 +143,13 @@ describe("the Boiler now widget and the limit of open valves (W61.11)", () => {
   });
 
   it("says it without names where the alarm is off, and counts the rest beyond three", async () => {
-    const off = await show(held("valves_not_known", {}, { [LOCK]: ["off", { valves: ["Valve A"] }] }));
+    const off = await show(held("valves_not_known", { openings_not_known: 2 }, { [LOCK]: ["off", { valves: ["Valve A"] }] }));
     expect(off.text).toContain("Heating is locked: a valve cannot be read");
     expect(off.text).not.toContain("Valve A");
+    // No valve cannot be read (a head that never tells its opening, a circuit's way): another sentence.
+    const unread = await show(held("valves_not_known", { openings_not_known: 0 }, { [LOCK]: ["on", { valves: [], circuits: ["1"] }] }));
+    expect(unread.text).toContain("Heating is locked: the plugin cannot tell whether a valve is open");
+    expect(unread.text).not.toContain("a valve cannot be read");
     const many = await show(held("valves_not_known", {}, { [LOCK]: ["on", { valves: ["V1", "V2", "V3", "V4", "V5"] }] }));
     expect(many.text).toMatch(/V1, V2, V3 and 2 more/);
     expect(many.text).not.toMatch(/V[45]/);
@@ -260,13 +264,13 @@ describe("the alarms' widget and the lock's alarm (W61.11)", () => {
   it("names the rooms, the valves and the circuits under the alarm, in English and in Polish", async () => {
     const { found } = await widget(states("on", NAMES));
     expect(found()).toEqual([
-      "Rooms without heat: Room A, Room B",
+      "Rooms it is about: Room A, Room B",
       "Valves that cannot be read: Valve A",
       "Circuits whose way cannot be read: Circuit 1",
     ]);
     const polish = await widget(states("on", NAMES), "pl");
     expect(polish.found()).toEqual([
-      "Pokoje bez ciepła: Room A, Room B",
+      "Pokoje, których to dotyczy: Room A, Room B",
       "Zawory, których nie da się odczytać: Valve A",
       "Obiegi, których drogi nie da się odczytać: Circuit 1",
     ]);
@@ -275,7 +279,7 @@ describe("the alarms' widget and the lock's alarm (W61.11)", () => {
   it("leaves out a part that is missing, empty or of the wrong type, and names the names among others", async () => {
     expect((await widget(states("on", { valves: ["Valve A"] }))).found()).toEqual(["Valves that cannot be read: Valve A"]);
     expect((await widget(states("on", { rooms: [7, "Room A", null, ""], valves: [], circuits: "C" }))).found()).toEqual([
-      "Rooms without heat: Room A",
+      "Rooms it is about: Room A",
     ]);
     for (const wrong of [null, 7, "x", true, [], { 0: "Room A" }]) {
       const { root, found } = await widget(states("on", { rooms: wrong, valves: wrong, circuits: wrong }));
