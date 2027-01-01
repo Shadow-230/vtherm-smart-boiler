@@ -665,7 +665,10 @@ describe("a past moment", () => {
 describe("valves.ts: what the page reads of the plugin's words", () => {
   it("knows the reasons of the plugin's holds and no other word", () => {
     // W4: the least pause after heating is the plugin's other hold, told in the same places.
-    expect([...VALVE_REASONS].sort()).toEqual(["least_pause", "valves_not_known", "valves_opening", "valves_too_closed"]);
+    // W9: so is that only valves held open for the boiler's pump would call.
+    expect([...VALVE_REASONS].sort()).toEqual([
+      "least_pause", "only_held_valves", "valves_not_known", "valves_opening", "valves_too_closed",
+    ]);
     for (const code of VALVE_REASONS) expect(valveReason(code)).toBe(code);
     for (const wrong of ["outdoor_cutoff", "no_demand", "", "Valves_Too_Closed", null, undefined, 7, true, ["valves_opening"], {}]) {
       expect(valveReason(wrong), String(wrong)).toBeNull();

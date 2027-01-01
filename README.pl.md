@@ -34,8 +34,9 @@ samym komforcie w pomieszczeniach i bez zaburzania własnych modeli pomieszczeń
 O tym, kiedy kocioł grzeje, nadal decyduje kocioł centralny VT; wtyczka dokłada sterowanie
 temperaturą wody w kotle i zawsze wie, jak oddać kocioł jego własnemu sterowaniu.
 
-To **nie** jest regulator pomieszczeń (pomieszczenia zostają przy VT i jego algorytmach), nie
-steruje zaworami pomieszczeń ani pompami ciepła i sama nie wysyła żadnych danych poza twój Home Assistant;
+To **nie** jest regulator pomieszczeń (pomieszczenia zostają przy VT i jego algorytmach) i nie steruje
+pompami ciepła. Zawory pomieszczeń też należą do VT; tylko po włączeniu osobnej opcji wtyczka trzyma
+ostatnie z nich otwarte do zatrzymania pompy kotła. Sama nie wysyła żadnych danych poza twój Home Assistant;
 tylko asystent AI, którego tam ustawisz, może czytać dane kotła i wysyła to, co przeczyta, do
 wybranego przez ciebie dostawcy AI.
 
@@ -56,11 +57,14 @@ o tym sygnał pompy.
 - **Odcięcie zewnętrzne** (domyślnie włączone, gdy włączysz sterowanie): powyżej 20 °C na zewnątrz
   centralne ogrzewanie stoi, cokolwiek woła VT, a ciepła woda grzeje się dalej. Bez odczytu
   temperatury zewnętrznej nigdy nie wstrzymuje.
-- **Start dopiero przy otwartych zaworach** (domyślnie wyłączony, wymaga Versatile Thermostat 14):
-  kocioł rusza dopiero, gdy zawory pokoi są razem dość otwarte; zawór, którego nie da się
-  odczytać, liczy się jako zamknięty.
+- **Start dopiero przy otwartych zaworach** (wymaga Versatile Thermostat 14): do wyboru sam alarm
+  (domyślnie) albo także blokada, przy której kocioł rusza dopiero, gdy zawory pokoi są razem dość
+  otwarte; zawór, którego nie da się odczytać, liczy się wtedy jako zamknięty.
 - **Najkrótsza przerwa po grzaniu** (domyślnie wyłączona, wymaga Versatile Thermostat 14): po
   zatrzymaniu grzania nic nie rusza przez ustawiony czas.
+- **Trzymaj ostatnie zawory otwarte do zatrzymania pompy** (domyślnie wyłączone, wymaga Versatile
+  Thermostat 14): po grzaniu pompa nie tłoczy na zamknięte zawory, a potem wtyczka je zamyka. Tylko dla
+  zaworów, które VT reguluje w procentach, i nigdy zamiast obejścia, którego wymaga producent kotła.
 - **Czujnik „Nie daje ciepła”:** mówi algorytmom pokoi, na przykład SmartPI, że kocioł nie daje
   ciepła. Liczenie także własnych postojów kotła jest domyślnie wyłączone.
 

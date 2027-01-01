@@ -57,6 +57,7 @@ from custom_components.vtherm_smart_boiler.core.valve_guard import (
     RoomWay,
     follow_guard,
     guard_problem,
+    open_sum,
     opening_time_s,
     room_asks,
 )
@@ -103,9 +104,17 @@ def step(
     config: GuardConfig | None = CFG,
     opening_s: Any = T_S,
     unread_ways: Sequence[str] = (),
+    bypass: Any = False,
 ) -> GuardState:
     return follow_guard(
-        previous, config, rooms, t, heating=heating, opening_s=opening_s, unread_ways=unread_ways
+        previous,
+        config,
+        rooms,
+        t,
+        heating=heating,
+        opening_s=opening_s,
+        unread_ways=unread_ways,
+        bypass=bypass,
     )
 
 
@@ -1394,12 +1403,13 @@ def test_an_ordinary_start_is_no_lock(opening_s: float) -> None:
 
 
 def test_ten_cycles_of_a_relay_beside_a_plain_head_never_lock_with_a_long_wait() -> None:
-    """Over ten cycles, the relay on for 5 of every 10 minutes: the first start is an opening, then
-    the burn goes on through the relay's off parts (W 10 minutes) and nothing is ever a lock."""
+    """Over ten cycles, the relay on for 7 of every 10 minutes: the first start is an opening, then
+    the burn goes on through the relay's off parts of under 3 minutes (W 10 minutes; everything
+    shut for 3 minutes would hold, rule 6b) and nothing is ever a lock."""
     config = cfg(wait_min=10)
 
     def rooms_at(t: float) -> list[GuardRoom]:
-        return [room("p", tells=False), room("a", relay("r", (t - T0) % 600 < 300))]
+        return [room("p", tells=False), room("a", relay("r", (t - T0) % 600 < 420))]
 
     def heat(_t: float, st: GuardState) -> bool:
         return st.status is FREE  # VT calls all the time: the boiler heats while the guard is free
@@ -1855,3 +1865,646 @@ def test_heat_is_off_while_any_hold_status_and_on_only_as_free() -> None:
     """The caller's rule, in one place: ``holding`` is exactly "no heat for the rooms"."""
     for status in GuardStatus:
         assert GuardState(status=status).holding is (status in (OPENING, HELD, LOCKED))
+
+
+# --- W9.2: ``open_sum``, the guard's count without the guard's state ----------------------------
+#
+# Written from the second contract of W9 (section A): the same way of counting as ``follow_guard``
+# (shut positions, one device once at its lower reading, ``RoomWay``, unreadable 0), but a valve
+# the plugin holds counts at its reading, a device in ``without`` counts nothing, and a valve in
+# ``told`` counts the lower of its reading and that number.
+
+
+def _sum(rooms: Sequence[GuardRoom], now: float = T0, **kw: Any) -> float:
+    kw.setdefault("heating", True)
+    kw.setdefault("relays_on", None)
+    return open_sum(rooms, now, **kw)
+
+
+@pytest.mark.parametrize(
+    "rooms",
+    [
+        [],
+        [room("a", valve("a-v", 40))],
+        [room("a", valve("a-v", 40), valve("a-w", 30)), room("b", valve("b-v", 20))],
+        [room("a", valve("dev", 40)), room("b", valve("dev", 30))],  # one device, two rooms
+        [room("a", valve("a-v", 5)), room("b", valve("b-v", 5.1)), room("c", valve("c-v", 0))],
+        [room("a", valve("a-v", 60, shut_at=60)), room("b", valve("b-v", 60.1, shut_at=60))],
+        [room("a", valve("a-v", 40), valve("a-w", None)), room("b", valve("b-v", "abc"))],
+        [
+            room(
+                "a", valve("a-v", math.nan), valve("a-w", -1), valve("a-x", 101), valve("a-y", True)
+            )
+        ],
+        [
+            room("a", valve("a-v", 40), way=RoomWay.SHUT_SAFETY),
+            room("b", valve("b-v", 40), way=RoomWay.SHUT_IDLE, asks=True),
+            room("c", valve("c-v", 40), way=RoomWay.OPEN),
+        ],
+        [room("a", relay("a-r", True), valve("a-v", 25)), room("b", relay("b-r", False))],
+    ],
+)
+@pytest.mark.parametrize("heating", [True, False])
+def test_open_sum_counts_as_follow_guard_does(rooms: Sequence[GuardRoom], heating: bool) -> None:
+    """One way of counting: with no valve held, the sum is the guard's own, whatever the rooms."""
+    state = step(GuardState(), rooms, T0, heating=heating)
+    assert state.sum_pct is not None
+    assert _sum(rooms, heating=heating, opening_s=T_S, relays_on=state.relays_on) == pytest.approx(
+        state.sum_pct
+    )
+
+
+def test_open_sum_of_no_rooms_is_zero() -> None:
+    assert _sum([]) == 0.0
+    assert _sum([room("a")]) == 0.0
+
+
+def test_open_sum_adds_valves_and_counts_a_device_two_rooms_name_once() -> None:
+    assert _sum([room("a", valve("v1", 20), valve("v2", 20))]) == pytest.approx(40.0)
+    rooms = [room("a", valve("dev", 40)), room("b", valve("dev", 25))]
+    assert _sum(rooms) == pytest.approx(25.0)  # at the lower reading, once
+
+
+@pytest.mark.parametrize(
+    ("percent", "shut_at", "counts"),
+    [
+        (5.0, 0.0, 0.0),
+        (5.1, 0.0, 5.1),
+        (10.0, 10.0, 0.0),
+        (10.1, 10.0, 10.1),
+        (0.0, 0.0, 0.0),
+        (100.0, 0.0, 100.0),
+    ],
+)
+def test_open_sum_shut_positions_count_zero(percent: float, shut_at: float, counts: float) -> None:
+    assert _sum([room("a", valve("v", percent, shut_at=shut_at))]) == pytest.approx(counts)
+
+
+@pytest.mark.parametrize("junk", [None, True, False, "40", "", math.nan, math.inf, -1, 100.5, []])
+def test_open_sum_an_unreadable_valve_counts_zero_and_never_raises(junk: Any) -> None:
+    assert _sum([room("a", valve("v", junk), valve("w", 30))]) == pytest.approx(30.0)
+
+
+def test_open_sum_counts_a_valve_the_plugin_holds_at_its_reading() -> None:
+    """R10 is for the guard: ``follow_guard`` counts a held valve 0, this counts it as it reads."""
+    rooms = [room("a", valve("v", 40, held=True)), room("b", valve("w", 10))]
+    assert step(GuardState(), rooms, T0, heating=True).sum_pct == pytest.approx(10.0)
+    assert _sum(rooms) == pytest.approx(50.0)
+    # a held valve that is shut or unreadable still counts what any other would
+    assert _sum([room("a", valve("v", 5, held=True), valve("w", None, held=True))]) == 0.0
+
+
+def test_open_sum_leaves_out_the_devices_named_in_without() -> None:
+    rooms = [room("a", valve("v", 40), valve("w", 20)), room("b", valve("x", 10))]
+    assert _sum(rooms, without={"v"}) == pytest.approx(30.0)
+    assert _sum(rooms, without={"v", "w", "x"}) == 0.0
+    assert _sum(rooms, without={"zzz"}) == pytest.approx(
+        70.0
+    )  # an unknown device: nothing left out
+    assert _sum(rooms, without=()) == pytest.approx(70.0)
+    shared = [room("a", valve("dev", 40)), room("b", valve("dev", 25))]
+    assert _sum(shared, without=["dev"]) == 0.0  # left out in every room that names it
+
+
+def test_open_sum_a_valve_in_told_counts_the_lower_of_its_reading_and_that_number() -> None:
+    rooms = [room("a", valve("v", 40)), room("b", valve("w", 20))]
+    assert _sum(rooms, told={"v": 30.0}) == pytest.approx(50.0)  # VT is about to write 30
+    assert _sum(rooms, told={"v": 60.0}) == pytest.approx(60.0)  # never more than it reads
+    assert _sum(rooms, told={"v": 40.0}) == pytest.approx(60.0)
+    assert _sum(rooms, told={"v": 30.0, "w": 10.0}) == pytest.approx(40.0)
+    assert _sum(rooms, told={"zzz": 0.0}) == pytest.approx(60.0)  # not in a room: nothing
+    assert _sum(rooms, told=None) == pytest.approx(60.0)
+    assert _sum(rooms, told={}) == pytest.approx(60.0)
+    assert _sum(rooms, told={"v": 30.0}, without={"v"}) == pytest.approx(20.0)
+
+
+@pytest.mark.parametrize("junk", [None, "x", math.nan, True, math.inf])
+def test_open_sum_an_unusable_told_number_never_raises_and_never_adds(junk: Any) -> None:
+    rooms = [room("a", valve("v", 40)), room("b", valve("w", 20))]
+    total_ = _sum(rooms, told={"v": junk})
+    assert math.isfinite(total_)
+    assert 20.0 <= total_ <= 60.0
+
+
+def test_open_sum_relays_on_none_counts_every_relay_that_is_on_in_full() -> None:
+    """``None``: the guard is off and keeps no times, so a relay that is on is a way (R2, R34)."""
+    rooms = [
+        room("a", relay("r1", True)),
+        room("b", relay("r2", True)),
+        room("c", relay("r3", False)),
+    ]
+    assert _sum(rooms, relays_on=None, opening_s=T_S) == pytest.approx(200.0)
+    assert _sum([room("a", relay("r", None))], relays_on=None) == 0.0  # unreadable
+    assert _sum([room("a", relay("r", "on"))], relays_on=None) == 0.0
+
+
+@pytest.mark.parametrize(
+    ("on_for_s", "counts"),
+    [(0.0, 0.0), (179.0, 0.0), (180.0, 100.0), (181.0, 100.0), (3600.0, 100.0)],
+)
+def test_open_sum_a_relay_counts_once_it_has_been_on_for_the_opening_time(
+    on_for_s: float, counts: float
+) -> None:
+    rooms = [room("a", relay("r", True))]
+    assert _sum(rooms, relays_on=[("r", T0 - on_for_s)], opening_s=T_S) == pytest.approx(counts)
+    assert _sum(rooms, relays_on=[("r", T0 - on_for_s)], opening_s=0.0) == pytest.approx(100.0)
+
+
+def test_open_sum_a_relay_that_is_off_or_unreadable_counts_zero_whatever_the_times() -> None:
+    times = [("r", T0 - 3600.0)]
+    assert _sum([room("a", relay("r", False))], relays_on=times, opening_s=T_S) == 0.0
+    assert _sum([room("a", relay("r", None))], relays_on=times, opening_s=T_S) == 0.0
+
+
+def test_open_sum_a_relay_time_later_than_now_counts_from_now() -> None:
+    rooms = [room("a", relay("r", True))]
+    assert _sum(rooms, relays_on=[("r", T0 + 500.0)], opening_s=T_S) == 0.0
+    assert _sum(rooms, relays_on=[("r", T0 + 500.0)], opening_s=0.0) == pytest.approx(100.0)
+
+
+def test_open_sum_respects_the_way_to_the_room() -> None:
+    """Behind a mixing valve closed for safety nothing counts; one closed as no room claims its
+    water counts only before the boiler heats, for a room that asks and VT has started."""
+    safe = [room("a", valve("v", 40), way=RoomWay.SHUT_SAFETY)]
+    idle = [room("a", valve("v", 40), way=RoomWay.SHUT_IDLE, asks=True)]
+    idle_quiet = [room("a", valve("v", 40), way=RoomWay.SHUT_IDLE, asks=False)]
+    assert _sum(safe, heating=False) == 0.0
+    assert _sum(safe, heating=True) == 0.0
+    assert _sum(idle, heating=False) == pytest.approx(40.0)
+    assert _sum(idle, heating=True) == 0.0
+    assert _sum(idle_quiet, heating=False) == 0.0
+
+
+def test_open_sum_of_a_valve_held_behind_a_way_that_is_shut_still_counts_zero() -> None:
+    held = [room("a", valve("v", 40, held=True), way=RoomWay.SHUT_SAFETY)]
+    assert _sum(held) == 0.0
+
+
+@pytest.mark.parametrize("opening_s", [None, "x", math.nan, math.inf, -5.0, True])
+def test_open_sum_with_an_unusable_opening_time_never_raises(opening_s: Any) -> None:
+    rooms = [room("a", relay("r", True), valve("v", 30))]
+    total_ = open_sum(rooms, T0, heating=True, relays_on=[("r", T0 - 60.0)], opening_s=opening_s)
+    assert math.isfinite(total_)
+    assert 30.0 <= total_ <= 130.0
+
+
+@pytest.mark.parametrize("now", [math.nan, math.inf])
+def test_open_sum_with_an_unusable_clock_never_raises(now: Any) -> None:
+    rooms = [room("a", relay("r", True), valve("v", 30))]
+    total_ = open_sum(rooms, now, heating=True, relays_on=[("r", T0)], opening_s=T_S)
+    assert isinstance(total_, float)
+    assert not math.isnan(total_)
+
+
+@pytest.mark.parametrize("junk", [None, [("r", "x")], [("r", math.nan)]])
+def test_open_sum_unusable_relay_times_never_raise(junk: Any) -> None:
+    rooms = [room("a", relay("r", True), valve("v", 30))]
+    total_ = open_sum(rooms, T0, heating=True, relays_on=junk, opening_s=T_S)
+    assert math.isfinite(total_)
+    assert 30.0 <= total_ <= 130.0
+
+
+# --- rule 6b: everything shut holds at 3 minutes, where W is longer (2027-01-01) ------------------
+#
+# While it heats, with every device read at the step and shut — a valve at or below its shut
+# position, a relay off —, for ``SHUT_HOLD_S`` (3 minutes) without a break, the guard holds, where W
+# is longer: "hold heating and alarm" must not hold later than the low-flow alarm comes. A relay
+# just switched on is a way, whatever its opening time; a valve the plugin holds open is a way; a
+# device whose water does not pass (a closed mixing valve) has no way, so it is shut; a device that
+# cannot be read, or that has not been read yet, leaves W alone; with no device at all the rule
+# never applies. The moment it began is ``GuardState.shut_since``, kept like ``below_since``.
+
+SHUT_S = 180.0
+
+
+def hold_after(
+    rooms: Sequence[GuardRoom] | Callable[[float], Sequence[GuardRoom]],
+    config: GuardConfig = CFG,
+    *,
+    limit: float = 1300.0,
+    **kw: Any,
+) -> float | None:
+    """A burn followed second by second from T0 (``heating`` throughout): the seconds after T0 at
+    which the guard first holds; ``None`` where not within ``limit``."""
+    state = GuardState()
+    t = 0.0
+    while t <= limit:
+        state = step(
+            state, rooms(t) if callable(rooms) else rooms, T0 + t, heating=True, config=config, **kw
+        )
+        if state.holding:
+            return t
+        t += 1.0
+    return None
+
+
+def test_the_shut_hold_is_three_minutes_and_the_state_has_its_moment() -> None:
+    from custom_components.vtherm_smart_boiler.core import valve_guard as module
+
+    assert module.SHUT_HOLD_S == SHUT_S
+    assert GuardState().shut_since is None
+
+
+SHUT_DEVICES = [
+    pytest.param([valve("v", 0.0)], True, id="valve_0"),
+    pytest.param([valve("v", 5.0)], True, id="valve_5"),
+    pytest.param([valve("v", 5.1)], False, id="valve_5.1"),
+    pytest.param([valve("v", 12.0, shut_at=12.0)], True, id="valve_at_its_closed_position"),
+    pytest.param([valve("v", 12.1, shut_at=12.0)], False, id="valve_above_its_closed_position"),
+    pytest.param([relay("r", False)], True, id="relay_off"),
+    pytest.param([valve("v", 0.0), relay("r", False)], True, id="valve_and_relay_shut"),
+    pytest.param([valve("v", 0.0), valve("w", 5.1)], False, id="one_valve_open_a_little"),
+    pytest.param([valve("v", 0.0), valve("w", 5.0), relay("r", False)], True, id="three_shut"),
+]
+
+
+@pytest.mark.parametrize("wait", [1, 2, 3, 10, 15])
+@pytest.mark.parametrize(("devices", "shut"), SHUT_DEVICES)
+def test_everything_shut_holds_at_the_shorter_of_w_and_three_minutes(
+    devices: list[Opening], shut: bool, wait: int
+) -> None:
+    """A burn below Y with everything shut: the hold at min(W, 3 minutes); with a device above its
+    shut position (5.1 %) it is W alone, as it was."""
+    expected = min(wait * MIN, SHUT_S) if shut else wait * MIN
+    assert hold_after([room("a", *devices)], cfg_w(wait)) == expected
+
+
+def test_the_hold_of_everything_shut_is_a_plain_held_with_its_moment() -> None:
+    rooms = [room("a", valve("v", 0.0))]
+    config = cfg_w(10)
+    st = burning(rooms, config)
+    assert (st.status, st.shut_since) == (FREE, T0)
+    one_before = step(st, rooms, T0 + SHUT_S - 1, heating=True, config=config)
+    assert (one_before.status, one_before.shut_since) == (FREE, T0)
+    at = step(one_before, rooms, T0 + SHUT_S, heating=True, config=config)
+    assert (at.status, at.holding, at.shut_since) == (HELD, True, T0)
+    assert at.below_since == T0  # W's own count runs on beside it
+
+
+@pytest.mark.parametrize("opening_s", [180.0, 600.0])
+def test_a_relay_switched_on_at_two_fifty_nine_is_a_way_and_the_rule_is_not_applied(
+    opening_s: float,
+) -> None:
+    """The relay off for 2:59, then on: a relay that has just been switched on is a way, whatever
+    its opening time. With T 3 minutes it counts 100 at 3 minutes more and nothing ever holds; with
+    T 10 minutes W alone holds (10 minutes from the start)."""
+
+    def rooms(t: float) -> list[GuardRoom]:
+        return [room("a", relay("r", t >= 179.0))]
+
+    st = burning(rooms(0.0), cfg_w(10))
+    for t in (60.0, 178.0):
+        st = step(st, rooms(t), T0 + t, heating=True, config=cfg_w(10), opening_s=opening_s)
+        assert st.shut_since == T0
+    st = step(st, rooms(179.0), T0 + 179.0, heating=True, config=cfg_w(10), opening_s=opening_s)
+    assert (st.status, st.shut_since) == (FREE, None)
+    expected = None if opening_s == 180.0 else 600.0
+    assert hold_after(rooms, cfg_w(10), opening_s=opening_s) == expected
+
+
+@pytest.mark.parametrize("junk", [*JUNK, -5.0, 150.0], ids=repr)
+def test_a_valve_that_cannot_be_read_leaves_the_rule_not_applied_and_w_alone(junk: Any) -> None:
+    """One valve read at the first step and shut, the other read at 60 %, then the other one gone
+    — a number no valve can be, or no number at all: the rule does not apply, W counts as ever (10
+    minutes from the first step below Y); nothing raises."""
+
+    def rooms(t: float) -> list[GuardRoom]:
+        if t == 0.0:
+            return [room("a", valve("v", 0.0)), room("b", valve("w", 60.0))]
+        return [room("a", valve("v", 0.0)), room("b", valve("w", junk))]
+
+    st = step(GuardState(), rooms(0.0), T0, heating=True, config=cfg_w(10))
+    t = 1.0
+    while t <= 700.0:
+        st = step(st, rooms(t), T0 + t, heating=True, config=cfg_w(10))
+        assert st.shut_since is None, t
+        if st.holding:
+            break
+        t += 1.0
+    assert t == 601.0  # W from the first step below Y
+
+
+@pytest.mark.parametrize("on", [n for n in JUNK if not isinstance(n, bool)], ids=repr)
+def test_a_relay_that_cannot_be_read_leaves_the_rule_not_applied_and_w_alone(on: Any) -> None:
+    def rooms(t: float) -> list[GuardRoom]:
+        if t == 0.0:
+            return [room("a", valve("v", 0.0)), room("b", relay("r", True))]
+        return [room("a", valve("v", 0.0)), room("b", relay("r", on))]
+
+    st = step(GuardState(), rooms(0.0), T0, heating=True, config=cfg_w(10))
+    t = 1.0
+    while t <= 700.0:
+        st = step(st, rooms(t), T0 + t, heating=True, config=cfg_w(10))
+        assert st.shut_since is None, t
+        if st.holding:
+            break
+        t += 1.0
+    assert t > SHUT_S  # never at 3 minutes: W alone, as before
+
+
+@pytest.mark.parametrize(
+    "way",
+    [
+        pytest.param(("valve", 60.0), id="valve_opens_wide"),
+        pytest.param(("valve", 5.1), id="valve_opens_a_little"),
+        pytest.param(("relay", True), id="relay_switched_on"),
+    ],
+)
+def test_a_break_in_the_shut_starts_the_three_minutes_again(way: tuple[str, Any]) -> None:
+    """Shut for 2:50, a way open for one step, shut again: the 3 minutes count from the second
+    shutting."""
+    kind, value = way
+
+    def devices(t: float) -> list[GuardRoom]:
+        broken = t == 170.0
+        if kind == "valve":
+            return [room("a", valve("v", value if broken else 0.0))]
+        return [room("a", relay("r", broken))]
+
+    config = cfg_w(10)
+    st = GuardState()
+    for t in range(0, 171):
+        st = step(st, devices(float(t)), T0 + t, heating=True, config=config)
+    assert st.shut_since is None  # the break
+    st = step(st, devices(171.0), T0 + 171.0, heating=True, config=config)
+    assert st.shut_since == T0 + 171.0
+    assert hold_after(devices, config) == 171.0 + SHUT_S
+
+
+@pytest.mark.parametrize(
+    "devices",
+    [
+        [valve("v", 0.0, held=True)],
+        [valve("v", 0.0, held=True), valve("w", 0.0)],
+        [valve("v", 100.0, held=True), valve("w", 0.0)],
+    ],
+    ids=["held_alone", "held_and_shut", "held_and_wide"],
+)
+def test_a_valve_the_plugin_holds_open_is_a_way_and_the_rule_is_not_applied(
+    devices: list[Opening],
+) -> None:
+    """W9: a valve held open counts 0 in the sum (it is no opening VT asked for) but is no shut
+    valve: the rule leaves W alone."""
+    assert hold_after([room("a", *devices)], cfg_w(10)) == 600.0
+
+
+@pytest.mark.parametrize("way", [RoomWay.SHUT_SAFETY, RoomWay.SHUT_IDLE])
+@pytest.mark.parametrize(
+    "device", [valve("v", 60.0), relay("r", True, on_since=T0 - HOUR)], ids=["valve_60", "relay_on"]
+)
+def test_a_device_behind_a_closed_mixing_valve_has_no_way_and_counts_as_shut(
+    way: RoomWay, device: Opening
+) -> None:
+    """Rule 10: in a burn a circuit closed for safety — or closed as no room claims its water —
+    lets nothing through; a valve at 60 % or a relay on behind it is shut for the water: hold at 3
+    minutes."""
+    rooms = [room("a", device, way=way)]
+    assert hold_after(rooms, cfg_w(10)) == SHUT_S
+
+
+def test_an_open_circuit_beside_a_closed_one_keeps_the_sum_and_holds_nothing() -> None:
+    rooms = [
+        room("a", valve("v", 60.0)),
+        room("b", valve("w", 60.0), way=RoomWay.SHUT_SAFETY),
+    ]
+    assert hold_after(rooms, cfg_w(10)) is None
+
+
+def test_a_device_two_rooms_name_is_shut_where_any_of_its_readings_is() -> None:
+    """One valve in two rooms: in one the water does not reach it (a closed circuit), in the other
+    it reads 60 % — shut; or the two rooms read it at 0 and at 60 — shut."""
+    closed_one = [
+        room("a", valve("v", 60.0)),
+        room("b", valve("v", 60.0), way=RoomWay.SHUT_SAFETY),
+    ]
+    assert hold_after(closed_one, cfg_w(10)) == SHUT_S
+    disagree = [room("a", valve("v", 0.0)), room("b", valve("v", 60.0))]
+    assert hold_after(disagree, cfg_w(10)) == SHUT_S
+    agree = [room("a", valve("v", 60.0)), room("b", valve("v", 60.0))]
+    assert hold_after(agree, cfg_w(10)) is None
+
+
+def test_a_room_vt_has_not_started_that_names_no_device_leaves_w_alone() -> None:
+    """Rule 9 and 6b: a room VT has not started names no opening — not everything was read yet,
+    and its radiator may be open: no shut moment at all, so no hold at 3 minutes. W counts from
+    the 10 minutes after which everything is taken as read, and holds 10 minutes later."""
+    rooms = [room("a", valve("v", 0.0)), GuardRoom("b", started=False, asks=False)]
+    st = burning(rooms, cfg_w(10))
+    assert (st.all_read, st.shut_since, st.below_since) == (False, None, None)
+    for t in (60.0, 300.0, SHUT_S + 10.0, READ_ALL_S - 1.0, READ_ALL_S + SHUT_S + 10.0):
+        st = step(st, rooms, T0 + t, heating=True, config=cfg_w(10))
+        assert (st.status, st.shut_since) == (FREE, None)
+    assert hold_after(rooms, cfg_w(10)) == READ_ALL_S + 600.0
+
+
+def test_a_step_that_reads_everything_begins_the_three_minutes_at_once() -> None:
+    lost = [room("a", valve("v", 0.0)), room("b", valve("w", None))]
+    read = [room("a", valve("v", 0.0)), room("b", valve("w", 0.0))]
+    st = burning(lost, cfg_w(10))
+    assert st.shut_since is None
+    st = step(st, read, T0 + 1.0, heating=True, config=cfg_w(10))
+    assert (st.all_read, st.shut_since) == (True, T0 + 1.0)
+    one_before = step(st, read, T0 + 1.0 + SHUT_S - 1, heating=True, config=cfg_w(10))
+    assert one_before.holding is False
+    assert step(one_before, read, T0 + 1.0 + SHUT_S, heating=True, config=cfg_w(10)).holding
+
+
+def test_not_heating_the_rule_holds_nothing_and_keeps_no_moment() -> None:
+    """Not in a burn (VT's call ended, or a start being asked for): the start rule alone — no
+    moment kept; in a burn that began again the 3 minutes count from its first step."""
+    rooms = [room("a", valve("v", 0.0))]
+    st = first(rooms, heating=False, config=cfg_w(10))
+    assert (st.status, st.shut_since) == (HELD, None)
+    st = step(st, rooms, T0 + 100.0, heating=False, config=cfg_w(10))
+    assert st.shut_since is None
+    burnt = step(GuardState(), rooms, T0, heating=True, config=cfg_w(10))
+    assert burnt.shut_since == T0
+    dropped = step(burnt, rooms, T0 + 100.0, heating=False, config=cfg_w(10))
+    assert dropped.shut_since is None  # not in a burn: none kept
+    again = step(dropped, rooms, T0 + 110.0, heating=True, config=cfg_w(10))
+    assert again.shut_since == T0 + 110.0
+    assert (
+        step(again, rooms, T0 + 110.0 + SHUT_S - 1, heating=True, config=cfg_w(10)).status is FREE
+    )
+    assert step(again, rooms, T0 + 110.0 + SHUT_S, heating=True, config=cfg_w(10)).status is HELD
+
+
+def test_the_wait_kept_over_the_step_that_ends_the_burn_while_the_caller_heats_on() -> None:
+    """As for W (``below_since``): after the hold the caller may go on giving ``heating``; the
+    hold and its moment stay, and a step with no heating drops the moment."""
+    rooms = [room("a", valve("v", 0.0))]
+    config = cfg_w(10)
+    stopped = step(burning(rooms, config), rooms, T0 + SHUT_S, heating=True, config=config)
+    assert stopped.holding
+    for k in range(1, 30):
+        again = step(stopped, rooms, T0 + SHUT_S + 10 * k, heating=True, config=config)
+        assert again.holding is True
+        assert again.shut_since == stopped.shut_since == T0
+        stopped = again
+    off = step(stopped, rooms, T0 + 600.0, heating=False, config=config)
+    assert off.shut_since is None
+    assert off.status is HELD  # and asks for X again
+
+
+@pytest.mark.parametrize(("opens", "free"), [(60.0, True), (5.1, True), (0.0, False)])
+def test_a_way_opening_after_the_hold_lets_heating_go_on_again(opens: float, free: bool) -> None:
+    """After the hold at 3 minutes a valve opens in the burn (W 10, so W has not run out): above
+    5 % it is no longer shut — free again; still shut, held."""
+    config = cfg_w(10)
+    shut = [room("a", valve("v", 0.0))]
+    stopped = step(burning(shut, config), shut, T0 + SHUT_S, heating=True, config=config)
+    assert stopped.holding
+    now = step(
+        stopped, [room("a", valve("v", opens))], T0 + SHUT_S + 10, heating=True, config=config
+    )
+    assert (now.status is FREE) is free
+    assert (now.shut_since is None) is (opens > SHUT_PCT)
+
+
+def test_with_no_device_at_all_the_rule_never_applies() -> None:
+    """No rooms, or rooms naming no device: W alone — from the 10 minutes before everything can be
+    counted as read (rule 9); the moment is never kept."""
+    config = cfg_w(10)
+    for rooms in ([], [room("a")], [room("a"), room("b")]):
+        st = GuardState()
+        t = 0.0
+        while t <= 1300.0:
+            st = step(st, rooms, T0 + t, heating=True, config=config)
+            assert st.shut_since is None, (rooms, t)
+            if st.holding:
+                break
+            t += 1.0
+        assert t == READ_ALL_S + 600.0, rooms
+
+
+@pytest.mark.parametrize("wait", [2, 10])
+def test_a_plain_head_beside_the_shut_valves_leaves_w_alone(wait: int) -> None:
+    """A room that can never tell its opening (a plain head) or names no device: its radiator may
+    be open, as the low-flow alarm does not judge such a house either — rule 6b does not apply,
+    W counts alone, and the hold is the lock as at W (asking) or a plain hold (not asking)."""
+    rooms = [room("a", valve("v", 0.0)), room("p", tells=False)]
+    assert hold_after(rooms, cfg_w(wait)) == wait * MIN
+    st = step(burning(rooms, cfg_w(wait)), rooms, T0 + wait * MIN, heating=True, config=cfg_w(wait))
+    assert (st.status, st.lock_rooms, st.shut_since) == (LOCKED, ("p",), None)
+    quiet = [room("a", valve("v", 0.0)), room("p", tells=False, asks=False)]
+    assert hold_after(quiet, cfg_w(wait)) == wait * MIN
+    none_named = [room("a", valve("v", 0.0)), room("n", asks=False)]
+    assert hold_after(none_named, cfg_w(wait)) == wait * MIN
+
+
+def test_a_way_that_cannot_be_read_locks_the_hold_of_everything_shut() -> None:
+    rooms = [room("a", valve("v", 0.0))]
+    config = cfg_w(10)
+    st = step(
+        burning(rooms, config),
+        rooms,
+        T0 + SHUT_S,
+        heating=True,
+        config=config,
+        unread_ways=("floor",),
+    )
+    assert (st.status, st.holding) == (LOCKED, True)
+
+
+def test_a_wait_that_began_later_than_now_counts_from_now_for_the_shut_moment_too() -> None:
+    """The clock set back: a moment later than ``now`` counts from ``now`` (never a longer hold)."""
+    rooms = [room("a", valve("v", 0.0))]
+    config = cfg_w(10)
+    ahead = replace(burning(rooms, config), shut_since=T0 + 5 * HOUR)
+    now = T0 + 10
+    st = step(ahead, rooms, now, heating=True, config=config)
+    assert st.shut_since == now
+    assert st.status is FREE
+    assert step(st, rooms, now + SHUT_S - 1, heating=True, config=config).status is FREE
+    assert step(st, rooms, now + SHUT_S, heating=True, config=config).status is HELD
+
+
+@pytest.mark.parametrize(
+    "config",
+    [None, GuardConfig(on=False), GuardConfig(wait_min="2"), GuardConfig(start=math.nan)],
+    ids=["none", "off", "wait_text", "start_nan"],
+)
+def test_an_option_that_is_off_or_cannot_be_used_holds_nothing_and_keeps_no_moment(
+    config: GuardConfig | None,
+) -> None:
+    rooms = [room("a", valve("v", 0.0))]
+    st = step(GuardState(), rooms, T0, heating=True, config=config)
+    st = step(st, rooms, T0 + 2 * SHUT_S, heating=True, config=config)
+    assert st.holding is False
+    assert st.shut_since is None
+
+
+def test_the_rule_never_raises_on_junk_in_every_field_of_a_burn() -> None:
+    """Whatever a device field holds, in a burn: no exception, and a status that is one of the
+    four."""
+    for junk in JUNK:
+        rooms = [
+            room("a", Opening("v", percent=junk, shut_at=junk, held=False)),
+            room("b", Opening("r", relay=True, on=junk, on_since=junk)),
+        ]
+        st = GuardState()
+        for t in (0.0, 100.0, SHUT_S, 2 * SHUT_S):
+            st = step(st, rooms, T0 + t, heating=True, config=cfg_w(10))
+        assert st.status in (FREE, OPENING, HELD, LOCKED)
+
+
+# --- rule 6b where a bypass or a low-loss header is ticked -------------------------------------
+# The water always has a way there and no low-flow warning comes: W alone counts.
+
+
+@pytest.mark.parametrize("wait", [1, 2, 3, 10, 15])
+def test_with_a_bypass_everything_shut_is_held_only_after_w_not_after_three_minutes(
+    wait: int,
+) -> None:
+    rooms = [room("a", valve("v", 0.0)), room("b", relay("r", False))]
+    assert hold_after(rooms, cfg_w(wait), bypass=True) == wait * MIN
+    assert hold_after(rooms, cfg_w(wait), bypass=False) == min(wait * MIN, SHUT_S)
+
+
+def test_with_a_bypass_no_shut_moment_is_kept_at_all() -> None:
+    rooms = [room("a", valve("v", 0.0))]
+    st = GuardState()
+    for t in (0.0, 60.0, SHUT_S, 2 * SHUT_S, 590.0):
+        st = step(st, rooms, T0 + t, heating=True, config=cfg_w(10), bypass=True)
+        assert (st.status, st.shut_since) == (FREE, None)
+    st = step(st, rooms, T0 + 600.0, heating=True, config=cfg_w(10), bypass=True)
+    assert (st.status, st.shut_since) == (HELD, None)
+
+
+def test_a_bypass_ticked_while_the_burn_goes_on_ends_the_three_minutes_from_then() -> None:
+    """The option changes under a burn: the shut moment kept so far is dropped, not carried on."""
+    rooms = [room("a", valve("v", 0.0))]
+    config = cfg_w(10)
+    st = step(GuardState(), rooms, T0, heating=True, config=config)
+    assert st.shut_since == T0
+    st = step(st, rooms, T0 + 100.0, heating=True, config=config, bypass=True)
+    assert (st.shut_since, st.status) == (None, FREE)
+    st = step(st, rooms, T0 + SHUT_S + 10.0, heating=True, config=config, bypass=True)
+    assert (st.shut_since, st.status) == (None, FREE)
+
+
+def test_a_bypass_taken_away_begins_the_three_minutes_only_then() -> None:
+    rooms = [room("a", valve("v", 0.0))]
+    config = cfg_w(10)
+    st = step(GuardState(), rooms, T0, heating=True, config=config, bypass=True)
+    st = step(st, rooms, T0 + 400.0, heating=True, config=config, bypass=False)
+    assert st.shut_since == T0 + 400.0
+    assert step(st, rooms, T0 + 400.0 + SHUT_S - 1, heating=True, config=config).status is FREE
+    assert step(st, rooms, T0 + 400.0 + SHUT_S, heating=True, config=config).status is HELD
+
+
+def test_a_bypass_leaves_every_other_rule_as_it_was() -> None:
+    """Below the stop sum for W the guard holds as ever; a sum that reaches the start is free."""
+    low = [room("a", valve("v", 10.0))]
+    assert hold_after(low, cfg_w(2), bypass=True) == 2 * MIN
+    high = [room("a", valve("v", 70.0))]
+    assert hold_after(high, cfg_w(2), bypass=True) is None
+
+
+@pytest.mark.parametrize("bypass", [None, 0, "", "yes", math.nan, [], {}], ids=repr)
+def test_a_bypass_that_is_no_bool_never_raises(bypass: Any) -> None:
+    rooms = [room("a", valve("v", 0.0))]
+    st = GuardState()
+    for t in (0.0, SHUT_S, 2 * SHUT_S, 600.0):
+        st = step(st, rooms, T0 + t, heating=True, config=cfg_w(10), bypass=bypass)
+    assert st.status in (FREE, OPENING, HELD, LOCKED)

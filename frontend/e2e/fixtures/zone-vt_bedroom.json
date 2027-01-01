@@ -8,6 +8,7 @@
     "role": "room",
     "entity_id": "climate.fake_bedroom",
     "calling": false,
+    "held_open": false,
     "circuits": [
       {
         "id": "radiators",

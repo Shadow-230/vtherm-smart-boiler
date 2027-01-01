@@ -23,6 +23,7 @@ import {
   controlSpans,
   dayLabel,
   fieldName,
+  fieldValue,
   groupOf,
   settingChanges,
   shownEntries,
@@ -273,6 +274,17 @@ export class SmartBoilerJournal extends LitElement {
     return this.t("journal.mixing_circuit", { circuit: this.circuitName(subject), text });
   }
 
+  /** W9: an entry's words about a room, the room first: its name as the plugin gives it, else its
+   * thermostat's in Home Assistant, else the entry's own ID; the words alone without any. */
+  private ofRoom(subject: string | undefined, text: string): string {
+    const id = typeof subject === "string" ? subject.trim() : "";
+    if (!id) return text;
+    const friendly = this.hass?.states[id]?.attributes?.friendly_name;
+    const names = [this.installation?.room_names?.[id], friendly];
+    const room = names.find((name): name is string => typeof name === "string" && name.trim() !== "") ?? id;
+    return this.t("journal.valve_hold_room", { room, text });
+  }
+
   /** A water temperature an entry gives, °C: a finite number; else `null`. */
   private temperature(value: unknown): number | null {
     return typeof value === "number" && Number.isFinite(value) ? value : null;
@@ -312,8 +324,8 @@ export class SmartBoilerJournal extends LitElement {
     const words = { t: (key: string) => this.t(key), language: this.language };
     return this.t("journal.change", {
       field,
-      before: changeValue(change.before, change.unit, words),
-      after: changeValue(change.after, change.unit, words),
+      before: fieldValue(change.field, change.before, change.unit, words),
+      after: fieldValue(change.field, change.after, change.unit, words),
     });
   }
 
@@ -528,6 +540,14 @@ export class SmartBoilerJournal extends LitElement {
           title: this.t(`journal.${entry.kind}`),
           detail: [cause ?? "", figures, lasted].filter(Boolean).join(" · "),
         };
+      }
+      case "valve_hold":
+      case "valve_hold_end": {
+        // W9: a room's valve held open for the boiler's pump, or no longer, and why; a cause the
+        // page does not know is not said.
+        const cause =
+          entry.kind === "valve_hold_end" && entry.cause ? this.known(`journal.valve_hold_end_${entry.cause}`) : null;
+        return { title: this.ofRoom(entry.subject, this.t(`journal.${entry.kind}`)), detail: cause ?? "" };
       }
       case "lowest_water_found":
       case "probe_not_followed": {

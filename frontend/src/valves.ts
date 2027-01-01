@@ -2,16 +2,24 @@
 // `reason`, `may_start`, `start_above`, `stop_below`, `openings_sum`, `openings_not_known`), the
 // lock's alarm (`alarm_valves_not_known`: `rooms`, `valves`, `circuits`) and the Heat call's
 // reasons `valves_too_closed`, `valves_not_known`, `valves_opening`. W4: the least pause after
-// heating (`least_pause`) is told beside them, in the same places, as the plugin's other hold.
+// heating (`least_pause`) is told beside them, in the same places, as the plugin's other hold. W9:
+// so is `only_held_valves` — no room calls but those whose valves the plugin holds open for the
+// boiler's pump —, and which rooms those are (`roomsHeldOpen`).
 // Pure: a value that is missing, unavailable, of the wrong type or not finite leaves its figure
 // out and breaks nothing, so an older plugin beside a newer page, and the other way round, show
 // what they have. Nothing here says "VT does not call": the limit and the pause are the plugin's
 // own holds.
-import type { HassEntity } from "./types";
+import type { HassEntity, Installation } from "./types";
 
 /** The Heat call's and Control state's reasons of the plugin's own holds (R17), in the order of
- * "Who wins": the least pause comes before the limit of open valves. */
-export const VALVE_REASONS = ["least_pause", "valves_not_known", "valves_too_closed", "valves_opening"] as const;
+ * "Who wins": the least pause comes before the limit of open valves, held valves alone (R40) last. */
+export const VALVE_REASONS = [
+  "least_pause",
+  "valves_not_known",
+  "valves_too_closed",
+  "valves_opening",
+  "only_held_valves",
+] as const;
 export type ValveReason = (typeof VALVE_REASONS)[number];
 
 /** A reading the page can take as such: the code, else `null`. */
@@ -76,7 +84,7 @@ export function valveGuard(entity: HassEntity | undefined): ValveGuard | null {
     held: entity.state === "on" ? true : entity.state === "off" ? false : null,
     // "Heating held" never gives the relay's opening as its reason; an unknown word is no reason.
     reason:
-      code === "valves_too_closed" || code === "valves_not_known" || code === "least_pause"
+      code != null && code !== "valves_opening"
         ? code
         : a.reason === "outdoor_cutoff"
           ? "outdoor_cutoff"
@@ -132,8 +140,8 @@ export function valvesHeld(
     if (guard?.held === true && guard.reason === found && guard.notKnown != null) out.notKnown = guard.notKnown;
     return out;
   }
-  // A relay still opening, or the least pause: no figure of the valves is told.
-  if (found === "valves_opening" || found === "least_pause") return out;
+  // A relay still opening, the least pause, or held valves alone: no figure of the valves is told.
+  if (found !== "valves_too_closed") return out;
   const guard = valveGuard(held);
   if (guard?.held === true && guard.reason === found) {
     // A sum at or above the start sum contradicts "too few open": no figure is told then.
@@ -146,26 +154,71 @@ export function valvesHeld(
   return out;
 }
 
+/** W9: the rooms, by thermostat, with a valve the plugin holds open for the boiler's pump or is
+ * closing, for the drawing and the lists alike — never one that calls: it takes heat, whatever
+ * another valve of it does —, never one on two circuits: its valve may be on either —, and none
+ * while the rooms are not known ("Calling for heat" has no number). The installation is read once,
+ * so its `held_open` is as old as the page; the sensor "Valve held open" says it now, by the
+ * thermostats (`zones`), or by the rooms' names alone from a plugin without that list: a name may
+ * be two thermostats'. `held_open` counts only where that sensor is not there (switched off in
+ * Home Assistant), or is on without a list. */
+export function roomsHeldOpen(installation: Installation, states: Record<string, HassEntity>): Set<string> {
+  const sensor = states[installation.entities?.valve_held ?? ""];
+  if (sensor && sensor.state !== "on") return new Set();
+  const demand = states[installation.entities?.demand_count ?? ""];
+  const count = demand?.state;
+  if (typeof count !== "string" || count.trim() === "" || !Number.isFinite(Number(count))) return new Set();
+  const calling = demand?.attributes?.calling_zones;
+
+  const ids = sensor?.attributes?.zones;
+  const named = sensor?.attributes?.rooms;
+  const names = installation.room_names ?? {};
+  const rooms = Array.isArray(named) ? new Set(namesOf(named)) : null;
+  const isHeld = (zone: { entity_id: string; held_open?: unknown }) => {
+    if (Array.isArray(ids)) return ids.includes(zone.entity_id);
+    if (rooms) return rooms.has((names[zone.entity_id] ?? zone.entity_id).trim());
+    return zone.held_open === true;
+  };
+
+  const held = new Set<string>();
+  const listed = new Map<string, number>(); // how many circuits list each thermostat
+  for (const circuit of Array.isArray(installation.circuits) ? installation.circuits : []) {
+    const zones = (Array.isArray(circuit?.zones) ? circuit.zones : []).filter((zone) => typeof zone?.entity_id === "string");
+    for (const id of new Set(zones.map((zone) => zone.entity_id))) listed.set(id, (listed.get(id) ?? 0) + 1);
+    for (const zone of zones) if (isHeld(zone)) held.add(zone.entity_id);
+  }
+  return new Set([...held].filter((id) => listed.get(id) === 1 && !(Array.isArray(calling) && calling.includes(id))));
+}
+
 /** The alarm `alarm_valves_not_known`'s key. */
 export const LOCK_ALARM = "alarm_valves_not_known";
+/** W9: the alarm "A held valve did not close". */
+export const NOT_CLOSED_ALARM = "alarm_valve_not_closed";
 
 /** Under the lock's alarm: the rooms without heat, the valves and the circuits that cannot be read,
  * as the alarm's own entity names them — one line each, only while it is on; a part that is
- * missing, empty or of the wrong type is left out, never guessed. Empty for any other alarm. */
+ * missing, empty or of the wrong type is left out, never guessed. W9: under "A held valve did not
+ * close" likewise its rooms and valves. Empty for any other alarm. */
 export function valveLockLines(
   t: (key: string, values?: Record<string, string>) => string,
   states: Record<string, HassEntity>,
   key: string,
   entityId: string | null | undefined,
 ): string[] {
-  if (key !== LOCK_ALARM || !entityId) return [];
+  if ((key !== LOCK_ALARM && key !== NOT_CLOSED_ALARM) || !entityId) return [];
   const lock = valveLock(states[entityId]);
   if (!lock) return [];
-  const lines: [string, string[]][] = [
-    ["checks.valves_lock_rooms", lock.rooms],
-    ["checks.valves_lock_valves", lock.valves],
-    ["checks.valves_lock_circuits", lock.circuits],
-  ];
+  const lines: [string, string[]][] =
+    key === NOT_CLOSED_ALARM
+      ? [
+          ["checks.valves_lock_rooms", lock.rooms],
+          ["checks.valve_not_closed_valves", lock.valves],
+        ]
+      : [
+          ["checks.valves_lock_rooms", lock.rooms],
+          ["checks.valves_lock_valves", lock.valves],
+          ["checks.valves_lock_circuits", lock.circuits],
+        ];
   return lines.filter(([, names]) => names.length).map(([text, names]) => t(text, { names: names.join(", ") }));
 }
 

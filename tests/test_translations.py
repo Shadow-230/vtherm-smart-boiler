@@ -975,14 +975,22 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
         "control": {"write_path": "opentherm_gw", "topology": "gateway_standalone"},
     }
     relay_room = RoomOpenings("climate.a", True, (Opening("switch.x", relay=True, on=True),), 100.0)
-    # W4: and, at the advanced level, the least pause after heating switched on (its length).
+    # W4: and, at the advanced level, the least pause after heating switched on (its length). W9:
+    # and the last valves held open, with a VT that lets them be held and a room whose valve it
+    # regulates.
+    regulated_room = RoomOpenings("climate.b", True, regulated=True)
     guarded = flow.mode_schema(
         {**full, "level": "advanced"},
         None,
         {"valve_guard": True, "least_pause": True},
-        flow.GuardView(offered=True, rooms=(relay_room,)),
+        flow.GuardView(offered=True, holds_valves=True, rooms=(relay_room, regulated_room)),
     )
     fields["mode"] |= {str(m) for m in guarded.schema}
+    # W9: the guard's field is a choice of two words, its own selector.
+    for validator in guarded.schema.values():
+        config = getattr(validator, "config", {})
+        if config.get("translation_key"):
+            selectors.setdefault(config["translation_key"], set()).update(config["options"])
     # I28.1: a mixing valve the plugin runs — a fixed water through a controller's target, a
     # curve through a valve's position, a floor on it with its safety limiter.
     for mixing in (
@@ -1120,7 +1128,7 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
 
 def _guard_notes(flow: Any) -> set[str]:
     """W61: what the guard's form can name: a house where all of it applies, with VT's activation
-    delay short, and with none."""
+    delay short, and with none; and W9's tick, in houses where each of its notes applies."""
     from custom_components.vtherm_smart_boiler.core.valve_guard import Opening
     from custom_components.vtherm_smart_boiler.vtherm_link import RoomOpenings
 
@@ -1146,6 +1154,27 @@ def _guard_notes(flow: Any) -> set[str]:
         answers = {"valve_guard": True, "valve_guard_wait_min": 1, "valve_guard_opening_min": field}
         view = flow.GuardView(offered=True, rooms=rooms, vt_delay_s=delay)
         found |= {key for key, _words in flow.guard_notes(options, answers, view)}
+    # W9: no bypass, the signals asked and none given: the alarm cannot come, with either choice.
+    bare = {key: value for key, value in options.items() if key != "boiler"} | {
+        "boiler": {"connection": "opentherm_gw", "class": "flow_setpoint", "control_mode": "full"},
+        "signals": {},
+    }
+    view = flow.GuardView(offered=True, rooms=rooms, vt_delay_s=None)
+    found |= {key for key, _w in flow.guard_notes(bare, {"valve_guard": False}, view)}
+    # W9: no flame signal, the limit at "alarm only", and rooms whose valves are never held beside
+    # one that may be.
+    fitting = RoomOpenings("climate.fitting", True, regulated=True)
+    view = flow.GuardView(offered=True, holds_valves=True, rooms=(*rooms, fitting))
+    straight = {"id": "main", "control": "unmixed_shared", "unmixed_underfloor": "no"}
+    house = bare | {"level": "advanced", "circuits": [straight]}
+    answers = {"valve_guard": False, "hold_last_valves": True}
+    found |= {key for key, _w in flow.hold_notes(house, answers, view)}
+    # W9: one stored on that does nothing now: beside a bypass, and with no room that fits.
+    stored_on = house | {"control": bare["control"] | {"hold_last_valves": True}}
+    beside_a_bypass = stored_on | {"boiler": options["boiler"]}
+    found |= {key for key, _w in flow.hold_notes(beside_a_bypass, {}, view)}
+    none_fits = flow.GuardView(offered=True, holds_valves=True, rooms=rooms)
+    found |= {key for key, _w in flow.hold_notes(stored_on, {}, none_fits)}
     return found
 
 

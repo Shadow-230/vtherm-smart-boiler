@@ -27,6 +27,7 @@ from .guard_support import (
     SWITCH,
     WAIT,
     asks_decider,
+    choice,
     fields_of,
     issue,
     running,
@@ -178,7 +179,7 @@ async def _at_setup_with_the_switch(
     result = await flow_manager.async_configure(result["flow_id"], {"control_mode": "full"})
     values = control_chain.form_values(result)
     result = await flow_manager.async_configure(
-        result["flow_id"], values | {"control_mode": "full", SWITCH: answer}
+        result["flow_id"], values | {"control_mode": "full", SWITCH: choice(answer)}
     )
     if result["step_id"] != "mode":  # the switch stayed off: nothing more is asked here
         return flow_manager, result
@@ -311,12 +312,23 @@ def test_the_refusal_for_no_rooms_yet_has_a_text_in_each_flow_and_language(
     assert not re.findall(r"{\w+}", errors[NO_ROOMS_YET])  # it takes no placeholder
 
 
-def test_the_english_text_for_no_rooms_yet_says_to_finish_the_setup_without_the_option() -> None:
-    errors = json.loads((TEXTS / "en.json").read_text(encoding="utf-8"))["config"]["error"]
+@pytest.mark.parametrize("flow_name", ["config", "options"])
+def test_the_english_text_for_no_rooms_yet_says_to_finish_the_setup_with_alarm_only(
+    flow_name: str,
+) -> None:
+    """The choice is a choice now: the text names the answer to save with (“No, alarm only”, as
+    the form words it) and where to choose the hold later (Control mode)."""
+    errors = json.loads((TEXTS / "en.json").read_text(encoding="utf-8"))[flow_name]["error"]
     text = errors[NO_ROOMS_YET]
     assert "has not handed its rooms over yet" in text
-    assert "without this option" in text
+    assert "Save with “No, alarm only” now" in text  # the choice that holds nothing
     assert "Control mode" in text
+
+
+@pytest.mark.parametrize("flow_name", ["config", "options"])
+def test_the_polish_text_for_no_rooms_yet_names_the_same_answer(flow_name: str) -> None:
+    errors = json.loads((TEXTS / "pl.json").read_text(encoding="utf-8"))[flow_name]["error"]
+    assert "„Nie, tylko alarm”" in errors[NO_ROOMS_YET]
 
 
 # --- a hidden opening time that cannot be used ----------------------------------------------------

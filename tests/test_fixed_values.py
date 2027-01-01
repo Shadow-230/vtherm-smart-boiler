@@ -17,6 +17,7 @@ from custom_components.vtherm_smart_boiler import (
     control,
     control_config,
     feature_manager,
+    valve_writer,
     vtherm_link,
 )
 from custom_components.vtherm_smart_boiler import forecasts as forecasts_module
@@ -43,6 +44,7 @@ from custom_components.vtherm_smart_boiler.core import (
     signal_check,
     stops,
     valve_guard,
+    valve_hold,
     zone_watch,
 )
 from custom_components.vtherm_smart_boiler.core import heat_now_return as old_heat_now
@@ -106,7 +108,11 @@ ROWS: list[tuple[str, Any, Any]] = [
     ("window rule: within 30 min", critical_zone.WARMING_S, 1800.0),
     ("window rule: back within 0.3 K", critical_zone.BACK_K, 0.3),
     ("window rule: a reading a minute", critical_zone.READING_S, 60.0),
-    ("low-flow warning after 5 min", alarms.LOW_FLOW_HOLD_S, 300.0),
+    # The owner, 2027-01-01: 3 minutes while the burner burns, 5 from the flame going out (or with
+    # the flame never known), and 8 of the whole stretch at the latest.
+    ("low-flow warning after 3 min while the burner burns", alarms.LOW_FLOW_BURNING_S, 180.0),
+    ("low-flow warning after 5 min from the flame out", alarms.LOW_FLOW_HOLD_S, 300.0),
+    ("low-flow warning after 8 min at the latest", alarms.LOW_FLOW_LONGEST_S, 480.0),
     ("recognition period at most 10 min", zone_watch.RECOGNITION_S, 600.0),
     ("recognition grace 10 min", zone_watch.GRACE_S, 600.0),
     ("relay out of reach 5 min", relay.RELAY_UNREACHABLE_S, 300.0),
@@ -326,6 +332,25 @@ ROWS: list[tuple[str, Any, Any]] = [
     ("valve guard: of VT's delay at most 300 s counts", valve_guard.VT_OPENING_MAX_S, 300.0),
     ("valve guard: a valve at 5 % or less is shut", valve_guard.SHUT_PCT, 5.0),
     ("valve guard: every reading within 600 s", valve_guard.READ_ALL_S, 600.0),
+    ("held valves: a room 1 K above its setpoint is still held", valve_hold.WARM_K, 1.0),
+    ("held valves: the highest setpoint of 30 min", valve_hold.SETPOINT_KEPT_S, 1800.0),
+    ("held valves: the pump off for 1 min has stopped", valve_hold.PUMP_OFF_S, 60.0),
+    ("held valves: 5 min where no pump is known", valve_hold.OVERRUN_UNKNOWN_S, 300.0),
+    ("held valves: 20 min after heating at most", valve_hold.AFTER_HEATING_S, 1200.0),
+    ("held valves: VT told 2 min more for the closing", valve_hold.CLOSE_S, 120.0),
+    ("held valves: closed within 2 points", valve_hold.TOLERANCE_PCT, 2.0),
+    ("held valves: read back after 1 min", valve_hold.READ_BACK_S, 60.0),
+    ("held valves: closed again", valve_hold.CLOSE_AGAIN_S, (60.0, 120.0, 300.0, 600.0)),
+    ("held valves: then every 30 min", valve_hold.CLOSE_EVERY_S, 1800.0),
+    ("held valves: the alarm after 10 min", valve_hold.STUCK_S, 600.0),
+    ("held valves: the note stored within 2 s", valve_writer.STORE_S, 2.0),
+    ("held valves: the closing at a stop within 5 s", valve_writer.STOP_S, 5.0),
+    ("held valves: one writing at most 8 s", valve_writer.WRITE_S, 8.0),
+    ("held valves: control silent for 60 s knows nothing", valve_writer.SILENT_S, 60.0),
+    ("held valves: a valve without a state for 10 min is gone", valve_writer.GONE_S, 600.0),
+    ("held valves: one told as left is read again after 2 min", valve_writer.LOOK_AGAIN_S, 120.0),
+    # 2027-01-01 (rule 6b): with every device read and shut it holds at 3 minutes, not at W.
+    ("valve guard: all shut holds after 3 min", valve_guard.SHUT_HOLD_S, 180.0),
 ]
 
 

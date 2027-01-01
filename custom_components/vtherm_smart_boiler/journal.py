@@ -61,6 +61,7 @@ from .core.journal import (
     JournalState,
     Kind,
     Observed,
+    RoomHold,
     ValvesCause,
     ValvesHeld,
     building_reset,
@@ -80,6 +81,7 @@ from .core.journal import (
     settings_saved,
     start_cause,
     stopped,
+    valve_hold,
     valve_starts,
 )
 from .core.outdoor_cutoff import CutoffState
@@ -209,7 +211,7 @@ def _valves_told(status: ControlStatus, controlling: bool) -> tuple[ValvesHeld |
         return None, False
     cause = None if status.held is None else _VALVES_CAUSE.get(status.held)
     if cause is None:
-        return None, True  # the cut-off's hold has its own entries
+        return None, True  # the cut-off's hold and the valves held open have their own entries
     if status.heat_wanted is None:
         return None, False
     if not status.heat_wanted:
@@ -257,6 +259,7 @@ class Journal:
         self._kept_version: str | None = None
         self._version: str | None = None
         self._settings_saved = False  # I20.5: a settings save reloads the plugin next
+        self._room_holds: dict[str, RoomHold] = {}  # W9: the rooms with a valve held open now
 
     @property
     def entries(self) -> tuple[Entry, ...]:
@@ -414,6 +417,20 @@ class Journal:
         if self._state.stopped:
             return
         self._add([off_hold_moved(at, hold_s, previous_s, source)])
+
+    def valve_hold(self, at: float, room_id: str, *, begun: bool, cause: str | None) -> None:
+        """W9: a valve of ``room_id`` held open for the boiler's pump (``begun``), or no longer,
+        with the ``cause``: one pair of entries for each room's hold, so many a day
+        (``core.journal.valve_hold``); nothing once the stop is journaled."""
+        if self._state.stopped:
+            return
+        starts = valve_starts(self._entries, at, Kind.VALVE_HOLD)
+        before = self._room_holds.pop(room_id, None)
+        after, entry = valve_hold(before, at, room_id, begun=begun, cause=cause, starts=starts)
+        if after is not None:
+            self._room_holds[room_id] = after
+        if entry is not None:
+            self._add([entry])
 
     def lowest_water_found(self, at: float, lowest: float | None, asked: float | None) -> None:
         """W32: a probe found the boiler's own lowest water, ``lowest``, above the ``asked`` one

@@ -30,12 +30,16 @@ from typing import Any
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import InvalidData
+from homeassistant.helpers import selector
 
 from custom_components.vtherm_smart_boiler import config_flow as flow
 
 from . import control_chain
 from .guard_support import (
+    ALARM_ONLY,
+    CHOICES,
     DEFAULTS,
+    HOLD_AND_ALARM,
     INVALID_ISSUE,
     KEYS,
     NUMBERS,
@@ -132,7 +136,7 @@ async def test_the_switch_is_shown_off_where_vt_asks_a_decider(
     await set_up(rig, add_current_entry(rig, options(rig.zones) | {"level": level}))
     names, values = await fields_and_values(rig)
     assert SWITCH in names
-    assert values[SWITCH] is False  # off at first
+    assert values[SWITCH] == ALARM_ONLY  # alarm only at first: the cautious default
     assert not set(NUMBERS) & set(names)  # the numbers appear once it is on
 
 
@@ -167,7 +171,12 @@ async def test_a_guard_stored_as_on_is_shown_though_vt_asks_no_decider(
     await running(rig, **{SWITCH: True, START: 60, STOP: 30, WAIT: 5})
     names, values = await fields_and_values(rig)
     assert {SWITCH, START, STOP, WAIT} <= set(names)
-    assert (values[SWITCH], values[START], values[STOP], values[WAIT]) == (True, 60, 30, 5)
+    assert (values[SWITCH], values[START], values[STOP], values[WAIT]) == (
+        HOLD_AND_ALARM,
+        60,
+        30,
+        5,
+    )
 
 
 async def test_a_guard_stored_as_on_can_be_switched_off_where_vt_asks_no_decider(
@@ -239,7 +248,7 @@ async def test_switched_on_it_shows_again_with_the_sums_and_the_wait(
     manager = rig.hass.config_entries.options
     form = await open_mode(rig)
     result = await manager.async_configure(
-        form["flow_id"], control_chain.form_values(form) | {SWITCH: True}
+        form["flow_id"], control_chain.form_values(form) | {SWITCH: HOLD_AND_ALARM}
     )
     assert result["step_id"] == "mode"
     assert not result.get("errors")
@@ -247,7 +256,12 @@ async def test_switched_on_it_shows_again_with_the_sums_and_the_wait(
     assert {SWITCH, START, STOP, WAIT} <= set(names)
     assert OPENING not in names
     values = control_chain.form_values(result)
-    assert (values[SWITCH], values[START], values[STOP], values[WAIT]) == (True, 50, 25, 2)
+    assert (values[SWITCH], values[START], values[STOP], values[WAIT]) == (
+        HOLD_AND_ALARM,
+        50,
+        25,
+        2,
+    )
     abort_open(rig)
 
 
@@ -411,7 +425,7 @@ async def test_switched_off_the_numbers_stay_stored_and_hidden(
     assert stored(rig) == {SWITCH: False, START: 70, STOP: 30, OPENING: 5, WAIT: 7}
     names, values = await fields_and_values(rig)
     assert not set(NUMBERS) & set(names)
-    assert values[SWITCH] is False
+    assert values[SWITCH] == ALARM_ONLY
 
 
 async def test_switched_off_a_pair_that_cannot_be_used_is_no_refusal(
@@ -436,7 +450,7 @@ async def test_switched_on_again_it_shows_the_stored_numbers_and_judges_them_onc
     manager = rig.hass.config_entries.options
     form = await open_mode(rig)
     result = await manager.async_configure(
-        form["flow_id"], control_chain.form_values(form) | {SWITCH: True}
+        form["flow_id"], control_chain.form_values(form) | {SWITCH: HOLD_AND_ALARM}
     )
     values = control_chain.form_values(result)
     assert (values[START], values[STOP], values[WAIT]) == (70, 30, 5)
@@ -596,7 +610,7 @@ async def test_a_stored_guard_with_no_room_that_tells_is_still_shown(
     await running(rig, **{SWITCH: True})
     names, values = await fields_and_values(rig)
     assert SWITCH in names
-    assert values[SWITCH] is True
+    assert values[SWITCH] == HOLD_AND_ALARM
 
 
 async def test_a_refusal_names_no_number_of_another_field_and_leaves_the_form_open(
@@ -653,17 +667,33 @@ def clean_house(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
 async def test_nothing_is_said_of_a_house_nothing_applies_to_and_the_same_with_the_guard_off(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Only what applies now; nothing with the guard off: a house with a room that cannot reach X,
-    a plain room and a bypass says nothing with the switch off — the text is the clean house's."""
+    """Only what applies now; the limit's own notes nothing with the choice "alarm only": a house
+    with a room that cannot reach X, a plain room and a bypass says only that a bypass needs
+    neither the limit nor the alarm — the text is the clean house's and that one line, none of
+    the rooms' notes. The clean house has its pump signal mapped: with none, the form says the
+    alarm cannot come."""
+    from custom_components.vtherm_smart_boiler.core.signals import Signal
+
+    from .harness import BOILER_ENTITIES
+
     clean_house(rig, monkeypatch)
     entry = await running(rig)
+    mapped = copy.deepcopy(dict(entry.options))
+    mapped["signals"][Signal.PUMP_RUNNING.value] = BOILER_ENTITIES[Signal.PUMP_RUNNING]
+    rig.hass.states.async_set(BOILER_ENTITIES[Signal.PUMP_RUNNING], "on")
+    rig.hass.config_entries.async_update_entry(entry, options=mapped)
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
     quiet = await notes(rig)
     plain_room(rig)
     rig.zones.configure("living", max_opening_degrees="10")
     entry_options = dict(entry.options) | {"boiler": {**entry.options["boiler"], "bypass": True}}
     rig.hass.config_entries.async_update_entry(entry, options=entry_options)
     await rig.hass.async_block_till_done(wait_background_tasks=True)
-    assert await notes(rig) == quiet
+    text = await notes(rig)
+    bypass_note = words("en", "selector", "mode_note", "options", "guard_note_bypass")
+    assert bypass_note in text
+    assert " ".join(text.replace(f"- {bypass_note}", "").split()) == " ".join(quiet.split())
+    assert "never tell how far" not in text  # the alarm's note on silent rooms: none with a bypass
 
 
 async def test_a_room_whose_valves_cannot_reach_x_is_named_and_gone_once_they_can(
@@ -1044,7 +1074,7 @@ async def test_at_setup_the_switch_comes_with_the_control_mode_where_vt_asks_a_d
     assert result["step_id"] == "mode"
     assert not result.get("errors")
     assert SWITCH in fields_of(result)
-    assert control_chain.form_values(result)[SWITCH] is False
+    assert control_chain.form_values(result)[SWITCH] == ALARM_ONLY
     assert not set(NUMBERS) & set(fields_of(result))
     hass.config_entries.flow.async_abort(result["flow_id"])
 
@@ -1065,7 +1095,7 @@ async def test_at_setup_switched_on_it_shows_its_numbers_and_takes_the_defaults(
     result = await setup_mode_form(hass, zones, monkeypatch, asks=True)
     values = control_chain.form_values(result)
     result = await flow_manager.async_configure(
-        result["flow_id"], values | {"control_mode": "full", SWITCH: True}
+        result["flow_id"], values | {"control_mode": "full", SWITCH: HOLD_AND_ALARM}
     )
     assert result["step_id"] == "mode"
     assert not result.get("errors")
@@ -1085,7 +1115,7 @@ async def test_at_setup_a_bad_value_is_refused_in_the_same_form(
     result = await setup_mode_form(hass, zones, monkeypatch, asks=True)
     result = await flow_manager.async_configure(
         result["flow_id"],
-        control_chain.form_values(result) | {"control_mode": "full", SWITCH: True},
+        control_chain.form_values(result) | {"control_mode": "full", SWITCH: HOLD_AND_ALARM},
     )
     shown = control_chain.form_values(result)
     result = await flow_manager.async_configure(
@@ -1110,7 +1140,7 @@ async def test_at_setup_a_number_outside_its_box_is_refused(
     result = await setup_mode_form(hass, zones, monkeypatch, asks=True)
     result = await flow_manager.async_configure(
         result["flow_id"],
-        control_chain.form_values(result) | {"control_mode": "full", SWITCH: True},
+        control_chain.form_values(result) | {"control_mode": "full", SWITCH: HOLD_AND_ALARM},
     )
     shown = control_chain.form_values(result)
     refused: set[str] = set()
@@ -1137,7 +1167,7 @@ async def test_at_setup_the_switch_is_refused_where_no_room_can_tell_its_opening
     result = await flow_manager.async_configure(result["flow_id"], {"control_mode": "full"})
     values = control_chain.form_values(result)
     result = await flow_manager.async_configure(
-        result["flow_id"], values | {"control_mode": "full", SWITCH: True}
+        result["flow_id"], values | {"control_mode": "full", SWITCH: HOLD_AND_ALARM}
     )
     shown = control_chain.form_values(result)
     result = await flow_manager.async_configure(result["flow_id"], shown | {"control_mode": "full"})
@@ -1153,7 +1183,7 @@ async def test_at_setup_going_back_to_monitoring_only_hides_the_guard_and_refuse
     result = await setup_mode_form(hass, zones, monkeypatch, asks=True)
     result = await flow_manager.async_configure(
         result["flow_id"],
-        control_chain.form_values(result) | {"control_mode": "full", SWITCH: True},
+        control_chain.form_values(result) | {"control_mode": "full", SWITCH: HOLD_AND_ALARM},
     )
     shown = control_chain.form_values(result)
     result = await flow_manager.async_configure(
@@ -1162,3 +1192,427 @@ async def test_at_setup_going_back_to_monitoring_only_hides_the_guard_and_refuse
     assert not result.get("errors")
     assert result["step_id"] == "name"
     flow_manager.async_abort(result["flow_id"])
+
+
+# --- the field is a choice of two (2027-01-01: "alarm only" or "hold heating and alarm") ---------
+#
+# What is stored stays a bool — ``False``: alarm only, ``True``: hold and alarm — and the field is
+# only a choice in the form: built as a list of two, answered in two words, shown from the stored
+# bool. Offered only where VT 14 asks, as before.
+
+
+def choice_of(result: dict[str, Any]) -> Any:
+    """The selector the form puts on the limit's field."""
+    for marker, validator in result["data_schema"].schema.items():
+        if str(marker) == SWITCH:
+            return validator
+    raise AssertionError("the form has no field for the limit")
+
+
+async def test_the_limits_field_is_a_list_of_two_with_its_own_words(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asks_decider(monkeypatch, True)
+    valves(rig)
+    await running(rig)
+    form = await open_mode(rig)
+    found = choice_of(form)
+    abort_open(rig)
+    assert isinstance(found, selector.SelectSelector)
+    listed = [o if isinstance(o, str) else o["value"] for o in found.config["options"]]
+    assert listed == [ALARM_ONLY, HOLD_AND_ALARM]
+    assert found.config["translation_key"] == "valve_guard"
+    assert found.config["mode"] == "list"
+    assert not found.config.get("multiple")
+
+
+@pytest.mark.parametrize(
+    ("before", "answer", "expected"),
+    [
+        (None, HOLD_AND_ALARM, True),
+        (False, HOLD_AND_ALARM, True),
+        (True, ALARM_ONLY, False),
+        (True, HOLD_AND_ALARM, True),
+        (False, ALARM_ONLY, False),
+    ],
+    ids=["first-hold", "off-hold", "hold-alarm-only", "hold-kept", "alarm-only-kept"],
+)
+async def test_each_answer_is_stored_as_the_bool(
+    rig: Rig,
+    monkeypatch: pytest.MonkeyPatch,
+    before: bool | None,
+    answer: str,
+    expected: bool,
+) -> None:
+    """Hold and alarm is stored as ``True``, alarm only as ``False`` — a real bool, never the
+    word — whatever it was before."""
+    asks_decider(monkeypatch, True)
+    valves(rig)
+    await running(rig, **({} if before is None else {SWITCH: before}))
+    keys_before = set(rig.entry.options["control"])
+    tried = await try_mode(rig, **{SWITCH: answer})
+    assert tried.saved
+    control = rig.entry.options["control"]
+    assert set(control) - keys_before <= set(KEYS)  # no new option is stored anywhere
+    if expected is False and SWITCH not in control:
+        return  # an "off" where nothing is stored is not written
+    assert control[SWITCH] is expected
+
+
+@pytest.mark.parametrize(
+    ("stored_value", "shown"),
+    [(True, HOLD_AND_ALARM), (False, ALARM_ONLY), (None, ALARM_ONLY)],
+    ids=["true", "false", "never-stored"],
+)
+async def test_a_stored_bool_is_shown_as_its_choice(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, stored_value: bool | None, shown: str
+) -> None:
+    asks_decider(monkeypatch, True)
+    valves(rig)
+    await running(rig, **({} if stored_value is None else {SWITCH: stored_value}))
+    names, values = await fields_and_values(rig)
+    assert SWITCH in names
+    assert values[SWITCH] == shown
+    assert values[SWITCH] in CHOICES
+
+
+@pytest.mark.parametrize("junk", ["yes", "hold_and_alarm", 1, 0, [True], math.nan], ids=repr)
+async def test_a_stored_value_that_is_no_bool_is_shown_as_alarm_only_and_never_crashes(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, junk: Any
+) -> None:
+    """Negative: only a stored ``True`` is "hold"; text, a number or a word of the form itself
+    stored by mistake reads as alarm only, and the form still opens."""
+    asks_decider(monkeypatch, True)
+    valves(rig)
+    await running(rig, **{SWITCH: junk})
+    names, values = await fields_and_values(rig)
+    assert SWITCH in names  # a value stored is shown, to be mended
+    assert values[SWITCH] == ALARM_ONLY
+
+
+@pytest.mark.parametrize(
+    "answer",
+    ["maybe", "", "Hold_And_Alarm", "ALARM_ONLY", "true", "on", " alarm_only", "hold", None, 1, 0],
+    ids=repr,
+)
+async def test_an_answer_that_is_neither_choice_is_refused_and_stores_nothing(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, answer: Any
+) -> None:
+    """Negative: anything but the two words — wrong case, a space, a word of the old switch, a
+    number, nothing — is refused on the field, and what was stored stays as it was."""
+    asks_decider(monkeypatch, True)
+    valves(rig)
+    await running(rig, **{SWITCH: True, START: 60, STOP: 30, WAIT: 5})
+    before = copy.deepcopy(dict(rig.entry.options["control"]))
+    tried = await try_mode(rig, **{SWITCH: answer})
+    assert not tried.saved
+    assert SWITCH in tried.refused_on
+    assert dict(rig.entry.options["control"]) == before
+
+
+@pytest.mark.parametrize("raw", [True, False], ids=["true", "false"])
+async def test_a_bool_is_no_answer_of_the_form_any_more(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, raw: bool
+) -> None:
+    """Negative: the old switch's answer, a bare bool, is refused by the form's own check (the
+    field is a choice of two words now); the stored bool is the plugin's, not a reply."""
+    asks_decider(monkeypatch, True)
+    valves(rig)
+    await running(rig)
+    manager = rig.hass.config_entries.options
+    form = await open_mode(rig)
+    answers = control_chain.form_values(form) | {SWITCH: raw}
+    with pytest.raises(InvalidData):
+        await manager.async_configure(form["flow_id"], answers)
+    abort_open(rig)
+    assert rig.entry.options["control"].get(SWITCH, False) is False
+
+
+async def test_hidden_with_an_older_vt_nothing_is_asked_and_nothing_new_is_stored(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The choice is offered only where VT asks a decider: with an older VT the form has no such
+    field, an answer for it is never sent, and saving stores no "hold" — the alarm works by
+    itself, as ever."""
+    asks_decider(monkeypatch, False)
+    valves(rig)
+    await running(rig)
+    names, _ = await fields_and_values(rig)
+    assert SWITCH not in names
+    tried = await try_mode(rig, **{SWITCH: HOLD_AND_ALARM})  # not sent: the field is not shown
+    assert tried.saved
+    assert rig.entry.options["control"].get(SWITCH) is not True
+
+
+@pytest.mark.parametrize("hold", [True, False], ids=["hold_and_alarm", "alarm_only"])
+async def test_a_note_says_the_alarm_cannot_come_where_no_pump_signal_is_mapped(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, hold: bool
+) -> None:
+    """Neither "pump running" nor "central heating active" is mapped: the low-flow alarm has no
+    signal to go by and cannot come, and the form says so — under either choice. With one of the
+    two mapped the note is gone; with both mapped too."""
+    from custom_components.vtherm_smart_boiler.core.signals import Signal
+
+    from .harness import BOILER_ENTITIES
+
+    asks_decider(monkeypatch, True)
+    valves(rig)
+    entry = add_current_entry(rig, with_guard(options(rig.zones), **{SWITCH: hold}))
+    await set_up(rig, entry)
+    without = await notes(rig)
+    assert without.strip()
+
+    async def mapped(*signals: Signal) -> str:
+        changed = copy.deepcopy(dict(entry.options))
+        for signal in signals:
+            changed["signals"][signal.value] = BOILER_ENTITIES[signal]
+            rig.hass.states.async_set(BOILER_ENTITIES[signal], "on")
+        rig.hass.config_entries.async_update_entry(entry, options=changed)
+        await rig.hass.async_block_till_done()
+        return await notes(rig)
+
+    with_pump = await mapped(Signal.PUMP_RUNNING)
+    assert with_pump != without
+    assert len(with_pump) < len(without)
+    with_ch = await mapped(Signal.CH_ACTIVE)
+    assert with_ch == with_pump or len(with_ch) < len(without)
+    assert with_ch != without
+    both = await mapped(Signal.PUMP_RUNNING, Signal.CH_ACTIVE)
+    assert both != without
+    assert len(both) < len(without)
+
+
+def words(language: str, *path: str) -> Any:
+    found: Any = json.loads((TEXTS / f"{language}.json").read_text(encoding="utf-8"))
+    for part in path:
+        found = found[part]
+    return found
+
+
+@pytest.mark.parametrize(
+    ("language", "alarm_only", "hold_and_alarm"),
+    [
+        ("en", "No, alarm only", "Yes, hold heating and alarm"),
+        ("pl", "Nie, tylko alarm", "Tak, blokada i alarm"),
+    ],
+)
+def test_both_languages_word_the_two_choices(
+    language: str, alarm_only: str, hold_and_alarm: str
+) -> None:
+    options = words(language, "selector", "valve_guard", "options")
+    assert options == {ALARM_ONLY: alarm_only, HOLD_AND_ALARM: hold_and_alarm}
+
+
+@pytest.mark.parametrize("flow_name", ["config", "options"])
+@pytest.mark.parametrize(
+    ("language", "label", "topic"),
+    [
+        ("en", "Start only with enough valves open", "bypass"),
+        ("pl", "Start dopiero przy otwartych zaworach", "obejś"),
+    ],
+)
+def test_the_fields_label_is_kept_and_its_help_tells_both_choices(
+    flow_name: str, language: str, label: str, topic: str
+) -> None:
+    """The name and the key stay; the help names the alarm and the hold, says it replaces no
+    bypass, and is at most 240 characters — the page shows it whole."""
+    step = words(language, flow_name, "step", "mode")
+    assert step["data"][SWITCH] == label
+    help_text = step["data_description"][SWITCH]
+    assert 0 < len(help_text) <= 240
+    assert "alarm" in help_text.lower()
+    assert topic in help_text.lower()
+    assert "{" not in help_text
+
+
+@pytest.mark.parametrize("flow_name", ["config", "options"])
+@pytest.mark.parametrize("language", ["en", "pl"])
+def test_the_waits_help_says_that_with_everything_shut_it_is_three_minutes_at_most(
+    flow_name: str, language: str
+) -> None:
+    help_text = words(language, flow_name, "step", "mode")["data_description"][WAIT]
+    assert 0 < len(help_text) <= 240
+    assert "3" in help_text
+
+
+# --- the notes that say what keeps the alarm from coming (either choice) -----------------------
+
+NOTE_ROOMS, NOTE_HOT_WATER = "guard_note_alarm_rooms", "guard_note_alarm_hot_water"
+NOTE_BYPASS, NOTE_NO_PUMP = "guard_note_bypass", "guard_note_no_alarm"
+
+
+def note_words(key: str) -> str:
+    """The English words of a note, as far as they do not hold a room's name."""
+    return words("en", "selector", "mode_note", "options", key).split("{")[0].strip()
+
+
+def said(text: str, key: str) -> bool:
+    return note_words(key) in text
+
+
+async def note_house(
+    rig: Rig,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    hold: bool,
+    pump: bool = True,
+    hot_water_signal: bool = True,
+    dhw: str | None = "combi",
+    bypass: bool = False,
+    silent_rooms: tuple[str, ...] = (),
+    outside: tuple[str, ...] = (),
+    decider: bool = True,
+) -> None:
+    """A house with one room that tells its opening, ``silent_rooms`` that never do, and among them
+    those ``outside`` the boiler on purpose; the pump's signal, the hot water's and the boiler's
+    kinds as given; the guard's choice ``hold`` stored."""
+    from custom_components.vtherm_smart_boiler.core.signals import Signal
+
+    from .harness import BOILER_ENTITIES
+
+    asks_decider(monkeypatch, decider)
+    valves(rig)
+    entities = {name: rig.zones.add(name, hvac_action="idle") for name in silent_rooms}
+    entry_options = with_guard(options(rig.zones), **{SWITCH: hold})
+    signals = entry_options["signals"]
+    if pump:
+        signals[Signal.PUMP_RUNNING.value] = BOILER_ENTITIES[Signal.PUMP_RUNNING]
+    if not hot_water_signal:
+        signals.pop(Signal.DHW_ACTIVE.value, None)
+    boiler = dict(entry_options["boiler"]) | {"bypass": bypass}
+    if dhw is None:
+        boiler.pop("dhw", None)
+    else:
+        boiler["dhw"] = dhw
+    entry_options["boiler"] = boiler
+    if outside:
+        entry_options["circuits"] = [
+            STRAIGHT_CIRCUIT | {"outside_boiler": [entities[name] for name in outside]}
+        ]
+    await set_up(rig, add_current_entry(rig, entry_options))
+
+
+@pytest.mark.parametrize("hold", [False, True], ids=["alarm_only", "hold_and_alarm"])
+async def test_a_note_names_every_room_that_never_tells_its_opening(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, hold: bool
+) -> None:
+    """Rooms that never tell how far their valves are open keep the alarm from judging: each is
+    named, with either choice; the room that tells is not."""
+    await note_house(rig, monkeypatch, hold=hold, silent_rooms=("bath", "hall"))
+    text = await notes(rig)
+    assert said(text, NOTE_ROOMS)
+    for name in ("bath", "hall"):
+        assert names_room(text, rig.zones.entities[name], rig.zones.thermostats[name].name), name
+    assert not names_room(text, rig.zones.entities["living"], rig.zones.thermostats["living"].name)
+
+
+@pytest.mark.parametrize("hold", [False, True], ids=["alarm_only", "hold_and_alarm"])
+async def test_the_note_names_a_silent_room_outside_the_boiler_too(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, hold: bool
+) -> None:
+    """A room left outside the boiler on purpose does not call it, but it still keeps the alarm
+    from judging: it is named all the same (the limit's own notes leave it out)."""
+    await note_house(rig, monkeypatch, hold=hold, silent_rooms=("bath", "hall"), outside=("hall",))
+    text = await notes(rig)
+    assert said(text, NOTE_ROOMS)
+    for name in ("bath", "hall"):
+        assert names_room(text, rig.zones.entities[name], rig.zones.thermostats[name].name), name
+
+
+@pytest.mark.parametrize("hold", [False, True], ids=["alarm_only", "hold_and_alarm"])
+async def test_no_note_on_rooms_where_every_room_tells(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, hold: bool
+) -> None:
+    await note_house(rig, monkeypatch, hold=hold)
+    assert not said(await notes(rig), NOTE_ROOMS)
+
+
+@pytest.mark.parametrize("hold", [False, True], ids=["alarm_only", "hold_and_alarm"])
+@pytest.mark.parametrize(
+    ("dhw", "signal", "said_now"),
+    [
+        ("combi", False, True),  # hot water, no signal
+        ("combi", True, False),
+        ("none", False, False),  # no hot water: nothing to signal
+        (None, False, True),  # not answered: as it has hot water
+        (None, True, False),
+    ],
+    ids=["combi_no_signal", "combi_signal", "none", "unanswered_no_signal", "unanswered_signal"],
+)
+async def test_a_note_says_the_alarm_needs_the_hot_water_signal_where_there_is_hot_water(
+    rig: Rig,
+    monkeypatch: pytest.MonkeyPatch,
+    hold: bool,
+    dhw: str | None,
+    signal: bool,
+    said_now: bool,
+) -> None:
+    await note_house(rig, monkeypatch, hold=hold, dhw=dhw, hot_water_signal=signal)
+    assert said(await notes(rig), NOTE_HOT_WATER) is said_now
+
+
+@pytest.mark.parametrize("hold", [False, True], ids=["alarm_only", "hold_and_alarm"])
+async def test_a_bypass_gets_its_note_alone_and_none_of_the_alarms(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, hold: bool
+) -> None:
+    """A bypass or a low-loss header needs neither the limit nor the alarm: its note, and not
+    the alarm's three — whatever else is missing (no pump signal, a silent room, no hot water
+    signal) — with either choice."""
+    await note_house(
+        rig,
+        monkeypatch,
+        hold=hold,
+        bypass=True,
+        pump=False,
+        hot_water_signal=False,
+        silent_rooms=("bath",),
+    )
+    text = await notes(rig)
+    assert said(text, NOTE_BYPASS)
+    for key in (NOTE_ROOMS, NOTE_HOT_WATER, NOTE_NO_PUMP):
+        assert not said(text, key), key
+
+
+@pytest.mark.parametrize("hold", [False, True], ids=["alarm_only", "hold_and_alarm"])
+async def test_no_bypass_means_no_bypass_note_and_the_rest_apply(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, hold: bool
+) -> None:
+    await note_house(
+        rig, monkeypatch, hold=hold, pump=False, hot_water_signal=False, silent_rooms=("bath",)
+    )
+    text = await notes(rig)
+    assert not said(text, NOTE_BYPASS)
+    for key in (NOTE_ROOMS, NOTE_HOT_WATER, NOTE_NO_PUMP):
+        assert said(text, key), key
+
+
+@pytest.mark.parametrize("hold", [False, True], ids=["alarm_only", "hold_and_alarm"])
+async def test_a_clean_house_says_none_of_the_alarms_notes(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, hold: bool
+) -> None:
+    """Pump signal, hot-water signal and every room telling: none of the four."""
+    await note_house(rig, monkeypatch, hold=hold)
+    text = await notes(rig)
+    for key in (NOTE_ROOMS, NOTE_HOT_WATER, NOTE_NO_PUMP, NOTE_BYPASS):
+        assert not said(text, key), key
+
+
+async def test_an_older_vt_gets_no_note_of_the_alarm_with_the_choice_hidden(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Where VT asks no decider and the guard is stored off, the field is hidden and so are its
+    notes — whatever is missing."""
+    await note_house(
+        rig,
+        monkeypatch,
+        hold=False,
+        decider=False,
+        pump=False,
+        hot_water_signal=False,
+        silent_rooms=("bath",),
+    )
+    names, _values = await fields_and_values(rig)
+    assert SWITCH not in names
+    text = await notes(rig)
+    for key in (NOTE_ROOMS, NOTE_HOT_WATER, NOTE_NO_PUMP, NOTE_BYPASS):
+        assert not said(text, key), key

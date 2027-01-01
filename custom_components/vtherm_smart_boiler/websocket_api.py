@@ -24,6 +24,7 @@ registered once per run of Home Assistant — one cannot be taken back. The AI a
 
 from __future__ import annotations
 
+import logging
 import math
 from collections.abc import Iterable, Mapping
 from contextlib import suppress
@@ -118,6 +119,8 @@ from .vtherm_link import ThermostatRole, thermostat_of_entry, zone_boiler_demand
 
 if TYPE_CHECKING:
     from .coordinator import MonitorData, SmartBoilerCoordinator
+
+_LOGGER = logging.getLogger(__name__)
 
 NOT_RUNNING = "not_running"
 WEEKS_SHOWN = 12
@@ -308,6 +311,18 @@ def _water_settings(
     }
 
 
+def rooms_held_open(coordinator: SmartBoilerCoordinator) -> frozenset[str]:
+    """W9: the rooms with a valve the plugin holds open for the boiler's pump, or is closing
+    itself, as the writer shows them; not one an earlier run left that is not judged yet, nor one
+    that did not close in time, which the alarm tells. Empty where the writer cannot say. Never
+    raises: the rest of the answer does not hang on it."""
+    try:
+        return frozenset(held.room_id for held in coordinator.valve_writer.shown.for_pump)
+    except Exception:
+        _LOGGER.exception("Could not read which valves are held open")
+        return frozenset()
+
+
 def installation_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) -> dict[str, Any]:
     """The installation as the settings describe it, with the plugin's own entities by key and
     the curve's settings — what the page needs to draw the schematic and the curve."""
@@ -316,6 +331,7 @@ def installation_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) 
     # I12.11: the rooms VT hands over now, on their circuits as the options map them (the page's
     # rooms are I12.12's).
     installation = config.installation.with_rooms(coordinator.link.rooms())
+    held_open = rooms_held_open(coordinator)
     entities = own_entities(hass, coordinator)
     mixed_sensors = mixing_sensors(coordinator)
     boiler = installation.boiler
@@ -353,8 +369,13 @@ def installation_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) 
                 **mixing_entities(circuit, mixed_sensors, entities),
                 # I30: every circuit's supply and return — a straight one's the boiler's.
                 **circuit_water_entities(circuit, config),
+                # W9: ``held_open`` as at this answer; the page then follows "Valve held open".
                 "zones": [
-                    {"entity_id": zone.zone_id, "emitter": zone.emitter.value}
+                    {
+                        "entity_id": zone.zone_id,
+                        "emitter": zone.emitter.value,
+                        "held_open": zone.zone_id in held_open,
+                    }
                     for zone in installation.zones
                     if zone.circuit_id == circuit.circuit_id
                 ],
@@ -968,11 +989,12 @@ def zone_view(
     """VD5 (``plan-vd-vtherm-dashboard.md``): one of VT's thermostats by its config entry, as the
     VTherm Dashboard names it, from what the plugin knows — its last look for a room's values.
     ``role``: what it is to the plugin (``vtherm_link.ThermostatRole``). For a room: whether it
-    calls for heat (``core.demand``), its circuits, each with how its water is made
-    (``CircuitControl``) and whether the room lacks most there
-    (the critical zone, ``core.critical_zone``), ``critical`` for any of them, its shortfall in
-    kelvin — its setpoint minus its temperature, below 0 above it; none while its temperature is
-    not trusted — and its window (``WINDOW_STATES``). ``on_purpose``: one VT's central boiler does
+    calls for heat (``core.demand``), whether the plugin holds a valve of it open for the
+    boiler's pump or is closing it (``held_open``, W9), its circuits, each with how its water is
+    made (``CircuitControl``) and whether the room lacks most there (the critical zone,
+    ``core.critical_zone``), ``critical`` for any of them, its shortfall in kelvin — its setpoint
+    minus its temperature, below 0 above it; none while its temperature is not trusted — and its
+    window (``WINDOW_STATES``). ``on_purpose``: one VT's central boiler does
     not count that the user left outside the boiler in the plugin's settings (I14.8); ``children``:
     a parent's thermostats, by name. ``None`` where not known; read only. In a house where anyone
     has water other than the main curve's, a room has two keys more (``room_water_view``)."""
@@ -1015,6 +1037,7 @@ def thermostat_view(coordinator: SmartBoilerCoordinator, entity_id: str | None) 
         "role": role.value,
         "entity_id": entity_id,
         "calling": None,
+        "held_open": False,
         "circuits": [],
         "critical": None,
         "deficit": None,
@@ -1031,6 +1054,7 @@ def thermostat_view(coordinator: SmartBoilerCoordinator, entity_id: str | None) 
     if role is ThermostatRole.PARENT:
         view["children"] = [link.thermostat_name(child) for child in link.children(entity_id)]
         return view
+    view["held_open"] = entity_id in rooms_held_open(coordinator)
     data = coordinator.data
     installation = config.installation.with_rooms(link.rooms())
     controls = {c.circuit_id: c.control.value for c in installation.circuits}

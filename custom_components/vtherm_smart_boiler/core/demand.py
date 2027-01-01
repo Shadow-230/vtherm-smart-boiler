@@ -22,6 +22,10 @@ For both, such a room outside "auto" and heat_cool asks for heat only with a sha
 R27: VT 14's own rule, held on every VT): its devices may read active also where it wants none. The
 share is the one VT's power hook told (``ZoneState.on_percent``); one not known changes nothing.
 
+Nor does a room call whose valve the plugin holds open for the boiler's pump, or is closing (W9,
+R40; ``ZoneState.valve_held``): VT wanted that valve shut. VT wanting it open again ends that at
+once.
+
 Only zones whose state is known count: a zone VT has not handed over, or one VT has not started,
 is unknown; a zone in its grace period keeps its last known answer (``memory``).
 """
@@ -44,7 +48,7 @@ class Demand:
 
 
 def zone_wants_heat(zone: ZoneState) -> bool:
-    if zone.heating_enabled is not True or _share_is_zero(zone):
+    if zone.valve_held or zone.heating_enabled is not True or _share_is_zero(zone):
         return False
     if zone.auto_mode:
         if zone.calling is not None:
@@ -62,10 +66,11 @@ def zone_calls(zone: ZoneState) -> bool:
     direct valve control: VT's action "heating", which looks at the valve, or VT's own view of the
     device where the mode is not automatic (there it may be cooling); never because of the share or
     the opening last applied, which stays above 0 when the head is lost — while a share of 0 says
-    "no" (R27). Any other room as for the boiler's call (``zone_wants_heat``)."""
+    "no" (R27), and so does a valve the plugin holds open (R40). Any other room as for the boiler's
+    call (``zone_wants_heat``)."""
     if not zone.valve_regulated:
         return zone_wants_heat(zone)
-    if zone.heating_enabled is not True or _share_is_zero(zone):
+    if zone.valve_held or zone.heating_enabled is not True or _share_is_zero(zone):
         return False
     return zone.calling is True or (not zone.auto_mode and zone.device_active is True)
 

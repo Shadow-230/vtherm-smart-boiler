@@ -256,16 +256,65 @@ def test_a_two_minute_wait_stops_the_burn_in_every_off_part_of_a_ten_minute_cycl
     assert starts == 6
 
 
+def uneven(t: float, on_s: float = 420.0, off_s: float = 170.0):
+    """A relay room whose relay is on for ``on_s`` of every ``on_s + off_s``, VT's helper on."""
+    phase = t % (on_s + off_s)
+    on = phase < on_s
+    openings = (guard_room("z", relay("z-r", on, t - phase if on else None)),)
+    return step(t, openings=openings, zones=(relay_zone(t),), vt_heat=True)
+
+
 @PATHS
-def test_a_ten_minute_wait_goes_through_the_off_part_of_the_cycle(config) -> None:
-    """With W 10 minutes the same relay: after the first start the burn never stops — the sum is 0
-    for the off part and T, 8 minutes, less than the wait."""
+def test_a_ten_minute_wait_goes_through_an_off_part_of_under_three_minutes(config) -> None:
+    """With W 10 minutes a relay that is off for under 3 minutes: after the first start the burn
+    never stops — the sum is 0 for the off part and T, 5 minutes at most, less than the wait, and
+    the off part is shorter than the 3 minutes everything shut may last (rule 6b)."""
     cfg = with_guard(config, wait_min=10)
-    steps = seq(0.0, 3590.0, cycling)
+    steps = seq(0.0, 3590.0, uneven)
     _state, decisions = run(steps, cfg)
     pairs = list(zip(steps, decisions, strict=True))
     assert all(heats(d) for s, d in pairs if s.now >= 180.0)
     assert not any(heats(d) for s, d in pairs if s.now < 180.0)
+
+
+@PATHS
+def test_everything_shut_for_three_minutes_holds_heating_though_the_wait_is_ten(config) -> None:
+    """Rule 6b: the same relay off for 5 minutes of a 10-minute cycle, W 10 minutes: the burn goes
+    on for the first 3 minutes of the off part and is held from then on, and starts again only
+    once the relay has been on for T — the hold at 3 minutes, not at W."""
+    cfg = with_guard(config, wait_min=10)
+    steps = seq(0.0, 3590.0, cycling)
+    _state, decisions = run(steps, cfg)
+    for one, decision in zip(steps, decisions, strict=True):
+        assert heats(decision) is (180.0 <= one.now % 600.0 < 480.0), one.now
+
+
+@PATHS
+def test_with_a_bypass_everything_shut_does_not_hold_at_three_minutes_only_at_w(config) -> None:
+    """Rule 6b left out where a bypass or a low-loss header is ticked (``ControlConfig.bypass``):
+    the same relay, off for 5 minutes of 10, W 10 minutes — the burn goes on through the whole off
+    part, from its first start (T = 3 minutes) on. Without the tick it is held at 3 minutes."""
+    cfg = with_guard(replace(config, bypass=True), wait_min=10)
+    steps = seq(0.0, 3590.0, cycling)
+    _state, decisions = run(steps, cfg)
+    for one, decision in zip(steps, decisions, strict=True):
+        assert heats(decision) is (one.now >= 180.0), one.now
+    plain = with_guard(config, wait_min=10)
+    _state, plain_decisions = run(steps, plain)
+    assert [heats(d) for d in plain_decisions] != [heats(d) for d in decisions]
+
+
+@PATHS
+def test_with_a_bypass_a_wait_of_two_minutes_still_holds_at_two_minutes(config) -> None:
+    """The wait W is the bypass house's only limit: off from 300 s, W 2 minutes — held at 420."""
+    cfg = with_guard(replace(config, bypass=True), wait_min=2)
+    steps = seq(0.0, 3590.0, cycling)
+    _state, decisions = run(steps, cfg)
+    for one, decision in zip(steps, decisions, strict=True):
+        if 290.0 <= one.now < 420.0:
+            assert heats(decision) is True, one.now
+        if 420.0 <= one.now < 600.0:
+            assert heats(decision) is False, one.now
 
 
 @PATHS

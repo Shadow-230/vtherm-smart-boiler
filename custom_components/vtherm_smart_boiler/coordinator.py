@@ -175,6 +175,7 @@ from .core.alarms import (
 )
 from .core.analysis import Analysis, analyse
 from .core.building import EarlyValue, heating_days, trusted, trusted_load_model
+from .core.circuit_requests import OtherAutomation, circuits_passing
 from .core.comfort_rules import heating_starts
 from .core.controller import (
     ControlMode,
@@ -238,7 +239,14 @@ from .core.history_store import (
     recorder_covers,
     seeded_history,
 )
-from .core.installation import EmitterType, HeatSource, Installation, IssueCode, Severity
+from .core.installation import (
+    CircuitControl,
+    EmitterType,
+    HeatSource,
+    Installation,
+    IssueCode,
+    Severity,
+)
 from .core.interface_restart import (  # W29
     RestartCount,
     count_for,
@@ -345,6 +353,7 @@ from .transport.entities import (
     gateway_signals,
     read_on_off,
     read_temperature,
+    read_way_open,
     read_weather_temperature,
     reading_from_state,
     unitless,
@@ -359,6 +368,7 @@ from .units import (
     system_unit,
     to_shown,
 )
+from .valve_writer import HoldEvent, ValveWriter
 from .vtherm_link import (
     ThermostatRole,
     VtCapabilities,
@@ -735,6 +745,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self.reports = MqttReports()  # the interface's own MQTT messages (I6, decision 9)
         self.transport.heard = self.reports.heard
         self.link = VThermLink(hass)
+        # W9: the only part that writes a room's valve; the rooms and openings it holds are marked.
+        self.valve_writer = ValveWriter(hass, self, noted=self.journal_valve_hold)
+        self.link.held = lambda: (self.valve_writer.held_rooms, self.valve_writer.held_valves)
         self.history = self._empty_history()
         # I12.7b: the rooms' history in a store of its own; nothing is written to it before it
         # was read (a setup that fails earlier must not write over what the last run kept).
@@ -2149,13 +2162,15 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
 
     def _append_hold(self, history: History, t: float, kind: HoldKind | None) -> None:
         """W61: a sample of what the plugin held back — kept where the limit of open valves, the
-        outdoor cut-off or the least pause after heating (W4) is on, or the history holds some
-        already: elsewhere the series stays empty and every analysis reads as without it."""
+        outdoor cut-off, the least pause after heating (W4) or the last valves held open for the
+        pump (W9) are on, or the history holds some already: elsewhere the series stays empty and
+        every analysis reads as without it."""
         if self.control is None:
             return
         control = self.control.options.loop.control
         own = (control.outdoor_cutoff, control.valve_guard, control.least_pause)
-        if any(hold is not None and hold.on for hold in own) or len(history.held):
+        on = control.hold_last_valves or any(hold is not None and hold.on for hold in own)
+        if on or len(history.held):
             _append(history.held, t, kind)
 
     def _keeps_heat_back(self, now: float) -> bool:
@@ -2317,6 +2332,18 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         except Exception:  # the journal never disturbs what it watches
             _LOGGER.exception("The journal could not note the hold of VT's off")
 
+    def journal_valve_hold(self, event: HoldEvent) -> None:
+        """W9 (R41): the journal's entry for a valve held open, or no longer, with the cause. A
+        failure in the journal is logged and changes nothing else."""
+        journal = self.journal
+        if journal is None:
+            return
+        cause = None if event.cause is None else event.cause.value
+        try:
+            journal.valve_hold(event.at, event.room_id, begun=event.begun, cause=cause)
+        except Exception:  # the journal never disturbs what it watches
+            _LOGGER.exception("The journal could not note a valve held open")
+
     def journal_lowest_water(self, at: float, lowest: float | None, asked: float | None) -> None:
         """W32: the journal's entry for the boiler's own ``lowest`` water, found while control
         asks for ``asked`` (°C). A failure in the journal is logged and changes nothing else."""
@@ -2461,11 +2488,13 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         """W61: a recorded state of "Heating held" as the holds' series takes it; ``None``, not
         known, for anything but "on" and "off". W4: an "on" whose ``reason`` is the least pause is
         that, never the limit's hold; without a reason recorded, where the pause is on and the limit
-        of open valves off."""
+        of open valves off. W9: one for valves held open alone is a hold nobody wanted heat in."""
         kind = None if state is None else _HELD_SHOWN.get(state.state)
         if state is None or kind is not HoldKind.SHOWN:
             return kind
         reason = state.attributes.get("reason")
+        if reason == HeldReason.ONLY_HELD_VALVES:
+            return HoldKind.IDLE
         if reason is None and self.control is not None:
             control = self.control.options.loop.control
             guard, pause = control.valve_guard, control.least_pause
@@ -3495,11 +3524,36 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 has_dhw=options.has_dhw,
                 # W61 (R14): a pump that only runs on after the burner gets longer.
                 flame=snapshot.flag(Signal.FLAME, self._max_age(Signal.FLAME)),
+                circuit_way=self._circuit_takes_water(),
             )
         alarms[AlarmKind.OUTDOOR_SILENT] = self._outdoor_silent(
             now, previous.get(AlarmKind.OUTDOOR_SILENT)
         )
         return alarms
+
+    def _circuit_takes_water(self) -> bool:
+        """Whether a circuit run by other automation takes the boiler's water its own way now, for
+        the low-flow warning: ticked so, asking by its entity, and its way not read shut — by the
+        rule the guard of open valves lets it pass with (``circuits_passing``), control off too. A
+        request or a way that cannot be read is none."""
+        config = self.config
+        requests, ways = config.circuit_request_entities, config.circuit_way_entities
+        circuits = [
+            OtherAutomation(
+                c.circuit_id,
+                requests=c.circuit_id in requests,
+                own_way=c.own_way,
+                way_told=c.circuit_id in ways,
+            )
+            for c in config.installation.circuits
+            if c.control is CircuitControl.SEPARATE
+        ]
+        found = circuits_passing(
+            circuits,
+            {circuit: read_on_off(self.hass, entity) for circuit, entity in requests.items()},
+            {circuit: read_way_open(self.hass, entity) for circuit, entity in ways.items()},
+        )
+        return bool(found.passing)
 
     # --- W21: VT gets nothing new from its outdoor sensor ------------------------------
 

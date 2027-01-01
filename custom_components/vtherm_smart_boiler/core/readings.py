@@ -121,7 +121,9 @@ class ZoneState:
     lets water through as it stands, 0 to 1 — a valve's own opening, a relay's on or off; ``None``
     where not known now. ``water_path_told``: the zone can tell it at all, by its thermostat's
     type and the devices its settings name, not by the reading of the moment (W62). Both are for
-    the low-flow warning only, never for control: ``valve_open`` stays VT's share.
+    the low-flow warning only, never for control: ``valve_open`` stays VT's share. ``valve_held``:
+    the plugin holds a valve of the room open for the boiler's pump, or is closing it (W9): the room
+    does not call then (``core.demand``, R40).
     """
 
     zone_id: str
@@ -146,6 +148,7 @@ class ZoneState:
     valve_regulated: bool = False
     water_path: float | None = None
     water_path_told: bool = False
+    valve_held: bool = False
 
     @property
     def deficit(self) -> float | None:

@@ -436,7 +436,10 @@ Each topic lives only in its file; do not copy it here.
     "tests/test_ci_select.py::test_lane_guard_finds_nothing_in_the_real_repository"
     "tests/test_release.py::test_imported_integrations_are_declared"
     "tests/test_deploy.py::test_the_fault_injector_is_never_part_of_the_release"
-    "tests/test_deploy.py::test_no_test_runs_the_real_script_itself"`; where Python changed, they
+    "tests/test_deploy.py::test_no_test_runs_the_real_script_itself"
+    "tests/test_valve_writer_link.py::test_only_the_writer_sets_a_rooms_valve"
+    "tests/test_valve_writer_link.py::test_only_the_writer_learns_which_valves_and_closings_a_room_has"`;
+    where Python changed, they
     go into the line that runs the touched files, under the same coverage measure. Nothing
     checks this list: a new test that reads the whole tree is added here by hand. The list
     stays under 30 seconds on this machine: a pull request that changes it gives its time in
@@ -513,9 +516,12 @@ Each topic lives only in its file; do not copy it here.
 - VT integration goes only through `vtherm_api`, with no fallback for what the API has (the
   user's rule, 2026-11-24/25). Read from Home Assistant, as none of VT's data: VT's version and
   whether it is loaded, the user's own devices VT names through `entry_infos` (the room
-  thermometer, the window sensor; the rooms' valves and relays, for the low-flow warning, W62, and
-  for the limit of open valves, which holds the boiler's heating: off by default, the owner's word of
-  2026-12-31 and 2027-01-01, W61 — read, never written; the outdoor sensor, for the warning that
+  thermometer, the window sensor; the rooms' valves and relays, for the low-flow alarm, W62, and
+  for the limit of open valves, a choice of "alarm only", at first, or "hold heating and alarm", which
+  holds the boiler's heating, the owner's word of 2026-12-31 and 2027-01-01, W61 — read, never written, but for one thing: the closing VT asked for
+  and the plugin put off until the boiler's pump stops, W9, off by default, the owner's word of
+  2027-01-01; `valve_writer.py` is the only module that writes a room's valve, never wider than it
+  stands; the outdoor sensor, for the warning that
   it has gone silent only, never for control, the owner, 2026-12-28, W21), the helper VT's central
   boiler commands, and Home
   Assistant's registries (an entity's area, a relay's platform); and VT's two central-boiler thresholds from
@@ -624,9 +630,14 @@ Each topic lives only in its file; do not copy it here.
   a plugin decided. Auto-TPI skips a cycle only where VT's boiler was on at no moment of the
   room's heating phase. In 14.0.0-beta1 a room whose valve VT regulates calls for the boiler only
   with the mode heat or cool, its head not off, the valve really open and a share above 0; up to 13.1.1
-  every active device counted. The same pre-releases ask a feature manager before each write of
-  such a valve (`async_before_valve_write`), which W9 is planned on
-  (`research/2026-12-31-plan-w61/vt14-facts.md`).
+  every active device counted. VT asks a feature manager before each write of
+  such a valve (`async_before_valve_write`) and tells it after (`async_after_valve_command`), 13.0.2
+  already: W9 is built on it. Answered "the plugin writes it", VT 14.0.0-beta1 leaves the valve as it
+  stands, remembers it as closed, counts the room as not calling and asks no more until it wants the
+  valve open; 13.0.2 goes on counting the open valve, so there W9 is not offered. A room switched off
+  writes nothing and asks nothing; a thermostat just started asks with the cause "startup" first; the
+  question is cancelled after 10 s (run on 14.0.0-beta1's own code, W9.1, 2027-01-01:
+  `tests/integration/test_vendor_valve_hook.py`; `research/2026-12-31-plan-w61/vt14-facts.md`).
   VT 12.0.0 needs `vtherm_api` 0.14.1 (released 2026-12-02) and Home Assistant 2026.10.4, removed
   the over_climate's "Follow underlying temp change" from its core (a plugin now), and announces
   that the core features already moved to plugins leave the core in early 2027 (auto-start/stop,

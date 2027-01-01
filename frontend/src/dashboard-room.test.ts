@@ -135,6 +135,51 @@ describe("the thermostat widget", () => {
     });
   });
 
+  it("tells a valve held open for the boiler's pump in place of the call, in English and Polish (W9)", async () => {
+    const held = { ...ROOM, calling: false, critical: false, held_open: true };
+    const { root } = await shown(() => held);
+    expect(lines(root)["Calls for heat now"]).toBe("No, held open for the pump");
+    expect(lines(root)).toMatchObject({ Circuit: "Radiators", Window: "Closed" }); // the rest as ever
+    const polish = await shown(() => held, { language: "pl" });
+    expect(lines(polish.root)["Woła o ciepło teraz"]).toBe("Nie, zawór otwarty dla pompy");
+  });
+
+  it("says 'Yes' for a room that calls, whatever another valve of it does (W9)", async () => {
+    const { root } = await shown(() => ({ ...ROOM, calling: true, held_open: true }));
+    expect(lines(root)["Calls for heat now"]).toBe("Yes");
+    expect(text(root)).not.toMatch(/held open/i);
+  });
+
+  it("says only that the valve is held open where the call is not known, never 'No' (W9)", async () => {
+    for (const calling of [null, undefined]) {
+      const answer = { ...ROOM, calling, held_open: true };
+      const { root } = await shown(() => answer);
+      expect(lines(root)["Calls for heat now"], String(calling)).toBe("held open for the pump");
+      const polish = await shown(() => answer, { language: "pl" });
+      expect(lines(polish.root)["Woła o ciepło teraz"], String(calling)).toBe("zawór otwarty dla pompy");
+    }
+  });
+
+  it("says nothing of a held valve where the answer does not say so plainly (W9): false, missing, no yes or no", async () => {
+    for (const value of [false, undefined, null, "true", "on", 1, [], {}, ["climate.living"]]) {
+      const quiet = await shown(() => ({ ...ROOM, calling: false, held_open: value }));
+      expect(lines(quiet.root)["Calls for heat now"], JSON.stringify(value)).toBe("No");
+      const unknown = await shown(() => ({ ...ROOM, calling: null, held_open: value }));
+      expect(lines(unknown.root)["Calls for heat now"], JSON.stringify(value)).toBe("—");
+    }
+    const { held_open: _none, ...older } = { ...ROOM, calling: false, held_open: false }; // an older plugin
+    const { root } = await shown(() => older);
+    expect(lines(root)["Calls for heat now"]).toBe("No");
+    expect(text(root)).not.toMatch(/held open|undefined|\[object/i);
+  });
+
+  it("tells a room outside VT's central boiler nothing of a held valve, whatever the answer carries (W9)", async () => {
+    const outside = { ...ROOM, role: "outside" as const, calling: null, circuits: [], critical: null, held_open: true };
+    const { root } = await shown(() => outside);
+    expect(root.querySelector("dl")).toBeNull();
+    expect(text(root)).not.toMatch(/held open/i);
+  });
+
   it("tells a room warming back after its window closed, on two circuits", async () => {
     const circuits = [
       { id: "a", name: "Radiators", critical: false },

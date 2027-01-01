@@ -64,6 +64,12 @@ same devices, each with its own reading rather than a room's widest (``VThermLin
 from ``entry_infos`` the closed position VT leaves a valve at, the largest openings its user set
 and the cycle. What cannot be read is not known, never guessed. While VT reloads a thermostat, the
 devices it named last go on being read by their own states.
+
+The valves held open (W9, ``valve_writer``): what a hold judges of a room whose valve VT regulates
+(``VThermLink.hold_room``), whether VT still regulates a noted valve (``regulates_valve``), how a
+valve's entity reads (``valve_entity``), and what VT last asked to write to each valve, kept with
+the thermostat across the plugin's reloads (``thermostat_valve``). Which rooms and valves
+the plugin holds that module tells (``VThermLink.held``); nothing is written here.
 """
 
 from __future__ import annotations
@@ -71,7 +77,7 @@ from __future__ import annotations
 import itertools
 import logging
 import math
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
@@ -107,7 +113,8 @@ from .core.water_path import relay_path, valve_reading, widest_valve
 from .core.zone_boiler_demand import DemandNow, demand_now
 from .core.zone_call import VtThresholds, ZoneLoad
 from .core.zones import room_trusted
-from .vtherm_attributes import RUNTIME_MEMBERS, live_zone
+from .units import parse_number
+from .vtherm_attributes import HOLD_MEMBERS, RUNTIME_MEMBERS, live_zone
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -237,6 +244,13 @@ _RELAY_DOMAINS = ("switch.", "input_boolean.")
 # no further than ``max_opening_degrees``, a text with one whole number for each, "80,100".
 MAX_CLOSING = "max_closing_degree"
 MAX_OPENINGS = "max_opening_degrees"
+# W9: the closing entities of an over_climate's regulated valves, each at the place of its opening
+# entity in ``OPENING_DEGREE``; VT's two thresholds, percent, of which the larger counts: a share
+# under it is a closed valve (VT 14.0.0-beta1 ``thermostat_climate_valve.py`` 78-112); and the first
+# major version the plugin holds a valve with: older ones call the boiler for any open valve.
+CLOSING_DEGREE = "closing_degree_entity_ids"
+OPENING_THRESHOLDS = ("opening_threshold_degree", "auto_regulation_dtemp")
+VT_HOLDS_FROM = 14
 # W21 (the warning about the outdoor sensor, never for control; VT 13.0.2 ``const.py``,
 # ``feature_safety_manager.py``): the outdoor sensor VT names in ``entry_infos`` — the user's own
 # device —, its safety minimum, the outdoor clock ``vtherm_api`` declares beside the room's
@@ -340,6 +354,44 @@ class RoomOpenings:
     reach_unread: bool = False
     regulated: bool = False
     cycle_s: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class HoldTold:
+    """W9: a room whose valve VT regulates, as the rule of the valves held open sees it
+    (``VThermLink.hold_room``). ``heats``: in mode heat, not "auto" or heat_cool. ``shed``: VT's
+    power shedding holds it. ``temperature``: ``None`` where it is not trusted. ``shut_at``: VT's
+    closed position, percent. ``valves``: each opening entity with its closing entity, if it has
+    one. ``thresholds``: VT's two, percent; the larger counts. ``share``: what VT last applied, 0 to
+    1, since it started the room. ``last_asked``: what VT last asked to write to each opening
+    entity since it handed the room over."""
+
+    heats: bool
+    window_open: bool
+    shed: bool
+    temperature: float | None
+    target: float | None
+    shut_at: float
+    valves: tuple[tuple[str, str | None], ...]
+    thresholds: tuple[float | None, ...]
+    cycle_s: float | None
+    share: float | None
+    started: bool
+    last_asked: tuple[tuple[str, float], ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class ValveEntity:
+    """W9: a valve's opening or closing entity as it reads now, in its own units; ``None``: not
+    told, or no number. ``known``: Home Assistant has a state or a registry entry of it. ``name``:
+    as the user sees it, while it has a state."""
+
+    position: float | None = None
+    least: float | None = None
+    greatest: float | None = None
+    step: float | None = None
+    known: bool = False
+    name: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -658,6 +710,63 @@ def vt_version(hass: HomeAssistant) -> str | None:
         return None
 
 
+def vt_holds_valves(hass: HomeAssistant) -> bool:
+    """W9 (R32): whether the running VT is one the plugin may hold a valve open with: version
+    ``VT_HOLDS_FROM`` or newer, a pre-release of it included. A version not known: no."""
+    version = vt_version(hass)
+    if not version:
+        return False
+    try:
+        major = AwesomeVersion(version).major
+        return major is not None and int(major) >= VT_HOLDS_FROM
+    except Exception:  # a version of another form: not known
+        return False
+
+
+def valve_entity(hass: HomeAssistant, entity_id: str) -> ValveEntity:
+    """W9: a valve's opening or closing entity VT named in its question — the user's device, a
+    ``number`` or an ``input_number`` — as Home Assistant has it now."""
+    state = hass.states.get(entity_id)
+    if state is None:
+        return ValveEntity(known=er.async_get(hass).async_get(entity_id) is not None)
+    return ValveEntity(
+        position=parse_number(state.state),
+        least=parse_number(state.attributes.get("min")),
+        greatest=parse_number(state.attributes.get("max")),
+        step=parse_number(state.attributes.get("step")),
+        known=True,
+        name=state.name,
+    )
+
+
+def regulates_valve(hass: HomeAssistant, room_id: str, valve: str) -> bool | None:
+    """W9: whether VT regulates this valve through this room's thermostat now. ``False`` only where
+    the thermostat is there, started and read: of another kind, or with other valves. ``None``, not
+    known: VT holds no such thermostat (it reloads it, or it is gone), has not started it, or its
+    settings cannot be read."""
+    kept = _kept(hass, room_id)
+    infos = {} if kept is None or not kept.started else _entry_infos(kept.thermostat)
+    kind = infos.get(THERMOSTAT_TYPE)
+    if not isinstance(kind, str):
+        return None
+    if kind != OVER_CLIMATE or infos.get(AUTO_REGULATION_MODE) != AUTO_REGULATION_VALVE:
+        return False
+    devices = _path_devices(infos)
+    return None if devices is None else valve in devices[1]
+
+
+def thermostats_naming(hass: HomeAssistant, device_id: str) -> set[str]:
+    """W9: every thermostat VT holds now that drives this valve, one its central boiler does not
+    count too."""
+    found: set[str] = set()
+    for kept in _handed_over(hass):
+        devices = _path_devices(_entry_infos(kept.thermostat))
+        entity_id = _declared(kept)
+        if entity_id is not None and devices is not None and device_id in devices[1]:
+            found.add(entity_id)
+    return found
+
+
 def vt_supported(version: str | None) -> bool | None:
     """Whether a VT version is one the plugin supports (``VT_OLDEST``); ``None`` when the version
     is unknown or cannot be compared — capability detection decides then. A beta of the oldest
@@ -680,6 +789,8 @@ class _Handed:
     started: bool = False
     duty: float | None = None
     valve: float | None = None
+    # W9: what VT last asked to write to each of its valves, in the entity's units.
+    asked: dict[str, float] = field(default_factory=dict)
     # W21: which handing-over this is, for the watch of VT's safety event (never reused, unlike an
     # object's ``id``).
     serial: int = field(default_factory=lambda: next(_SERIALS))
@@ -828,6 +939,18 @@ def thermostat_power(hass: HomeAssistant, thermostat: Any, command: Any) -> None
     if record is None or applied is None:
         return
     record.duty, record.valve = applied
+
+
+def thermostat_valve(hass: HomeAssistant, thermostat: Any, request: Any) -> None:
+    """W9: VT asks before it writes one of the thermostat's valves (``vtherm_api``
+    ``valve_write.py``): what it is about to write is kept with the thermostat. Also while no
+    installation is attached — the plugin reloads —, so that a valve VT opened meanwhile is not
+    taken for one it wants shut. A request that cannot be read changes nothing."""
+    record = _record(hass, thermostat)
+    valve = getattr(request, "opening_degree_entity_id", None)
+    value = _percent(getattr(request, "opening_degree", None))
+    if record is not None and isinstance(valve, str) and value is not None:
+        record.asked[valve] = value
 
 
 def _applied(command: Any) -> tuple[float, float | None] | None:
@@ -1015,6 +1138,20 @@ def _shut_at(max_closing: object) -> float:
     return 0.0
 
 
+def _percent(raw: object) -> float | None:
+    """W9: a finite number VT gives; ``None`` for a text, a flag, NaN, ±inf or nothing."""
+    return parse_number(raw) if isinstance(raw, int | float) else None
+
+
+def _closing_entity(closings: object, place: int) -> str | None:
+    """W9: the closing entity VT pairs with the opening entity at this place; ``None`` where its
+    settings name none there, or something that is no entity."""
+    if not isinstance(closings, list | tuple) or place >= len(closings):
+        return None
+    raw = closings[place]
+    return raw if isinstance(raw, str) and valid_entity_id(raw) else None
+
+
 def _largest_openings(raw: object) -> tuple[float, ...] | None:
     """W61: the largest openings the user set in VT, percent, in the valves' order — a text of
     whole numbers with commas between them, as VT reads it; empty where none is set; ``None``
@@ -1166,6 +1303,13 @@ class VThermLink:
         # a new one handed over — VT reloaded it — is not taken for the old one.
         self._safety: dict[str, Any] = {}
         self._window_auto: dict[str, Any] = {}
+        # W9: the rooms with a valve the plugin holds open or is closing (not one that did not
+        # close in time), and every valve it has a note of; the coordinator puts its valve
+        # writer's here.
+        self.held: Callable[[], tuple[frozenset[str], frozenset[str]]] = lambda: (
+            frozenset(),
+            frozenset(),
+        )
         # W21: whether the last look at the outdoor sensor failed, so a run of failures is logged
         # once (the watch itself is kept in ``hass.data``, ``SAFETY_WATCH_KEY``).
         self._watch_failing = False
@@ -1377,6 +1521,41 @@ class VThermLink:
                 infos.get(THERMOSTAT_TYPE) == OVER_CLIMATE
                 and infos.get(AUTO_REGULATION_MODE) == AUTO_REGULATION_VALVE
             ),
+            valve_held=entity_id in self.held()[0],
+        )
+
+    def hold_room(self, entity_id: str) -> HoldTold | None:
+        """W9: a room as the rule of the valves held open sees it now; ``None`` where VT holds no
+        such thermostat, or does not regulate its valves."""
+        kept = _kept(self._hass, entity_id)
+        if kept is None:
+            return None
+        infos = _entry_infos(kept.thermostat)
+        if (
+            infos.get(THERMOSTAT_TYPE) != OVER_CLIMATE
+            or infos.get(AUTO_REGULATION_MODE) != AUTO_REGULATION_VALVE
+        ):
+            return None
+        zone = self.zone(entity_id)
+        devices = _path_devices(infos)
+        openings = () if devices is None else devices[1]
+        shed = runtime_readings(kept.thermostat, HOLD_MEMBERS).get("is_overpowering_detected")
+        return HoldTold(
+            heats=zone.heating_enabled is True and not zone.auto_mode,
+            window_open=zone.window_open,
+            shed=shed is True,
+            temperature=None if zone.room_sensor_lost else zone.temperature,
+            target=zone.target,
+            shut_at=_shut_at(infos.get(MAX_CLOSING)),
+            valves=tuple(
+                (opening, _closing_entity(infos.get(CLOSING_DEGREE), place))
+                for place, opening in enumerate(openings)
+            ),
+            thresholds=tuple(_percent(infos.get(key)) for key in OPENING_THRESHOLDS),
+            cycle_s=zone.cycle_s,
+            share=kept.duty,
+            started=kept.started,
+            last_asked=tuple(kept.asked.items()),
         )
 
     def _water_path(
@@ -1461,7 +1640,8 @@ class VThermLink:
         if not devices.relays:
             share = valve_reading(text, None if state is None else state.attributes.get("max"))
             percent = None if share is None else share * 100.0
-            return Opening(device_id, percent=percent, shut_at=devices.shut_at)
+            held = device_id in self.held()[1]
+            return Opening(device_id, percent=percent, shut_at=devices.shut_at, held=held)
         if state is None or text not in ("on", "off"):
             return Opening(device_id, relay=True)
         on = (text == "off") if devices.inverted else (text == "on")

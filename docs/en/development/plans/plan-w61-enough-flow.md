@@ -23,7 +23,7 @@ Status: where these items stand is on [the board](../plan.md).
 
 ## Start here
 
-The owner said yes on 2027-01-01 (W61.0). Work goes on at the first step without ✅. What is left waits for a regular VT 14.
+The owner said yes on 2027-01-01 (W61.0) and the same day had W9 built on the pre-release, VT 14.0.0-beta1: "no larger changes are likely". The pins stay at VT 13.0.2, which goes on working. Work goes on at the first step without ✅; V14.1, V14.2 and W9.6 wait for a regular VT 14, which is read once more before the release.
 
 ## Where this comes from
 
@@ -256,7 +256,7 @@ Assistant's `config_entries.py`. VT's code was read, not run.
   **What stays,** for the form and the guide: a relay on for less than T never starts the boiler alone: with 3 minutes a share under 30 % in a 10-minute cycle, under 60 % in a 5-minute one.
 - **R13. The end of a pause is told early:** the sensor turns off, and VT is no longer told "no", one activation delay before it, where SB knows the delay. SB holds the boiler to the end by itself.
 - **R14. The low-flow warning** (W62) keeps its 5 minutes while the burner burns or its flame is not known. With the flame known out it comes at **10 minutes** of the same stretch: twice the makers' commonest overrun and the top of
-  Raypak's range (fact 33), so that an ordinary overrun does not warn. The ATAG's 15 still does. Once given, it stays to the end of its stretch.
+  Raypak's range (fact 33), so that an ordinary overrun does not warn. The ATAG's 15 still does. Once given, it stays to the end of its stretch. **Changed by the owner on 2027-01-01: 3 minutes burning, 5 from the flame going out** ("Settled while building", point 23).
 
 ### W4, the least pause
 
@@ -534,7 +534,7 @@ Beside the four points of "What the yes to this plan covers":
 2. **Fixed values, not settings:** 2 and 10 minutes (alarm, lost opening), 1 h with 1 K, 6 h, 5 minutes of VT's delay; for W9 20 and 5 minutes, 30 minutes with 1 °C, 60 s, 2 points, 8 s. Each with its source or marked as ours; scope §7's table, provisional (K4).
 3. **"Start above X" is taken by the word** (R3): once SB has stopped, X is asked for again, also between Y and X. The boiler's own relights in a burn are free: asking for X there gave three to eight times as many stops (SIM §3.7).
 4. **What counts as shut:** VT's own closed position, and anything up to 5 %.
-5. **The low-flow warning waits 10 minutes in the overrun** (R14): that changes the owner's 5 minutes of 2026-12-28 for that part only.
+5. **The low-flow warning waits 10 minutes in the overrun** (R14): that changes the owner's 5 minutes of 2026-12-28 for that part only. Taken back by the owner ("Settled while building", point 23).
 6. **W33 is told to VT too:** Auto-TPI no longer learns from its cold cycles, and after the cut-off lets go VT waits its delay once more. **So SB takes VT's one decider place in every house without ZBD where only the cut-off is on,** which it is by
    default; a third plugin that wants the place is then refused by VT. In the changelog.
 7. **R27 acts with every option off, on VT 13 too:** a valve-regulated room at a share of 0 no longer counts as calling.
@@ -576,6 +576,30 @@ The second pull request, the least pause, 2027-01-01.
 20. **The limit and the pause at once:** the step that ends the burn names the limit also on "Heating held", and time in which both hold is the limit's in the history, as without the pause. Read back from the recorder it is the pause's.
 21. **A tank in a pause:** its request is no return of VT's call, and "Outdoor cut-off" is off while it waits: it would be heated on a warm day too.
 22. **One pull request for both parts.** They are related and were finished together (the owner's rule of 2026-12-26), so they go into `qas` as one.
+
+The third pull request: the sooner alarm and W9, 2027-01-01.
+
+23. **The low-flow alarm protects the boiler and comes as soon as it can** (the owner, "1a", in place of R14): after **3 minutes** of burning against shut valves, or **5 minutes from the flame going out**, each counted on its own; a flame never known counts as out; 8 minutes at the latest, whatever the flame does. A burn of
+    3 minutes or more that ends is told at once. 3 is the soonest honest time: SB's own hold of VT's "off" lasts 3 minutes at most, and a thermal actuator takes about 3 to shut. In 24 simulated houses it comes 0.1 times a day while the boiler burns and 0.6 with the flame out.
+24. **One setting: "alarm only" or "hold heating and alarm"** (the owner, "tak"). It is the guard's own switch, shown as a choice of two, the alarm only at the start; what is stored stays a yes or no. With a VT that asks no decider it is not shown, and the alarm works by itself.
+25. **The guard holds no later than the alarm:** with every valve and relay known and shut in a burn it holds after 3 minutes, where W is longer (rule 6b in `core/valve_guard.py`). A room that cannot tell its opening may be a way for the water: W alone counts there. In 144 runs: nothing changes where VT calls by its
+    count of devices, but for mixed houses (7.2 → 8.0 starts a day). Where VT calls by power, which keeps the boiler on through the relays' off parts, burning against shut valves halves; floor heating on relays then starts 19 times a day in place of 14 (9 with no guard). The guide advises the count.
+26. **W9.1, VT 14.0.0-beta1's own code:** every fact the rules build on holds. VT 13.0.2 has the same hook and asks as well; only its count differs, so W9 is still not offered there. VT closes a valve also with no room temperature known, and asks a new thermostat's open valve with the cause "startup" first; SB answers nothing to either.
+27. **The end of the pump's run without a believed signal** (R37): 5 minutes from the later of SB's stop and the burner going out. A signal lost for up to a minute still counts as it last read.
+28. **No share told after a crash** (the table after R41) is taken as "VT wants it shut" only after the longer of 5 minutes and the room's cycle and a minute: VT tells the share at each cycle's start.
+29. **A room not known** counts as one that calls: SB turns no heating off for held valves alone beside it (R40), and without the guard nothing is held there (R33). With the guard a valve is held all the same: its opening counts for nothing, so the guard ends the heating after its wait at the latest, and until then the water has a way.
+30. **Nobody wants heat while only held rooms call** (R40): the time is no held heat in the history, so I26's samples stay clean.
+31. **The alarm keeps silent beside a circuit with its own way:** while a circuit run by other automation, ticked "Has its own way for the water", asks and its way is not read shut, the water has a way, so the rooms' shut valves are not judged (the reason `circuit_own_way`). And with a bypass or a header ticked rule 6b is left out: no alarm comes there.
+32. **VT's questions may overlap:** the newer one rules, and an older one still waiting is answered "written by the plugin", or VT's older value would land last. A valve is held only where the last thing VT told of it was an opening: after a hold that was refused or has ended VT opens it again first. A valve two thermostats name is never held.
+33. **After a crash** (the table after R41) what VT last asked to write there, where the plugin heard it or VT kept it over the plugin's own restart, settles whether the valve is to be shut; the room's share only where VT has asked nothing yet. The two agree: VT asks before its share moves the valve.
+34. **A valve Home Assistant no longer has** for 10 minutes loses its note, with a line in the log: nobody could close it any more.
+35. **R40 acts only where every room is known** and none calls or wants heat; not in the recognition period, nor while VT's helper is unknown.
+36. **The sensor and the alarm exist** where the option is on with a VT that lets valves be held, and where an earlier run left a note; also with a bypass ticked, though nothing is held there.
+37. **While VT reloads** neither the guard nor W9 can be switched on in the settings: the form says to try again in a moment.
+38. **A valve that does not close in 10 minutes** is the alarm's from then on: its room counts as held no longer, for the boiler's call (R40) nor for the sensor, which SmartPI may use as a disturbance. So held valves alone keep heating off for 20 minutes after it at most where the valve obeys, and for about 30 where it does not.
+39. **A thermostat that regulates the noted valve no more** (its kind changed, another valve picked) ends the note: SB never writes a valve VT does not regulate; where it does not read closed, a notice says so. The same notice comes for a valve gone for 10 minutes, and where no control runs to tell the alarm.
+40. **VT's one decider place** is asked for only where SB may have something to answer: not for W9 alone beside a bypass.
+41. **W9 as it was built, in the simulator** (192 runs, 2027-01-01, `sim-w9/`; fact 39 is the trial of the rules before the code): with every valve in percent the pump's time against shut valves falls from 4 to 6 minutes a day (17 at worst) to 0, with and without the guard; mixed with relays from 3.1 to 1.5 and from 14.4 to 11.1 with the guard. At most one start a day more and 0.02 K on the day's highest temperature.
 
 ## Steps
 
@@ -622,13 +646,13 @@ One agent a step, core first. Sizes are our estimates in changed lines, code / t
 
 **Fourth pull request: W9**
 
-- **W9.1 Facts 19 to 22 tried with the real VT 14,** as tests that stay: a held valve is not closed by VT, a room off writes nothing, a small share calls, `written_by_plugin` in both cases, the first writing after a start, a room whose valve is dead since the restart. What differs goes to the owner before the next step. 0 / 250.
-- **W9.2 The rule** in core (R32 to R35, R37, R40), pure. 200 / 450.
-- **W9.3 The hook, the note, the writes** (R36, R38 and the table after R41): start, unload, shutdown, VT's reload, recalibration. Opus. 350 / 600.
-- **W9.4 In the controller and the decider** (R10, R40), the sensor, the alarm and its repair (R39, R41). Opus. 180 / 350.
-- **W9.5 Settings, texts, page, tools, journal, diagnostics.** 200 / 250.
+- **W9.1 ✅ Facts 19 to 22 tried with the real VT 14,** as tests that stay: a held valve is not closed by VT, a room off writes nothing, a small share calls, `written_by_plugin` in both cases, the first writing after a start, a room whose valve is dead since the restart. What differs goes to the owner before the next step. 0 / 250.
+- **W9.2 ✅ The rule** in core (R32 to R35, R37, R40), pure. 200 / 450.
+- **W9.3 ✅ The hook, the note, the writes** (R36, R38 and the table after R41): start, unload, shutdown, VT's reload, recalibration. Opus. 350 / 600.
+- **W9.4 ✅ In the controller and the decider** (R10, R40), the sensor, the alarm and its repair (R39, R41). Opus. 180 / 350.
+- **W9.5 ✅ Settings, texts, page, tools, journal, diagnostics.** 200 / 250.
 - **W9.6 The bench with valves in percent and its scenarios** (below), the main session's. 350.
-- **W9.7 The critique, the fixes, the documents** in both languages, scope §9 first.
+- **W9.7 ✅ The critique, the fixes, the documents** in both languages, scope §9 first.
 
 **Then 🔒 the J4 run** on the deployed `qas`, started by the owner.
 

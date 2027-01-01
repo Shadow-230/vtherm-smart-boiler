@@ -47,6 +47,7 @@ STATE_KEYS = {
     "start_above",
     "stop_below",
     "below_since",
+    "shut_since",
     "started_at",
     "all_read",
     "not_known",
@@ -121,6 +122,7 @@ async def test_open_valves_are_told_free_with_the_settings_as_used(rig: Rig) -> 
     assert told["state"]["sum"] == 70.0
     assert (told["state"]["start_above"], told["state"]["stop_below"]) == (50.0, 25.0)
     assert told["state"]["not_known"] == []
+    assert told["state"]["shut_since"] is None  # valves open: no shut moment
     assert (told["held"], told["held_known"], told["may_start"]) == (None, True, True)
     assert told["heat_wanted"] is True
     assert told["lock"] is None

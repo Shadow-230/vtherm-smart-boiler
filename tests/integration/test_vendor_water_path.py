@@ -397,7 +397,7 @@ async def test_the_missed_warning_of_an_opening_threshold_comes(
 ) -> None:
     """An opening threshold of 10 %: VT's share is 8 % and the valve stands at 0. Read by the
     share the valve counted as open and the warning never came; read by the valve it comes, and
-    not before its time: 10 minutes with the pump on and the flame known out (W61, R14)."""
+    not before its time: 5 minutes with the pump on and the flame known out (W61, R14)."""
     zone, valve = zone_and_valve(kind)
     thermostat = valve_zone(kind, **settings_of({THRESHOLD: 10}))
     entry = await house(hass, thermostat, zone, 19.0, 18.8, pump=True)
@@ -406,10 +406,10 @@ async def test_the_missed_warning_of_an_opening_threshold_comes(
         assert state_of(hass, valve) == 0.0
     assert entry.runtime_data.link.zone(zone).valve_open > 0.05
     assert alarm.active is False  # waiting
-    alarm = await raise_time(hass, freezer, entry, 5)
-    assert alarm.active is False  # the pump's overrun after a burn
+    alarm = await raise_time(hass, freezer, entry, 1)
+    assert alarm.active is False  # 4 minutes: the pump's overrun after a burn
     alarm = await raise_time(hass, freezer, entry, 4)
-    assert alarm.active is True
+    assert alarm.active is True  # 8 minutes at most: the flame out for over 5
     state = entry.runtime_data.link.zone(zone)
     assert state.water_path == pytest.approx(state_of(hass, valve) / 100.0)
     await heat_to(hass, 19.5, zone)  # demand again: the valve opens, the warning goes off
