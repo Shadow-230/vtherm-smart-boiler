@@ -12,7 +12,9 @@ lost comfort at a low flow; Bennett: cycling from the minimum output against the
 flame-off while nothing asks for heat ends it, whatever its length (I16.1: many request cycles
 were once stitched into one run): VT's central boiler not calling, the CH setpoint no
 warmer than the warmest room's target — water that cannot warm a room asks for no heat
-(``asks_for_heat``). The flame unknown ends it too.
+(``asks_for_heat``). The flame unknown ends it too. A pause the plugin itself makes while heat is
+wanted (W61) ends no run and is not counted in its length; over ``GAP_S`` of such pauses in one run
+ends it: rooms that cooled through them must not be told as the water too cool.
 
 **The rooms** the caller counts — heating, known, not warmed by foreign heat — are each judged
 over their own window: ``LONG_RUN_S``, ``UNDERFLOOR_RUN_S`` for an underfloor room. For a while a
@@ -221,7 +223,8 @@ class LongRun:
     watch (kept across runs), when the rule last looked, since when the rule has found
     another class than the one named without a break (I20.3), and — I20.4, for the why
     only — each judged room's humidity every ``SAMPLE_S`` over the last ``HUMIDITY_RISE_S``.
-    ``group`` (W32): whose water the run is of, where the house has more than one."""
+    ``group`` (W32): whose water the run is of, where the house has more than one.
+    ``held_s`` (W61): how long the plugin itself kept wanted heat back in this run, in all."""
 
     burning_since: float | None = None
     flame_since: float | None = None
@@ -237,6 +240,7 @@ class LongRun:
     humidity: tuple[tuple[str, Samples], ...] = ()
     differs_since: float | None = None
     group: str | None = None
+    held_s: float = 0.0
 
     @property
     def burning_s(self) -> float | None:
@@ -301,12 +305,16 @@ def follow_long_run(
     asking: bool | None = None,
     hot_water: bool | None = None,
     group: str | None = None,
+    held: bool = False,
 ) -> LongRun:
     """One look. The rooms' windows and targets are followed at every look; the flame unknown
     ends the run, and the flame off while nothing asks for heat (``asking`` false), or for more
     than ``GAP_S`` since it was last seen on; a moment before the last look (the wall clock set
     back) starts it again. ``hot_water``: the tank charging now. ``group`` (W32): whose water is
-    judged now, the other rooms not ``judged``; another group's water is another run."""
+    judged now, the other rooms not ``judged``; another group's water is another run. ``held``
+    (W61): the plugin keeps wanted heat back now — with the flame off, nobody asking does not end
+    the run, and the time since the last look is neither part of its length nor of its gap; more
+    than ``GAP_S`` of it in one run ends the run."""
     if group != state.group or (state.looked_at is not None and now < state.looked_at):
         state = LongRun(watch=state.watch)
     kept = dict(state.watch)
@@ -316,17 +324,21 @@ def follow_long_run(
     idle = LongRun(watch=watched, looked_at=now, group=group)
     if flame is None:
         return idle
-    if not flame and (
-        asking is False or state.flame_seen is None or now - state.flame_seen > GAP_S
-    ):
-        return idle
     since = now if state.burning_since is None else state.burning_since
-    seen: float | None
+    seen, held_s = state.flame_seen, state.held_s
+    if held and not flame and seen is not None and state.looked_at is not None:
+        step = now - state.looked_at
+        since, seen, held_s = since + step, seen + step, held_s + step
+        if held_s > GAP_S:
+            return idle
+    elif not flame and asking is False:
+        return idle
+    if not flame and (seen is None or now - seen > GAP_S):
+        return idle
+    flame_since: float | None = None
     if flame:
         flame_since = now if state.flame_since is None else state.flame_since
         seen = now
-    else:
-        flame_since, seen = None, state.flame_seen
     targets = [room.target for room in rooms]
     for_rooms = flame and hot_water is not True and not _no_request(setpoint, targets)
     water = (
@@ -370,6 +382,7 @@ def follow_long_run(
         humidity=_humidity_kept(state, now, rooms),
         differs_since=differs_since,
         group=group,
+        held_s=held_s,
     )
 
 

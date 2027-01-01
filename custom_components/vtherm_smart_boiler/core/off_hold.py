@@ -12,7 +12,11 @@ How long it lasts is worked out here (I26.2), each value provisional (K4):
   configured (0 where VT has none), never below 0: when the rooms called again. A return within
   ``RETURN_WITHIN_S`` counts as one; a later one, or none, is a true stop. An "off" where the
   helper's state, the flame or hot water was not known — at the "off", or before the history
-  tells whether the rooms called again — is no sample, nor one too recent to tell.
+  tells whether the rooms called again — is no sample, nor one too recent to tell. Nor is one at
+  which the plugin itself kept wanted heat back (W61, the cut-off's hold too), from
+  ``HOLD_BEFORE_S`` before it to its return or the end of the time one is looked for in. A hold of
+  nothing wanted does count as a sample: it follows nearly every true stop, and leaving those out
+  would leave the returns alone.
 - **The length** (``target``): ``DEFAULT_HOLD_S`` with fewer than ``MIN_SAMPLES`` samples, and
   wherever VT's delay is not known (the returns cannot then be told from VT's own wait);
   returns in at least ``RETURNS_SHARE`` of the samples (1 in 3): the ``PERCENTILE`` of the
@@ -58,6 +62,7 @@ NO_HOLD_S = 0.0
 # anti-cycling wait is 3 min with most makers (``core.alarms``), so a longer hold saves no start.
 MAX_HOLD_S = 180.0
 RETURN_WITHIN_S = MAX_HOLD_S
+HOLD_BEFORE_S = 10.0  # W61: a hold of the plugin's own this soon before the "off" caused it
 # Fewer samples than this tell too little: three a day over a week.
 MIN_SAMPLES = 20
 # Returns in at least this share of the samples — 1 in 3 — and the hold pays; in fewer it seldom
@@ -181,6 +186,9 @@ def evidence(history: History, delay_s: object, now: float, *, has_dhw: bool = T
         back = _return(called, index, delay, now)
         if back is None:
             continue  # not told: unknown, or too recent
+        until = _looked_until(called, index, delay)
+        if history.kept_back_within(off.t - HOLD_BEFORE_S, until):
+            continue  # the plugin's own word, not VT's
         samples += 1
         if back <= RETURN_WITHIN_S:
             returns.append(back)
@@ -236,6 +244,13 @@ def _return(called: Sequence[Sample[Any]], index: int, delay: float, now: float)
         # Unknown from ``later.t``: told only where the helper was known off beyond the window.
         return _stop(later.t - off, delay)
     return _stop(now - off, delay)
+
+
+def _looked_until(called: Sequence[Sample[Any]], index: int, delay: float) -> float:
+    """Until when a hold spoils the "off" at ``called[index]``: the helper's next "on", at most
+    the end of the time a return is looked for in."""
+    last = called[index].t + delay + RETURN_WITHIN_S
+    return next((s.t for s in called[index + 1 :] if s.value is True and s.t < last), last)
 
 
 def _stop(known_off_s: float, delay: float) -> float | None:
