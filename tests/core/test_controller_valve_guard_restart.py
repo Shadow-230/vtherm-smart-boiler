@@ -146,9 +146,9 @@ def test_the_second_circuits_kept_heat_is_judged_by_the_valves_once_they_are_rea
         assert not any(d.second is not None and d.second.boiler for d in decisions[:30])
         return
     assert all(by_time[float(t)].second.boiler for t in range(600, 900, 10))  # 40 stops nothing
-    assert by_time[1020.0].second.boiler is True  # below Y for under W
-    assert by_time[1050.0].second.boiler is False
-    assert Reason.VALVES_TOO_CLOSED in by_time[1050.0].reasons
+    assert by_time[1010.0].second.boiler is True  # below Y for under W
+    assert by_time[1030.0].second.boiler is False
+    assert Reason.VALVES_TOO_CLOSED in by_time[1030.0].reasons
 
 
 @SECOND
