@@ -46,7 +46,7 @@
           "valve_guard_opening_min": "A relay counts as an open valve only once on this long. Used only where Versatile Thermostat's activation delay for the boiler is 0; else that delay counts, up to 5 minutes. Thermal actuators: 3 to 5 minutes.",
           "valve_guard_wait_min": "How long the sum may stay below the second number before heating stops. With relays 10 minutes: a shorter wait means many more starts. With valves in percent 2 minutes are enough.",
           "least_pause": "After heating stops the boiler waits this long. For boilers that start often, with relays or floor heating. Rooms wait longer, in frost too; fan convectors cool in minutes.",
-          "least_pause_min": "Counted from the moment heating stops; a tank and frost calls wait too. Longer means fewer starts, but rooms wait longer for heat. 3 to 10 minutes; 5 is a good start."
+          "least_pause_min": "Counted from the moment heating stops. Frost calls and a tank run by other automation wait too; hot water the boiler heats itself does not. Longer: fewer starts, but rooms wait longer for heat. 3 to 10 minutes; 5 is a good start."
         }
       },
       "interface": {
@@ -655,7 +655,7 @@
           "valve_guard_opening_min": "A relay counts as an open valve only once on this long. Used only where Versatile Thermostat's activation delay for the boiler is 0; else that delay counts, up to 5 minutes. Thermal actuators: 3 to 5 minutes.",
           "valve_guard_wait_min": "How long the sum may stay below the second number before heating stops. With relays 10 minutes: a shorter wait means many more starts. With valves in percent 2 minutes are enough.",
           "least_pause": "After heating stops the boiler waits this long. For boilers that start often, with relays or floor heating. Rooms wait longer, in frost too; fan convectors cool in minutes.",
-          "least_pause_min": "Counted from the moment heating stops; a tank and frost calls wait too. Longer means fewer starts, but rooms wait longer for heat. 3 to 10 minutes; 5 is a good start."
+          "least_pause_min": "Counted from the moment heating stops. Frost calls and a tank run by other automation wait too; hot water the boiler heats itself does not. Longer: fewer starts, but rooms wait longer for heat. 3 to 10 minutes; 5 is a good start."
         }
       },
       "interface": {

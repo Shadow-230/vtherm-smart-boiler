@@ -834,6 +834,17 @@ class VtFollowed:
 
 
 @dataclass(frozen=True, slots=True)
+class WithoutPause:
+    """W4: a step in the least pause as it would be told without one, for the history: whether the
+    pause ``began`` at it (the step turned heating off), whether the guard or the cut-off
+    ``held`` at it, and whether heat was ``wanted`` that they kept back."""
+
+    began: bool
+    held: bool
+    wanted: bool
+
+
+@dataclass(frozen=True, slots=True)
 class ControlDecision:
     mode: ControlMode
     command: BoilerCommand | None  # what the boiler should do now; None: write nothing
@@ -889,6 +900,9 @@ class ControlDecision:
     # W61: whether anyone wants heat that a hold of the plugin's keeps back, or would, at every
     # step and whatever the reason shown (``_heat_wanted``): for the history, never for control.
     heat_wanted: bool = False
+    # W4: while the least pause runs, the step as without it; ``None`` else. For the history alone:
+    # what ended the burn, and the cut-off's hours, are told by it.
+    without_pause: WithoutPause | None = None
 
 
 def clock_start(since: float | None, now: float) -> float:
@@ -1159,6 +1173,12 @@ def decide(
         state = replace(state, pause=pause)
         calls = replace(calls, pausing=pause.pausing, pause_told=_pause_told(pause, inputs))
     held, may_start = _told_of_holds(state, decision, calls, recognition)
+    without_pause = None
+    if pause.pausing:
+        plain = replace(calls, pausing=False, pause_told=False)
+        else_held, _may_start = _told_of_holds(state, decision, plain, recognition)
+        began = asked_heat  # a pause never runs while heat is asked for, so it began here
+        without_pause = WithoutPause(began, else_held is not None, _heat_wanted(plain))
     return state, replace(
         decision,
         link_lost=link.lost,
@@ -1175,6 +1195,7 @@ def decide(
         held=held,
         may_start=may_start,
         heat_wanted=_heat_wanted(calls),
+        without_pause=without_pause,
     )
 
 

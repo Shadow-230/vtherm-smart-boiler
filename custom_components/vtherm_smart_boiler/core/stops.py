@@ -58,7 +58,7 @@ from dataclasses import dataclass, field
 from itertools import pairwise
 from typing import Any, Protocol
 
-from .history import KEPT_BACK, History, ZoneSeries, combine
+from .history import KEPT_BACK, History, HoldKind, ZoneSeries, combine
 from .long_run import asks_for_heat
 from .quiet_thermometer import thermometer_quiet
 from .readings import READING_TOLERANCE_K, ZoneState
@@ -138,7 +138,8 @@ class HistoryCall:
     """Whether anything asked for heat, from the series kept (I20.1): ``asks_for_heat`` at each
     change of VT's call, the CH setpoint and the rooms' targets and modes — the targets of the
     rooms heating only. Worked out only over the stretches asked for: the pauses. Not known where
-    ``holds`` kept wanted heat back (W61)."""
+    ``holds`` kept wanted heat back (W61) — but in the least pause after heating (W4), whose
+    ``PAUSE`` says that heat was asked for: no rest, as without the pause."""
 
     vt_called: Series[bool]  # VT's call less the plugin's holds (``History.heat_asked``)
     setpoint: Series[float]
@@ -155,8 +156,9 @@ class HistoryCall:
             yield Segment(t0, t1, self.at(t0))
 
     def at(self, t: float) -> bool | None:
-        if self.holds.value_at(t) in KEPT_BACK:
-            return None
+        hold = self.holds.value_at(t)
+        if hold in KEPT_BACK:
+            return True if hold == HoldKind.PAUSE else None
         targets = [
             zone.target.value_at(t)
             for zone in self.zones

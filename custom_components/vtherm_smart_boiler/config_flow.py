@@ -902,14 +902,25 @@ def _stored_cutoff_on(options: Mapping[str, Any]) -> bool:
     return stored if isinstance(stored, bool) else bool(CUTOFF_DEFAULTS[OUTDOOR_CUTOFF])
 
 
+def _stored_control_number(options: Mapping[str, Any], key: str) -> float | None:
+    """A number stored in the control section, as a finite float; ``None`` for anything else, a
+    whole number too large for a float included."""
+    stored = _mapping(options.get(CONTROL)).get(key)
+    if isinstance(stored, bool) or not isinstance(stored, int | float):
+        return None
+    try:
+        number = float(stored)
+    except OverflowError:
+        return None
+    return number if math.isfinite(number) else None
+
+
 def _stored_cutoff_number(options: Mapping[str, Any], key: str) -> float:
     """The cut-off's threshold or band as the form starts from it: the one stored where it is a
     finite number — out of range too, so the form shows what is stored and refuses it until it is
     fixed —, else its default."""
-    stored = _mapping(options.get(CONTROL)).get(key)
-    if isinstance(stored, bool) or not isinstance(stored, int | float) or not math.isfinite(stored):
-        return float(CUTOFF_DEFAULTS[key])
-    return float(stored)
+    stored = _stored_control_number(options, key)
+    return float(CUTOFF_DEFAULTS[key]) if stored is None else stored
 
 
 def cutoff_returns_at(options: Mapping[str, Any]) -> float:
@@ -1097,10 +1108,8 @@ def _stored_guard_number(options: Mapping[str, Any], key: str, view: GuardView) 
     """A guard number as the form starts from it: the one stored where it is a finite number — out
     of range too, so the form shows what is stored and refuses it until it is fixed —, else its
     start value."""
-    stored = _mapping(options.get(CONTROL)).get(key)
-    if isinstance(stored, bool) or not isinstance(stored, int | float) or not math.isfinite(stored):
-        return _guard_default(key, view)
-    return float(stored)
+    stored = _stored_control_number(options, key)
+    return _guard_default(key, view) if stored is None else stored
 
 
 def _guard_value(
@@ -1345,10 +1354,8 @@ def _stored_pause_minutes(options: Mapping[str, Any]) -> float:
     """The pause's length as the form starts from it: the one stored where it is a finite number —
     out of range too, so the form shows what is stored and refuses it until it is fixed —, else
     its start value."""
-    stored = _mapping(options.get(CONTROL)).get(LEAST_PAUSE_MIN)
-    if isinstance(stored, bool) or not isinstance(stored, int | float) or not math.isfinite(stored):
-        return float(PAUSE_DEFAULTS[LEAST_PAUSE_MIN])
-    return float(stored)
+    stored = _stored_control_number(options, LEAST_PAUSE_MIN)
+    return float(PAUSE_DEFAULTS[LEAST_PAUSE_MIN]) if stored is None else stored
 
 
 def pause_placeholders() -> dict[str, str]:

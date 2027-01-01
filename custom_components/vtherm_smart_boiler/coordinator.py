@@ -178,6 +178,7 @@ from .core.building import EarlyValue, heating_days, trusted, trusted_load_model
 from .core.comfort_rules import heating_starts
 from .core.controller import (
     ControlMode,
+    HeldReason,
     OutageWindow,
     Reason,
     circuit_group,
@@ -582,7 +583,8 @@ HELD_SOURCE: dict[str, Any] = {**CUTOFF_SOURCE, "kind": Kind.TEXT.value}
 UNAVAILABLE_STATES = ("unavailable", "unknown")
 # W33-D14: the "Outdoor cut-off" binary sensor's recorded state as the cut-off's series takes it.
 _CUTOFF_SHOWN: dict[str, bool] = {"on": True, "off": False}
-# W61: "Heating held" likewise: its "on" does not say whether anyone wanted heat.
+# W61: "Heating held" likewise: its "on" does not say whether anyone wanted heat. An "on" of the
+# least pause after heating (W4) is told apart (``_held_recorded``).
 _HELD_SHOWN: dict[str, HoldKind] = {"on": HoldKind.SHOWN, "off": HoldKind.NONE}
 # W61: between a hold and VT's activation delay after it a few steps may say "VT does not call";
 # a long burn's held time goes on over that much (as ``control.HOLD_BRIDGE_S``).
@@ -1795,7 +1797,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             include_start_time_state=first,
             significant_changes_only=False,  # every change, as the live history keeps
             minimal_response=False,
-            no_attributes=entity_id != self.config.weather,
+            no_attributes=entity_id not in (self.config.weather, self._held_entity),
         ).get(entity_id, [])
         low = -math.inf if first else start
         return [
@@ -1873,11 +1875,12 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
     ) -> History | None:
         """I14.19: the recorder's states over ``[start, until)`` as a history, off the event loop
         — one entity at a time, so only one entity's rows are ever held, and without their
-        attributes but where they carry the value (the weather's temperature): a signal's unit
-        is its entity's now (``units``). Rebuilt as ``_rebuild`` does, with the plugin's
-        downtime unknown up to ``end``. ``first``: read first; ``None`` where the recorder has
-        nothing of it — it reaches no further back. ``into``: appended to that history (the
-        history's copy, its bands carrying on); ``rows``: each entity's rows counted there."""
+        attributes but where they carry what is read (the weather's temperature, the reason of
+        "Heating held"): a signal's unit is its entity's now (``units``). Rebuilt as ``_rebuild``
+        does, with the plugin's downtime unknown up to ``end``. ``first``: read first; ``None``
+        where the recorder has nothing of it — it reaches no further back. ``into``: appended to
+        that history (the history's copy, its bands carrying on); ``rows``: each entity's rows
+        counted there."""
         history = self._empty_history() if into is None else into
         ordered = [first, *(e for e in entity_ids if e != first)] if first else list(entity_ids)
         for entity_id in ordered:
@@ -1889,7 +1892,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 include_start_time_state=True,
                 significant_changes_only=False,  # every change, as the live history keeps
                 minimal_response=False,
-                no_attributes=entity_id != self.config.weather,
+                no_attributes=entity_id not in (self.config.weather, self._held_entity),
             ).get(entity_id, [])
             if rows is not None:
                 rows[entity_id] = rows.get(entity_id, 0) + len(found)
@@ -2452,7 +2455,24 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         if entity_id == self._held_entity:
             # W61: whether the plugin held heating back, as "Heating held" showed it; who wanted
             # heat is told by the other series (``History.hold_at``).
-            _append(history.held, t, None if state is None else _HELD_SHOWN.get(state.state))
+            _append(history.held, t, self._held_recorded(state))
+
+    def _held_recorded(self, state: State | None) -> HoldKind | None:
+        """W61: a recorded state of "Heating held" as the holds' series takes it; ``None``, not
+        known, for anything but "on" and "off". W4: an "on" whose ``reason`` is the least pause is
+        that, never the limit's hold; without a reason recorded, where the pause is on and the limit
+        of open valves off."""
+        kind = None if state is None else _HELD_SHOWN.get(state.state)
+        if state is None or kind is not HoldKind.SHOWN:
+            return kind
+        reason = state.attributes.get("reason")
+        if reason is None and self.control is not None:
+            control = self.control.options.loop.control
+            guard, pause = control.valve_guard, control.least_pause
+            paused = pause is not None and pause.on and not (guard is not None and guard.on)
+        else:
+            paused = reason == HeldReason.LEAST_PAUSE
+        return HoldKind.SHOWN_PAUSE if paused else kind
 
     def _note_unit(self, entity_id: str, state: State | None, t: float) -> None:
         """I17.2: the unit a live state states, where it is another than the last one seen —
@@ -4983,12 +5003,22 @@ def _hold_of(status: ControlStatus) -> HoldKind | None:
     """W61: what the plugin held back at this control step, as the history keeps it: nothing with
     control off, handed back, beside another controller or under the boiler's own fault
     (``may_start``, ``held``); ``None``, not known, where "Heating held" is not. The least pause
-    after heating (W4) to its end, also once "Heating held" no longer shows it."""
+    after heating (W4) to its end, also once "Heating held" no longer shows it — but for two kinds
+    of steps, told as without the pause (``ControlStatus.without_pause``): the one that ended the
+    burn, whose hold, the limit's say, is what ended it — with none ``IDLE`` where nobody wants
+    heat, else ``NONE`` —, and any while the outdoor cut-off holds, whose rules stand there."""
     acts = status.may_start is not None and status.mode is not ControlMode.BOILER_FAULT
     opening = acts and status.guard is not None and status.guard.status is GuardStatus.OPENING
     pausing = acts and status.pause_until is not None
     held = status.held is not None if status.held_known else None
-    return hold_kind(held, status.heat_wanted is True, opening, pausing)
+    wanted = status.heat_wanted is True
+    plain = status.without_pause if pausing and held is not None else None
+    if plain is not None and (plain.began or status.cutoff_holds):
+        kind = hold_kind(plain.held, plain.wanted, opening)
+        if kind in KEPT_BACK or status.cutoff_holds:
+            return kind
+        return HoldKind.NONE if wanted else HoldKind.IDLE
+    return hold_kind(held, wanted, opening, pausing)
 
 
 def _accepting_older_copy(raw: object, fingerprint: dict[str, Any]) -> dict[str, Any]:

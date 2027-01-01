@@ -1774,7 +1774,7 @@ def _report_least_pause(hass: HomeAssistant, entry: ConfigEntry, config: EntryCo
     save's reload. Nothing is raised for a pause that is off."""
     from homeassistant.helpers import issue_registry as ir
 
-    from .control_config import cutoff_controlled
+    from .control_config import LEAST_PAUSE, LEAST_PAUSE_MIN, cutoff_controlled
     from .core.least_times import pause_problem
 
     issue_id = f"{LEAST_PAUSE_INVALID_ISSUE}_{entry.entry_id}"
@@ -1787,7 +1787,7 @@ def _report_least_pause(hass: HomeAssistant, entry: ConfigEntry, config: EntryCo
     stored = section if isinstance(section, Mapping) else {}
     switch, minutes = (
         "-" if stored.get(key) is None else str(stored.get(key))
-        for key in ("least_pause", "least_pause_min")
+        for key in (LEAST_PAUSE, LEAST_PAUSE_MIN)
     )
     logging.getLogger(__name__).warning(
         "The stored least pause after heating cannot be used (switch: %s, minutes: %s), so there "

@@ -314,7 +314,13 @@ def _cutoff(options: ControlOptions, state: CutoffState | None, holds: bool) -> 
 
 
 def _moment(t: float | None) -> str | None:
-    return None if t is None else dt_util.utc_from_timestamp(t).isoformat()
+    """A Unix time as ISO 8601; ``None`` for none and for one that is no moment (NaN, ±inf)."""
+    if t is None:
+        return None
+    try:
+        return dt_util.utc_from_timestamp(t).isoformat()
+    except ValueError, OverflowError, OSError:
+        return None
 
 
 def _mixing(options: ControlOptions) -> list[dict[str, Any]]:

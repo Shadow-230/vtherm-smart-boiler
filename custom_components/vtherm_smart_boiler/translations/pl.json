@@ -46,7 +46,7 @@
           "valve_guard_opening_min": "Przekaźnik to otwarty zawór dopiero po takim czasie od włączenia. Używany tylko, gdy opóźnienie załączenia kotła w Versatile Thermostat to 0; inaczej liczy się tamto, do 5 minut. Siłowniki termiczne: 3 do 5 minut.",
           "valve_guard_wait_min": "Jak długo suma może być poniżej drugiej liczby, zanim grzanie stanie. Przy przekaźnikach 10 minut: krócej to dużo więcej startów. Przy zaworach w procentach wystarczą 2 minuty.",
           "least_pause": "Po zatrzymaniu grzania kocioł czeka tyle minut. Dla kotłów, które często startują, przy przekaźnikach lub podłogówce. Pokoje czekają dłużej, także w mróz; klimakonwektory stygną w parę minut.",
-          "least_pause_min": "Liczone od chwili, gdy grzanie staje; zasobnik i wezwania w mróz też czekają. Dłużej to mniej startów, ale pokoje dłużej czekają na ciepło. Od 3 do 10 minut; na początek 5."
+          "least_pause_min": "Liczona od końca grzania. Wezwania w mróz i zasobnik sterowany inną automatyką też czekają; ciepła woda grzana przez sam kocioł nie. Dłużej to mniej startów, ale pokoje dłużej czekają. Od 3 do 10 minut; na początek 5."
         }
       },
       "interface": {
@@ -655,7 +655,7 @@
           "valve_guard_opening_min": "Przekaźnik to otwarty zawór dopiero po takim czasie od włączenia. Używany tylko, gdy opóźnienie załączenia kotła w Versatile Thermostat to 0; inaczej liczy się tamto, do 5 minut. Siłowniki termiczne: 3 do 5 minut.",
           "valve_guard_wait_min": "Jak długo suma może być poniżej drugiej liczby, zanim grzanie stanie. Przy przekaźnikach 10 minut: krócej to dużo więcej startów. Przy zaworach w procentach wystarczą 2 minuty.",
           "least_pause": "Po zatrzymaniu grzania kocioł czeka tyle minut. Dla kotłów, które często startują, przy przekaźnikach lub podłogówce. Pokoje czekają dłużej, także w mróz; klimakonwektory stygną w parę minut.",
-          "least_pause_min": "Liczone od chwili, gdy grzanie staje; zasobnik i wezwania w mróz też czekają. Dłużej to mniej startów, ale pokoje dłużej czekają na ciepło. Od 3 do 10 minut; na początek 5."
+          "least_pause_min": "Liczona od końca grzania. Wezwania w mróz i zasobnik sterowany inną automatyką też czekają; ciepła woda grzana przez sam kocioł nie. Dłużej to mniej startów, ale pokoje dłużej czekają. Od 3 do 10 minut; na początek 5."
         }
       },
       "interface": {

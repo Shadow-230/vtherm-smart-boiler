@@ -20,7 +20,9 @@ How long it lasts is worked out here (I26.2), each value provisional (K4):
   is the return, VT's delay not in it. Only after a quiet, though — control's recorded state idle
   and no wanted heat kept back for ``core.history.QUIET_LEAST_S`` —: a hold that begins as the
   burn ends, after this very hold of VT's "off" say, goes on with a call that never ended, and is
-  no return. Nor is a hold of nothing wanted. Where control's state is not known the helper alone
+  no return. In the least pause after heating (W4) no such quiet is asked for after a step of it
+  with nobody wanting heat, which proves that the call had ended. A hold of nothing wanted is no
+  return either. Where control's state is not known the helper alone
   tells.
 - **The length** (``target``): ``DEFAULT_HOLD_S`` with fewer than ``MIN_SAMPLES`` samples, and
   wherever VT's delay is not known (the returns cannot then be told from VT's own wait);
@@ -257,8 +259,8 @@ def _held_again(
     history: History, called: Sequence[Sample[Any]], index: int, now: float
 ) -> float | None:
     """W61: how long after the "off" at ``called[index]`` the plugin kept wanted heat back again,
-    after a quiet (``History.wanted_held_again``), the helper known off until then; ``None`` where
-    it did not within ``RETURN_WITHIN_S``."""
+    the call having ended (``History.wanted_held_again``), the helper known off until then;
+    ``None`` where it did not within ``RETURN_WITHIN_S``."""
     off = called[index].t
     changed = next((s.t for s in called[index + 1 :] if s.value is not False), now)
     last = math.nextafter(off + RETURN_WITHIN_S, math.inf)

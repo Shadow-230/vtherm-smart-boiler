@@ -226,6 +226,7 @@ from .core.controller import (
     ControlState,
     HeldReason,
     Reason,
+    WithoutPause,
     clock_due,
     clock_start,
     reset_correction,
@@ -1330,8 +1331,9 @@ class ControlStatus:
     lock: LockCause | None = None
     # W4: when the least pause after heating ends, while it runs and control sets the heating;
     # ``None``: no pause. Nothing starts until then, though ``held`` ends one of VT's activation
-    # delays earlier (R13).
+    # delays earlier (R13). And the step as without the pause, for the history's ``held`` series.
     pause_until: float | None = None
+    without_pause: WithoutPause | None = None
 
     @property
     def confirmed_setpoint(self) -> float | None:
@@ -3449,6 +3451,7 @@ class ControlUnit:
                 heat_wanted=None,
                 lock=None,
                 pause_until=None,
+                without_pause=None,
             )
         else:
             if self._step_failing:
@@ -4607,6 +4610,8 @@ class ControlUnit:
         decision = out.decision
         sets = not out.hand_back and not out.blocked
         known = decision.mode is not ControlMode.WAITING_DATA
+        # W4: the pause only where a call would heat otherwise: control on, not waiting for data.
+        pauses = sets and decision.may_start is not None
         return {
             "guard": decision.guard,
             "held": decision.held if sets else None,
@@ -4614,10 +4619,8 @@ class ControlUnit:
             "may_start": decision.may_start if sets else None,
             "heat_wanted": decision.heat_wanted if known else None,
             "lock": self._lock_watch.cause if self._lock_watch.on else None,
-            # W4: only where a call would heat otherwise: control on, and not waiting for data.
-            "pause_until": decision.pause.until
-            if sets and decision.may_start is not None
-            else None,
+            "pause_until": decision.pause.until if pauses else None,
+            "without_pause": decision.without_pause if pauses else None,
         }
 
     def _tell_decider(self, held: bool | None, now: float) -> None:

@@ -318,7 +318,6 @@ GUARD_SWITCH_PROBLEM = "switch"
 # (``parse_least_pause``).
 LEAST_PAUSE = "least_pause"
 LEAST_PAUSE_MIN = "least_pause_min"
-PAUSE_KEYS = (LEAST_PAUSE, LEAST_PAUSE_MIN)
 PAUSE_DEFAULTS: Mapping[str, Any] = MappingProxyType(
     {LEAST_PAUSE: False, LEAST_PAUSE_MIN: PAUSE_DEFAULT_MIN}
 )
@@ -1808,11 +1807,15 @@ def with_correction_off(section: Any) -> Any:
 
 
 def _kept_number(raw: object) -> float | None:
-    """A stored cut-off number kept as control reads it: any number as a float — NaN, ±inf
-    and one out of range too, so ``follow_cutoff`` finds it unusable —; anything else ``None``."""
+    """A stored number of the cut-off, the guard or the least pause kept as control reads it: any
+    number as a float — NaN, ±inf and one out of range too, so the core finds it unusable —;
+    anything else, a whole number too large for a float included, ``None``. Never raises."""
     if isinstance(raw, bool) or not isinstance(raw, int | float):
         return None
-    return float(raw)
+    try:
+        return float(raw)
+    except OverflowError:
+        return None
 
 
 def parse_outdoor_cutoff(data: Mapping[str, Any]) -> tuple[CutoffConfig, str | None]:

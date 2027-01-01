@@ -67,8 +67,11 @@ class HoldKind(StrEnum):
     PAUSE = "pause"  # the least pause after heating kept wanted heat waiting (W4), to its end
     # Held, as the recorder shows the sensor "Heating held": who wanted heat is not told there.
     SHOWN = "shown"
+    SHOWN_PAUSE = "shown_pause"  # likewise, and its reason was the least pause (W4)
 
 
+# The holds as the recorder shows them.
+_SHOWN = frozenset({HoldKind.SHOWN, HoldKind.SHOWN_PAUSE})
 # The holds of wanted heat: the plugin's word against the call, not a part of every start.
 HELD_WANTED = frozenset({HoldKind.HELD, HoldKind.PAUSE})
 # The kinds that kept wanted heat from the rooms. "Idle" kept none: nothing stopped for it.
@@ -114,12 +117,10 @@ def _is_true(value: object) -> bool:
 
 
 def _stops_heat(before: object, after: object) -> bool:
-    """Whether a hold of wanted heat begins as ``after`` follows ``before``. Not where the least
-    pause after heating (W4) was idle before: VT had ended the burn, and called again in the
-    pause. One that ends a wanted burn has no idle step: the hold that ended it was the limit's."""
-    if _kind(before) is HoldKind.IDLE and _kind(after) is HoldKind.PAUSE:
-        return False
-    return _keeps_back(after) and not _keeps_back(before)
+    """Whether a hold of wanted heat that can end a burn begins as ``after`` follows ``before``.
+    Never the least pause after heating (W4): it only follows a burn that something else ended,
+    and the step that ended it is kept as that, the limit's hold among them."""
+    return _keeps_back(after) and not _keeps_back(before) and _kind(after) is not HoldKind.PAUSE
 
 
 def _without_slivers(holds: Series[str], start: float, end: float) -> Series[str]:
@@ -296,14 +297,15 @@ class History:
         a day the heating threshold's fit leaves out whole (``core.building``). W61: or while it
         kept wanted heat back, as VT's helper is off then — as the plugin recorded it itself: for a
         hold read back from the recorder (``SHOWN``) only the helper tells, as a room asking is no
-        call of VT's. ``False`` without the cut-off's series, or with neither of the others."""
+        call of VT's. The least pause (W4) is none of the cut-off's: where both hold, the cut-off's
+        is kept. ``False`` without the cut-off's series, or with neither of the others."""
         called, cutoff = self.vt_called, self.outdoor_cutoff
         if end <= start or not len(cutoff):
             return False
         inputs: tuple[Series[Any], ...] = (called, cutoff, self.held)
         return any(
             cutoff.value_at(t) is True
-            and (called.value_at(t) is True or _kind(self.held.value_at(t)) in HELD_WANTED)
+            and (called.value_at(t) is True or _kind(self.held.value_at(t)) is HoldKind.HELD)
             for t in {start, *_times_within(inputs, start, end)}
         )
 
@@ -316,10 +318,10 @@ class History:
 
     def hold_at(self, t: float) -> HoldKind | None:
         """The hold at ``t``; ``None`` where not known. One read back from the recorder
-        (``SHOWN``) kept wanted heat back where VT's helper was on, or a room or a circuit asked —
-        not a circuit beside the outdoor cut-off, which heats on top of it."""
+        (``SHOWN``, ``SHOWN_PAUSE``) kept wanted heat back where VT's helper was on, or a room or a
+        circuit asked — not a circuit beside the outdoor cut-off, which heats on top of it."""
         kind = _kind(self.held.value_at(t))
-        if kind is not HoldKind.SHOWN:
+        if kind not in _SHOWN:
             return kind
         wanted = (
             self.vt_called.value_at(t) is True
@@ -329,7 +331,9 @@ class History:
                 and any(asks.value_at(t) is True for asks in self.circuits_asking.values())
             )
         )
-        return HoldKind.HELD if wanted else HoldKind.IDLE
+        if not wanted:
+            return HoldKind.IDLE
+        return HoldKind.PAUSE if kind is HoldKind.SHOWN_PAUSE else HoldKind.HELD
 
     def holds(self, start: float, end: float) -> Series[str]:
         """``hold_at`` over ``[start, end)``, ``None`` where not known."""
@@ -338,7 +342,7 @@ class History:
             return found
         for part in self.held.segments(start, end):
             moments = {part.start}
-            if _kind(part.value) is HoldKind.SHOWN:
+            if _kind(part.value) in _SHOWN:
                 moments |= _times_within(self._who_asks(), part.start, part.end)
             for t in sorted(moments):
                 found.append(t, self.hold_at(t))
@@ -366,13 +370,14 @@ class History:
 
     def held_wanted_s(self, start: float, end: float) -> float:
         """The seconds of ``[start, end)`` in which wanted heat was held back, the cut-off's own
-        and a relay's opening left out. Of a hold read back from the recorder (``SHOWN``) only
-        while VT's helper was on: this leaves whole days out, and a room asking is no call of
-        VT's."""
+        and a relay's opening left out, and so the least pause after heating (W4): a part of each
+        start, whose minutes over a day take no heat from it. Of a hold read back from the
+        recorder (``SHOWN``) only while VT's helper was on: this leaves whole days out, and a room
+        asking is no call of VT's."""
 
         def wanted(values: Sequence[Any]) -> bool:
             own, held, called = values
-            return own in HELD_WANTED and (_kind(held) is not HoldKind.SHOWN or called is True)
+            return own == HoldKind.HELD and (_kind(held) is not HoldKind.SHOWN or called is True)
 
         inputs: list[Series[Any]] = [self.own_holds(start, end), self.held, self.vt_called]
         return duration_where(combine(inputs, start, end, wanted), start, end, _is_true)
@@ -388,28 +393,37 @@ class History:
     def wanted_held_again(self, start: float, end: float) -> float | None:
         """The first moment of ``[start, end)`` at which the plugin began to keep wanted heat back
         — by a hold, a relay's opening or the cut-off — after a quiet of ``QUIET_LEAST_S`` or more
-        within it: control did not heat (``control_state``) and kept no wanted heat back. ``None``
-        where there was none — a hold as the burn ends only goes on with a call that never
-        ended —, no hold is told, or control's state is not known."""
+        within it: control did not heat (``control_state``) and kept no wanted heat back. Within
+        the least pause after heating (W4) after any step of it with nobody wanting heat
+        (``IDLE``), however short: that step proves the call had ended. ``None`` where there was
+        none — a hold as the burn ends only goes on with a call that never ended —, no hold is
+        told, or control's state is not known."""
         if not self.holds_told:
             return None
 
-        def kept(values: Sequence[Any]) -> bool | None:
-            """Whether wanted heat was kept back; ``False`` in a quiet, ``None`` in neither."""
+        def told(values: Sequence[Any]) -> str | None:
+            """The kind that held: one of ``KEPT_BACK``, or a quiet's; ``None`` in neither."""
             own, every, cutoff, control = values
             kind = _kind(every if cutoff is True else own)
-            if kind in KEPT_BACK:
-                return True
-            quiet = kind in (HoldKind.NONE, HoldKind.IDLE) and control == CONTROL_IDLE
-            return False if quiet else None
+            if kind in KEPT_BACK or control == CONTROL_IDLE:
+                return kind
+            return None
 
         inputs: list[Series[Any]] = [self.own_holds(start, end), self.holds(start, end)]
         inputs += [self.outdoor_cutoff, self.control_state]
-        quiet_s = 0.0
-        for part in combine(inputs, start, end, kept).segments(start, end):
-            if part.value is True and quiet_s >= QUIET_LEAST_S:
-                return part.start
-            quiet_s = part.duration if part.value is False else 0.0
+        quiet_from: float | None = None
+        nobody = False
+        for part in combine(inputs, start, end, told).segments(start, end):
+            if part.value in KEPT_BACK:
+                waited = quiet_from is not None and part.start - quiet_from >= QUIET_LEAST_S
+                if waited or (nobody and part.value == HoldKind.PAUSE):
+                    return part.start
+                quiet_from = None
+            elif part.value is None:
+                quiet_from = None
+            elif quiet_from is None:
+                quiet_from = part.start
+            nobody = part.value == HoldKind.IDLE
         return None
 
     def ended_by_hold(self, start: float, end: float) -> bool:
@@ -417,7 +431,7 @@ class History:
         after the burn's start, within ``HOLD_STOP_BEFORE_S`` before its end or
         ``HOLD_STOP_AFTER_S`` after it — one from before the burn, a relay's opening it waited for
         say, tells nothing of its end. Not an idle hold: it follows every burn VT's own "off" ends,
-        and stops none — nor the least pause after such a burn, once VT calls again in it
+        and stops none — nor the least pause after heating (W4), whoever wants heat in it
         (``_stops_heat``). Nor the cut-off's: no heat was asked from there on (``heat_asked``),
         which each analysis reads already."""
         low = max(start, math.nextafter(end - HOLD_STOP_BEFORE_S, -math.inf))
