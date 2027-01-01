@@ -1030,10 +1030,12 @@ GUARD_ERRORS: Mapping[GuardProblem, tuple[str, str]] = MappingProxyType(
 class GuardView:
     """What the guard's form reads of VT: whether the running VT asks a decider (the guard is
     offered only there), each room's valves and relays as VT names them — the plugin's rooms and
-    those outside the boiler on purpose (``outside``) —, the rooms' names, and VT's activation
-    delay for the boiler, seconds."""
+    those outside the boiler on purpose (``outside``) —, the rooms' names, VT's activation delay
+    for the boiler, seconds, and whether VT has handed any thermostat over in this Home Assistant
+    run: it does so only once the plugin's entry is set up, so a first setup knows no room."""
 
     offered: bool = False
+    handed_over: bool = True
     rooms: tuple[RoomOpenings, ...] = ()
     outside: frozenset[str] = frozenset()
     names: Mapping[str, str] = dataclass_field(default_factory=dict)
@@ -1137,13 +1139,16 @@ def guard_errors(
 ) -> dict[str, str]:
     """W61 (R9): the guard's answers refused, each on its own field by ``guard_problem`` alone —
     the start or the stop outside its range or the stop too close to the start, the opening time,
-    the wait — and the switch itself, newly switched on where no room can tell its opening. Only
+    the wait — and the switch itself, newly switched on where no room can tell its opening: none
+    does, or VT has not handed any room over yet, as in a first setup, which is told apart. Only
     where the numbers are asked: the guard shown and switched on; hidden, the stored ones are kept
     and never refused. The opening time is asked only where a room has a relay: without one it is
     taken as its default."""
     if not guard_shown(options, answers, view) or answers.get(VALVE_GUARD) is not True:
         return {}
     if not _stored_guard_on(options) and not any(room.tells for room in view.rooms):
+        if not view.handed_over:
+            return {VALVE_GUARD: "valve_guard_no_rooms_yet"}
         return {VALVE_GUARD: "valve_guard_no_opening"}
     problem = guard_problem(
         answers.get(VALVE_GUARD_START),
@@ -5638,6 +5643,7 @@ class _Steps:
         found = link.openings([*link.rooms(), *outside])
         return GuardView(
             offered=vt_asks_decider(hass),
+            handed_over=any_handed_over(hass),
             rooms=found,
             outside=frozenset(outside),
             names={room.room_id: room_name(hass, room.room_id) for room in found},
