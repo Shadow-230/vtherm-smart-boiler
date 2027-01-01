@@ -1074,7 +1074,7 @@ async def test_evidence_and_entries_are_told_field_by_field(
         return {
             "reasons": [
                 {"code": "frequent_starts", "cause": "vt_calls"},
-                {"code": "monitored_days", "detail": "estimate_only"},
+                {"code": "monitored_days", "detail": "house_not_measured"},
             ],
             "provisional": True,
             "heating_days": 3,
@@ -1087,7 +1087,7 @@ async def test_evidence_and_entries_are_told_field_by_field(
     verdict = plugin_llm._verdict(ask)
     first, second = verdict["reasons"]
     assert first["cause_text"] == ask.text("sensor", "verdict", "cause", "vt_calls")
-    assert second["detail_text"] == ask.text("sensor", "verdict", "detail", "estimate_only")
+    assert second["detail_text"] == ask.text("sensor", "verdict", "detail", "house_not_measured")
 
     with pytest.raises(NotImplementedError):
         plugin_llm.ReadTool(None).answer(ask, {})

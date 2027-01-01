@@ -15001,9 +15001,9 @@ async def test_the_diagnosis_reasons_come_with_their_text(
 
     from custom_components.vtherm_smart_boiler.core.breaks import BandBreaks, BreakBands, Lead
     from custom_components.vtherm_smart_boiler.core.diagnosis import (
-        ESTIMATE_ONLY,
         Diagnosis,
         DiagnosisResult,
+        LoadMissing,
         Reason,
         ReasonCode,
         ReasonKind,
@@ -15053,7 +15053,7 @@ async def test_the_diagnosis_reasons_come_with_their_text(
             season_days=29,
             window_days=7,
         ),
-        Reason(ReasonCode.LOAD_UNKNOWN, ReasonKind.MISSING, detail=ESTIMATE_ONLY),
+        Reason(ReasonCode.LOAD_UNKNOWN, ReasonKind.MISSING, detail=LoadMissing.HOUSE),
     )
     # I20.2: the breaks by cause and outdoor band, the crossover's band marked.
     breaks = BreakBands(
@@ -15075,9 +15075,9 @@ async def test_the_diagnosis_reasons_come_with_their_text(
     some = _attribute_text("sensor", "verdict", "reasons", "some_condensing")
     load = _attribute_text("sensor", "verdict", "reasons", "load_often_below_min_power")
     unknown = _attribute_text("sensor", "verdict", "reasons", "load_unknown")
-    estimate = _attribute_text("sensor", "verdict", "detail", ESTIMATE_ONLY)
+    lacks = _attribute_text("sensor", "verdict", "detail", "house_not_measured")
     cause = _attribute_text("sensor", "verdict", "cause", "vt_setup")
-    assert text == f"{starts} ({cause}), {some}, {load}, {unknown} ({estimate})"
+    assert text == f"{starts} ({cause}), {some}, {load}, {unknown} ({lacks})"
     assert "control" not in text.lower()
     # The figures beside, rounded; a diagnosis without its days counted is not provisional by
     # default. I16.4: the starts by trigger, and their likely cause.

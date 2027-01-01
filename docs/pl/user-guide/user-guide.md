@@ -428,7 +428,7 @@ Co znaczy każde sprawdzenie i wartości budynku (źródła są tutaj; ekran ich
     jej prawdopodobnym zakresem i liczbą dni z 21. Przy 1–2 dniach zostaje `unknown`. Zostaje
     `unknown` także wtedy, gdy dni mówią za mało: zakres ±100 % lub szerszy, jak w łagodnym albo bardzo
     wyrównanym tygodniu. Mówi, na co czeka: na więcej dni, na dni chłodniejsze lub cieplejsze
-    albo na dni mniej rozrzucone.
+    albo na pewniejszy pomiar, który dają kolejne dni jednego i drugiego rodzaju.
   - **Tylko do wglądu.** Wartość wstępna o niczym nie decyduje: diagnoza, stopniodni, szacunek
     z mocy kotła i podpowiedź odcięcia zewnętrznego czekają na wartość, która się liczy.
     Sterowanie jej nigdy nie czyta. Z początku opiera się częściowo na tym, co zwykłe w domach,
@@ -446,8 +446,10 @@ Co znaczy każde sprawdzenie i wartości budynku (źródła są tutaj; ekran ich
     atrybut `source`: `early` oznacza pierwszą, przybliżoną wartość, a nie pomiar, który się
     liczy. Przykład jest w [13](#13-przykłady-automatyzacji).
 
-  O budynku niczego się nie wpisuje: straty ciepła i próg grzania są mierzone, a dopóki się nie
-  liczą, diagnoza mówi, że łagodnych dni nie dało się jeszcze sprawdzić.
+  O budynku niczego się nie wpisuje: straty ciepła i próg grzania są mierzone. Sprawdzenie
+  łagodnych dni wymaga obu. Dopóki się nie liczą, diagnoza mówi, której wartości brakuje i jak
+  daleko jest pomiar, na przykład „13 z 21 dni grzania”. Gdy brakuje czegoś, co możesz ustawić,
+  na przykład najmniejszej mocy kotła, wymienia właśnie to.
 - **Wyzerowanie wartości budynku i jego cofnięcie.** Przyciski zerowania zapominają zmierzone
   straty ciepła albo próg grzania: dni sprzed nie liczą się już, a pierwsza wartość wraca po 3
   dniach grzania, ta, która się liczy — najwcześniej po 3 tygodniach grzania, często później. Do
@@ -2912,8 +2914,8 @@ diagnostyce.
   histerezy, gdy palenia kończą się z wezwaniem VT, albo zbyt gorąca woda w obiegu, gdy żaden
   obieg nie ma własnego pomiaru — jest osobno w grupie **Nie dotyczy**, z powodem.
 - Stan sygnałów.
-- Wartości budynku z ich źródłem: wartość wpisana przez Ciebie zawsze wygrywa, zmierzoną wtyczka
-  dopasowuje z obserwowanych dni. Gdy wartość jeszcze się nie liczy, strona pokazuje, jak daleko
+- Wartości budynku z ich źródłem: wtyczka mierzy je sama z obserwowanych dni i niczego się nie
+  wpisuje. Gdy wartość jeszcze się nie liczy, strona pokazuje, jak daleko
   jest pomiar: dni grzania wobec 21 potrzebnych do wartości, która się liczy, i rozrzut
   temperatur zewnętrznych tych dni wobec 8 K.
   - Straty ciepła od 3 dni grzania pokazują wartość wstępną z plakietką „Wczesna”, jej
@@ -3244,7 +3246,7 @@ wstecz. Karta Przegląd czyta recorder Home Assistanta, który domyślnie trzyma
   wtyczka nic tam nie zapisuje;
 - zapomina zmierzoną wartość budynku własnymi przyciskami wtyczki i to cofa
   ([4.1](#41-monitorowanie-i-diagnoza-kotła)): jest dopasowywana od nowa z dni, które zaczną się
-  potem, a wartość wpisana przez Ciebie zostaje i wygrywa. Jedno i drugie może zrobić tylko
+  potem. Jedno i drugie może zrobić tylko
   administrator; strona najpierw pyta i mówi, ile to kosztuje;
 - używa Twoich własnych encji ciepłej wody na kafelku **Ciepła woda** — zadanej i włączania —
   akcjami samego Home Assistanta oraz składa prośbę **Grzej wodę teraz**, która niczego nie

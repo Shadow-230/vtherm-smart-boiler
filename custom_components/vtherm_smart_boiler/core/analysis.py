@@ -167,7 +167,7 @@ def analyse(
     report, unit = _report(
         history, parameters, options, now, None if threshold is None else threshold.value, outdoor
     )
-    load = LoadBasis.from_parameters(parameters)
+    load = LoadBasis.from_parameters(parameters, modulation=history.is_mapped(Signal.MODULATION))
     breaks = look_at_breaks(
         history,
         full.burns,

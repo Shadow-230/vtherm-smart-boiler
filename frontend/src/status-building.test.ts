@@ -38,6 +38,7 @@ const IDS: Record<string, string> = {
   restore_loss_coefficient: "button.restore_loss",
   restore_heating_threshold: "button.restore_threshold",
   lowest_water_suggestion: "sensor.minimum_flow",
+  verdict: "sensor.verdict",
 };
 const LOSS = IDS.loss_coefficient;
 const THRESHOLD = IDS.heating_threshold;
@@ -270,17 +271,19 @@ describe("the heat loss while it does not count (F)", () => {
     expect(polish).toContain("Dni grzania do tej pory: 5; pogoda była za łagodna albo za równa na pierwszą wartość");
   });
 
-  it("enough days but not counted: the same, and why — the days still scatter too much, or colder or milder days are needed", async () => {
+  it("enough days but not counted: the same, and why — the measurement is not certain enough, or colder or milder days are needed", async () => {
     const scattered = [loss("unknown", { ...WAITING, waits_for: "accuracy", heating_days: 21, outdoor_spread: 9 }), ...BUTTONS];
     const spread = [loss("unknown", { ...WAITING, waits_for: "spread", heating_days: 21, outdoor_spread: 3 }), ...BUTTONS];
     const scatteredRow = (await mount(scattered)).rows()[0];
     expect(scatteredRow).toContain("21 heating days so far; the weather was too mild or too even for a first value");
-    expect(scatteredRow).toContain("The days still scatter too much.");
+    expect(scatteredRow).toContain("The measurement is not certain enough yet: more days help, colder and milder ones.");
     expect(scatteredRow).not.toContain("Colder or milder");
     const spreadRow = (await mount(spread)).rows()[0];
     expect(spreadRow).toContain("Colder or milder days are needed.");
     expect(spreadRow).not.toContain("scatter");
-    expect((await mount(scattered, { language: "pl" })).rows()[0]).toContain("Dni wciąż zbyt się różnią.");
+    expect((await mount(scattered, { language: "pl" })).rows()[0]).toContain(
+      "Pomiar nie jest jeszcze dość pewny: pomogą kolejne dni, chłodniejsze i cieplejsze.",
+    );
     expect((await mount(spread, { language: "pl" })).rows()[0]).toContain("Potrzeba chłodniejszych albo cieplejszych dni.");
   });
 
@@ -477,7 +480,7 @@ describe("a reset in force, and its undo (C)", () => {
     expect(text).toContain("A first, rough value comes back after 3 heating days at the earliest");
     expect(text).toContain("one the plugin uses after 3 weeks of heating at the earliest, often later");
     expect(text).toContain("Until then the diagnosis cannot check the mild days.");
-    expect(text).toContain("nothing changes in control or in the settings");
+    expect(text).toContain("Nothing changes in control or in the settings");
     expect(text).toContain("You can undo this for a year.");
     expect(text).not.toMatch(NEVER);
     expect(page.calls).toEqual([]);
@@ -1007,6 +1010,123 @@ describe("the minimum flow card, judged by water band (F)", () => {
   });
 });
 
+// ------------------------------------------------------------- what the diagnosis's load check waits for
+
+const VERDICT = IDS.verdict;
+const unchecked = (detail?: unknown) =>
+  state(VERDICT, "fine", {
+    reasons: [{ code: "load_unknown", kind: "missing", value: null, limit: null, ...(detail === undefined ? {} : { detail }) }],
+  });
+const DETAIL = (language: "en" | "pl", detail: string) =>
+  TEXTS[language](`component.vtherm_smart_boiler.entity.sensor.verdict.state_attributes.detail.state.${detail}`);
+
+/** The diagnosis card's sentence under "Mild days not checked". */
+async function loadSentence(entities: State[], options: Options = {}): Promise<string> {
+  const page = await mount(entities, options);
+  const row = [...page.root.querySelectorAll(".row")].find((found) => found.querySelector(".mark.missing"));
+  return (row?.querySelector(".what .muted.small")?.textContent ?? "").replace(/\s+/g, " ").trim();
+}
+
+describe("what the check of the mild days waits for", () => {
+  const building = (attributes: Attributes) => [loss("unknown", attributes), threshold("15.0", { source: "default", ...attributes })];
+
+  it("tells how far the measuring has got and what is missing, in English and Polish", async () => {
+    const entities = [unchecked("house_not_measured"), ...building({ ...WAITING, heating_days: 13, outdoor_spread: 7.4 })];
+    expect(await loadSentence(entities)).toBe(
+      `Waiting for the house to be measured: 13 of 21 heating days, outdoors 7.4 of 8 °C apart. ${DETAIL("en", "house_not_measured")}`,
+    );
+    expect(await loadSentence(entities, { language: "pl" })).toBe(
+      `Czekam na pomiar domu: 13 z 21 dni grzania, na zewnątrz 7,4 z 8 °C różnicy. ${DETAIL("pl", "house_not_measured")}`,
+    );
+  });
+
+  it("tells only what is still short: the days, the spread, or a measurement not certain enough", async () => {
+    const text = (attributes: Attributes) => loadSentence([unchecked("house_not_measured"), ...building({ ...WAITING, ...attributes })]);
+    const days = await text({ heating_days: 13, outdoor_spread: 9 });
+    expect(days).toContain("measured: 13 of 21 heating days. ");
+    expect(days).not.toContain("apart");
+    const spread = await text({ waits_for: "spread", heating_days: 25, outdoor_spread: 7.4 });
+    expect(spread).toContain("measured: outdoors 7.4 of 8 °C apart. ");
+    expect(spread).not.toContain("heating days");
+    const accuracy = await text({ waits_for: "accuracy", heating_days: 24, outdoor_spread: 9 });
+    expect(accuracy).toContain("24 heating days are not enough yet for a certain value");
+    expect(accuracy).not.toContain(" of ");
+  });
+
+  it("of two values reset on different days tells the one with the fewer days", async () => {
+    const entities = [
+      unchecked("house_not_measured"),
+      loss("unknown", { ...WAITING, heating_days: 13 }),
+      threshold("15.0", { source: "default", ...WAITING, heating_days: 4 }),
+    ];
+    expect(await loadSentence(entities)).toContain("4 of 21 heating days");
+  });
+
+  it("with one value missing tells that one, never the other's days", async () => {
+    const entities = [
+      loss("unknown", { ...WAITING, heating_days: 13 }),
+      threshold("15.0", { source: "default", ...WAITING, heating_days: 4 }),
+    ];
+    const lossText = await loadSentence([unchecked("heat_loss_not_measured"), ...entities]);
+    expect(lossText).toContain("13 of 21 heating days");
+    expect(lossText).toContain(DETAIL("en", "heat_loss_not_measured"));
+    const thresholdText = await loadSentence([unchecked("heating_threshold_not_measured"), ...entities]);
+    expect(thresholdText).toContain("4 of 21 heating days");
+    expect(thresholdText).toContain(DETAIL("en", "heating_threshold_not_measured"));
+  });
+
+  it("waits for no measuring where something else is missing first", async () => {
+    for (const detail of ["min_power_missing", "outdoor_missing", "heat_not_known"]) {
+      const text = await loadSentence([unchecked(detail), ...building({ ...WAITING, heating_days: 13 })]);
+      expect(text, detail).toBe(DETAIL("en", detail));
+      expect(text, detail).not.toBe("");
+    }
+  });
+
+  it("names what is missing alone where the plugin tells no days, or wrong ones", async () => {
+    const wrong: Attributes[] = [
+      {},
+      { waits_for: "days" },
+      { ...WAITING, heating_days: undefined },
+      { ...WAITING, heating_days: "13" },
+      { ...WAITING, heating_days: Number.NaN },
+      { ...WAITING, heating_days: -1 },
+      { ...WAITING, heating_days: 21, outdoor_spread: "7" },
+    ];
+    for (const attributes of wrong) {
+      const text = await loadSentence([unchecked("house_not_measured"), ...building(attributes)]);
+      expect(text, JSON.stringify(attributes)).toBe(DETAIL("en", "house_not_measured"));
+    }
+    // Neither of the two values' entities is there at all.
+    expect(await loadSentence([unchecked("house_not_measured")])).toBe(DETAIL("en", "house_not_measured"));
+  });
+
+  it("falls back to the plain text for a detail that is not known, missing or of a wrong type", async () => {
+    for (const detail of [undefined, "estimate_only", "toString", "", 3, null, {}]) {
+      const text = await loadSentence([unchecked(detail), ...building({ ...WAITING, heating_days: 13 })]);
+      expect(text, String(detail)).toBe(localize("en", "checks.why_load_unknown"));
+    }
+  });
+
+  it("tells the spread in °F", async () => {
+    const entities = [unchecked("house_not_measured"), ...building({ ...WAITING, heating_days: 13, outdoor_spread: 13.3, outdoor_spread_needed: 14.4 })];
+    expect(await loadSentence(entities, { unit: "°F" })).toMatch(/outdoors 13\.3 of 14\.4 °F apart/);
+  });
+
+  it("nowhere tells the user to enter a value of the house, or that an entered one wins", () => {
+    for (const language of ["en", "pl"] as const) {
+      const words = [
+        ...["house_not_measured", "heat_loss_not_measured", "heating_threshold_not_measured"].map((detail) => DETAIL(language, detail)),
+        ...["building_hint", "why_load_unknown", "reset_confirm_loss", "reset_confirm_threshold"].map((key) => localize(language, `checks.${key}`)),
+      ];
+      for (const text of words) {
+        expect(text).not.toBe("");
+        expect(text).not.toMatch(/you entered|enter its|enter the house|wpisana przez Ciebie|wpisz/i);
+      }
+    }
+  });
+});
+
 // ------------------------------------------------------------------------------------- the words
 
 describe("the page's new words, in both languages", () => {
@@ -1033,6 +1153,10 @@ describe("the page's new words, in both languages", () => {
     "checks.progress_too_mild",
     "checks.progress_waits_spread",
     "checks.progress_waits_accuracy",
+    "checks.load_waits",
+    "checks.load_waits_accuracy",
+    "checks.why_load_unknown",
+    "checks.building_hint",
     "checks.lowest_water_why.short_everywhere",
     "checks.lowest_water_why.undecided",
     "checks.lowest_water_cannot_tell",

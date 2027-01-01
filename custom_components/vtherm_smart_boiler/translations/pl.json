@@ -1570,7 +1570,12 @@
           "detail": {
             "name": "Szczegół",
             "state": {
-              "estimate_only": "Dom jest na razie tylko z grubsza oszacowany: wpisz jego straty ciepła albo poczekaj na ich pomiar"
+              "min_power_missing": "Nie podano najmniejszej mocy kotła: wpisz ją w ustawieniach wtyczki",
+              "outdoor_missing": "Za mało danych o temperaturze na zewnątrz w dni grzania: potrzeba co najmniej doby. W razie dłuższego braku sprawdź czujnik zewnętrzny albo pogodę w ustawieniach wtyczki",
+              "heat_not_known": "Nie da się zmierzyć domu: w ustawieniach wtyczki brakuje modulacji palnika albo największej mocy kotła",
+              "house_not_measured": "Brakuje strat ciepła i progu grzania domu: wtyczka mierzy je sama i niczego się nie wpisuje",
+              "heat_loss_not_measured": "Brakuje strat ciepła domu: wtyczka mierzy je sama i niczego się nie wpisuje",
+              "heating_threshold_not_measured": "Brakuje progu grzania domu: wtyczka mierzy go sama i niczego się nie wpisuje"
             }
           },
           "reasons_text": {
@@ -1682,7 +1687,7 @@
             "state": {
               "days": "Więcej dni grzania",
               "spread": "Dni zimniejsze i cieplejsze: pogoda była zbyt wyrównana",
-              "accuracy": "Dni mniej rozrzucone: zakres jest jeszcze za szeroki"
+              "accuracy": "Pewniejszy pomiar: pomogą kolejne dni, chłodniejsze i cieplejsze"
             }
           },
           "accuracy": {
@@ -1742,7 +1747,7 @@
             "state": {
               "days": "Więcej dni grzania",
               "spread": "Dni zimniejsze i cieplejsze: pogoda była zbyt wyrównana",
-              "accuracy": "Dni mniej rozrzucone: zakres jest jeszcze za szeroki"
+              "accuracy": "Pewniejszy pomiar: pomogą kolejne dni, chłodniejsze i cieplejsze"
             }
           },
           "early": {

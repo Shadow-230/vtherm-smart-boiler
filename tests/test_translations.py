@@ -693,12 +693,12 @@ def test_y2_texts_are_translated() -> None:
 
 def test_y3_texts_are_translated() -> None:
     """Y3: the heating threshold's sensor with its attributes and the source of each value
-    (P-90); the diagnosis's reasons and the "estimate only" detail (S-32, S-17, S-43); the
+    (P-90); the diagnosis's reasons and what the load check lacks (S-32, S-17, S-43); the
     two reset buttons; the installation's issues with the circuits they name (P-94); the
-    building texts saying an entered value always wins (P-92) — in every language."""
+    building texts saying what nothing entered leaves to measuring (P-92) — in every language."""
     from custom_components.vtherm_smart_boiler.core.diagnosis import (
-        ESTIMATE_ONLY,
         Diagnosis,
+        LoadMissing,
         ReasonCode,
     )
     from custom_components.vtherm_smart_boiler.core.parameters import Source
@@ -737,7 +737,7 @@ def test_y3_texts_are_translated() -> None:
         assert set(diagnosis["state"]) == {d.value for d in Diagnosis}, language
         codes = {ReasonCode.CHECKS_MADE.value, ReasonCode.NO_BURNER_SIGNAL.value}
         assert codes <= _values(diagnosis, "reasons"), language
-        assert _values(diagnosis, "detail") == {ESTIMATE_ONLY}, language
+        assert _values(diagnosis, "detail") == {lacks.value for lacks in LoadMissing}, language
         for key in ("reset_heating_threshold", "reset_loss_coefficient"):
             assert texts["entity"]["button"][key]["name"], (language, key)
         for key in (

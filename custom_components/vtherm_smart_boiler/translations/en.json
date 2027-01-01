@@ -1570,7 +1570,12 @@
           "detail": {
             "name": "Detail",
             "state": {
-              "estimate_only": "The house is only roughly estimated so far: enter its heat loss or wait until it is measured"
+              "min_power_missing": "The boiler's lowest output is not given: enter it in the plugin's settings",
+              "outdoor_missing": "Too little is known of the outdoor temperature in heating weather: at least a day is needed. Check the outdoor sensor or the weather in the plugin's settings if this lasts",
+              "heat_not_known": "The house cannot be measured: the plugin's settings lack the burner's modulation or the boiler's highest output",
+              "house_not_measured": "The house's heat loss and heating threshold are missing: the plugin measures them itself and there is nothing to enter",
+              "heat_loss_not_measured": "The house's heat loss is missing: the plugin measures it itself and there is nothing to enter",
+              "heating_threshold_not_measured": "The house's heating threshold is missing: the plugin measures it itself and there is nothing to enter"
             }
           },
           "reasons_text": {
@@ -1682,7 +1687,7 @@
             "state": {
               "days": "More heating days",
               "spread": "Colder and milder days: the weather has been too even",
-              "accuracy": "Days that scatter less: the range is still too wide"
+              "accuracy": "A more certain measurement: more days help, colder and milder ones"
             }
           },
           "accuracy": {
@@ -1742,7 +1747,7 @@
             "state": {
               "days": "More heating days",
               "spread": "Colder and milder days: the weather has been too even",
-              "accuracy": "Days that scatter less: the range is still too wide"
+              "accuracy": "A more certain measurement: more days help, colder and milder ones"
             }
           },
           "early": {

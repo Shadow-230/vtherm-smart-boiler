@@ -223,15 +223,14 @@ def _diagnosis(data: MonitorData) -> Value:
 
 def _reason(reason: Reason) -> dict[str, Any]:
     """A diagnosis reason: its code, kind, value and limit — for a value between two limits
-    the upper one too; where one says more, why it was not checked (S-17: the building model
-    an estimate only); and the figures its text needs, where known — the shares of burns under
-    10 and 3 minutes beside the start loss; the mean return and the return below which the
-    boiler condenses beside the condensing share; beside the load the boiler's lowest output
-    against the design load, the outdoor temperature above which the house needs less than that
-    output, the output, and the heating burn time a start on average, in minutes — I20.2: with
-    the days the load share and the mean burn cover; beside the starts their split by trigger
-    and, where frequent or in between, their likely cause (I16.4); I22.12: the days the mean
-    return and the split cover."""
+    the upper one too; where one says more, what the check lacks (S-17); and the figures its
+    text needs, where known — the shares of burns under 10 and 3 minutes beside the start loss;
+    the mean return and the return below which the boiler condenses beside the condensing share;
+    beside the load the boiler's lowest output against the design load, the outdoor temperature
+    above which the house needs less than that output, the output, and the heating burn time a
+    start on average, in minutes — I20.2: with the days the load share and the mean burn cover;
+    beside the starts their split by trigger and, where frequent or in between, their likely
+    cause (I16.4); I22.12: the days the mean return and the split cover."""
     shown: dict[str, Any] = {
         "code": reason.code.value,
         "kind": reason.kind.value,
@@ -254,7 +253,7 @@ def _reason(reason: Reason) -> dict[str, Any]:
         "triggers_days": (reason.triggers_days, 0),  # ... and the split's
     }
     if reason.detail is not None:
-        shown["detail"] = reason.detail
+        shown["detail"] = reason.detail.value
     shown.update(
         {key: round(value, digits) for key, (value, digits) in figures.items() if value is not None}
     )
