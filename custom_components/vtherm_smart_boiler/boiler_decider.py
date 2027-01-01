@@ -174,6 +174,25 @@ class BoilerDecider:
                 self._log_failure("VT's helper could not be read")
         return None
 
+    @property
+    def rooms_decide(self) -> bool:
+        """R18: whether a room that calls stands for VT's call, as VT asks a decider and what its
+        thresholds say is not known: the plugin is the decider and VT has told it nothing yet, or
+        another plugin holds the place now. Everywhere else VT's helper alone tells — also beside
+        Zone Boiler Demand that decides nothing: not loaded, or a VT that asks nobody. Never
+        raises."""
+        if self.state is DeciderState.US:
+            return self._would_call is None
+        if self.state not in (DeciderState.ZONE_BOILER_DEMAND, DeciderState.OTHER):
+            return False
+        try:
+            holder = getattr(existing_api(self._hass), "get_central_boiler_decider", None)
+            current = holder() if callable(holder) else None
+        except Exception:
+            self._log_failure("Could not look at VT's boiler decider")
+            return False
+        return current is not None and current is not self
+
     def decide_central_boiler(self, request: Any) -> bool | None:
         """VT's question. Answered from memory; only what VT's thresholds say is kept (R18).
         Never raises, and asks VT nothing (``vtherm_api``'s contract)."""

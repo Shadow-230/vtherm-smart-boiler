@@ -77,6 +77,8 @@ SHUT_PCT = 5.0
 READ_ALL_S = 600.0
 # Equal is equal: sums and times worked out in floating point are compared with this slack.
 _EPSILON = 1e-9
+# The slack of a sum that is only shown (``shown_sum``): a valve's own reading may carry more.
+_SHOWN_SLACK = 1e-6
 
 
 class GuardProblem(StrEnum):
@@ -186,6 +188,14 @@ def _finite(value: object) -> float | None:
     except OverflowError:  # an integer too large for a float
         return None
     return number if math.isfinite(number) else None
+
+
+def shown_sum(sum_pct: object) -> int | None:
+    """The sum of the openings as it is shown everywhere: whole percent points, always rounded
+    down, so a sum short of a limit never reads as if it had reached it; one a hair below a whole
+    number by its floating point is that number. ``None`` for anything but a finite number."""
+    number = _finite(sum_pct)
+    return None if number is None else math.floor(number + _SHOWN_SLACK)
 
 
 def _within(value: object, lowest: float, highest: float) -> bool:
