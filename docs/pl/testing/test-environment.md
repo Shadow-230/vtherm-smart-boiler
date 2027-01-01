@@ -1103,6 +1103,10 @@ i jednej, której nie da się zastąpić atrapą.
   `tests/integration/test_low_flow_water_path.py`); blokada po 3 minutach, gdy wszystko zamknięte
   (`tests/core/test_valve_guard.py`); wybór w formularzu z jego uwagami
   (`test_valve_guard_settings.py`).
+- Pokoje za małe na samodzielne grzanie (W66): ograniczenie, oznaczenia blisko zamarzania oraz to, co jest
+  zapisywane i mówione, gdy taki pokój czeka, tylko w procesie. VT 13.0.2 nie pyta decydenta, więc żaden
+  scenariusz testowego Home Assistanta nie może tego wywołać; VG1 ma dostać drugą część z oznaczonym
+  pokojem.
 - Obok nich: liczby i teksty ustawień (`tests/test_valve_guard_config.py`,
   `test_own_way_config.py`, `test_valve_guard_texts*.py` oraz poprawione przy okazji testy wartości
   domyślnych, stałych wartości, tłumaczeń i granicy VT) i testy samej strony
