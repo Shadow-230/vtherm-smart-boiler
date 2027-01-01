@@ -858,3 +858,19 @@ source is on its line; where no source gives a number, the scope's table of fixe
   and one user's own automation started the boiler at a sum of 50 % counting only valves at 18 % or
   more. Reports, not makers; one house, no measurement given. The reason for a valve counting only
   above 5 % and for a limit in the first place.
+- The makers' own waits after a burn, for the least pause (W4): Vaillant. *ecoTEC plus*, above,
+  d.02: 20 minutes by default (2 to 60), but the real wait follows the flow temperature, 6 minutes
+  at 60 °C and 1 minute at 75 °C with that setting; Intergas. *HReco* and *Xtreme* installation
+  instructions, "Antipendeltijd CV": 5 minutes by default (0 to 15); Remeha. *Tzerra* and *Calenta*
+  service manuals: an "AntiCyclus" wait after too many calls in a row, and a differential of 3 K by
+  default; Lochinvar. *Knight*, KB-SER-08: 1 minute by default (0 to 40), bypassed where the water
+  falls too fast; Bosch SSB85: 180 seconds, aborted where the supply falls far below its setpoint.
+  Other makers: Ariston 2.5 minutes (search extract), Worcester Bosch 5 minutes (a forum). So most
+  boilers wait 2.5 to 5 minutes by themselves; the pause's range of 3 to 10 minutes and its start
+  value of 5 stand on that, and the user is told to look at the boiler's own wait first. Several
+  makers end the wait early where the water falls fast; the plugin's pause does not, and says so.
+  Heinz and Streicher (2006, TU Graz, simulation, a 12 kW condensing boiler with 7 litres of
+  water): about 55,000, 25,000 and 13,000 starts a year with a pause of 2, 5 and 10 minutes.
+  A simulation of one boiler, not a promise for any house. No published trial of a pause a user
+  sets, with results in comfort and efficiency, was found; what a longer pause costs in comfort is
+  small for panels and large for fan convectors, which cool in minutes.

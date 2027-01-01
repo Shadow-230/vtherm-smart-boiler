@@ -1058,6 +1058,13 @@ stood in for.
   own way (`test_valve_guard_settings.py`, `test_own_way_form.py`); and the decider
   (`test_boiler_decider.py`, `test_vt_asks_decider.py`, `test_vendor_asks_decider.py`). The houses
   are built by `tests/integration/guard_support.py` and `valve_guard_house.py`.
+- The least pause after heating (W4) has its own tests in the same two places, from the plan's
+  list: a second before and after its end; after a stop by VT, by the limit and by a fault; a
+  stored moment missing, not a number, in the future and a year old; its last moments with VT's
+  delay 0, 120, 600 seconds and not known; no kind of run heating in a pause, with VT's side
+  answering, refusing, raising, never asking and beside Zone Boiler Demand; a tank ticked and not;
+  hot water untouched; and a day with everything off, which writes exactly what it wrote before.
+  Their shared set-up is the limit's, with VT's delay of the stand-in below.
 - Beside them: the settings' numbers and texts (`tests/test_valve_guard_config.py`,
   `test_own_way_config.py`, `test_valve_guard_texts*.py`, and the tests of defaults, of fixed values,
   of translations and of the VT boundary brought along), and the page's own tests
@@ -1081,8 +1088,9 @@ The stand-in agrees with the plan; it cannot show that the plan is right. The pi
 (`VT_TESTED`, CI, `vendor/`) move to VT 14 only once it is a regular release, has been checked and
 the owner says yes.
 
-**The scenarios for the test Home Assistant, not built.** VG1 to VG6 wait for VT 14 and for two
-things the bench lacks: a VT that asks a decider (V14.1) and a way to make a relay unreadable
+**The scenarios for the test Home Assistant, not built.** VG1 to VG6 and LT1 (the least pause on
+both paths, with VT's threshold moved as in V7 and VT told one delay early) wait for VT 14 and for
+two things the bench lacks: a VT that asks a decider (V14.1) and a way to make a relay unreadable
 (V14.2). The bench's rooms are all relays that open at once, so J4 would show that the plugin
 holds, stops and lets go, not what the limit is good for. Rooms under a VT thermostat that
 regulates a valve in percent — a simulated head with an opening and a closing number, whose

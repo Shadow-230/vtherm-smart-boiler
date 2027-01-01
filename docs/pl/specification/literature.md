@@ -892,3 +892,19 @@ tabela stałych wartości w zakresie.
   domu, a automatyka jednego użytkownika włączała kocioł przy sumie 50 %, licząc tylko zawory od 18 %.
   Relacje, nie producenci; jeden dom, bez pomiaru. Powód, dla którego zawór liczy się dopiero powyżej
   5 % i w ogóle dla limitu.
+- Własne czekanie producentów po paleniu, dla najkrótszej przerwy (W4): Vaillant. *ecoTEC plus*,
+  wyżej, d.02: domyślnie 20 minut (2 do 60), ale prawdziwe czekanie zależy od temperatury zasilania,
+  6 minut przy 60 °C i 1 minuta przy 75 °C przy tym ustawieniu; Intergas. Instrukcje instalacji
+  *HReco* i *Xtreme*, „Antipendeltijd CV”: domyślnie 5 minut (0 do 15); Remeha. Instrukcje serwisowe
+  *Tzerra* i *Calenta*: czekanie „AntiCyclus” po zbyt wielu wezwaniach z rzędu oraz różnica 3 K
+  domyślnie; Lochinvar. *Knight*, KB-SER-08: domyślnie 1 minuta (0 do 40), pomijana, gdy woda spada
+  zbyt szybko; Bosch SSB85: 180 sekund, przerywane, gdy zasilanie spada daleko poniżej nastawy.
+  Inni: Ariston 2,5 minuty (wyciąg z wyszukiwarki), Worcester Bosch 5 minut (forum). Więc większość
+  kotłów czeka sama 2,5 do 5 minut; zakres przerwy 3 do 10 minut i jej wartość startowa 5 na tym
+  stoją, a użytkownikowi mówi się, by najpierw sprawdził własne czekanie kotła. Kilku producentów
+  kończy czekanie wcześniej, gdy woda szybko spada; przerwa wtyczki tego nie robi i mówi o tym.
+  Heinz i Streicher (2006, TU Graz, symulacja, kocioł kondensacyjny 12 kW z 7 litrami wody): około
+  55 000, 25 000 i 13 000 startów rocznie przy przerwie 2, 5 i 10 minut. Symulacja jednego kotła,
+  nie obietnica dla żadnego domu. Nie znaleziono opublikowanej próby przerwy ustawianej przez
+  użytkownika, z wynikami dla komfortu i sprawności; to, co dłuższa przerwa kosztuje w komforcie,
+  jest małe dla paneli i duże dla klimakonwektorów, które stygną w parę minut.

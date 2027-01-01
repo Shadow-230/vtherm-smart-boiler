@@ -940,7 +940,8 @@ mówi, jak to jest zbudowane.
   przechodzi przez limit.
 - **Kto wygrywa** (`_want_heat`, jedna funkcja dla obu dróg). Rozstrzyga pierwszy pasujący wiersz:
   sterowanie wyłączone, oddane, zatrzaśnięte albo zablokowane (nic nie jest zapisywane); utracone
-  połączenie z kotłem; własna usterka kotła (wyłączone); obieg prowadzony przez inną automatykę,
+  połączenie z kotłem; własna usterka kotła (wyłączone); najkrótsza przerwa (wyłączone, każdy
+  proszący; niżej); obieg prowadzony przez inną automatykę,
   który prosi przez swoją encję i przechodzi przez limit (włączone); limit wstrzymuje (wyłączone,
   każdy obieg, także drugi obieg mieszany przez kocioł, także w okresie rozpoznania); odcięcie
   zewnętrzne (wyłączone; obieg, który prosi, nadal grzeje); wezwanie VT, w jego opóźnieniu albo w
@@ -954,12 +955,12 @@ mówi, jak to jest zbudowane.
   jej nie pytano albo miejsce zajmuje Zone Boiler Demand lub inna wtyczka, także na stałe
   (`ControlInputs.rooms_decide`).
 - **Co pokazuje na zewnątrz.** `ControlDecision.held` (`HeldReason`: `valves_too_closed`, `valves_not_known`,
-  `outdoor_cutoff`), `may_start` i `heat_wanted`; w `ControlStatus` także `guard`, `held_known`
+  `least_pause`, `outdoor_cutoff`), `may_start` i `heat_wanted`; w `ControlStatus` także `guard`, `held_known`
   (fałsz przed pierwszym krokiem i po nieudanym) i `lock`. Czujnik binarny `heating_held`
   („Grzanie wstrzymane”; `binary_sensor.py`) jest włączony, gdy `held` jest ustawione, wyłączony, gdy
   nic nie jest wstrzymane, i niedostępny, gdy `held_known` jest fałszem; obok zapisywany jest tylko
   `reason`, atrybuty `may_start`, `start_above`, `stop_below`, `openings_sum` i `openings_not_known`
-  nie są zapisywane. Istnieje tam, gdzie sterowanie jest ustawione, a limit lub odcięcie włączone.
+  nie są zapisywane. Istnieje tam, gdzie sterowanie jest ustawione, a limit, odcięcie lub najkrótsza przerwa włączone.
   Alarm sterowania `VALVES_NOT_KNOWN` (`alarm_valves_not_known`, atrybuty `rooms`, `valves`,
   `circuits`; bez reakcji, bez zatrzasku) to alarm blokady; idzie z nim jedno zgłoszenie do
   naprawy, `valves_not_known_<entry>` (do naprawienia: jego przycisk zapisuje `valve_guard: False` w
@@ -978,8 +979,8 @@ mówi, jak to jest zbudowane.
   do niczego niepotrzebne. `None` także przed pierwszym krokiem, przy sterowaniu wyłączonym,
   zablokowanym lub oddanym i przy nieudanym kroku. Zachowuje `threshold_decision` każdego pytania,
   czyli to, co mówią progi VT, na potrzeby „czy VT by wezwał”. Rejestruje się na końcu
-  konfiguracji, po wszystkim, co może się nie udać, gdy sterowanie jest ustawione, a limit lub
-  odcięcie włączone, i odchodzi wraz z wyładowaniem wpisu. Przy rejestracji VT sam decyduje od
+  konfiguracji, po wszystkim, co może się nie udać, gdy sterowanie jest ustawione, a limit,
+  odcięcie lub najkrótsza przerwa włączone, i odchodzi wraz z wyładowaniem wpisu. Przy rejestracji VT sam decyduje od
   nowa; potem wtyczka prosi go (`request_central_boiler_decision`) za każdym razem, gdy zmieni się
   jej odpowiedź, nigdy wewnątrz odpowiedzi; „not configured” i „not supported” są łapane. Gdy Zone Boiler
   Demand jest ustawiony, nigdy się nie rejestruje: tamta wtyczka czyta czujnik i mówi VT. Oddaje
@@ -993,8 +994,9 @@ mówi, jak to jest zbudowane.
 - **Trzy magazyny, do których dopisuje.** Ostatnie polecenie w magazynie sterowania zachowuje
   `rooms`, czyli czy pokoje były grzane (`core/loop.LastCommand`; magazyn bez tego pola albo z
   czymkolwiek poza flagą czyta się jako nieznane): po restarcie ogrzewanie zachowane dla pokoi
-  ocenia limit, a zachowane dla obiegu z własną drogą — nie. Historia trzyma serię `held`
-  (`core/history.py`, `HoldKind`: `none`, `idle`, `held`, `opening`, `shown`) obok serii odcięcia,
+  ocenia limit, a zachowane dla obiegu z własną drogą — nie; obok niego `stopped_at`, ostatnie
+  zatrzymanie (niżej). Historia trzyma serię `held`
+  (`core/history.py`, `HoldKind`: `none`, `idle`, `held`, `opening`, `pause`, `shown`) obok serii odcięcia,
   która zostaje taka, jaka była; jednostka sterowania zapisuje ją w każdym kroku, a odczytana z
   rejestratora jest `shown` albo `none`. Kopia historii (`core/history_store.py`) trzyma ją jako
   serię tekstową, nazwaną tylko tam, gdzie coś zawiera; starsza kopia bez niej czyta się jak dawniej.
@@ -1003,12 +1005,13 @@ mówi, jak to jest zbudowane.
   wzywa”, więc historia sama mówi, które to było: `heat_asked` jest fałszem tam, gdzie stało
   wstrzymanie, a analizy pomijają czas wstrzymania albo go oznaczają — `core/stops.py`
   (wstrzymanie nie jest ani odpoczynkiem, ani wezwaniem z ciepłem), `core/starts.py` (start po
-  wstrzymaniu ma wyzwalacz `hold`, a przyczyna to `holds`), `core/breaks.py`, `core/daily.py`,
+  wstrzymaniu ma wyzwalacz `hold`, a przyczyna to `holds`; start po wstrzymaniu, które skończyło
+  się w najkrótszej przerwie, ma `pause` i `pauses`), `core/breaks.py`, `core/daily.py`,
   `core/water_bands.py` i `core/alarms.py` (spalanie, które przerwało wstrzymanie, nie jest próbką
   i nie liczy się do niestabilnego zapłonu), `core/zone_call.py`, `core/off_hold.py` (bez próbki
   do długości I26), `core/long_run.py` i `core/building.py` (doba wstrzymana ponad 6 godzin jest
-  pomijana). Gdy limit i odcięcie są wyłączone i nie zostało żadne wstrzymanie z dawnych czasów,
-  seria jest pusta i każdy wynik jest taki jak bez niego.
+  pomijana). Gdy limit, odcięcie i przerwa są wyłączone i nie zostało żadne wstrzymanie z dawnych
+  czasów, seria jest pusta i każdy wynik jest taki jak bez niego.
 - **Strona i narzędzia.** Strona czyta atrybuty czujnika i powody wezwania ciepła
   (`frontend/src/valves.ts`); dla chwili z przeszłości mówi słowami zapisany powód i nie podaje
   żadnej liczby (czujnika nie ma na osi czasu, więc dzisiejsze liczby byłyby fałszywe). Dodaje kartę
@@ -1017,6 +1020,57 @@ mówi, jak to jest zbudowane.
   `reason`, `may_start`, `openings_sum`, `start_above`, `stop_below`, `not_known`, `locked_rooms`,
   `locked_circuits`); płaskie odczyty i rodzaje dziennika mają nowe nazwy. Diagnostyka ma sekcję
   `valve_guard`.
+
+**Najkrótsza przerwa po grzaniu (W4; `core/least_times.py`).** Gdy wtyczka wyłączyła grzanie,
+nic nie rusza, zanim przerwa minie; domyślnie wyłączona. Reguły i to, co widzi użytkownik, są w
+[zakresie](../specification/scope.md#7-funkcje-według-etapów); ta część mówi, jak to jest zbudowane.
+
+- **Moduł.** `core/least_times.py` jest czysty. `PauseConfig` (`on`, `minutes`: 3 do 10, 5 po
+  włączeniu), `pause_problem` (tylko granice, jedno sprawdzenie dla formularza i dla czytającego
+  zapisane wartości) i `follow_pause`, które nigdy nie zgłasza wyjątku, bierze ostatnie
+  zatrzymanie, to, czy wtyczka teraz grzeje, i zegar, a daje `PauseState`: `status` (`off`,
+  `invalid`, `free`, `pausing`), `stopped_at` i `until` (jej koniec, tylko gdy trwa). Jest
+  śledzona w każdym kroku, przy sterowaniu włączonym i wyłączonym. Nigdy nie wstrzymuje palenia
+  (`free`, gdy grzanie trwa), bierze minuty takie, jakie są teraz (zmiana w przerwie działa od
+  razu), a zatrzymanie późniejsze niż teraz — zegar cofnięty, zapisana chwila z przyszłości —
+  liczy się od kroku, który je znalazł.
+- **Gdzie stoi.** `decide` bierze „grzanie” z kroku, który wyłączył całe grzanie, także drugiego
+  obiegu, z jakiejkolwiek przyczyny poza oddaniem sterowania (`_heat_asked`); zatrzymaniem jest
+  `LastCommand.stopped_at` (`core/loop.py`), zapisane z poleceniem od razu, a `ControlInputs.restored_stop`
+  oddaje je w pierwszym kroku po restarcie, także gdy samo polecenie nie jest przyjęte; brak albo
+  nie-liczba czyta się jako brak. W `_want_heat` to wiersz po usterce kotła i przed obiegiem,
+  który przechodzi przez limit: wyłączone dla każdego proszącego, także wezwań przeciwmrozowych i
+  zaznaczonych obiegów. W okresie rozpoznania zachowane „grzej” trwa. „Włącz” VT w przerwie liczy
+  się, jakby nie było zastosowane: nie wynika z niego przytrzymanie „wyłącz” VT (I26) ani
+  przytrzymanie przez jego opóźnienie (I23). Roszczenia do wody zostają. Niosą to
+  `ControlConfig.least_pause`, `ControlState.pause`, `ControlDecision.pause` i
+  `ControlStatus.pause_until`.
+- **Co pokazuje na zewnątrz.** `HeldReason.LEAST_PAUSE`, `Reason.LEAST_PAUSE`,
+  `CallReason.LEAST_PAUSE` i `NoHeatReason.LEAST_PAUSE`, wszystkie `least_pause`, nad powodami
+  limitu i odcięcia; pokazywane jako powód tylko tam, gdzie wstrzymanie trzyma wezwanie.
+  `held` kończy się o jedno opóźnienie włączenia VT (`vt_delay_s`, gdy znane i większe od 0) przed
+  końcem przerwy; od tej chwili `held` to to, co mówi limit albo odcięcie, a `may_start` zostaje
+  fałszem do końca przerwy. Nieznane albo 0: wstrzymane do końca; opóźnienie dłuższe niż przerwa:
+  nigdy wstrzymane. „Nie daje ciepła” jest włączone przez przerwę, gdy pokój woła albo prosi, i
+  przez opóźnienie VT zaraz po niej. `core/valve_watch.py` liczy czas bez ciepła w przerwie jak w
+  opóźnieniu VT po wstrzymaniu; jego ostrzeżenie zostaje limitu.
+- **Historia i analizy.** `HoldKind.PAUSE` to chciane ciepło wstrzymane przez przerwę, wśród
+  rodzajów, które coś wstrzymują, zachowane także w jej ostatnich chwilach, gdy `held` już minęło,
+  a ciepło jeszcze czeka; odczytane z rejestratora jest `shown` tam, gdzie rodzaju nie da się
+  rozpoznać. `Trigger.PAUSE` i `Cause.PAUSES` w `core/starts.py`, z liczbą `pause` w podziale i
+  podpowiedzią. Dziennik nie opisuje przerw: może ich być kilkadziesiąt na dobę; wstrzymanie
+  limitu, które trwa po niej, jest opisane od tej chwili.
+- **Ustawienia i narzędzia.** Klucze `least_pause` i `least_pause_min` w sekcji sterowania
+  (`control_config.parse_least_pause`, na wzór `parse_valve_guard`: wyłączone albo brak daje
+  brak; wartość, którą `pause_problem` odrzuca, zostawia ją włączoną i nieważną, więc nic nie
+  wstrzymuje; zgłoszenie `least_pause_invalid_<entry>`, ostrzeżenie, którego nie można naprawić
+  przyciskiem, jest zgłaszane lub usuwane przy każdej konfiguracji). Formularz pokazuje je na
+  poziomie zaawansowanym po polach limitu, gdy VT pyta decydenta albo jedna jest zapisana, i
+  odmawia długości poza 3 do 10 na jej polu (`least_pause_out_of_range`). Czujnik i decydent
+  istnieją i rejestrują się też tam, gdzie włączona jest tylko przerwa. Narzędzie stanu asystentów
+  podaje `control.least_pause` (`on`, `problem`, `minutes`, `waits`, `ends_at`) i płaski odczyt
+  `least_pause_ends_at`; diagnostyka sekcję `least_pause` (`settings`, `problem`, `waits`,
+  `ends_at`). `waits` jest brakiem, gdy nie wiadomo.
 
 **Pilnowanie stref (`core/zone_watch.py`, `follow_zones`).** Okres rozpoznania po starcie
 (najwyżej 10 minut), okres przejściowy każdej strefy i przypadek, gdy wszystkie strefy są
@@ -1409,6 +1463,8 @@ flowchart TD
   obiegów zasilanych prosto z kotła i bez mieszacza, kotła oraz obiegu mieszanego, którego zawór
   się nie zamyka; potem rampa, którą nowy start po przerwie pomija dla własnej wody wzywającej
   grupy. Krzywa główna czyta pokoje spoza obiegów z własną wodą.
+- **Najkrótsza przerwa** (W4) jest śledzona w każdym kroku, po usterce kotła i przed wszystkim
+  innym, co wstrzymuje lub uruchamia; jej zatrzymanie zapisuje się z ostatnim poleceniem (część 3).
 - **Limit otwartych zaworów** (W61) jest śledzony zaraz po odcięciu zewnętrznym i wygrywa z nim
   oraz z przytrzymaniami VT: śledzi otwarcia w każdym kroku, a gdy wstrzymuje, grzanie jest wyłączone
   bez względu na to, co mówi VT, przytrzymanie wtyczki czy pokój, poza obiegiem, który przez niego
@@ -1838,6 +1894,7 @@ termostat. **Stan bieżący** sterowania albo sygnału ma, jak dotąd, własną 
 | `heat_now_return_owed`, `…_after_removal`, `setup_failed_not_heated` | stan bieżący | nastawa wciąż do oddania; nieudane uruchomienie |
 | `outdoor_cutoff_on` | informacja o aktualizacji | mówiona raz przy aktualizacji tam, gdzie sterowanie było ustawione (wersja podrzędna 35); naprawialna (przepływ potwierdzenia Home Assistanta); znika po potwierdzeniu, gdy zapisane odcięcie różni się od domyślnych albo gdy wpis tylko monitoruje |
 | `outdoor_cutoff_invalid` | stan bieżący | zapisanego odcięcia przy temperaturze zewnętrznej nie da się użyć, więc jest wyłączone, a sterowanie działa; zgłaszane lub usuwane przy każdej konfiguracji z zapisanej wartości |
+| `least_pause_invalid_<entry>` | stan bieżący | zapisanej najkrótszej przerwy po grzaniu nie da się użyć, więc nic nie wstrzymuje, a sterowanie działa; zgłaszane lub usuwane przy każdej konfiguracji z zapisanych wartości (ostrzeżenie, nie do naprawy przyciskiem) |
 | `valve_guard_invalid` | stan bieżący | zapisanego limitu otwartych zaworów nie da się użyć, więc nic nie wstrzymuje, a sterowanie działa; zgłaszane lub usuwane przy każdej konfiguracji z zapisanych wartości |
 | `valves_not_known_<entry>` | stan bieżący | blokada grzania, bo nie da się odczytać otwarcia (W61); jedno zgłoszenie, jego tekst jeden z czterech (`valves_not_known`, `valves_never_told`, każdy też `_frost` blisko zamarznięcia); do naprawienia: jego przycisk wyłącza limit; znika wraz z alarmem blokady |
 | `valve_opening_lost`, `rooms_held_long` | stan bieżący | zawór lub przekaźnik nieodczytywalny przez 10 minut; pokoje wstrzymane przez godzinę przez limit, gdy prosiły o ciepło i były o 1 K lub więcej poniżej nastawy; nie do naprawienia, znikają, gdy minie przyczyna, i przy wyładowaniu |

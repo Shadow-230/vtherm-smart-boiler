@@ -58,6 +58,8 @@ signal says so.
 - **Start only with enough valves open** (off by default, needs Versatile Thermostat 14): the
   boiler starts only once the rooms' valves are together open enough; a valve that cannot be read
   counts as closed.
+- **Least pause after heating** (off by default, needs Versatile Thermostat 14): after heating
+  stops, nothing starts for a set time.
 - **"Gives no heat" sensor:** tells the rooms' algorithms, such as SmartPI, that the boiler gives no
   heat. Counting the boiler's own pauses too is off by default.
 

@@ -12,6 +12,7 @@ Status: current.
 | Code | What | State | Waits for | Plan |
 |---|---|---|---|---|
 | W61 | Part one: the boiler starts only with enough valves open — a least sum of openings, one limit to start and a lower one to stop; a lock where a valve cannot be read, with its alarm and its way out; the sensor "Heating held"; Smart Boiler as Versatile Thermostat's decider; a room calls by VT 14's rule (W59 for the rooms whose valves VT regulates); a circuit's own way for the water; the low-flow warning after 10 minutes once the flame is known out; shown on the page, in the journal, in the assistants' tools and in the diagnostics; off by default | built and tested on a branch, not in `qas` | the owner's word to put it into `qas`; with VT 13 the limit is not offered, so it works only with VT 14, which is not out as a regular release | [`plan-w61-enough-flow.md`](plans/plan-w61-enough-flow.md) |
+| W4 | A least pause of the boiler after heating, 3 to 10 minutes, a fixed number the user sets, off by default (the owner, 2026-12-28); counted from the step that stops heating, never stopping a burn; offered where VT asks a decider (VT 14). The least burn (W2) was dropped (the owner, 2027-01-01) | code written on its branch, stacked on W61's; not in `qas` | the owner's word to put it into `qas` with W61; a regular VT 14 | in W61's plan |
 
 ## To do
 
@@ -24,7 +25,6 @@ numbers are the owner's of 2026-12-28; 0.3.3 was added by him on 2026-12-30.
 | 0.4 | 0.3 | The plan of 0.4 and after: enough water flow and fewer starts (0.4), the boiler's data (0.5), where the starts come from (0.6), and the releases after them; each item below gets a step plan first | [`plan-0.3.md`](plans/plan-0.3.md) |
 | 0.4 | W61 | The rest of it, after part one (in work, above): the bench's percent rooms and the scenarios VG1 to VG6 for the test Home Assistant (they wait for VT 14 and for a bench that asks a decider and can make a relay unreadable); the pins moved to VT 14 once it is a regular release, has been checked and the owner says yes | in W61's plan |
 | 0.4 | W9 | The last open valve kept open until the boiler's pump stops; opt-in; with W61, which needs the same; not built | in W61's plan |
-| 0.4 | W4 | A least pause of the boiler after heating, a fixed number the user sets, off by default (the owner, 2026-12-28); not built. The least burn (W2) was dropped (the owner, 2027-01-01) | in W61's plan |
 | 0.5 | W24 | The boiler's electricity: the power now, the last 24 hours, and what it draws with the burner on and off, from a smart plug; the current is an open question (🔒) | [`plan-w24-boiler-electricity.md`](plans/plan-w24-boiler-electricity.md) |
 | 0.5 | W25 | The flame's ionisation current (OpenTherm ID 36), where an entity has it | in W28's plan |
 | 0.5 | W26 | The boiler's own counters of starts and hours, to check the plugin's own count; first of 0.5, with the settings panel and the card the other readings use | [`plan-w26-boiler-counters.md`](plans/plan-w26-boiler-counters.md) |
