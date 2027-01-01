@@ -294,3 +294,154 @@ def test_a_remembered_regulated_room_counts_by_its_last_known_state() -> None:
 
 def test_no_room_known_has_no_rooms_calling() -> None:
     assert boiler_demand([], NOW, AGE, True).zones_calling == 0
+
+
+# --- W61 (R27): VT 14's rule, a valve-regulated room outside "auto" wants heat only with a share --
+#
+# Written from ``plan-w61-enough-flow.md`` R27 and the wave-1 contract, section A: for a zone with
+# ``valve_regulated`` True and ``auto_mode`` False, a KNOWN share (``on_percent`` not ``None``) of
+# 0 or less means "no" for both ``zone_wants_heat`` and ``zone_calls``. Share ``None``: as today.
+# Every other zone: as today. The share is the one VT's power hook tells (``on_percent``), never
+# the opening (``valve_open``).
+
+
+def _as_today_wants(z: ZoneState) -> bool:
+    """What ``zone_wants_heat`` answered before R27, spelled out from the rules the existing tests
+    above hold: the mode, "auto" by its action, VT's own view of the devices, then the opening or
+    the duty cycle, then VT's own flag."""
+    if z.heating_enabled is not True:
+        return False
+    open_now = (
+        z.valve_open > 0.0
+        if z.valve_open is not None
+        else (z.on_percent is not None and z.on_percent > 0.0)
+    )
+    if z.auto_mode:
+        return z.calling if z.calling is not None else open_now
+    if z.device_active is not None:
+        return z.device_active
+    if z.valve_open is not None or z.on_percent is not None:
+        return open_now
+    return z.calling is True
+
+
+def _as_today_calls(z: ZoneState) -> bool:
+    if not z.valve_regulated:
+        return _as_today_wants(z)
+    if z.heating_enabled is not True:
+        return False
+    return z.calling is True or (not z.auto_mode and z.device_active is True)
+
+
+def _r27_expected(z: ZoneState, today: bool) -> bool:
+    share_is_zero = z.on_percent is not None and z.on_percent <= 0
+    if z.valve_regulated and not z.auto_mode and share_is_zero:
+        return False
+    return today
+
+
+@pytest.mark.parametrize("regulated", [True, False])
+@pytest.mark.parametrize("auto_mode", [False, True])
+@pytest.mark.parametrize("enabled", [True, False, None])
+@pytest.mark.parametrize("share", [None, 0.0, 0.04, 1.0])
+@pytest.mark.parametrize("device_active", [True, False, None])
+@pytest.mark.parametrize("calling", [True, False, None])
+@pytest.mark.parametrize("valve_open", [None, 0.0, 0.6])
+def test_r27_every_kind_of_room_by_mode_share_and_device(
+    regulated, auto_mode, enabled, share, device_active, calling, valve_open
+) -> None:
+    """R27 over the whole matrix: only a regulated room outside "auto" with a known share of 0
+    changes; every other cell answers as it did."""
+    z = zone(
+        heating_enabled=enabled,
+        valve_regulated=regulated,
+        auto_mode=auto_mode,
+        on_percent=share,
+        device_active=device_active,
+        calling=calling,
+        valve_open=valve_open,
+    )
+    assert zone_wants_heat(z) is _r27_expected(z, _as_today_wants(z))
+    assert zone_calls(z) is _r27_expected(z, _as_today_calls(z))
+
+
+def test_r27_a_regulated_room_at_a_share_of_zero_neither_wants_nor_calls() -> None:
+    """VT 14: "active" means a valve open, but VT calls the boiler only with a share above 0."""
+    for kw in (
+        {"device_active": True},  # VT's own view says active: the share still says no
+        {"calling": True},  # VT's action says "heating"
+        {"calling": True, "device_active": True, "valve_open": 0.6},  # the opening is not the share
+    ):
+        z = idle_head(on_percent=0.0, **kw)
+        assert zone_wants_heat(z) is False, kw
+        assert zone_calls(z) is False, kw
+        assert boiler_demand([z], NOW, AGE, True) == Demand(True, 0, 1, (), 0), kw
+
+
+def test_r27_a_share_of_zero_or_less_is_no_share_to_call_for() -> None:
+    z = idle_head(device_active=True, on_percent=-0.2)
+    assert zone_wants_heat(z) is False
+    assert zone_calls(z) is False
+
+
+@pytest.mark.parametrize("share", [0.01, 0.04, 0.5, 1.0])
+def test_r27_a_regulated_room_with_a_share_above_zero_is_as_before(share: float) -> None:
+    assert zone_wants_heat(idle_head(device_active=True, on_percent=share)) is True
+    assert zone_calls(idle_head(device_active=True, on_percent=share)) is True
+    head = idle_head(on_percent=share)  # the head reports "idle", the valve is open
+    assert zone_wants_heat(head) is False  # still needs its device active (as up to VT 13)
+    assert zone_calls(head) is True
+
+
+def test_r27_a_regulated_room_whose_share_is_not_known_is_as_before() -> None:
+    """Share ``None``: VT's power hook has not told one yet; nothing new is decided."""
+    z = idle_head(on_percent=None, device_active=True)
+    assert zone_wants_heat(z) is True
+    assert zone_calls(z) is True
+    z2 = idle_head(on_percent=None)
+    assert zone_calls(z2) is True
+    assert zone_wants_heat(z2) is False
+
+
+def test_r27_an_automatic_regulated_room_is_as_before_at_a_share_of_zero() -> None:
+    """ "auto" or heat_cool: its action decides, whatever the share says (it may be cooling)."""
+    z = idle_head(auto_mode=True, on_percent=0.0, calling=True)
+    assert zone_wants_heat(z) is True
+    assert zone_calls(z) is True
+    assert zone_calls(idle_head(auto_mode=True, on_percent=0.0, calling=False)) is False
+
+
+def test_r27_a_room_not_regulated_by_its_valve_is_as_before_at_a_share_of_zero() -> None:
+    z = zone(valve_regulated=False, device_active=True, on_percent=0.0)
+    assert zone_wants_heat(z) is True  # VT's own view of its devices decides, as in the table above
+    assert zone_calls(z) is True
+    z_switch = zone(valve_regulated=False, calling=True, on_percent=None)
+    assert zone_wants_heat(z_switch) is True
+
+
+def test_r27_the_counts_leave_out_the_rooms_at_a_share_of_zero() -> None:
+    at_zero = idle_head("zero", device_active=True, on_percent=0.0)
+    at_share = idle_head("share", device_active=True, on_percent=0.3)
+    plain = zone("plain", valve_open=0.5)
+    result = boiler_demand([at_zero, at_share, plain], NOW, AGE, True)
+    assert (result.zones_wanting, result.zones_calling, result.fresh_zones) == (2, 2, 3)
+
+
+def test_r27_a_remembered_room_is_judged_by_the_share_it_last_showed() -> None:
+    gone = ZoneState("a")
+    last_at_zero = idle_head("a", device_active=True, on_percent=0.0)
+    last_at_share = idle_head("a", device_active=True, on_percent=0.2)
+    assert boiler_demand([gone], NOW, AGE, True, memory={"a": last_at_zero}) == Demand(
+        True, 0, 1, (), 0
+    )
+    assert boiler_demand([gone], NOW, AGE, True, memory={"a": last_at_share}) == Demand(
+        True, 1, 1, (), 1
+    )
+
+
+@pytest.mark.parametrize("junk", [float("nan"), float("inf"), float("-inf")])
+def test_r27_a_share_that_is_not_a_usable_number_never_raises(junk: float) -> None:
+    z = idle_head(device_active=True, on_percent=junk)
+    assert isinstance(zone_wants_heat(z), bool)
+    assert isinstance(zone_calls(z), bool)
+    assert isinstance(boiler_demand([z], NOW, AGE, True), Demand)
