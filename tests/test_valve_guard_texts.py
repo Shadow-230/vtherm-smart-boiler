@@ -99,34 +99,62 @@ PLAN: dict[tuple[str, str], tuple[str, str, str, str]] = {
 
 # The form note of the guard's field (mode_note), by language: no pump signal, no alarm.
 NOTE_NO_ALARM = {
-    "en.json": "The alarm needs the signal “Pump running” or “Heating active”: as long as neither is"
-    " set under “Heating”, it cannot come.",
-    "pl.json": "Alarm potrzebuje sygnału „Pompa pracuje” albo „C.o. aktywne”: dopóki żadnego nie"
-    " ustawiono w „Ogrzewaniu”, nie przyjdzie.",
+    "en.json": "The alarm “Low flow: valves closed, pump running” needs the signal “Pump running” or"
+    " “Heating active”: as long as neither is set under “Heating”, it cannot come.",
+    "pl.json": "Alarm „Brak przepływu: zawory zamknięte, pompa pracuje” potrzebuje sygnału „Pompa"
+    " pracuje” albo „C.o. aktywne”: dopóki żadnego nie ustawiono w „Ogrzewaniu”, nie przyjdzie.",
 }
 
 # The other form notes the alarm adds (mode_note): what each says, by language; the rooms' note
 # names them, the others have no placeholder.
 NOTES = {
     "guard_note_alarm_rooms": {
-        "en.json": "These rooms never tell how far their valves are open. As long as they are in"
-        " the list, the alarm cannot judge, so it does not come: {rooms}.",
-        "pl.json": "Te pokoje nigdy nie mówią, jak bardzo są otwarte ich zawory. Dopóki są na"
-        " liście, alarm nie może ocenić przepływu, więc nie przyjdzie: {rooms}.",
+        "en.json": "These rooms never tell how far their valves are open, so the alarm “Low flow:"
+        " valves closed, pump running” cannot judge and does not come: {rooms}.",
+        "pl.json": "Te pokoje nigdy nie mówią, jak bardzo są otwarte ich zawory, więc alarm „Brak"
+        " przepływu: zawory zamknięte, pompa pracuje” nie może nic ocenić i nie przyjdzie: {rooms}.",
     },
     "guard_note_alarm_hot_water": {
-        "en.json": "Your boiler heats hot water too, so the alarm needs the signal “Hot water"
-        " (DHW) active”: as long as it is not set under “Hot water”, it does not come.",
-        "pl.json": "Kocioł grzeje też ciepłą wodę, więc alarm potrzebuje sygnału „Ciepła woda"
-        " użytkowa (c.w.u.) aktywna”: dopóki nie ustawiono go w „Ciepła woda”, nie przyjdzie.",
+        "en.json": "Your boiler heats hot water too, so the alarm “Low flow: valves closed, pump"
+        " running” needs the signal “Hot water (DHW) active”: as long as that is not set under"
+        " “Hot water”, the alarm does not come.",
+        "pl.json": "Kocioł grzeje też ciepłą wodę, więc alarm „Brak przepływu: zawory zamknięte,"
+        " pompa pracuje” potrzebuje sygnału „Ciepła woda użytkowa (c.w.u.) aktywna”: dopóki nie"
+        " ustawiono tego sygnału w „Ciepła woda”, alarm nie przyjdzie.",
     },
     "guard_note_bypass": {
         "en.json": "“Bypass or low-loss header” is ticked under “Heating”: such a house needs"
-        " neither this limit nor the alarm, which does not come there.",
+        " neither “Start only with enough valves open” nor the alarm “Low flow: valves closed, pump"
+        " running”, which does not come there.",
         "pl.json": "W „Ogrzewaniu” zaznaczono „Bypass lub sprzęgło hydrauliczne”: taki dom nie"
-        " potrzebuje ani tego limitu, ani alarmu, który tam nie przyjdzie.",
+        " potrzebuje ani opcji „Start dopiero przy otwartych zaworach”, ani alarmu „Brak przepływu:"
+        " zawory zamknięte, pompa pracuje”, który tam nie przyjdzie.",
     },
 }
+
+# What each of these notes names, by where the translation files themselves name it: a later rename
+# of the alarm, an option, a signal or a form that leaves a note behind is caught so. Not the
+# section "Heating": Polish bends its name ("w „Ogrzewaniu”").
+ALARM = ("entity", "binary_sensor", "alarm_low_flow", "name")
+LIMIT_LABEL = ("step", "mode", "data", "valve_guard")
+HOLD_LABEL = ("step", "mode", "data", "hold_last_valves")
+BYPASS_LABEL = ("step", "heating", "data", "bypass")
+PUMP_LABEL = ("step", "heating", "data", "pump_running")
+CH_LABEL = ("step", "heating", "data", "ch_active")
+FLAME_LABEL = ("step", "heating", "data", "flame")
+DHW_LABEL = ("step", "hot_water", "data", "dhw_active")
+NO_HOLD = ("selector", "valve_guard", "options", "alarm_only")
+NAMED = {
+    "guard_note_no_alarm": (ALARM, PUMP_LABEL, CH_LABEL),
+    "guard_note_alarm_rooms": (ALARM,),
+    "guard_note_alarm_hot_water": (ALARM, DHW_LABEL),
+    "guard_note_bypass": (ALARM, LIMIT_LABEL, BYPASS_LABEL),
+    "hold_note_bypass": (HOLD_LABEL, BYPASS_LABEL),
+    "hold_note_no_room": (HOLD_LABEL,),
+    "hold_note_no_flame": (HOLD_LABEL, FLAME_LABEL),
+    "hold_note_seldom": (HOLD_LABEL, LIMIT_LABEL, NO_HOLD),
+}
+QUOTES = {"en.json": "“{}”", "pl.json": "„{}”"}
 
 NEW_REASONS = {
     "en.json": {
@@ -230,6 +258,23 @@ def test_the_alarms_other_form_notes_are_worded(language: str, note: str) -> Non
     assert found == NOTES[note][language]
     expected = {"rooms"} if note == "guard_note_alarm_rooms" else set()
     assert set(PLACEHOLDER.findall(found)) == expected
+
+
+@pytest.mark.parametrize("flow", FLOWS)
+@pytest.mark.parametrize("note", sorted(NAMED))
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_a_note_names_each_thing_as_the_files_themselves_do(
+    language: str, note: str, flow: str
+) -> None:
+    """The alarm by its entity's name, an option and a signal by their own forms' labels, in
+    quotation marks: what the user looks for is there under that very name."""
+    found = texts(language)
+    text = found["selector"]["mode_note"]["options"][note]
+    for path in NAMED[note]:
+        named = found[flow] if path[0] == "step" else found
+        for part in path:
+            named = named[part]
+        assert QUOTES[language].format(named) in text, (path, named)
 
 
 @pytest.mark.parametrize("language", LANGUAGES)

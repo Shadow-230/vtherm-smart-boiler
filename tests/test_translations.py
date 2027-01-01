@@ -1128,7 +1128,7 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
 
 def _guard_notes(flow: Any) -> set[str]:
     """W61: what the guard's form can name: a house where all of it applies, with VT's activation
-    delay short, and with none; and W9's tick, in a house where its three notes apply."""
+    delay short, and with none; and W9's tick, in houses where each of its notes applies."""
     from custom_components.vtherm_smart_boiler.core.valve_guard import Opening
     from custom_components.vtherm_smart_boiler.vtherm_link import RoomOpenings
 
@@ -1154,9 +1154,10 @@ def _guard_notes(flow: Any) -> set[str]:
         answers = {"valve_guard": True, "valve_guard_wait_min": 1, "valve_guard_opening_min": field}
         view = flow.GuardView(offered=True, rooms=rooms, vt_delay_s=delay)
         found |= {key for key, _words in flow.guard_notes(options, answers, view)}
-    # W9: no pump signal mapped and no bypass: the alarm cannot come, with either choice.
+    # W9: no bypass, the signals asked and none given: the alarm cannot come, with either choice.
     bare = {key: value for key, value in options.items() if key != "boiler"} | {
-        "boiler": {"connection": "opentherm_gw", "class": "flow_setpoint", "control_mode": "full"}
+        "boiler": {"connection": "opentherm_gw", "class": "flow_setpoint", "control_mode": "full"},
+        "signals": {},
     }
     view = flow.GuardView(offered=True, rooms=rooms, vt_delay_s=None)
     found |= {key for key, _w in flow.guard_notes(bare, {"valve_guard": False}, view)}
@@ -1168,6 +1169,12 @@ def _guard_notes(flow: Any) -> set[str]:
     house = bare | {"level": "advanced", "circuits": [straight]}
     answers = {"valve_guard": False, "hold_last_valves": True}
     found |= {key for key, _w in flow.hold_notes(house, answers, view)}
+    # W9: one stored on that does nothing now: beside a bypass, and with no room that fits.
+    stored_on = house | {"control": bare["control"] | {"hold_last_valves": True}}
+    beside_a_bypass = stored_on | {"boiler": options["boiler"]}
+    found |= {key for key, _w in flow.hold_notes(beside_a_bypass, {}, view)}
+    none_fits = flow.GuardView(offered=True, holds_valves=True, rooms=rooms)
+    found |= {key for key, _w in flow.hold_notes(stored_on, {}, none_fits)}
     return found
 
 
