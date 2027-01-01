@@ -33,6 +33,7 @@ from typing import TYPE_CHECKING, Any
 import probatio
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers import llm as ha_llm
 from homeassistant.util import dt as dt_util
 
@@ -73,15 +74,18 @@ from .config_flow import (
     SETTING_BY_FIELD,
     SETTING_GROUPS,
     SETTINGS,
+    GuardView,
     Setting,
     control_alarms_schema,
     control_entity_schema,
     control_path,
     fall_applies,
+    guard_shown,
     interface_fields,
     off_setpoint_shown,
     page_fields,
     panel_fields,
+    pause_shown,
     picked_vt_thresholds,
     rooms_to_hold,
     section_shown,
@@ -91,7 +95,14 @@ from .const import BOILER, CIRCUITS, CONTROL, DOMAIN, SIGNALS
 from .control_config import (
     COMFORT_CORRECTION_KEYS,
     FALL_RATE,
+    LEAST_PAUSE,
+    LEAST_PAUSE_MIN,
     MQTT_TOPIC_KEYS,
+    VALVE_GUARD,
+    VALVE_GUARD_OPENING_MIN,
+    VALVE_GUARD_START,
+    VALVE_GUARD_STOP,
+    VALVE_GUARD_WAIT_MIN,
     WritePath,
     comfort_correction_offered,
     floor_group,
@@ -150,6 +161,7 @@ from .websocket_api import (
     running_coordinator,
     signature_in_use,
     thermostat_view,
+    zones_call_view,
 )
 
 if TYPE_CHECKING:
@@ -272,6 +284,9 @@ class Ask:
     # I22.19, I22.20: the settings' own texts (their forms' labels, the menu's items) in Home
     # Assistant's language; none where they could not be read — the codes stand then.
     settings: Mapping[str, str] = field(default_factory=dict)
+    # W67: the repairs' texts (their titles) in Home Assistant's language; none where they were not
+    # asked for or could not be read.
+    issues: Mapping[str, str] = field(default_factory=dict)
 
     def temperature(self, value: float | None, digits: int = 1) -> float | None:
         """A temperature in °C in Home Assistant's unit."""
@@ -421,6 +436,7 @@ class ReadTool(ha_llm.Tool):
 
     integration = DOMAIN
     settings_texts = False  # I22.19, I22.20: whether the answer names the settings' fields
+    issue_texts = False  # W67: whether the answer names the plugin's repairs
 
     def __init__(self, annotations: Any) -> None:
         self.annotations = annotations
@@ -444,6 +460,7 @@ class ReadTool(ha_llm.Tool):
                 system_unit(hass.config.units.temperature_unit),
                 llm_context.assistant,
                 await _settings_texts(hass) if self.settings_texts else {},
+                await _issue_texts(hass) if self.issue_texts else {},
             )
             data = self.answer(ask, args)
         except Exception:
@@ -470,6 +487,17 @@ async def _settings_texts(hass: HomeAssistant) -> dict[str, str]:
         return await async_get_translations(hass, hass.config.language, "options", {DOMAIN})
     except Exception:  # the codes are told instead
         _LOGGER.exception("The settings' texts could not be read; their codes are told instead")
+        return {}
+
+
+async def _issue_texts(hass: HomeAssistant) -> dict[str, str]:
+    """W67: the repairs' texts in Home Assistant's language; none where they cannot be read."""
+    from homeassistant.helpers.translation import async_get_translations
+
+    try:
+        return await async_get_translations(hass, hass.config.language, "issues", {DOMAIN})
+    except Exception:  # a repair is then told by its key alone
+        _LOGGER.exception("The repairs' texts could not be read; their keys are told instead")
         return {}
 
 
@@ -599,7 +627,19 @@ class BoilerStatusTool(ReadTool):
         "only where their thermostat is exposed; small_rooms_count; null while the limit is "
         "off): together they add at most as much to the sum as the other rooms do, so "
         "openings_sum is 0 while only they are open; where too few valves are open whatever the "
-        "marks, it counts them in full. While held "
+        "marks, it counts them in full; limits_lifted_by (named only where the thermostat is "
+        "exposed; limits_lifted_by_count; null while the limit is off): the rooms that lift all "
+        "these limits now, each because it is near freezing (below 7 °C, until it reaches 9 °C), "
+        "asks for heat and its own valve is not surely shut — while any does, no mark counts, "
+        "nothing locks and the limit holds nothing, though Versatile Thermostat or Zone Boiler "
+        "Demand must still call, and the least pause and the low-flow alarm stay; status: free, "
+        "opening (a relay is still opening), held, locked, small_rooms (held by the marks alone), "
+        "invalid or off; problem: which stored value cannot be used, else null — the limit then "
+        "holds nothing (status invalid); alarm_cannot_come_because: what in this installation "
+        "keeps the low-flow alarm from ever coming — bypass (a bypass or low-loss header), "
+        "no_pump_signal, rooms_never_tell (a room whose valves tell no opening) or "
+        "no_hot_water_signal; with the setting 'alarm only' that alarm is the only guard against a "
+        "pump that pushes against shut valves. While held "
         "and heat_wanted are both true the rooms get no heat by the plugin's own limit, never "
         "'VT does not call'; while heat_wanted is false nobody asks, and the reason is the heat "
         "call's own. The boiler may still heat for a circuit with a way of its own: heat_call "
@@ -628,8 +668,10 @@ class BoilerStatusTool(ReadTool):
         "and held, the "
         "valves kept open now or being closed (room and valve null where not exposed), since "
         "when, closing (told to close, not read closed yet) and did_not_close (10 minutes after "
-        "that: the radiator may stay warm). A room with a held valve does not call for heat, "
-        "though its valve is open. "
+        "that: the radiator may stay warm); shut_late_count and shut_late: valves a late command "
+        "of the plugin's may have shut after Versatile Thermostat had opened them (named only "
+        "where exposed; the alarm 'A held valve did not close' tells them too): such a room may "
+        "stay cold. A room with a held valve does not call for heat, though its valve is open. "
         "zone_boiler_demand, in control, only where the plugin Zone Boiler Demand is set up (null: "
         "it is not): it decides zone by zone whether the boiler heats, in place of Versatile "
         "Thermostat's two thresholds: decides (false: it does not decide now, control or reason "
@@ -639,6 +681,15 @@ class BoilerStatusTool(ReadTool):
         "(asked_power_w), from which they start the boiler (starts_from_w: Versatile "
         "Thermostat's power threshold, null: off or not known) and below which their call ends "
         "(ends_below_w); zones_counting, how many zones count. "
+        "rooms_calling: how many rooms call for heat now; start_due_at: while Versatile "
+        "Thermostat's central boiler waits out its activation delay, when it ends (ISO time, null "
+        "while none runs); no_heat: the boiler gives the rooms no heat now (true, false, or null, "
+        "not known), with no_heat_reason, its cause as a code with its text (VT's central boiler "
+        "does not call, hot water, the boiler's fault, handed back, the outdoor cut-off, the "
+        "boiler's own pause, too few valves, a small room waiting, a valve that cannot be read, "
+        "or the least pause), and boiler_pauses (counted, or waiting_for_pump: the boiler's own "
+        "pauses are told once its pump was seen running on after a burn; null: that switch is "
+        "off). "
         "Use it for 'is the boiler heating?', 'why does control not run?', 'how hot is the "
         "water?', 'what is the pressure?'. "
         "null means not known now (not linked, or not reported lately); control null: the "
@@ -735,6 +786,9 @@ def _control(ask: Ask) -> dict[str, Any] | None:
         # The owner, 2027-01-01: what Zone Boiler Demand says, where it is set up.
         "zone_boiler_demand": _demand_told(demand),
         "rooms_calling": status.demand_count,
+        # When VT's activation delay for its central boiler ends while it runs, as the Heat call's
+        # "Start due at" shows it (``activation_at``); ``None`` while none runs.
+        "start_due_at": _moment(status.activation_at),
         # I12.9: "Gives no heat" — ``None`` while it cannot be told, control off included — and its
         # reason; W64: whether the boiler's own pauses count yet, ``None`` with the switch off and
         # while control is off.
@@ -912,13 +966,20 @@ def _valve_guard_now(ask: Ask, control: Any) -> dict[str, Any]:
     is exposed, all counted in ``locked_rooms_count``; ``locked_circuits``: the circuits whose way
     cannot be read, by name, while the lock's alarm is on. ``small_rooms``: the rooms whose
     mark "too small to heat alone" counts now, named and counted likewise. ``heat_wanted``:
-    whether anyone asks for the heat the hold keeps back (``None``: not known). Nothing here says
-    VT does not call: a hold of the plugin's is its own."""
+    whether anyone asks for the heat the hold keeps back (``None``: not known). ``status``: the
+    guard's own word (free, opening, held, locked, small_rooms, invalid, off; ``None`` before
+    control's first step). W67: ``limits_lifted_by``: the rooms that lift the limits now — near
+    freezing, asking for heat, their own way not surely shut —, named where their thermostat is
+    exposed, counted in ``limits_lifted_by_count``; ``None`` while the limit is off or not known.
+    ``problem``: which stored value cannot be used, else ``None``. ``alarm_cannot_come_because``:
+    what in this installation keeps the low-flow alarm from ever coming, as the settings' form
+    says it. Nothing here says VT does not call: a hold of the plugin's is its own."""
     status = control.status
     option = control.options.loop.control.valve_guard
     guard = status.guard
     known = status.held_known
     followed = guard is not None and guard.start is not None
+    lifted = control.limits_lifted_by
     reason = status.held.value if known and status.held is not None else None
     total = guard.told_pct if guard is not None and followed else None
     unread = guard.not_known if guard is not None and followed else None
@@ -928,6 +989,7 @@ def _valve_guard_now(ask: Ask, control: Any) -> dict[str, Any]:
     return {
         "on": option is not None and option.on,
         "problem": control.options.valve_guard_problem,
+        "status": None if guard is None else guard.status.value,
         "held": None if not known else status.held is not None,
         "reason": reason,
         "reason_text": ask.text("binary_sensor", "heating_held", "reason", reason),
@@ -961,7 +1023,41 @@ def _valve_guard_now(ask: Ask, control: Any) -> dict[str, Any]:
         else ask.coordinator.link.zone_names(
             [room for room in guard.small_rooms if _exposed(ask.hass, ask.assistant, room)]
         ),
+        "limits_lifted_by_count": None
+        if guard is None or not followed
+        else len(ask.coordinator.link.zone_names(lifted)),
+        "limits_lifted_by": None
+        if guard is None or not followed
+        else ask.coordinator.link.zone_names(
+            [room for room in lifted if _exposed(ask.hass, ask.assistant, room)]
+        ),
+        "alarm_cannot_come_because": _alarm_cannot_come(ask),
     }
+
+
+def _alarm_cannot_come(ask: Ask) -> list[str]:
+    """W67: what in this installation keeps the low-flow alarm from ever coming — with the hold
+    "alarm only" it is the only guard —, by the settings' form's notes (``guard_notes``), read from
+    the running installation: ``bypass`` (the water always has a way; nothing else is said),
+    ``no_pump_signal`` (neither a pump-running nor a central-heating-active signal is mapped),
+    ``rooms_never_tell`` (a room whose devices tell no opening: the alarm cannot tell a shut way
+    from one it cannot read) and ``no_hot_water_signal`` (a boiler with hot water and no signal of
+    it). Empty where none applies."""
+    coordinator = ask.coordinator
+    installation, link = coordinator.config.installation, coordinator.link
+    if installation.boiler.bypass:
+        return ["bypass"]
+    because = []
+    signals = coordinator.config.signals
+    if not any(signal in signals for signal in (Signal.PUMP_RUNNING, Signal.CH_ACTIVE)):
+        because.append("no_pump_signal")
+    rooms = link.openings([*link.rooms(), *sorted(installation.outside_zones)])
+    handed_over = any_handed_over(ask.hass) and holds_thermostats(ask.hass)
+    if handed_over and any(not room.tells for room in rooms):
+        because.append("rooms_never_tell")
+    if coordinator.config.monitor.monitor.has_dhw and Signal.DHW_ACTIVE not in signals:
+        because.append("no_hot_water_signal")
+    return because
 
 
 def _least_pause_now(control: Any) -> dict[str, Any]:
@@ -992,7 +1088,9 @@ def _hold_last_valves_now(ask: Ask, control: Any) -> dict[str, Any]:
     told no room —, and ``cannot_act_because`` with each thing that stands in its way;
     ``held_count`` and ``held``: the valves held open now or still being closed, as "Valve held
     open" shows them, a valve and its room each named only where that entity is exposed to the
-    assistant."""
+    assistant. ``shut_late``: the valves a late command of the plugin's may have shut after VT had
+    opened them (the alarm "A held valve did not close"'s other finding), counted in
+    ``shut_late_count``, named likewise: their rooms may stay cold."""
     coordinator = ask.coordinator
     installation, link = coordinator.config.installation, coordinator.link
     because = []
@@ -1012,7 +1110,8 @@ def _hold_last_valves_now(ask: Ask, control: Any) -> dict[str, Any]:
     fits = bool(rooms_to_hold(installation, rooms))
     if told and not fits:
         because.append("no_fitting_valve")
-    held = [valve for valve in control.status.held_valves.valves if valve.state != "left"]
+    shown = control.status.held_valves
+    held = [valve for valve in shown.valves if valve.state != "left"]
     return {
         "on": control.options.loop.control.hold_last_valves,
         "can_act": False if because else True if fits else None,
@@ -1031,6 +1130,18 @@ def _hold_last_valves_now(ask: Ask, control: Any) -> dict[str, Any]:
                 "did_not_close": valve.stuck,
             }
             for valve in held
+        ],
+        "shut_late_count": len(shown.shut_by_us),
+        "shut_late": [
+            {
+                "room": link.zone_name(room_id)
+                if _exposed(ask.hass, ask.assistant, room_id)
+                else None,
+                "valve": _valve_name(ask, valve)
+                if _exposed(ask.hass, ask.assistant, valve)
+                else None,
+            }
+            for room_id, valve in shown.shut_by_us
         ],
     }
 
@@ -1093,9 +1204,16 @@ class AlarmsTool(ReadTool):
         "boiler fault, water pressure, control with what blocks it, boiler diagnosis), each fine, "
         "a problem, not known, off or not set up; outdoor, "
         "only under the warning that Versatile Thermostat gets nothing new from its outdoor "
-        "sensor: the silent sensors, since when, and the rooms whose heat it has cut so far. Use "
+        "sensor: the silent sensors, since when, and the rooms whose heat it has cut so far; "
+        "repairs: the plugin's open repairs in Home Assistant (Settings, Repairs) that the user "
+        "has not dismissed — each with its key, its title, its severity (critical, error, "
+        "warning) and since when; a name in a title (a room, a zone, a circuit, a sensor or "
+        "another entity) is shown as '…', so a title such as 'a valve may have been left open', "
+        "'rooms have waited an hour' or 'a room is near freezing' says what is wrong, not where; "
+        "null: the repairs could not be read. Use "
         "it for 'is anything wrong with the boiler?'. The monitor's alarms only inform."
     )
+    issue_texts = True
 
     def answer(self, ask: Ask, args: dict[str, Any]) -> dict[str, Any]:
         view = alarms_view(ask.hass, ask.coordinator)
@@ -1146,7 +1264,64 @@ class AlarmsTool(ReadTool):
                 for key in view["unknown"]
             ],
             "checks": [_check(ask, check) for check in view["checks"]],
+            "repairs": _repairs(ask),
         }
+
+
+# W67: the placeholders of a repair's title that hold a number, a temperature or a time; any other
+# — a room, a zone, a circuit, a sensor or another entity, and anything not known — is shown as "…".
+_TITLE_VALUES = frozenset(
+    {"maximum", "threshold", "until", "minutes", "value", "limit", "change", "count", "sum"}
+)
+_ELLIPSIS = "…"
+
+
+def _repair_title(ask: Ask, key: str, placeholders: Mapping[str, Any] | None) -> str | None:
+    """A repair's title in Home Assistant's language, its placeholders put in: a number, a
+    temperature or a time as it is, a name — of a room, a zone, a circuit, an entity — as "…".
+    ``None`` where the language has no text for it."""
+    text = ask.issues.get(f"component.{DOMAIN}.issues.{key}.title")
+    if text is None:
+        return None
+    shown = placeholders or {}
+
+    def put(found: re.Match[str]) -> str:
+        name = found.group(1)
+        return str(shown.get(name, _ELLIPSIS)) if name in _TITLE_VALUES else _ELLIPSIS
+
+    return re.sub(r"\{([A-Za-z0-9_]+)\}", put, text)
+
+
+def _repairs(ask: Ask) -> list[dict[str, Any]] | None:
+    """W67: this integration's open repairs in Home Assistant's issue registry that the user has
+    not dismissed, oldest first: its key (the text's), its title with no name in it, its severity
+    and since when. ``None`` where the registry cannot be read: nothing raises."""
+    try:
+        entry_id = ask.coordinator.config_entry.entry_id
+        found = [
+            issue
+            for issue in ir.async_get(ask.hass).issues.values()
+            if issue.domain == DOMAIN
+            and issue.active
+            and issue.dismissed_version is None
+            and issue.config_entry_id in (None, entry_id)
+        ]
+        found.sort(key=lambda issue: (issue.created, issue.issue_id))
+        told = []
+        for issue in found:
+            key = issue.translation_key or issue.issue_id
+            told.append(
+                {
+                    "key": key,
+                    "title": _repair_title(ask, key, issue.translation_placeholders),
+                    "severity": None if issue.severity is None else str(issue.severity.value),
+                    "since": _time(issue.created.timestamp()),
+                }
+            )
+        return told
+    except Exception:
+        _LOGGER.exception("The plugin's repairs could not be read")
+        return None
 
 
 def _outdoor_silent(ask: Ask) -> dict[str, Any]:
@@ -1221,8 +1396,10 @@ class JournalTool(ReadTool):
         "after it has held two minutes, and once more where its cause changes and the new one "
         "has stood two minutes; the cause small_rooms — a room too small to heat alone waited "
         "for other rooms — only after 30 minutes, and without the sums; "
-        "valves_held_end, once, with how long it held, duration_s; at most 24 a day "
-        "are kept — this is the plugin's own limit, never 'VT does not call'), "
+        "valves_held_end, once, with how long it held, duration_s, and its cause as valves_held "
+        "has it, with cause_text in words; at most 24 a day "
+        "are kept — this is the plugin's own limit, never 'VT does not call'; the least pause "
+        "after heating is never journaled, so no entry tells it, the status tool does), "
         "a valve kept open for the boiler's pump (valve_hold) and the end of that with its cause "
         "(valve_hold_end), the room named only where its thermostat is exposed, "
         "alarms raised, changed and cleared with their evidence, settings saved with each field "
@@ -1276,6 +1453,8 @@ _ALARM_KINDS = frozenset({"alarm_on", "alarm_changed", "alarm_off"})
 _CUTOFF_KINDS = frozenset({"cutoff_start", "cutoff_end"})
 # W34: a measured building value reset, and the reset undone (``core.journal.Kind``).
 _BUILDING_KINDS = frozenset({"building_reset", "building_restored"})
+# W61: the limit of open valves began to hold heating back, and let go: one set of cause texts.
+_VALVES_HELD_KINDS = frozenset({"valves_held", "valves_held_end"})
 # W9: a valve held open for the boiler's pump, and its end, each about a room.
 _VALVE_HOLD_KINDS = frozenset({"valve_hold", "valve_hold_end"})
 # The journal's kinds whose value and the one before are a temperature (°C as kept) — the water,
@@ -1418,6 +1597,9 @@ def _entry(ask: Ask, stored: Mapping[str, Any]) -> dict[str, Any]:
             if cause == "still_on"
             else f"journal.ended_{cause}"
             if kind == "alarm_off"
+            # The limit's start and its end share the causes' texts (``journal-view.ts``).
+            else f"journal.valves_held_{cause}"
+            if kind in _VALVES_HELD_KINDS
             else f"journal.{kind}_{cause}",
             cause,
         )
@@ -1787,19 +1969,35 @@ class RoomsTool(ReadTool):
         "plugin keeps a valve of the room open for the boiler's pump, or is closing it itself, so "
         "that valve is open though the room does not call (null: not known); water, only where "
         "a circuit has water of its own: what the room's water follows (main_curve, own_curve or "
-        "fixed) — whose water the boiler gives now is the boiler status tool's water_source. Use "
+        "fixed) — whose water the boiler gives now is the boiler status tool's water_source. "
+        "While the limit of open valves holds heating (the status tool's valve_guard), two "
+        "settings of each room that the boiler counts: too_small_to_heat_alone (the user marked "
+        "it, so alone it does not start the boiler but waits for other rooms' valves) and "
+        "limits_ignored_near_freezing (true unless the user listed it as a room that keeps the "
+        "limits near freezing; a room that is always cold should); both null where the limit "
+        "does not hold heating. near_freezing: the room is below 7 °C, or was and is not yet "
+        "9 °C — null where the plugin does not follow it. can_call_alone: whether the room "
+        "starts Versatile Thermostat's central boiler by itself, as the thresholds tile tells it "
+        "(yes; from: from a share of its demand, can_call_alone_from_percent; above; never: it "
+        "waits for other rooms; unknown; null: Zone Boiler Demand decides, or the thresholds are "
+        "not picked). Use "
         "it for 'which room keeps the boiler on?'. Temperatures in temperature_unit."
     )
 
     def answer(self, ask: Ask, args: dict[str, Any]) -> dict[str, Any]:
         link = ask.coordinator.link
         states = _hold_states(ask)
+        limits = _room_limits(ask)
+        near = _near_freezing(ask)
+        alone = _calls_alone(ask)
         rooms = []
         for entity_id in link.thermostats():
             if not _exposed(ask.hass, ask.assistant, entity_id):
                 continue  # nothing of a thermostat not exposed is read or told
             view = thermostat_view(ask.coordinator, entity_id)
             window = view["window"]
+            counted = limits is not None and view["role"] == ThermostatRole.ROOM.value
+            call = None if alone is None else alone.get(entity_id)
             rooms.append(
                 {
                     "name": link.thermostat_name(entity_id),
@@ -1821,9 +2019,66 @@ class RoomsTool(ReadTool):
                     else ask.page_text(f"dashboard.widget.room.window_{window}", window),
                     "outside_on_purpose": view["on_purpose"],
                     "drives": view["children"],
+                    "too_small_to_heat_alone": (
+                        entity_id in limits.small if limits is not None and counted else None
+                    ),
+                    "limits_ignored_near_freezing": (
+                        entity_id not in limits.frost_kept
+                        if limits is not None and counted
+                        else None
+                    ),
+                    "near_freezing": (entity_id in near if near is not None and counted else None),
+                    "can_call_alone": None if call is None else call["answer"],
+                    "can_call_alone_from_percent": None if call is None else call["from_percent"],
                 }
             )
         return {"temperature_unit": ask.system, "rooms": rooms}
+
+
+@dataclass(frozen=True, slots=True)
+class _RoomLimits:
+    """W67: the two lists of "Rooms and limits" as control reads them, while the limit of open
+    valves holds heating: the rooms marked as too small to heat alone, and the rooms that keep the
+    limits near freezing."""
+
+    small: frozenset[str]
+    frost_kept: frozenset[str]
+
+
+def _room_limits(ask: Ask) -> _RoomLimits | None:
+    """The room lists while the limit of open valves holds heating — on, its stored values usable,
+    control set up and not only handing back; ``None`` otherwise: no room has them then."""
+    control = ask.coordinator.control
+    if control is None or control.hand_back_only:
+        return None
+    guard = control.options.loop.control.valve_guard
+    if guard is None or not guard.on or control.options.valve_guard_problem is not None:
+        return None
+    return _RoomLimits(frozenset(guard.small_rooms), frozenset(guard.frost_kept))
+
+
+def _near_freezing(ask: Ask) -> frozenset[str] | None:
+    """W67: the rooms near freezing now; ``None`` where control is not set up or the limit does not
+    hold heating: none is followed then."""
+    control = ask.coordinator.control
+    if control is None or _room_limits(ask) is None:
+        return None
+    return frozenset(control.near_freezing)
+
+
+def _calls_alone(ask: Ask) -> dict[str, Mapping[str, Any]] | None:
+    """I16.3: whether each room calls the boiler by itself, by room, as the thresholds tile tells
+    it (``zones_call_view``: the answer yes, from, above, never or unknown, and the share of its
+    demand it calls from); ``None`` where the thresholds are not picked. Never raises."""
+    try:
+        picked = picked_vt_thresholds(ask.coordinator.config_entry.options)
+        if picked is None:
+            return None
+        zones = zones_call_view(ask.coordinator, picked)["zones"]
+        return {str(zone["entity_id"]): zone for zone in zones}
+    except Exception:
+        _LOGGER.exception("Whether the rooms call the boiler alone could not be told")
+        return None
 
 
 def _hold_states(ask: Ask) -> dict[str, set[str]] | None:
@@ -1974,13 +2229,16 @@ class SettingsTool(ReadTool):
         "outdoor_cutoff_outdoor: the outdoor cut-off's status now — holding, below, "
         "no_live_reading, invalid or off — and the outdoor value it reads; "
         "valve_guard_status and valve_guard_sum: the limit of open valves — its status now: "
-        "free, opening, held, locked, invalid or off — and the sum of the valves' openings in "
-        "percent; least_pause_ends_at: when the least pause after heating ends, ISO time, none "
-        "while it does not run). The setting control.valve_guard reads false for the low-flow "
-        "alarm only, true where the limit of open valves holds heating too; "
-        "control.valve_guard_small_rooms, the rooms too small to heat alone, and "
-        "control.valve_guard_small_frost, whether that mark is ignored near freezing, act only "
-        "then; "
+        "free, opening, held, locked, small_rooms, invalid or off — and the sum of the valves' "
+        "openings in percent; least_pause_ends_at: when the least pause after heating ends, ISO "
+        "time, none while it does not run). The setting control.valve_guard reads false for the "
+        "low-flow alarm only, true where the limit of open valves holds heating too; under "
+        "'Rooms and limits', control.valve_guard_small_rooms, the rooms too small to heat alone, "
+        "and control.valve_guard_frost_kept, the rooms that keep the limits near freezing (a room "
+        "not listed ignores them below 7 °C while it asks for heat: all rooms at first), act only "
+        "then; the limit of open valves, its numbers and the least pause after heating are left "
+        "out as defaults where Versatile Thermostat is older than 14, which does not offer them, "
+        "unless the user has stored them on; "
         "control.hold_last_valves does something only where the status tool's "
         "hold_last_valves says can_act. An entity is named "
         "only where it is "
@@ -2220,9 +2478,26 @@ def _not_offered(options: Mapping[str, Any], name: str) -> bool:
     return name in _CORRECTION_FIELDS and not comfort_correction_offered()
 
 
-def _applies(options: Mapping[str, Any], setting: Setting) -> bool:
+# W67: the settings of "Control mode" that only a Versatile Thermostat that asks a central boiler
+# decider (from version 14) offers: the limit of open valves with its numbers, and the least pause.
+_LIMIT_KEYS = frozenset(
+    {
+        VALVE_GUARD,
+        VALVE_GUARD_START,
+        VALVE_GUARD_STOP,
+        VALVE_GUARD_OPENING_MIN,
+        VALVE_GUARD_WAIT_MIN,
+    }
+)
+_PAUSE_KEYS = frozenset({LEAST_PAUSE, LEAST_PAUSE_MIN})
+
+
+def _applies(options: Mapping[str, Any], setting: Setting, view: GuardView | None = None) -> bool:
     """Whether a setting not stored is in force at its default: its form would show it. I22:
-    the comfort correction's fields, not offered, never."""
+    the comfort correction's fields, not offered, never. W67: with ``view`` — what the running VT
+    offers —, the limit of open valves, its numbers and the least pause only where the form offers
+    them (``guard_shown``, ``pause_shown``: where VT asks no decider, only when one is stored);
+    without it, as before."""
     key = setting.field.rsplit(".", 1)[-1]
     group = setting.group
     try:
@@ -2237,7 +2512,13 @@ def _applies(options: Mapping[str, Any], setting: Setting) -> bool:
         if group == INTERFACE:
             return key in interface_fields(options)
         if group == "mode":
-            return key != OFF_SETPOINT or off_setpoint_shown(options)
+            if key == OFF_SETPOINT:
+                return off_setpoint_shown(options)
+            if view is not None and key in _LIMIT_KEYS:
+                return guard_shown(options, None, view)
+            if view is not None and key in _PAUSE_KEYS:
+                return pause_shown(options, None, view)
+            return True
         if setting.step == "control_entity":
             # The form's own fields: a hand-back method's only once it is the method, a tick
             # only where the device file or the topology asks it.
@@ -2268,6 +2549,10 @@ def _setting_groups(ask: Ask, options: Mapping[str, Any]) -> list[dict[str, Any]
     circuits = options.get(CIRCUITS)
     shaped = isinstance(circuits, list) and all(isinstance(c, Mapping) for c in circuits)
     listed: list[Mapping[str, Any]] = list(circuits) if shaped and circuits else []
+    # W67: whether the running VT offers the limit of open valves and the least pause. The form asks
+    # VT for a decision to know it (``vt_asks_decider``); a tool only reads, so it goes by the other
+    # thing that VT 14 alone has.
+    view = GuardView(offered=vt_holds_valves(ask.hass))
 
     def add(name: str, setting: Setting | None, value: Any, scope: Any, source: str) -> None:
         group = GROUP_OTHER if setting is None else setting.group
@@ -2299,7 +2584,7 @@ def _setting_groups(ask: Ask, options: Mapping[str, Any]) -> list[dict[str, Any]
                 default = setting.default_for(circuit)
                 if name not in stored and default is not None:
                     add(name, setting, default, circuit, "default")
-        elif setting.field not in stored and _applies(options, setting):
+        elif setting.field not in stored and _applies(options, setting, view):
             default = setting.default_for(options)
             if default is not None:
                 add(setting.field, setting, default, options, "default")

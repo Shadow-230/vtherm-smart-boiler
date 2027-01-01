@@ -35,7 +35,7 @@ NOTHING = "—"  # a value not known, or not mapped
 # Which line each settings form opens with; a form not listed has none (the confirmations, the
 # Boiler page's own form).
 _CONTROL_STEPS = (
-    "mode", "control", "control_entity", "control_relay", "control_curve",
+    "mode", "room_limits", "control", "control_entity", "control_relay", "control_curve",
     "control_behaviour", "control_alarms",
 )  # fmt: skip
 LINE_OF_STEP: Mapping[str, str] = {

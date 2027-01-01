@@ -528,12 +528,20 @@ class HeatingHeldSensor(ControlEntity, BinarySensorEntity):
     other plugins act on it. ``may_start``: whether VT's call would heat the rooms now; the rest
     is the limit of open valves as control acts on it: ``openings_sum`` is the sum that counts, so
     0 where only rooms too small to heat alone are open, but while too few valves are open whatever
-    the marks, the sum with those rooms in full (``GuardState.told_pct``). No device class: a signal
-    for automations, not a problem. It exists wherever control is set up; with no hold switched on
-    it is off."""
+    the marks, the sum with those rooms in full (``GuardState.told_pct``). ``limits_lifted_by``
+    (W67): the thermostats of the rooms near freezing that lift the limit and the marks now, empty
+    where none does. No device class: a signal for automations, not a problem. It exists wherever
+    control is set up; with no hold switched on it is off."""
 
     _unrecorded_attributes = frozenset(
-        {"may_start", "start_above", "stop_below", "openings_sum", "openings_not_known"}
+        {
+            "may_start",
+            "start_above",
+            "stop_below",
+            "openings_sum",
+            "openings_not_known",
+            "limits_lifted_by",
+        }
     )
 
     def __init__(self, coordinator: SmartBoilerCoordinator) -> None:
@@ -560,6 +568,7 @@ class HeatingHeldSensor(ControlEntity, BinarySensorEntity):
             "stop_below": None if guard is None else _finite(guard.stop),
             "openings_sum": None if guard is None else shown_sum(guard.told_pct),
             "openings_not_known": len(guard.not_known) if guard is not None and followed else None,
+            "limits_lifted_by": None if guard is None else list(guard.lifted_by),
         }
 
 
