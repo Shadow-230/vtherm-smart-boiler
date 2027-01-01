@@ -39,6 +39,8 @@ async def lifted_house(
     bypass: bool = False,
     cold: float | None = COLD,
     opening: int = 10,
+    dhw: str | None = None,
+    hot_water_signal: bool = True,
     **settings: Any,
 ) -> House:
     """The cold bathroom asks, its valve at ``opening`` %, the living room's valve shut and quiet;
@@ -51,6 +53,16 @@ async def lifted_house(
     def change(entry_options: dict[str, Any]) -> None:
         if bypass:
             entry_options["boiler"] = {**entry_options["boiler"], "bypass": True}
+        if dhw is not None:  # a boiler that heats hot water too (``storage`` or ``combi``)
+            entry_options["boiler"] = {**entry_options["boiler"], "dhw": dhw}
+        if not hot_water_signal:
+            from custom_components.vtherm_smart_boiler.core.signals import Signal
+
+            entry_options["signals"] = {
+                name: entity
+                for name, entity in entry_options["signals"].items()
+                if name != Signal.DHW_ACTIVE.value
+            }
 
     house = await open_house(rig, "water", None, guard=guard, change=change, **settings)
     await exposure(rig.hass)

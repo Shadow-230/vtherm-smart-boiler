@@ -389,6 +389,47 @@ async def test_a_repair_with_a_missing_placeholder_or_no_text_never_crashes_the_
     assert "{" not in str(told["title"])
 
 
+async def test_repairs_whose_texts_cannot_be_read_are_told_by_their_keys_with_no_title(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The translation call raises: no crash, each repair told by its key, its title null."""
+    from homeassistant.helpers import translation
+
+    await repairs_house(rig, show_bath=False)
+    raise_repair(rig, "rooms_held_long")
+    raise_repair(rig, "room_cannot_call", room="Fake bath")
+
+    async def broken(*_args: Any, **_kwargs: Any) -> dict[str, str]:
+        raise RuntimeError("no texts")
+
+    monkeypatch.setattr(translation, "async_get_translations", broken)
+    told = await repairs_told(rig)
+    assert sorted(item["key"] for item in told) == ["room_cannot_call", "rooms_held_long"]
+    assert all(item["title"] is None for item in told)
+    assert all(item["severity"] == "warning" and item["since"] for item in told)
+    assert "bath" not in json.dumps(told).lower()
+
+
+async def test_an_issue_registry_that_cannot_be_read_leaves_repairs_null_and_the_rest_standing(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await repairs_house(rig, show_bath=False)
+    before = await answer(rig.hass, "alarms")
+    assert isinstance(before["repairs"], list)
+
+    def broken(_hass: Any) -> Any:
+        raise RuntimeError("the registry is gone")
+
+    with monkeypatch.context() as patched:  # undone before the house is torn down
+        patched.setattr(plugin_llm.ir, "async_get", broken)
+        after = await answer(rig.hass, "alarms")
+    assert after["repairs"] is None
+    assert set(after) == set(before)
+    assert {key: value for key, value in after.items() if key != "repairs"} == {
+        key: value for key, value in before.items() if key != "repairs"
+    }
+
+
 async def test_the_alarms_tool_describes_the_repairs(rig: Rig) -> None:
     await lifted_house(rig, show_bath=False)
     assert "repairs" in described(rig, "alarms")

@@ -156,6 +156,104 @@ async def test_the_codes_are_each_told_once_and_no_bypass_is_told_without_one(ri
     assert set(told) <= {"no_pump_signal", "rooms_never_tell", "no_hot_water_signal"}
 
 
+@pytest.mark.parametrize("dhw", ["storage", "combi"])
+async def test_a_boiler_with_hot_water_and_no_signal_of_it_is_told_so(rig: Rig, dhw: str) -> None:
+    await lifted_house(rig, show_bath=False, dhw=dhw, hot_water_signal=False)
+    assert "no_hot_water_signal" in await because(rig)
+
+
+async def test_a_boiler_with_its_hot_water_signal_or_none_to_heat_is_not_told_so(rig: Rig) -> None:
+    await lifted_house(rig, show_bath=False, dhw="combi", hot_water_signal=True)
+    assert "no_hot_water_signal" not in await because(rig)
+
+
+async def test_a_boiler_with_no_hot_water_never_names_its_signal(
+    rig: Rig,
+) -> None:
+    await lifted_house(rig, show_bath=False, dhw="none", hot_water_signal=False)
+    assert "no_hot_water_signal" not in await because(rig)
+
+
+# --- the Rooms tool where nothing of the limit can be told ----------------------------------------
+
+NULLS = (
+    "too_small_to_heat_alone",
+    "limits_ignored_near_freezing",
+    "near_freezing",
+    "can_call_alone",
+    "can_call_alone_from_percent",
+)
+
+
+async def test_with_no_control_set_up_the_rooms_tell_no_limit_at_all(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await lifted_house(rig, show_bath=True)
+    assert rig.entry is not None
+    monkeypatch.setattr(rig.entry.runtime_data, "control", None)
+    told = await rooms(rig, show=("bath",))
+    room = told[rig.zones.entities["bath"]]
+    # the thresholds are not picked here: the tile says "unknown" or nothing, never an answer
+    assert {key: room[key] for key in NULLS if not key.startswith("can_call")} == dict.fromkeys(
+        [key for key in NULLS if not key.startswith("can_call")]
+    )
+    assert room["can_call_alone"] in (None, "unknown")
+    assert room["can_call_alone_from_percent"] is None
+
+
+async def test_with_control_only_handing_back_the_rooms_tell_no_limit_at_all(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await lifted_house(rig, show_bath=True)
+    assert rig.entry is not None
+    control = rig.entry.runtime_data.control
+    assert control is not None
+    monkeypatch.setattr(control, "hand_back_only", True)
+    told = await rooms(rig, show=("bath",))
+    room = told[rig.zones.entities["bath"]]
+    assert {key: room[key] for key in NULLS if key not in ("can_call_alone",)} == dict.fromkeys(
+        [key for key in NULLS if key != "can_call_alone"]
+    )
+
+
+async def test_a_look_at_the_thresholds_that_fails_leaves_the_rooms_told_and_the_answer_null(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from custom_components.vtherm_smart_boiler import llm as plugin_llm
+
+    floor_loop(rig)
+    await start(rig, **PICKED)
+    await rig.advance(60)
+
+    def broken(*_args: Any, **_kwargs: Any) -> Any:
+        raise RuntimeError("the thresholds could not be read")
+
+    monkeypatch.setattr(plugin_llm, "zones_call_view", broken)
+    told = await rooms(rig, show=("living", "floor"))
+    assert set(told) == {rig.zones.entities["living"], rig.zones.entities["floor"]}
+    for room in told.values():
+        assert room["can_call_alone"] is None
+        assert room["can_call_alone_from_percent"] is None
+
+
+@pytest.mark.parametrize("domain", ["vtherm_zone_boiler_demand", "vtherm_fine_grained_demand"])
+async def test_with_zone_boiler_demand_set_up_no_room_says_whether_it_can_call_alone(
+    rig: Rig, domain: str
+) -> None:
+    """Zone Boiler Demand decides which room calls: the tool never guesses for it."""
+    from pytest_homeassistant.common import MockConfigEntry
+
+    floor_loop(rig)
+    await start(rig, **PICKED)
+    MockConfigEntry(domain=domain).add_to_hass(rig.hass)
+    await rig.advance(600, step=300)
+    told = await rooms(rig, show=("living", "floor"))
+    assert told
+    for room in told.values():
+        assert room["can_call_alone"] is None
+        assert room["can_call_alone_from_percent"] is None
+
+
 async def test_with_no_pump_signal_mapped_it_is_told(rig: Rig) -> None:
     """The house of these tests maps no pump or central-heating-active signal: that is the
     reason the low-flow alarm cannot come, and it is named."""
