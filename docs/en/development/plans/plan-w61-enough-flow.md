@@ -245,7 +245,7 @@ Assistant's `config_entries.py`. VT's code was read, not run.
 - **R10. A valve SB holds open (W9) never counts,** for a start or for going on.
 - **R11. The alarm and two warnings;** their numbers ours, provisional.
   - *The lock's alarm:* once the lock has stood for 2 minutes; after a start not before R6's 10 minutes. A repair (error), an alarm sensor as the others in `ControlAlarm`, and an event at its start and end. It names the rooms, the valves
-    or the circuit, the sum and X. With a room near freezing (fact 10) it says so in words of its own. Once given, it clears when the opening can be read, or once the lock has been away for 10
+    or the circuit, the sum and X. With a room near freezing (fact 10) it says so in words of its own. Once given, it clears once all it names can be read for 2 minutes without a break, or once the lock has been away for 10
     minutes without a break: so a head or a relay that comes and goes with each cycle does not repeat it.
   - *The way out:* a button in the repair switches the guard off, after a page that says what is given up. It acts within seconds, by the reload every saved setting brings, and holds until the user switches the guard on again. The page says
     where it does not help: valves VT regulates, which VT itself does not call for while it cannot read them (fact 17).
