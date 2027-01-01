@@ -498,6 +498,37 @@ export class SmartBoilerJournal extends LitElement {
           : "";
         return { title: this.t(`journal.${entry.kind}`), detail: [cause ?? "", figures, from].filter(Boolean).join(" · ") };
       }
+      case "valves_held":
+      case "valves_held_end": {
+        // W61: the limit of open valves began to hold wanted heat back, or let go — why (too few
+        // valves open, or a valve that cannot be read), the openings together and the sum needed
+        // where the entry has them, and at the end how long it held. A figure the entry lacks, or
+        // a cause the page does not know, is not said.
+        const percent = (raw: unknown): number | null =>
+          typeof raw === "number" && Number.isFinite(raw) && raw >= 0 ? raw : null;
+        const sum = percent(entry.value);
+        const needed = percent(entry.threshold);
+        const figures =
+          sum == null
+            ? ""
+            : needed == null
+              ? this.t("journal.valves_held_sum", { value: formatNumber(sum, this.language, 0) })
+              : this.t("journal.valves_held_figures", {
+                  value: formatNumber(sum, this.language, 0),
+                  threshold: formatNumber(needed, this.language, 0),
+                });
+        const cause =
+          entry.cause === "too_closed" || entry.cause === "not_known"
+            ? this.known(`journal.valves_held_${entry.cause}`)
+            : null;
+        const duration = entry.kind === "valves_held_end" ? this.seconds(entry.duration) : null;
+        const lasted =
+          duration == null ? "" : this.t("journal.valves_held_for", { duration: formatDuration(duration, this.words) });
+        return {
+          title: this.t(`journal.${entry.kind}`),
+          detail: [cause ?? "", figures, lasted].filter(Boolean).join(" · "),
+        };
+      }
       case "lowest_water_found":
       case "probe_not_followed": {
         // W32: what the boiler showed, beside what was asked for; a value that is no temperature
