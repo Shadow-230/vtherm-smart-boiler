@@ -218,7 +218,9 @@ stages"), and sends what it reads to the AI provider the user chose.
         "off" from there. Reason: VT still counts the
         held valve as an open one and would keep the boiler burning for a room that has asked for no
         more heat. The held room itself never calls. A circuit run by other automation that asks still
-        heats. It lasts as long as the hold, and nothing of it applies in the recognition period. The
+        heats. It lasts as long as the hold and the closing after it, which counts for 10 minutes at
+        most: a valve that does not close by then is the alarm's, and holds no heating back. Nothing of
+        it applies in the recognition period. The
         binary sensor "Heating held" tells it, with its reason.
 
     Frost protection and the activation delay were exceptions too until I12; both are VT's now:
@@ -290,7 +292,7 @@ stages"), and sends what it reads to the AI provider the user chose.
 | The boiler's own pauses | **Gives no heat** is off in them, as before | the switch **Count the boiler's own pauses** (**Heating**, off by default), shown where control is set up, the flame and **Pump running** are picked and hot water is known off; with it, the reason `boiler_pause` and the attribute `boiler_pauses` |
 | The limit of open valves | **Start only with enough valves open** in **Control mode**, a choice: **No, alarm only** (at first) or **Yes, hold heating and alarm**; with the second it shows its numbers, each with a start value; shown only where VT asks plugins about its boiler (from VT 14) | the same |
 | The least pause after heating | hidden | **Least pause after heating** in **Control mode**, off by default, with **How long the pause lasts** (3 to 10 minutes, 5 when switched on); shown where VT asks plugins about its boiler (from VT 14), or where one is stored |
-| The last valves held open for the pump | hidden, but shown once it is on | **Keep the last valves open until the pump stops** in **Control mode**, off by default; shown only where it can act: VT 14 or newer, no bypass or low-loss header ticked, and a room with a valve VT regulates in percent |
+| The last valves held open for the pump | hidden, but shown once it is on | **Keep the last valves open until the pump stops** in **Control mode**, off by default; offered only where it can act: VT 14 or newer, no bypass or low-loss header ticked, and a room with a valve VT regulates in percent |
 | The Smart Boiler page and cards | the page in the sidebar (on by default, a setting hides it) and five cards — status, schematic, curve, the last 24 h, the burner's modulation; everyone sees them, only an administrator changes anything there, after confirming, through the settings' own checks (I10, the user's decisions of 2026-11-18) | the same; the ramp and the decision interval are changed from the page at the advanced level only (I14.12) |
 | Learning | control uses one learned value, the hold of VT's "off" (principle 13); later learning on within safe bounds | pause and resume, the tuning band (principle 13), learning windows |
 
@@ -1373,10 +1375,10 @@ How control decides (principle 12):
 - **VT is told when the plugin holds heating back** (W61). From version 14, VT asks one plugin whether
   its central boiler may heat. The plugin takes that place where control is set up, the limit of open
   valves, the outdoor cut-off or the least pause is on (the cut-off is by default) or the plugin may
-  hold a valve open for the pump (W9), and Zone Boiler Demand is not set up. It answers "no" while "Heating held" is on; else it leaves the decision to
-  VT's own thresholds. In a least pause it answers "no" until one of VT's activation delays before
-  the pause ends, so that VT's wait and the pause end together; "Heating held" goes off then, and
-  heat still waits to the pause's end (`may_start` stays false).
+  hold a valve open for the pump (W9; not beside a bypass), and Zone Boiler Demand is not set up. It
+  answers "no" while "Heating held" is on; else it leaves the decision to VT's own thresholds.
+  In a least pause it answers "no" until one of VT's activation delays before the pause ends, so
+  that VT's wait and the pause end together; "Heating held" goes off then, and heat still waits to the pause's end (`may_start` stays false).
   It never answers "yes", as VT would obey that even in "Stopped". On a "no" VT turns its helper off,
   so Auto-TPI skips those cycles; one with heat for a part of it is still learned as a whole one. VT
   takes one such plugin at a time: one that comes later is refused, and where Zone Boiler Demand is set
@@ -1427,9 +1429,11 @@ How control decides (principle 12):
   is in "Control mode" at the advanced level, off by default. A bypass or a low-loss header is still
   the sure way.
   - *Where it is offered.* Only where it can act: VT 14 or newer, no bypass or low-loss header ticked,
-    and a room with a fitting valve. Hidden, what is stored stays and does nothing. Switching it on is
-    refused while VT has handed no room over yet. The form says where it never or seldom acts: no
-    flame signal, the choice "No, alarm only", and the rooms it leaves out.
+    and a room with a fitting valve. Once on, it stays shown with VT 14, so that it can be switched off
+    where it does nothing. Hidden, what is stored stays and does nothing. Switching it on is refused
+    while VT has handed no room over, as at a first setup or while VT reloads. The form says where it
+    never or seldom acts: a bypass, no flame signal, no fitting room, the choice "No, alarm only", and
+    the rooms it leaves out.
   - *Which valves.* A valve VT regulates in percent itself (an "over climate" thermostat with direct
     valve control), in a room whose every circuit is fed straight from the boiler or behind a valve
     with one fixed setting. Not: relays, "over valve" thermostats, heads that regulate themselves, a
@@ -1439,8 +1443,10 @@ How control decides (principle 12):
   - *When it begins.* VT asks to close a valve for its regulation, not for another reason; the plugin
     has seen VT open that valve since the last start; the valve is open; the plugin controls; and a
     burn for the rooms runs or its pump runs on. With "No, alarm only" every other valve must be shut
-    and no other room call: it is the last one. With the limit of open valves on, the valve is held
-    where the others, held ones counted, do not reach the stop sum without it.
+    and no other room call: it is the last one. Beside a room that is not known nothing is held then.
+    With the limit of open valves on, the valve is held where the others, held ones counted, do not
+    reach the stop sum without it, beside a room that is not known too: the limit itself counts a held
+    valve as nothing, and ends heating after its wait at the latest.
   - *What it does.* The valve stays exactly where it stands. The plugin first stores a note of what VT
     asked for, then answers VT that it takes the closing over; where the note cannot be stored in
     2 seconds, VT closes as usual.
@@ -1458,21 +1464,32 @@ How control decides (principle 12):
     and 10 minutes after the first writing, then every 30 minutes, until the valve reads closed or VT
     moves it. The note outlives a restart: the next start closes what was left, unless VT wants the
     valve open by then. When the plugin stops or unloads, it writes every held valve closed once more.
+    From 10 minutes after the first writing on, the valve no longer counts as held: the alarm names it,
+    and the plugin goes on trying.
+  - *When the plugin lets go of a valve without closing it.* VT no longer regulates it, as its
+    thermostat was changed meanwhile to a relay, the head's own regulation or another valve; or it has
+    been gone from Home Assistant for 10 minutes. The plugin never writes a valve VT does not
+    regulate. Where the valve does not read closed, a repair names it, unless another thermostat now
+    drives it.
   - *The boiler does not burn for held valves.* A held room calls for nothing and claims no water.
     Where no other room calls, VT's call counts as its "off" (principle 12, exception 10).
-  - *The price.* A held room gets a little more warmth than it asked for: in the simulator at most
-    0.37 K, and 0.07 K on the day's highest temperature.
+  - *The price.* A held room gets a little of the last heat: in the simulator at most 0.02 K more on
+    the day's highest temperature, with the same use of heat and at most one start a day more.
   - *What it gains*, in the same simulator, in minutes a day of the pump running against shut valves:
-    with the limit on and every valve in percent, 5 to 15 minutes fell to 0; mixed with relays, 11.6
-    fell to 8.4 on average and 49 to 36 at worst; with "No, alarm only", 5.0 to 0.7 on average but
-    15 stayed 15 at worst. It is a simulation, no promise for a house.
-  - *What tells it.* The binary sensor "Valve held open", with the rooms, the valves and since when;
-    picked as SmartPI's "disturbance" entity it keeps SmartPI from learning from that warmth. The
-    reason `only_held_valves` on **Control state**, **Heat call** and "Heating held"; the alarm "A held
+    with every valve in percent, 4 to 6 on average and 17 at worst fell to 0, whatever the limit's
+    choice. Mixed with relays it helps only in part: with the limit on, 3.1 fell to 1.5 or 14.4 to 11.1
+    on average, by how the rooms call, and the worst day from 47 to 36. It is a simulation, no promise
+    for a house.
+  - *What tells it.* The binary sensor "Valve held open", with the rooms, the valves and since when, on
+    until the valve reads closed or the alarm takes it over; picked as SmartPI's
+    "disturbance" entity it keeps SmartPI from learning from that warmth. The reason `only_held_valves` on **Control state**, **Heat call** and "Heating held"; the alarm "A held
     valve did not close", 10 minutes after the first writing, with a repair; a repair for a command
     that came late and may have shut a valve VT had opened, and one, which outlives the plugin, for a
-    valve that may have been left open; the page, the journal (a hold's start, and its end with its
-    cause), the diagnostics and the AI assistants' tools.
+    valve that may have been left open: let go without closing (above), or the plugin stopped for good,
+    or no control running that could raise the alarm. The user can dismiss that one; it goes by itself
+    where the valve reads closed 2 minutes later, or once the plugin sees it closed or moved. The page,
+    the journal (one start for each room, and one end with its cause, at most 24 pairs a day), the
+    diagnostics and the AI assistants' tools.
   - *Tried so far* in the simulator and against the code of VT 14.0.0-beta1, a pre-release, not with
     real valves.
 - **Frost protection is VT's** (I12, decision 4): VT's frost preset on a thermostat, or VT's
@@ -2238,7 +2255,7 @@ own, not found in any publication: the claim's hold (30 minutes then, 15 minutes
 | VT's activation delay counts as the same gap in heat where it begins within 60 s of the end of a hold | `control.py` (`HOLD_BRIDGE_S`) | W61, the plugin's own, provisional |
 | A hold in the analyses: a day on which wanted heat was held for over 6 h in all is left out of the heat-loss fit; a burn counts as ended by a hold that began in it at most 2 min before the flame went out, or 10 s after; a start belongs to a hold of 2 min or more; the journal tells a hold after 2 min, at most 24 a day | `core/building.py`, `core/history.py`, `core/starts.py`, `core/journal.py` | W61, the plugin's own, provisional: leaving out each day with a short hold would leave no fit |
 | A valve held open for the pump (W9), its end: the pump read off for 60 s (`PUMP_OFF_S`); without a believed pump signal 5 min (`OVERRUN_UNKNOWN_S`) after the later of the plugin's stop and the flame going out; 20 min after heating stopped at the latest (`AFTER_HEATING_S`); the room more than 1 K (`WARM_K`) above its highest setpoint of the last 30 min (`SETPOINT_KEPT_S`); control silent for 60 s (`SILENT_S`) | `core/valve_hold.py`, `valve_writer.py` | the plugin's own, provisional (K4): 5 min, the makers' commonest pump overrun; 20 min, above the longest overrun found, about 15 min (ATAG, a user's report; [literature](literature.md)) |
-| A held valve's closing: VT is told 2 min more than the hold (`CLOSE_S`); read back after 60 s (`READ_BACK_S`); written again 1, 2, 5 and 10 min after the first writing (`CLOSE_AGAIN_S`), then every 30 min (`CLOSE_EVERY_S`); closed within the valve's step or 2 points (`TOLERANCE_PCT`); the alarm 10 min after the first writing (`STUCK_S`); a valve gone from Home Assistant no longer looked after once 10 min have passed (`GONE_S`) | `core/valve_hold.py`, `valve_writer.py` | the plugin's own, provisional (K4): a radio valve may miss a command, and a valve that never answers is not written to all the time |
+| A held valve's closing: VT is told 2 min more than the hold (`CLOSE_S`); read back after 60 s (`READ_BACK_S`); written again 1, 2, 5 and 10 min after the first writing (`CLOSE_AGAIN_S`), then every 30 min (`CLOSE_EVERY_S`); closed within the valve's step or 2 points (`TOLERANCE_PCT`); the alarm 10 min after the first writing (`STUCK_S`); a valve gone from Home Assistant no longer looked after once 10 min have passed (`GONE_S`); one told as maybe left open read again after 2 min (`LOOK_AGAIN_S`) | `core/valve_hold.py`, `valve_writer.py` | the plugin's own, provisional (K4): a radio valve may miss a command, and a valve that never answers is not written to all the time |
 | A held valve after a crash: no share told by VT counts as "wants it shut" after the longer of 5 min (`SHARE_WAIT_S`) and the room's cycle, 4 h at most (`CYCLE_MAX_S`), plus a minute (`CYCLE_MARGIN_S`) | `core/valve_hold.py` | the plugin's own, provisional (K4): VT tells the share at each cycle's start |
 | The valve writer's own times: a step every 10 s (`TICK`); the note stored within 2 s, else VT closes (`STORE_S`); one writing 8 s at most (`WRITE_S`), under the 10 s VT waits; all closings at a stop within 5 s (`STOP_S`); its store written 1 s after a change (`SAVE_S`) | `valve_writer.py` | the plugin's own, provisional (K4) |
 | Recognition period at most 10 min; grace 10 min | `core/zone_watch.py` | decided (decision 3) |
@@ -2453,7 +2470,8 @@ needs.
 
 - If Home Assistant crashes, or the plugin is switched off or removed, while a valve is held, the
   valve may stay open until the plugin's next start, or until VT next moves it or somebody closes it
-  by hand. The room gets warmer than asked.
+  by hand. The room gets warmer than asked. The same where the thermostat is changed meanwhile or the
+  valve is gone from Home Assistant. Except after a crash, a repair names the valve.
 - A valve that misses the command stays open. The plugin reads it back, writes again, and after 10
   minutes an alarm names it.
 - A command that reaches the valve late may shut it after VT opened it again. The room then stays
