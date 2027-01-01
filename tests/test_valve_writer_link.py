@@ -60,6 +60,15 @@ def test_a_valve_may_be_held_with_vt_14_or_newer_only(
     assert vtherm_link.vt_holds_valves(hass) is may
 
 
+def test_a_version_no_number_can_be_made_of_holds_no_valve(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """VT's version begins with more digits than can be read as a number: it is not known, so no
+    valve is held, and nothing crashes."""
+    monkeypatch.setattr(vtherm_link, "vt_version", lambda hass: "9" * 5000 + ".1")
+    assert vtherm_link.vt_holds_valves(hass) is False
+
+
 def test_without_vt_no_valve_may_be_held(hass: HomeAssistant) -> None:
     """VT is not loaded at all."""
     assert vtherm_link.vt_holds_valves(hass) is False
