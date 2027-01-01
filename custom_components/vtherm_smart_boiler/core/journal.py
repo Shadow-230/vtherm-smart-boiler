@@ -60,10 +60,14 @@ W61: the limit of open valves keeping wanted heat back — ``VALVES_HELD`` once 
 for ``VALVES_TOLD_S`` (the lock alarm's own wait), dated when it began, with its cause
 (``ValvesCause``), the sum of the openings (``value``, percent) and the sum a start needs
 (``threshold``, percent); ``VALVES_HELD_END`` at once when it ends, with how long it held
-(``duration``) and the cause and figures as last seen — only where its start was told. A hold that
-changes its cause is one end and one start, with no wait. At most ``VALVES_PAIRS_PER_DAY`` starts
-a day are told: a house that swings must not push everything else out of the journal
-(provisional, K4). A relay still opening is no hold. Entries kept before W61 read as they were.
+(``duration``, from the first start) and the cause last told and the figures as last seen — only
+where its start was told. A hold that changes its cause stays one hold: once the new cause has
+stood for ``VALVES_TOLD_S`` one more ``VALVES_HELD`` is told, dated when the cause changed, with
+the new cause and figures and no end; a cause that comes back before that tells nothing. At most
+``VALVES_PAIRS_PER_DAY`` of these entries a day are told: a house that swings must not push
+everything else out of the journal (provisional, K4); at the limit a change of cause is not told
+and the end still is. A relay still opening is no hold. Entries kept before W61 read as they
+were, and so do those kept before this rule, where a change of cause was an end and a start.
 """
 
 from __future__ import annotations
@@ -158,7 +162,9 @@ class Kind(StrEnum):
     BUILDING_RESTORED = "building_restored"
     # W61: the limit of open valves keeps wanted heat back, and stops — ``cause`` why
     # (``ValvesCause``), ``value`` the sum of the openings and ``threshold`` the sum a start
-    # needs, percent; an end's ``duration`` the seconds it held. A start is dated when it began.
+    # needs, percent; an end's ``duration`` the seconds it held, from the first start, and its
+    # ``cause`` the one last told. A start is dated when it began; a change of cause in a hold is
+    # one more ``VALVES_HELD`` with the new cause, dated when the cause changed, and no end.
     VALVES_HELD = "valves_held"
     VALVES_HELD_END = "valves_held_end"
 
@@ -290,7 +296,8 @@ class Observed:
 
 @dataclass(frozen=True, slots=True)
 class ValvesTold:
-    """W61: a hold told — its start's moment and cause, and the figures last seen."""
+    """W61: a hold told — its first start's moment, the cause last told, and the figures last
+    seen."""
 
     at: float
     cause: ValvesCause
@@ -301,11 +308,13 @@ class ValvesTold:
 @dataclass(frozen=True, slots=True)
 class ValvesWatch:
     """W61: the hold as followed — since when it has stood unbroken, the start told (if any), and
-    whether its start was left untold for the day's limit, which it stays until the hold ends."""
+    whether a start or a change of cause was left untold for the day's limit, which it stays until
+    the hold ends; ``changed``: since when a cause other than the one told has stood, and which."""
 
     since: float | None = None
     told: ValvesTold | None = None
     muted: bool = False
+    changed: tuple[float, ValvesCause] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -430,9 +439,12 @@ def _valves(
     state: JournalState, now: Observed, at: float
 ) -> tuple[ValvesWatch, tuple[float, ...], list[Entry]]:
     """W61: the limit of open valves keeping wanted heat back. A hold is told once it has stood
-    for ``VALVES_TOLD_S``, dated when it was first seen; its end at once, with how long it held,
-    where its start was told; a change of cause is one end and one start, with no wait. Past
-    ``VALVES_PAIRS_PER_DAY`` starts in a day a hold is left untold, and its end with it. A look
+    for ``VALVES_TOLD_S``, dated when it was first seen; its end at once, with how long it held
+    (from the first start) and the cause last told, where its start was told. A told hold whose
+    cause changes stays one hold: once the new cause has stood for ``VALVES_TOLD_S`` one more
+    ``VALVES_HELD`` is told, dated when the cause changed, with no end; a cause that comes back
+    before that tells nothing. Past ``VALVES_PAIRS_PER_DAY`` starts in a day a hold is left
+    untold, and a change of cause likewise — the end is told all the same. A look
     that does not tell it (``valves_known`` false) leaves all as it was. Returns the watch, the
     moments the last day's starts began, and the entries."""
     watch = state.valves
@@ -445,20 +457,31 @@ def _valves(
         return ValvesWatch(), starts, end
     # A moment later than now — the wall clock set back — counts from now.
     since = at if watch.since is None else min(watch.since, at)
-    told, muted, entries = watch.told, watch.muted, []
-    start_at = None
-    if told is not None and told.cause is not held.cause:
-        entries.append(_valves_end(told, at))
-        told, start_at = None, at
-    elif told is None and not muted and at - since >= VALVES_TOLD_S:
-        start_at = since
-    if start_at is not None:
+    told, muted, changed, entries = watch.told, watch.muted, watch.changed, []
+    began = None  # when the hold, or its new cause, began, once it is due to be told
+    if told is None:
+        changed = None
+        if not muted and at - since >= VALVES_TOLD_S:
+            began = since
+    else:
+        told = replace(told, sum_pct=held.sum_pct, limit_pct=held.limit_pct)
+        if held.cause is told.cause:
+            changed = None  # the cause came back before the change was told: nothing
+        elif not muted:
+            if changed is None or changed[1] is not held.cause:
+                changed = (at, held.cause)
+            if at - min(changed[0], at) >= VALVES_TOLD_S:
+                began = min(changed[0], at)
+                changed = None
+    if began is not None:
         if len(starts) < VALVES_PAIRS_PER_DAY:
-            told = ValvesTold(start_at, held.cause, held.sum_pct, held.limit_pct)
-            starts += (start_at,)
+            told = ValvesTold(
+                began if told is None else told.at, held.cause, held.sum_pct, held.limit_pct
+            )
+            starts += (began,)
             entries.append(
                 Entry(
-                    start_at,
+                    began,
                     Kind.VALVES_HELD,
                     value=held.sum_pct,
                     threshold=held.limit_pct,
@@ -467,9 +490,7 @@ def _valves(
             )
         else:
             muted = True
-    elif told is not None:
-        told = replace(told, sum_pct=held.sum_pct, limit_pct=held.limit_pct)
-    return ValvesWatch(since, told, muted), starts, entries
+    return ValvesWatch(since, told, muted, changed), starts, entries
 
 
 def _valves_end(told: ValvesTold, at: float) -> Entry:
