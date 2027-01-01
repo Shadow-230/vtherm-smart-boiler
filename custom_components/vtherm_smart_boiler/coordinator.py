@@ -3394,6 +3394,8 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 self.dhw_now(snapshot),
                 self.config.installation.boiler.bypass,
                 has_dhw=options.has_dhw,
+                # W61 (R14): a pump that only runs on after the burner gets longer.
+                flame=snapshot.flag(Signal.FLAME, self._max_age(Signal.FLAME)),
             )
         alarms[AlarmKind.OUTDOOR_SILENT] = self._outdoor_silent(
             now, previous.get(AlarmKind.OUTDOOR_SILENT)

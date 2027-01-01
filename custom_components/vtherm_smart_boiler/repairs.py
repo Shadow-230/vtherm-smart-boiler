@@ -18,11 +18,13 @@ from homeassistant.helpers import issue_registry as ir
 
 from .advice import ROOM_CANNOT_CALL
 from .const import (
+    CONTROL,
     CONTROL_STORE_MARKER,
     CONTROL_STORE_VERSION,
     DOMAIN,
     LATCHED_ISSUE,
     UNREADABLE_ISSUE,
+    VALVES_NOT_KNOWN_ISSUE,
     owes_hand_back,
 )
 from .core.advice import Advice
@@ -105,6 +107,61 @@ class ResumeControlFlow(RepairsFlow):
         return self.async_show_form(
             step_id="confirm", data_schema=vol.Schema({}), description_placeholders=self._shown
         )
+
+
+class ValveGuardOffFlow(RepairsFlow):
+    """W61 (R11): the limit of open valves keeps heating locked, as an opening cannot be read. One
+    page says what is given up without the limit and where that does not help; confirming stores
+    "off" for it and nothing else, and the reload every saved setting brings lets heating start.
+    It holds until the user switches the limit on again. Nothing changes while the entry starts,
+    stops or reloads, where no control runs, nor once the lock is over: the valve is read again,
+    and the limit is worth keeping. Switched off meanwhile, a second press included, it just
+    closes."""
+
+    def __init__(self, entry_id: str) -> None:
+        self._entry_id = entry_id
+        self._shown: dict[str, str] = {}  # the notice's own values, as the dialog names them
+
+    async def async_step_init(self, user_input: dict[str, str] | None = None) -> RepairsFlowResult:
+        return await self.async_step_confirm()
+
+    async def async_step_confirm(
+        self, user_input: dict[str, str] | None = None
+    ) -> RepairsFlowResult:
+        if user_input is not None:
+            return self._switch_off()
+        issue_id = f"{VALVES_NOT_KNOWN_ISSUE}_{self._entry_id}"
+        issue = ir.async_get(self.hass).async_get_issue(DOMAIN, issue_id)
+        if issue is not None and issue.translation_placeholders:
+            self._shown = dict(issue.translation_placeholders)
+        return self.async_show_form(
+            step_id="confirm", data_schema=vol.Schema({}), description_placeholders=self._shown
+        )
+
+    def _switch_off(self) -> RepairsFlowResult:
+        from .control_config import VALVE_GUARD
+
+        if entry_busy(self.hass, self._entry_id):
+            return self.async_abort(reason="entry_busy")
+        entry = self.hass.config_entries.async_get_entry(self._entry_id)
+        unit = getattr(getattr(entry, "runtime_data", None), "control", None)
+        control = None if entry is None else entry.options.get(CONTROL)
+        if (
+            entry is None
+            or entry.state is not ConfigEntryState.LOADED
+            or unit is None
+            or not isinstance(control, Mapping)
+        ):
+            return self.async_abort(reason="not_running")
+        if not control.get(VALVE_GUARD):
+            return self.async_create_entry(data={})  # off already, its reload still to come
+        if unit.status.lock is None:
+            return self.async_abort(reason="lock_over")
+        _LOGGER.info("The user switches the limit of open valves off: an opening cannot be read")
+        self.hass.config_entries.async_update_entry(
+            entry, options={**entry.options, CONTROL: {**control, VALVE_GUARD: False}}
+        )
+        return self.async_create_entry(data={})
 
 
 class ReloadVtFlow(RepairsFlow):
@@ -1270,6 +1327,8 @@ async def async_create_fix_flow(
         return ReturnedByHandFlow(entry_id, named)
     if issue_id.startswith(f"{LATCHED_ISSUE}_") and isinstance(entry_id, str):
         return ResumeControlFlow(entry_id)
+    if issue_id.startswith(f"{VALVES_NOT_KNOWN_ISSUE}_") and isinstance(entry_id, str):
+        return ValveGuardOffFlow(entry_id)
     if issue_id.startswith("vt_reload_once_"):
         return ReloadVtFlow()
     if issue_id.startswith("vt_thermostats_not_counted_") and isinstance(entry_id, str):

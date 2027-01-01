@@ -24,6 +24,7 @@
       "control": { "default": "mdi:radiator", "state": { "off": "mdi:radiator-off" } },
       "boiler_called": { "default": "mdi:fire", "state": { "off": "mdi:fire-off" } },
       "no_heat": { "default": "mdi:radiator-off", "state": { "off": "mdi:radiator" } },
+      "heating_held": { "default": "mdi:pause-circle-outline", "state": { "off": "mdi:play-circle-outline" } },
       "connection": { "default": "mdi:lan-connect", "state": { "off": "mdi:lan-disconnect" } },
       "alarm_frequent_starts": { "default": "mdi:fire-alert", "state": { "off": "mdi:check-circle-outline" } },
       "alarm_unstable_ignition": { "default": "mdi:fire-alert", "state": { "off": "mdi:check-circle-outline" } },
@@ -57,6 +58,7 @@
       "alarm_mixed_sensor_lost": { "default": "mdi:thermometer-off", "state": { "off": "mdi:check-circle-outline" } },
       "alarm_mixing_valve_not_closing": { "default": "mdi:valve-open", "state": { "off": "mdi:check-circle-outline" } },
       "alarm_second_circuit_lost": { "default": "mdi:radiator-off", "state": { "off": "mdi:check-circle-outline" } },
+      "alarm_valves_not_known": { "default": "mdi:valve-closed", "state": { "off": "mdi:check-circle-outline" } },
       "hot_water_request": { "default": "mdi:water-boiler-alert", "state": { "off": "mdi:water-boiler" } }
     },
     "button": {
