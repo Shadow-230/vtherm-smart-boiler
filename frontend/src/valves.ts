@@ -155,25 +155,39 @@ export function valvesHeld(
 }
 
 /** W9: the rooms, by thermostat, with a valve the plugin holds open for the boiler's pump or is
- * closing — never one that calls: it takes heat, whatever another valve of it does. The installation
- * is read once, so its `held_open` is as old as the page; the sensor "Valve held open" says it now
- * and names the rooms. `held_open` counts only where that sensor is not there (switched off in Home
- * Assistant), or is on without a list. None from an older plugin. */
+ * closing, for the drawing and the lists alike — never one that calls: it takes heat, whatever
+ * another valve of it does —, never one on two circuits: its valve may be on either —, and none
+ * while the rooms are not known ("Calling for heat" has no number). The installation is read once,
+ * so its `held_open` is as old as the page; the sensor "Valve held open" says it now, by the
+ * thermostats (`zones`), or by the rooms' names alone from a plugin without that list: a name may
+ * be two thermostats'. `held_open` counts only where that sensor is not there (switched off in
+ * Home Assistant), or is on without a list. */
 export function roomsHeldOpen(installation: Installation, states: Record<string, HassEntity>): Set<string> {
-  const circuits = Array.isArray(installation.circuits) ? installation.circuits : [];
-  const zones = circuits.flatMap((circuit) => (Array.isArray(circuit?.zones) ? circuit.zones : []));
   const sensor = states[installation.entities?.valve_held ?? ""];
   if (sensor && sensor.state !== "on") return new Set();
+  const demand = states[installation.entities?.demand_count ?? ""];
+  const count = demand?.state;
+  if (typeof count !== "string" || count.trim() === "" || !Number.isFinite(Number(count))) return new Set();
+  const calling = demand?.attributes?.calling_zones;
+
+  const ids = sensor?.attributes?.zones;
   const named = sensor?.attributes?.rooms;
-  const rooms = Array.isArray(named) ? new Set(namesOf(named)) : null;
   const names = installation.room_names ?? {};
-  const calling = states[installation.entities?.demand_count ?? ""]?.attributes?.calling_zones;
-  const held = zones.filter((zone) => {
-    if (typeof zone?.entity_id !== "string") return false;
-    if (Array.isArray(calling) && calling.includes(zone.entity_id)) return false;
-    return rooms ? rooms.has((names[zone.entity_id] ?? zone.entity_id).trim()) : zone.held_open === true;
-  });
-  return new Set(held.map((zone) => zone.entity_id));
+  const rooms = Array.isArray(named) ? new Set(namesOf(named)) : null;
+  const isHeld = (zone: { entity_id: string; held_open?: unknown }) => {
+    if (Array.isArray(ids)) return ids.includes(zone.entity_id);
+    if (rooms) return rooms.has((names[zone.entity_id] ?? zone.entity_id).trim());
+    return zone.held_open === true;
+  };
+
+  const held = new Set<string>();
+  const listed = new Map<string, number>(); // how many circuits list each thermostat
+  for (const circuit of Array.isArray(installation.circuits) ? installation.circuits : []) {
+    const zones = (Array.isArray(circuit?.zones) ? circuit.zones : []).filter((zone) => typeof zone?.entity_id === "string");
+    for (const id of new Set(zones.map((zone) => zone.entity_id))) listed.set(id, (listed.get(id) ?? 0) + 1);
+    for (const zone of zones) if (isHeld(zone)) held.add(zone.entity_id);
+  }
+  return new Set([...held].filter((id) => listed.get(id) === 1 && !(Array.isArray(calling) && calling.includes(id))));
 }
 
 /** The alarm `alarm_valves_not_known`'s key. */

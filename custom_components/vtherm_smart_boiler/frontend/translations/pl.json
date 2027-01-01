@@ -1249,6 +1249,7 @@
         "title": "Ten pokój i kocioł",
         "calling": "Woła o ciepło teraz",
         "held_open": "Nie, zawór otwarty dla pompy",
+        "held_open_only": "zawór otwarty dla pompy",
         "counted": "Liczony przez kocioł centralny VT",
         "circuit": "Obieg",
         "water": "Woda dla tego pokoju",

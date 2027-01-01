@@ -664,7 +664,8 @@ export function circuitsNow(inputs: LiveInputs): CircuitNow[] {
   const calling = states[installation.entities.demand_count ?? ""]?.attributes.calling_zones;
   const callingZones = Array.isArray(calling) ? new Set(calling.filter((z): z is string => typeof z === "string")) : null;
   const names = installation.room_names ?? {};
-  // W9: read only now — a past moment does not hold which valves were held open.
+  // W9: as the drawing has it, a room on two circuits marked under neither; read only now — a past
+  // moment does not hold which valves were held open.
   const heldRooms = inputs.past === true ? new Set<string>() : roomsHeldOpen(installation, states);
   const drives = mixingNow(states[installation.entities.control_state ?? ""]);
   const main = mainCurveWords(inputs);

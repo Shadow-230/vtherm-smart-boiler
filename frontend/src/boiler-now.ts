@@ -497,11 +497,10 @@ export function boilerNow(inputs: LiveInputs, live: boolean): BoilerNow {
   }
 
   // W9: a valve held open for the boiler's pump lets the water through, though its room calls no
-  // more. Only now, and with the rooms known; a room on two circuits is left out, as its valve may
-  // be on either.
-  const heldRooms = live && roomsKnown ? roomsHeldOpen(installation, inputs.states) : new Set<string>();
+  // more. Only now; none while the rooms are not known, and none on two circuits (`roomsHeldOpen`).
+  const heldRooms = live ? roomsHeldOpen(installation, inputs.states) : new Set<string>();
   function withHeld(info: CircuitInfo, rooms: Rooms): Rooms & { heldOpen?: Record<Kind, boolean> } {
-    const held = rooms.safetyClosed ? [] : roomsOn(info).filter((room) => heldRooms.has(room.id) && !split(room));
+    const held = rooms.safetyClosed ? [] : roomsOn(info).filter((room) => heldRooms.has(room.id));
     const only = (kind: Kind) => rooms.branches[kind] !== "open" && held.some((room) => room.kind === kind);
     const heldOpen = { radiator: only("radiator"), floor: only("floor") };
     if (!heldOpen.radiator && !heldOpen.floor) return rooms;

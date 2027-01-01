@@ -565,9 +565,13 @@ class HeatingHeldSensor(ControlEntity, BinarySensorEntity):
 class HeldValveSensor(ControlEntity, BinarySensorEntity):
     """W9 (R41): "Valve held open" — on while the plugin holds a room's valve open for the boiler's
     pump, or is still closing it; with the rooms, the valves and since when the first of them is
-    held. For a zone algorithm that should not learn meanwhile (SmartPI's "disturbance"). No device
+    held, and the rooms' thermostats, each once (``zones``): the page tells two of one name apart by
+    them. For a zone algorithm that should not learn meanwhile (SmartPI's "disturbance"). No device
     class: a signal, not a problem. It exists only where a valve may be held
     (``ControlUnit.holds_valves``)."""
+
+    # For the page now; the recorder keeps the rooms' names.
+    _unrecorded_attributes = frozenset({"zones"})
 
     def __init__(self, coordinator: SmartBoilerCoordinator) -> None:
         super().__init__(coordinator, "valve_held")
@@ -587,6 +591,7 @@ class HeldValveSensor(ControlEntity, BinarySensorEntity):
         return {
             "rooms": rooms,
             "valves": valves,
+            "zones": list(dict.fromkeys(one.room_id for one in held)),
             "since": _moment(min((one.since for one in held), default=None)),
         }
 

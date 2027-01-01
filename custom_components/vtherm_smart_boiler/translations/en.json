@@ -3070,6 +3070,9 @@
           "valves": {
             "name": "Valves"
           },
+          "zones": {
+            "name": "Zones"
+          },
           "since": {
             "name": "Held since"
           }

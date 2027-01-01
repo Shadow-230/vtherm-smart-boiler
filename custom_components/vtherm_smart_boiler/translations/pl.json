@@ -3070,6 +3070,9 @@
           "valves": {
             "name": "Zawory"
           },
+          "zones": {
+            "name": "Strefy"
+          },
           "since": {
             "name": "Trzymany od"
           }

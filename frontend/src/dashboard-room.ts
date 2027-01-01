@@ -332,8 +332,11 @@ export class RoomWidget extends LitElement {
     return html`<dl>
       ${this.line(
         this.t("calling"),
-        // W9: a valve held open for the pump is no call; a room that calls all the same, calls.
-        zone.held_open === true && zone.calling !== true ? this.t("held_open") : this.yesNo(zone.calling),
+        // W9: a valve held open for the pump is no call; a room that calls all the same, calls;
+        // with the call not known, no "No" is said.
+        zone.held_open === true && zone.calling !== true
+          ? this.t(zone.calling === false ? "held_open" : "held_open_only")
+          : this.yesNo(zone.calling),
       )}
       ${this.line(this.t("counted"), this.t("yes"))}
       ${this.line(this.t("circuit"), circuits || this.missing())}
