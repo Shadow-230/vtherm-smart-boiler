@@ -27,10 +27,12 @@ rules, by ``docs/en/development/plans/plan-w61-enough-flow.md`` (the owner's yes
    no time limit, in frost too. Else the valves are too closed (``held``).
 9. After a start (R6) the wait of rule 6 begins once every device was read at one step, at the
    latest ``READ_ALL_S`` after the first step: a kept "heat" goes on until then. Rule 5 does not
-   wait: what is not read yet is 0. With no device named at all, nothing was read yet.
+   wait: what is not read yet is 0. With no device named at all, or a room VT has not started that
+   names none (VT has not handed it over), not everything was read yet.
 10. Behind a mixing valve (``RoomWay``): closed for safety, its rooms count 0. Closed because no
     room claims its water: 0 while the plugin heats; for a start as they stand where a room of the
-    circuit asks, as the hold itself closed that valve, else 0.
+    circuit asks, as the hold itself closed that valve, else 0. A room VT has not started asks for
+    the lock alone (rule 8), never here: it claims no water.
 11. Nothing of the guard's state is stored. A time later than now — the wall clock set back —
     counts from now, so no wait grows longer than set.
 
@@ -136,8 +138,8 @@ class Opening:
 @dataclass(frozen=True, slots=True)
 class GuardRoom:
     """A room as the guard sees it: its devices; whether its type can tell an opening at all
-    (``tells``; a plain over_climate cannot); whether it asks for heat (``room_asks``); and the
-    way to it, with its circuit, which ``RoomWay.SHUT_IDLE`` looks at."""
+    (``tells``; a plain over_climate cannot); whether it asks for heat (``room_asks``); the way to
+    it, with its circuit, which ``RoomWay.SHUT_IDLE`` looks at; and whether VT has started it."""
 
     room_id: str
     openings: tuple[Opening, ...] = ()
@@ -145,6 +147,7 @@ class GuardRoom:
     asks: bool = False
     way: RoomWay = RoomWay.OPEN
     circuit: str | None = None
+    started: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -261,12 +264,17 @@ def _points(opening: Opening, relay_open: bool) -> float:
     return percent if percent > shut + _EPSILON else 0.0
 
 
+def _claims(room: GuardRoom) -> bool:
+    """Rule 10: a room that asks and that VT has started."""
+    return room.asks and room.started
+
+
 def _water_passes(room: GuardRoom, heating: bool, asking_circuits: Iterable[str | None]) -> bool:
     """Rule 10: whether the openings of ``room`` count."""
     if room.way is RoomWay.SHUT_SAFETY:
         return False
     if room.way is RoomWay.SHUT_IDLE:
-        return not heating and (room.asks or room.circuit in asking_circuits)
+        return not heating and (_claims(room) or room.circuit in asking_circuits)
     return True
 
 
@@ -324,7 +332,7 @@ def follow_guard(
         opening_time = OPENING_DEFAULT_MIN * MINUTE
 
     # Each device with its readings, and whether the water reaches it in each room naming it.
-    asking_circuits = {room.circuit for room in rooms if room.asks and room.circuit is not None}
+    asking_circuits = {room.circuit for room in rooms if _claims(room) and room.circuit is not None}
     devices: dict[str, list[tuple[Opening, bool]]] = {}
     for room in rooms:
         passes = _water_passes(room, heating, asking_circuits)
@@ -348,9 +356,10 @@ def follow_guard(
 
     counted = total(in_full=False)
     started_at = _kept(previous.started_at, now)
+    handed_over = all(room.started or room.openings for room in rooms)
     all_read = (
         previous.all_read
-        or (bool(devices) and not not_known)
+        or (bool(devices) and not not_known and handed_over)
         or now - started_at >= READ_ALL_S - _EPSILON
     )
 
