@@ -162,8 +162,9 @@ The coder and the test writer work from these names alone.
 ```python
 @dataclass(frozen=True, slots=True)
 class FrostWatch:
-    near: bool | None = None          # None: nothing known
+    near: bool | None = None  # None: nothing known
     unread_since: float | None = None  # from when the hour runs; None: it does not
+
 
 def follow_small_rooms(
     previous: Mapping[str, FrostWatch],
