@@ -57,10 +57,12 @@ rules, by ``docs/en/development/plans/plan-w61-enough-flow.md`` (the owner's yes
     ``core.near_freezing``) does so while its own way is not surely shut: its water passes (rule
     10), and one of its own openings counts above 0 (rules 2 to 4), or it cannot tell its opening
     (rule 8) — it has a way —, or a relay of it is on and still within its opening time — its way
-    is opening. Then no mark counts (rule 12) and nothing locks or holds: a burn goes on, with
-    neither wait of rules 6 and 6b; before a start it is ``free`` where such a room has a way or
-    the sum reaches X, else ``opening``. One room is enough (``lifted_by``). Where none lifts,
-    every rule above stands whole, and the limits count again at once as the last one is done.
+    is opening. Then no mark counts (rule 12) and nothing locks or holds: a burn goes on; before a
+    start it is ``free`` where such a room has a way or the sum reaches X, else ``opening``. One
+    room is enough (``lifted_by``). A way ends the waits of rules 6 and 6b, one that is only
+    opening does not: they run as without the lift, and hold as it goes without having opened.
+    Where none lifts, every rule above stands whole, and the limits count again at once as the
+    last one is done.
 
 Pure: no Home Assistant import.
 """
@@ -606,13 +608,16 @@ def follow_guard(
 
     below_since: float | None = None
     shut_since: float | None = None
+    # Rule 13: a way that is only opening stops neither wait, or a relay on for less than its
+    # opening time at every cycle would put the hold off for ever, with no water let through.
+    if heating and not have_way and all_read:
+        if counted < stop - _EPSILON:
+            below_since = _kept(previous.below_since, now)
+        if not bypass and _all_shut(rooms, devices):
+            shut_since = _kept(previous.shut_since, now)
     if lifted_by:
         free = heating or bool(have_way) or counted >= start - _EPSILON
     elif heating:
-        if counted < stop - _EPSILON and all_read:
-            below_since = _kept(previous.below_since, now)
-        if all_read and not bypass and _all_shut(rooms, devices):
-            shut_since = _kept(previous.shut_since, now)
         # Both kept through the step that ends the burn: a caller that heats on stays held.
         free = (below_since is None or now - below_since < wait_min * MINUTE - _EPSILON) and (
             shut_since is None or now - shut_since < SHUT_HOLD_S - _EPSILON

@@ -452,14 +452,19 @@ def _choices(item: Mapping[str, Any]) -> list[str] | None:
 
 
 def _with_fresh_choices(
-    values: dict[str, Any], result: Mapping[str, Any], offered: Mapping[str, list[str]]
+    values: dict[str, Any],
+    result: Mapping[str, Any],
+    offered: Mapping[str, list[str]],
+    *,
+    drop_gone: bool = False,
 ) -> dict[str, Any]:
     """W67: the answers to a list of ticks, with each choice the page did not show given the tick
     the fresh form holds for it. ``offered``: the choices the page showed, by field. A room VT
     handed over between the form the page read and its save is in the fresh form and not in the
     page's answer; left out of it, it would be read as unticked — and, in a list of ticks that
     names the rooms that are exceptions, become one. A choice the page showed is answered as the
-    page ticked it; an answer naming no choice of the fresh form stays for its selector to refuse.
+    page ticked it; an answer naming no choice of the fresh form stays for its selector to refuse,
+    or goes (``drop_gone``) where the answers are to be shown: no tick box is left to clear it by.
     A field the page sent no choices for, or the form has no list of ticks at, is left as it is."""
     if not offered:
         return values
@@ -480,9 +485,8 @@ def _with_fresh_choices(
         kept = {str(tick) for tick in answer if str(tick) in page or str(tick) not in choices}
         new = {choice for choice in choices if choice not in page and choice in ticks}
         wanted = kept | new
-        found[name] = [choice for choice in choices if choice in wanted] + sorted(
-            wanted - set(choices)
-        )
+        gone = [] if drop_gone else sorted(wanted - set(choices))
+        found[name] = [choice for choice in choices if choice in wanted] + gone
     return found
 
 
@@ -512,14 +516,22 @@ class _Drive:
         return await self.hass.config_entries.options.async_configure(flow_id, data)
 
     def _view(
-        self, result: Mapping[str, Any], answers: Mapping[str, Any] | None = None
+        self,
+        result: Mapping[str, Any],
+        answers: Mapping[str, Any] | None = None,
+        offered: Mapping[str, list[str]] | None = None,
     ) -> dict[str, Any]:
         """A form's view; with the page's ``answers`` to it as its values, so the page keeps its
-        draft as the user left it."""
+        draft as the user left it. In a list of ticks (``offered``: the choices the page showed)
+        each choice the page did not show is ticked as the form holds it: the next save names it
+        among those shown, so it would count as unticked by the user."""
         view = form_view(result, self.texts)
         if answers is not None:
             names = {str(item.get("name")) for item in view["fields"]}
-            view["values"] = {**view["values"], **_plain(_given(answers, names))}
+            shown = _with_fresh_choices(
+                _given(answers, names), result, offered or {}, drop_gone=True
+            )
+            view["values"] = {**view["values"], **_plain(shown)}
         return view
 
     def _answers(
@@ -594,7 +606,7 @@ class _Drive:
                     return Stop(kind, item, self._view(result)), result
                 values = _given(self.confirm[token], names)
             elif step in last and errors:
-                view = self._view(result, answers)
+                view = self._view(result, answers, offered.get(step))
                 if not all(code in WARNINGS for code in errors.values()):
                     return Stop(ERRORS, item, view), result
                 view["token"] = warning_token(item, result, last[step])
@@ -604,7 +616,7 @@ class _Drive:
                 # the same answers again.
                 values = last[step]
             elif (names - set(answers)) - shown_before.get(step, set()):
-                return Stop(MORE, item, self._view(result, answers)), result
+                return Stop(MORE, item, self._view(result, answers, offered.get(step))), result
             else:
                 # A field the page showed and an answer has hidden since: as the form shows it.
                 hidden = names - set(answers)
@@ -620,19 +632,19 @@ class _Drive:
                 )
             rounds[step] = rounds.get(step, 0) + 1
             if rounds[step] > MAX_ROUNDS:
-                return Stop(MORE, item, self._view(result, answers)), result
+                return Stop(MORE, item, self._view(result, answers, offered.get(step))), result
             last[step] = values
             try:
                 result = await self._configure(flow_id, values)
             except InvalidData as err:  # outside a field's bounds, as Home Assistant's own form
-                view = self._view(result, answers)
+                view = self._view(result, answers, offered.get(step))
                 where = str(err.path[0]) if err.path else "base"
                 view["errors"] = {where: "invalid_value"}
                 view["error_texts"] = {where: str(err.error_message or err)}
                 return Stop(ERRORS, item, view), result
         for step, answers in given.items():
             if set(answers) - seen[step]:
-                return Stop(MORE, item, self._view(shown[step], answers)), result
+                return Stop(MORE, item, self._view(shown[step], answers, offered.get(step))), result
         return None, result
 
     async def _save(self, flow_id: str, result: Any) -> Stop | None:
