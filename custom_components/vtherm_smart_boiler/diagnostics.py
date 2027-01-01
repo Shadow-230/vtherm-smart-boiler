@@ -115,7 +115,67 @@ def _outdoor_silence(coordinator: SmartBoilerCoordinator) -> dict[str, Any]:
         return {"finding": None, "watch": None, "failed": True}
 
 
-def _control(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:
+def _valve_guard(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:
+    """W61: the limit of open valves — the settings as control reads them and what makes a stored
+    value unusable (``None``: nothing), the guard's state at the last step (its status and since
+    when, the sum of the openings, the sums a start needs and heating stops below, since when the
+    sum is below the stop in a burn, the valves and relays it counts as closed because they cannot
+    be read, the rooms it cannot serve, the relays on with since when), what the plugin holds back
+    and whether that is known, whether VT's call would heat the rooms, whether anyone wants the
+    heat a hold keeps back, the lock's alarm (what it names, by entity ID, and the figures it
+    told; never a name) and who tells VT whether its boiler may heat (``boiler_decider``) with
+    what VT's thresholds would say. Valves, relays and rooms by entity ID, for the redaction to
+    replace. ``None`` without control."""
+    control = coordinator.control
+    if control is None:
+        return None
+    status = control.status
+    config = control.options.loop.control.valve_guard
+    guard = status.guard
+    lock = status.lock
+    told = control.lock_told
+    decider = coordinator.boiler_decider
+    return {
+        "settings": None if config is None else asdict(config),
+        "problem": control.options.valve_guard_problem,
+        "state": None
+        if guard is None
+        else {
+            "status": guard.status.value,
+            "since": _moment(guard.since),
+            "sum": guard.sum_pct,
+            "start_above": guard.start,
+            "stop_below": guard.stop,
+            "below_since": _moment(guard.below_since),
+            "started_at": _moment(guard.started_at),
+            "all_read": guard.all_read,
+            "not_known": list(guard.not_known),
+            "locked_rooms": list(guard.lock_rooms),
+            "relays_on": {device: _moment(since) for device, since in guard.relays_on},
+        },
+        "held": None if status.held is None else status.held.value,
+        "held_known": status.held_known,
+        "may_start": status.may_start,
+        "heat_wanted": status.heat_wanted,
+        "lock": None
+        if lock is None
+        else {
+            "rooms": list(lock.rooms),
+            "valves": list(lock.devices),
+            "circuits": list(lock.circuits),
+            "sum": None if told is None else told.sum_pct,
+            "limit": None if told is None else told.limit_pct,
+            "frost": None if told is None else told.frost,
+        },
+        "decider": None
+        if decider is None
+        else {"state": decider.state.value, "would_call": decider.would_call},
+    }
+
+
+def _control(
+    coordinator: SmartBoilerCoordinator, valve_guard: dict[str, Any] | None
+) -> dict[str, Any] | None:
     control = coordinator.control
     if control is None:
         return None
@@ -141,6 +201,8 @@ def _control(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:
         # W33: the outdoor cut-off — the option as control reads it, and its state with the value
         # it read (``status.cutoff`` above has the same state, its times as timestamps).
         "outdoor_cutoff": _cutoff(control.options, status.cutoff, status.cutoff_holds),
+        # W61: the limit of open valves, and who tells VT's central boiler whether it may heat.
+        "valve_guard": valve_guard,
         "stored": stored,
         "rewrites": _rewrites(stored, dt_util.utcnow().timestamp()),
         # W32 (Q2): whether this connection may probe the boiler's setpoint; the day's probes, a
@@ -404,12 +466,19 @@ async def async_get_config_entry_diagnostics(
     # they stand in the file, also one that is gone altogether — deleted, renamed, a template that
     # no longer loads — which the registry and the states no longer know.
     silence = _outdoor_silence(coordinator)
+    # W61: the valves, relays and rooms the limit of open valves names, and its status' copy of
+    # them, are hidden wherever they stand, also one that is gone altogether — a valve that is
+    # not read is often that.
+    valves = _valve_guard(coordinator)
+    guard = None if coordinator.control is None else coordinator.control.status.guard
     redact = _Redactor(
         hass,
         _named_entities(entry.options)
         | _named_entities(stored)
         | _changed_entities(saves)
-        | _named_entities(silence),
+        | _named_entities(silence)
+        | _named_entities(valves)
+        | _named_entities(None if guard is None else asdict(guard)),
     )
     analysis = data.analysis
     summary: dict[str, Any] | None = None
@@ -535,7 +604,7 @@ async def async_get_config_entry_diagnostics(
             # since when each sensor has been gone.
             "outdoor_silence": silence,
             "analysis": summary,
-            "control": _control(coordinator),
+            "control": _control(coordinator, valves),
             "forecasts": {
                 "snapshots": data.forecast_snapshots,
                 "unsupported": sorted(k.value for k in coordinator.forecasts.unsupported)
