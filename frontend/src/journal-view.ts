@@ -23,6 +23,7 @@ import {
   controlSpans,
   dayLabel,
   fieldName,
+  fieldValue,
   groupOf,
   settingChanges,
   shownEntries,
@@ -312,8 +313,8 @@ export class SmartBoilerJournal extends LitElement {
     const words = { t: (key: string) => this.t(key), language: this.language };
     return this.t("journal.change", {
       field,
-      before: changeValue(change.before, change.unit, words),
-      after: changeValue(change.after, change.unit, words),
+      before: fieldValue(change.field, change.before, change.unit, words),
+      after: fieldValue(change.field, change.after, change.unit, words),
     });
   }
 
