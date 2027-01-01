@@ -94,14 +94,6 @@ def test_load_model() -> None:
     assert model.outdoor_at_load(3.0) == pytest.approx(0.0)
 
 
-def test_load_model_from_parameters_needs_a_loss_coefficient() -> None:
-    assert LoadModel.from_parameters(ParameterSet()) is None
-    params = ParameterSet().with_estimate(
-        ParameterKey.LOSS_COEFFICIENT, Estimate(0.25, Source.ENTERED)
-    )
-    assert LoadModel.from_parameters(params) == LoadModel(0.25, 15.0)
-
-
 def _days(loss: float, threshold: float, outdoors: list[float], noise: list[float] | None = None):
     noise = noise or [0.0] * len(outdoors)
     return [

@@ -43,8 +43,8 @@ from custom_components.vtherm_smart_boiler.core.daily import (
     summarize_day,
 )
 from custom_components.vtherm_smart_boiler.core.diagnosis import (
-    ESTIMATE_ONLY,
     DiagnosisOptions,
+    LoadMissing,
     Reason,
     ReasonCode,
     ReasonKind,
@@ -432,15 +432,33 @@ def test_the_diagnosis_takes_its_options_and_window() -> None:
     )
 
 
-def test_the_diagnosis_names_a_load_model_from_defaults_only() -> None:
-    """S-17: with the minimum power known and the threshold only the default, the load is not
-    judged — and the diagnosis says the model is an estimate only."""
+@pytest.mark.parametrize(
+    ("modulation", "max_power", "detail"),
+    [
+        (True, True, LoadMissing.HEATING_THRESHOLD),
+        (False, True, LoadMissing.HEAT),  # no modulation: the house cannot be measured
+        (True, False, LoadMissing.HEAT),  # ... nor without the boiler's highest output
+    ],
+)
+def test_the_diagnosis_names_what_the_load_check_lacks(
+    modulation: bool, max_power: bool, detail: LoadMissing
+) -> None:
+    """S-17: with the minimum power and the heat loss known and the threshold only the default,
+    the load is not judged — and the diagnosis names the threshold. Negative: where the boiler's
+    heat is not known, no measuring is under way, and it says that instead."""
     parameters = PARAMETERS.with_estimate(
         ParameterKey.BOILER_MIN_POWER, Estimate(4.0, Source.ENTERED)
     )
+    if max_power:
+        parameters = parameters.with_estimate(
+            ParameterKey.BOILER_MAX_POWER, Estimate(24.0, Source.ENTERED)
+        )
     options = MonitorOptions(diagnosis=DiagnosisOptions(min_days=1.0))
-    result = analyse(cycling(2), parameters, options, 2 * DAY, [(0.0, DAY)])
-    missing = Reason(ReasonCode.LOAD_UNKNOWN, ReasonKind.MISSING, detail=ESTIMATE_ONLY)
+    history = cycling(2)
+    if modulation:
+        history.signals[Signal.MODULATION] = Series([(0, 50.0)])
+    result = analyse(history, parameters, options, 2 * DAY, [(0.0, DAY)])
+    missing = Reason(ReasonCode.LOAD_UNKNOWN, ReasonKind.MISSING, detail=detail)
     assert missing in result.diagnosis.reasons
 
 

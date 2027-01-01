@@ -428,7 +428,7 @@ Co znaczy każde sprawdzenie i wartości budynku (źródła są tutaj; ekran ich
     jej prawdopodobnym zakresem i liczbą dni z 21. Przy 1–2 dniach zostaje `unknown`. Zostaje
     `unknown` także wtedy, gdy dni mówią za mało: zakres ±100 % lub szerszy, jak w łagodnym albo bardzo
     wyrównanym tygodniu. Mówi, na co czeka: na więcej dni, na dni chłodniejsze lub cieplejsze
-    albo na dni mniej rozrzucone.
+    albo na pewniejszy pomiar, który dadzą kolejne dni, chłodniejsze i cieplejsze.
   - **Tylko do wglądu.** Wartość wstępna o niczym nie decyduje: diagnoza, stopniodni, szacunek
     z mocy kotła i podpowiedź odcięcia zewnętrznego czekają na wartość, która się liczy.
     Sterowanie jej nigdy nie czyta. Z początku opiera się częściowo na tym, co zwykłe w domach,
@@ -446,8 +446,12 @@ Co znaczy każde sprawdzenie i wartości budynku (źródła są tutaj; ekran ich
     atrybut `source`: `early` oznacza pierwszą, przybliżoną wartość, a nie pomiar, który się
     liczy. Przykład jest w [13](#13-przykłady-automatyzacji).
 
-  O budynku niczego się nie wpisuje: straty ciepła i próg grzania są mierzone, a dopóki się nie
-  liczą, diagnoza mówi, że łagodnych dni nie dało się jeszcze sprawdzić.
+  O budynku niczego się nie wpisuje: straty ciepła i próg grzania są mierzone. Sprawdzenie
+  łagodnych dni wymaga obu. Dopóki się nie liczą, diagnoza mówi, czego brakuje i jak daleko jest
+  pomiar, na przykład „13 z 21 dni grzania”. Po resecie podaje też, od którego dnia liczą się dni.
+  Gdy najpierw brakuje czegoś innego, wymienia właśnie to: najmniejszą moc kotła, dobę temperatur
+  zewnętrznych w dni grzania albo to, czego wymaga sam pomiar, czyli modulację palnika i
+  największą moc kotła.
 - **Wyzerowanie wartości budynku i jego cofnięcie.** Przyciski zerowania zapominają zmierzone
   straty ciepła albo próg grzania: dni sprzed nie liczą się już, a pierwsza wartość wraca po 3
   dniach grzania, ta, która się liczy — najwcześniej po 3 tygodniach grzania, często później. Do
@@ -2928,10 +2932,10 @@ diagnostyce.
   histerezy, gdy palenia kończą się z wezwaniem VT, albo zbyt gorąca woda w obiegu, gdy żaden
   obieg nie ma własnego pomiaru — jest osobno w grupie **Nie dotyczy**, z powodem.
 - Stan sygnałów.
-- Wartości budynku z ich źródłem: wartość wpisana przez Ciebie zawsze wygrywa, zmierzoną wtyczka
-  dopasowuje z obserwowanych dni. Gdy wartość jeszcze się nie liczy, strona pokazuje, jak daleko
-  jest pomiar: dni grzania wobec 21 potrzebnych do wartości, która się liczy, i rozrzut
-  temperatur zewnętrznych tych dni wobec 8 K.
+- Wartości budynku z ich źródłem: wtyczka mierzy je sama z obserwowanych dni i niczego się nie
+  wpisuje. Gdy wartość jeszcze się nie liczy, strona pokazuje, jak daleko jest pomiar: dni grzania
+  wobec 21 potrzebnych do wartości, która się liczy, i rozrzut temperatur zewnętrznych tych dni
+  wobec 8 K.
   - Straty ciepła od 3 dni grzania pokazują wartość wstępną z plakietką „Wczesna”, jej
     prawdopodobnym zakresem i dokładnością, z dopiskiem, że nic jej jeszcze nie używa. Wcześniej
     pokazują „—” i „1 z 3 dni grzania na pierwszą wartość; wtyczka używa jej od 21 dni”. Gdy tydzień był za łagodny albo za równy na zakres poniżej ±100 %, strona to mówi.
@@ -3263,7 +3267,7 @@ wstecz. Karta Przegląd czyta recorder Home Assistanta, który domyślnie trzyma
   wtyczka nic tam nie zapisuje;
 - zapomina zmierzoną wartość budynku własnymi przyciskami wtyczki i to cofa
   ([4.1](#41-monitorowanie-i-diagnoza-kotła)): jest dopasowywana od nowa z dni, które zaczną się
-  potem, a wartość wpisana przez Ciebie zostaje i wygrywa. Jedno i drugie może zrobić tylko
+  potem. Jedno i drugie może zrobić tylko
   administrator; strona najpierw pyta i mówi, ile to kosztuje;
 - używa Twoich własnych encji ciepłej wody na kafelku **Ciepła woda** — zadanej i włączania —
   akcjami samego Home Assistanta oraz składa prośbę **Grzej wodę teraz**, która niczego nie
@@ -3533,7 +3537,7 @@ Wtyczka nie ma własnego kodu MCP: jej narzędzia udostępnia Home Assistant.
 | Boiler status | czy palnik się pali i jego modulacja, woda na zasilaniu i powrocie, temperatura na zewnątrz, ciśnienie wody, ciepła woda, stan sterowania z powodami i z tym, co je blokuje, restarty interfejsu kotła oraz nieudane zapłony i zaniki płomienia |
 | Boiler alarms | alarmy i ostrzeżenia włączone teraz, z powodami, od kiedy trwają i z dowodami, alarmy, których nie da się teraz ocenić, z powodem, oraz sześć punktów kontrolnych. Ostrzeżenie o czujniku zewnętrznym nazywa ten czujnik i pokoje, które VT ograniczył |
 | Boiler journal | co wtyczka zapisała i dlaczego, od najnowszych — domyślnie ostatnie 24 godziny, najwyżej 7 dni |
-| Boiler burner | starty na godzinę, mediana spalania, krótkie spalania, godziny pracy palnika oraz diagnoza kotła z powodami, dniami, które obejmuje każda liczba, metodą i powodem, dla którego jest wstępna |
+| Boiler burner | starty na godzinę, mediana spalania, krótkie spalania, godziny pracy palnika oraz diagnoza kotła z powodami, dniami, które obejmuje każda liczba, metodą i powodem, dla którego jest wstępna. Gdy łagodne dni nie są jeszcze sprawdzone: czego brakuje i jak daleko jest pomiar |
 | Boiler analyses | to, co pokazuje zakładka **Analizy**: starty palnika z ostatnich 28 dni, dzień po dniu i według godzin, oraz ten tydzień wobec poprzedniego. Także gaz wobec pogody ze wszystkich przechowywanych dni, najwyżej z roku, bez sterowania i pod sterowaniem |
 | Heating curve | nachylenie i przesunięcie krzywej, woda, którą daje teraz, najniższa i najwyższa woda oraz proponowana minimalna temperatura zasilania na łagodne dni |
 | Rooms and the boiler | każdy termostat VT tak, jak widzi go kocioł: czy grzeje teraz, jego obieg, czy najbardziej potrzebuje tam ciepła, ile brakuje mu do nastawy, jego okno |

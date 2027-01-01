@@ -405,8 +405,8 @@ What each check and the building values mean (the sources are here; the screen s
     value, with its source `early`. It gives how far off the value may be (for example ±60 %), its
     likely range and how many of the 21 days it has. With 1 or 2 days it stays `unknown`. It
     stays `unknown` too where the days say too little, a range of ±100 % or wider, as in a mild
-    or very even week. It says what it waits for: more days, colder or milder days, or days that
-    scatter less.
+    or very even week. It says what it waits for: more days, colder or milder days, or a
+    more certain measurement, which more days bring, colder and milder ones.
   - **It is shown only.** The early value decides nothing: the diagnosis, the degree-days, the
     estimate from the boiler's power and the outdoor cut-off's hint wait for a value that counts.
     Control never reads it. Early on, the value rests partly on what is usual for houses and the
@@ -424,8 +424,12 @@ What each check and the building values mean (the sources are here; the screen s
     attribute `source`: `early` means a first, rough value, not a measurement that counts. An
     example is in [13](#automation-examples).
 
-  Nothing about the building is entered: the heat loss and the heating threshold are measured,
-  and until they count the diagnosis says the mild days could not be checked yet.
+  Nothing about the building is entered: the heat loss and the heating threshold are measured. The
+  check of the mild days needs both. Until they count, the diagnosis says what is missing and how
+  far the measuring has got, for example "13 of 21 heating days". After a reset it also says from
+  which day on the days count. Where something else is missing first, it names that instead: the
+  boiler's lowest output, a day of outdoor temperatures in heating weather, or what the measuring
+  itself needs, the burner's modulation and the boiler's highest output.
 - **Resetting a building value, and undoing it.** The reset buttons forget the measured heat loss
   or the heating threshold. Days from before no longer count. A first value comes back after 3
   heating days, and one that counts after 3 weeks of heating at the earliest, often later. Until
@@ -2826,10 +2830,10 @@ evidence is kept at the event only, on the newest 100 entries, and is in the dia
   hysteresis drift where the burns end with VT's call, or a circuit's water too hot where no
   circuit's own flow is measured — is folded apart as **not applicable**, with why.
 - The signals' health.
-- The building values with where they come from: a value you entered always wins, a measured one is
-  fitted from the monitored days. While a value does not count yet, the page shows how far the
-  measuring has got: the heating days against the 21 a value that counts needs, and the outdoor
-  spread of those days against 8 K.
+- The building values with where they come from: the plugin measures them itself from the
+  monitored days, and there is nothing to enter. While a value does not count yet, the page shows
+  how far the measuring has got: the heating days against the 21 a value that counts needs, and
+  the outdoor spread of those days against 8 K.
   - The heat loss, from 3 heating days, shows an early value with the chip "Early", its likely
     range and accuracy, and says that nothing uses it yet. Before that it shows "—" and
     "1 of 3 heating days for a first value; the plugin uses it from 21 days". Where the week was too mild or
@@ -3156,7 +3160,7 @@ last 24 h** and **Boiler: burner modulation** always show the last 24 h.
   would; the plugin writes nothing there;
 - forgets a measured building value with the plugin's own reset buttons, and undoes that
   ([4.1](#41-monitoring-and-the-boiler-diagnosis)): it is fitted again from the days that start
-  after that, while a value you entered stays and wins. Only an administrator may do either;
+  after that. Only an administrator may do either;
   the page asks first, and says what it costs;
 - uses your own hot-water entities on the **Hot water** tile — the setpoint and the on/off —
   through Home Assistant's own actions, and makes a **Heat hot water now** request, which writes
@@ -3423,7 +3427,7 @@ The plugin has no MCP code of its own: Home Assistant serves its tools.
 | Boiler status | whether the burner is on and its modulation, flow and return water, the outdoor temperature, the water pressure, hot water, the state of control with its reasons and what blocks it. Also the restarts of the boiler's interface, and the boiler's failed ignitions and flame losses |
 | Boiler alarms | the alarms and warnings on now, with their reasons, since when and their evidence, the alarms that cannot be judged now and why, and the six check points. The warning about the outdoor sensor names that sensor and the rooms VT has cut |
 | Boiler journal | what the plugin noted and why, newest first — the last 24 hours by default, at most 7 days |
-| Boiler burner | starts per hour, the median burn, short burns, burner hours, and the boiler diagnosis with its reasons, the days each figure covers, its method and why it is provisional |
+| Boiler burner | starts per hour, the median burn, short burns, burner hours, and the boiler diagnosis with its reasons, the days each figure covers, its method and why it is provisional. Where the mild days are not checked yet, what is missing and how far the measuring has got |
 | Boiler analyses | what the tab **Analyses** shows: the burner's starts of the last 28 days, by day and by hour, and this week against the week before. Also the gas against the weather over all days kept, up to a year, watched and under control |
 | Heating curve | the curve's slope and shift, the water it gives now, the lowest and highest water, and the suggested minimum flow temperature for mild weather |
 | Rooms and the boiler | each VT thermostat as the boiler sees it: calling now, its circuit, whether it needs heat most there, how far it is below its setpoint, its window |

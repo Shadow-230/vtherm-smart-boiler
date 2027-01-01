@@ -12,6 +12,7 @@ from .diagnosis import (
     DiagnosisOptions,
     DiagnosisResult,
     LoadBasis,
+    LoadMissing,
     assess,
     load_below_min_share,
 )
@@ -102,8 +103,8 @@ class MonitorSummary:
     # S-31: gas the meter counted while the burner was known off throughout — another consumer
     # (a cooker) — left out of ``gas`` and shown apart; ``None`` without a meter reading.
     other_gas: float | None = None
-    # S-17: ``load_below_min`` is missing only because the building model is an estimate.
-    load_estimate_only: bool = False
+    # S-17: what the load check lacks, where ``load_below_min`` is missing.
+    load_missing: LoadMissing | None = None
     # S-43: a flame signal is mapped at all.
     burner_signal: bool = True
     # I13.5: the gas of the burns known as hot water, in the heating gas's unit — the hot-water
@@ -336,7 +337,7 @@ def summarize(
     )
     # S-17: the load is judged only with a trusted building model — entered, or measured with
     # confidence; a model from rule-of-thumb defaults decides nothing.
-    load = LoadBasis.from_parameters(parameters)
+    load = LoadBasis.from_parameters(parameters, modulation=history.is_mapped(Signal.MODULATION))
     load_below = (
         load_below_min_share(outdoor, load.model, load.min_power_kw, start, end)
         if load.model is not None and load.min_power_kw is not None and len(outdoor)
@@ -371,7 +372,7 @@ def summarize(
         ),
         load_below_min=load_below,
         other_gas=other_gas,
-        load_estimate_only=load.estimate_only and len(outdoor) > 0,
+        load_missing=load.missing(len(outdoor) > 0),
         burner_signal=history.is_mapped(Signal.FLAME),
         dhw_gas=dhw_gas if gas is not None and gas.complete else None,
         mean_return=None if returns is None else returns.mean,
@@ -387,7 +388,7 @@ def diagnosis(summary: MonitorSummary, options: MonitorOptions | None = None) ->
         summary.condensing,
         summary.load_below_min,
         opts.diagnosis,
-        load_estimate_only=summary.load_estimate_only,
+        load_missing=summary.load_missing,
         burner_signal=summary.burner_signal,
         mean_return=summary.mean_return,
         min_to_design=summary.min_to_design,

@@ -46,6 +46,9 @@ are GitHub pre-releases.
   VT's own thresholds would not have called either.
 - **Whose water the boiler gives**: the line "Calling now" says it means the rooms on that water.
   Before, it could read as every room that calls.
+- **Mild days not checked**: the boiler diagnosis now says what is missing and, while the house is
+  measured, how far that has got, such as "13 of 21 heating days". Before, it always named the same
+  three inputs, and some texts told you to enter the heat loss, which the plugin only measures.
 
 ## [0.3.3] — 2027-01-01
 

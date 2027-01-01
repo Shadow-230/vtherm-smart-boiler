@@ -61,16 +61,6 @@ class LoadModel:
     loss_coefficient: float  # kW/K
     heating_threshold: float  # °C
 
-    @classmethod
-    def from_parameters(cls, parameters: ParameterSet) -> LoadModel | None:
-        """The model from the effective values, whatever their source — rule-of-thumb defaults
-        included: for showing only. What decides uses ``trusted_load_model``."""
-        loss = parameters.value(ParameterKey.LOSS_COEFFICIENT)
-        threshold = parameters.value(ParameterKey.HEATING_THRESHOLD)
-        if loss is None or threshold is None:
-            return None
-        return cls(loss, threshold)
-
     def load_kw(self, outdoor: float) -> float:
         return self.loss_coefficient * max(0.0, self.heating_threshold - outdoor)
 
@@ -98,8 +88,8 @@ def trusted(estimate: Estimate | None) -> bool:
 
 def trusted_load_model(parameters: ParameterSet) -> LoadModel | None:
     """S-17: the load model when both its values are trusted — the loss and the threshold each
-    entered, or measured or learned with ``MIN_CONFIDENCE``; ``None`` otherwise, a model from
-    rule-of-thumb defaults included: it is shown, and decides nothing."""
+    entered, or measured or learned with ``MIN_CONFIDENCE``; ``None`` otherwise: a rule-of-thumb
+    default decides nothing."""
     loss = parameters.get(ParameterKey.LOSS_COEFFICIENT).effective()
     threshold = parameters.get(ParameterKey.HEATING_THRESHOLD).effective()
     if loss is None or threshold is None or not (trusted(loss) and trusted(threshold)):
