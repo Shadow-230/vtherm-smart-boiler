@@ -17,7 +17,11 @@ How long it lasts is worked out here (I26.2), each value provisional (K4):
   wanted heat back at it, or within ``HOLD_BEFORE_S`` before — is no sample. At any other, the
   rooms called again also where the plugin began to keep wanted heat back after it, a relay's
   opening waited for included, the helper staying off by the plugin's word: the earlier of the two
-  is the return, VT's delay not in it. A hold of nothing wanted is no return.
+  is the return, VT's delay not in it. Only after a quiet, though — control's recorded state idle
+  and no wanted heat kept back for ``core.history.QUIET_LEAST_S`` —: a hold that begins as the
+  burn ends, after this very hold of VT's "off" say, goes on with a call that never ended, and is
+  no return. Nor is a hold of nothing wanted. Where control's state is not known the helper alone
+  tells.
 - **The length** (``target``): ``DEFAULT_HOLD_S`` with fewer than ``MIN_SAMPLES`` samples, and
   wherever VT's delay is not known (the returns cannot then be told from VT's own wait);
   returns in at least ``RETURNS_SHARE`` of the samples (1 in 3): the ``PERCENTILE`` of the
@@ -252,12 +256,13 @@ def _return(called: Sequence[Sample[Any]], index: int, delay: float, now: float)
 def _held_again(
     history: History, called: Sequence[Sample[Any]], index: int, now: float
 ) -> float | None:
-    """W61: how long after the "off" at ``called[index]`` the plugin first kept wanted heat back,
-    the helper known off until then; ``None`` where it did not within ``RETURN_WITHIN_S``."""
+    """W61: how long after the "off" at ``called[index]`` the plugin kept wanted heat back again,
+    after a quiet (``History.wanted_held_again``), the helper known off until then; ``None`` where
+    it did not within ``RETURN_WITHIN_S``."""
     off = called[index].t
     changed = next((s.t for s in called[index + 1 :] if s.value is not False), now)
     last = math.nextafter(off + RETURN_WITHIN_S, math.inf)
-    wanted = history.wanted_held_from(off, min(changed, now, last))
+    wanted = history.wanted_held_again(off, min(changed, now, last))
     return None if wanted is None else wanted - off
 
 
