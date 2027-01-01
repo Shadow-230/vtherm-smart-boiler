@@ -18,6 +18,8 @@ What holds in every race:
 - VT may ask about a valve again while an older question of its still waits for an answer. The newer
   one rules: the older is answered "written by the plugin", or VT's older value would land last.
 - A hold ends by the plugin's own clock, whatever fails: nothing of VT's can be waited for.
+- Only a valve VT regulates is written. Once its thermostat is there and regulates it no more, the
+  note goes; where the valve does not read closed then, a repair tells the user (``tell_left``).
 
 What is written is the closed value VT asked for, and 100 minus it to the closing entity: never an
 opening, never wider than the valve stands (R35).
@@ -45,7 +47,7 @@ from homeassistant.core import (
     valid_entity_id,
 )
 from homeassistant.helpers import issue_registry as ir
-from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.event import async_call_later, async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
@@ -83,7 +85,13 @@ from .core.valve_hold import (
     written,
 )
 from .units import parse_number
-from .vtherm_link import HoldTold, room_name, thermostats_naming, valve_entity
+from .vtherm_link import (
+    HoldTold,
+    regulates_valve,
+    room_name,
+    thermostats_naming,
+    valve_entity,
+)
 
 if TYPE_CHECKING:
     from .coordinator import SmartBoilerCoordinator
@@ -97,6 +105,7 @@ TICK = timedelta(seconds=10)
 # A valve Home Assistant has no state and no registry entry of for this long is gone.
 GONE_S = 600.0
 SILENT_S = 60.0  # control has told nothing for this long: it knows nothing
+LOOK_AGAIN_S = 120.0  # a valve told as left is read again: it may report its closing late
 SAVE_S = 1.0
 STORE_VERSION = 1
 LEFT_ISSUE = "held_valve_left"
@@ -146,6 +155,12 @@ class HeldShown:
     valves: tuple[HeldValve, ...] = ()
     shut_by_us: tuple[tuple[str, str], ...] = ()
 
+    @property
+    def for_pump(self) -> tuple[HeldValve, ...]:
+        """The valves that count as held open for the pump: held, or being closed and in time. Not
+        one an earlier run left, nor one that did not close: that is the alarm's."""
+        return tuple(one for one in self.valves if one.state != "left" and not one.stuck)
+
 
 @dataclass(frozen=True, slots=True)
 class HoldEvent:
@@ -187,34 +202,56 @@ async def async_tell_left(hass: HomeAssistant, entry_id: str) -> None:
         _LOGGER.exception("Could not read which valves the plugin held open")
         return
     for note in notes:
-        try:
-            _tell_of_left(hass, note)
-        except Exception:  # the other valves are told all the same
-            _LOGGER.exception("Could not tell that the valve %s may be left open", note.valve)
+        tell_left(hass, note)
 
 
-def _tell_of_left(hass: HomeAssistant, note: HoldNote) -> None:
-    entity = valve_entity(hass, note.valve)
-    if _reads(hass, note) is ValveReads.CLOSED:
-        return
-    opening = note.stood_at if entity.position is None else entity.position
-    _LOGGER.warning(
-        "The valve %s may be left open: the plugin held it and no longer runs", note.valve
-    )
-    ir.async_create_issue(
-        hass,
-        DOMAIN,
-        f"{LEFT_ISSUE}_{note.valve}",
-        is_fixable=False,
-        is_persistent=True,
-        severity=ir.IssueSeverity.WARNING,
-        translation_key=LEFT_ISSUE,
-        translation_placeholders={
-            "room": room_name(hass, note.room_id),
-            "valve": note.valve,
-            "opening": f"{opening:g}",
-        },
-    )
+def tell_left(hass: HomeAssistant, note: HoldNote, name: str | None = None) -> None:
+    """The repair for a valve the plugin held open and cannot make sure of any more, unless it
+    reads closed. It outlives the entry, and the user dismisses it (Home Assistant's own confirm
+    dialog). Two minutes later the valve is read again, and the repair goes where it reads closed
+    by then. ``name``: the valve's last known one, for one that is gone. Never raises."""
+    try:
+        if _reads(hass, note) is ValveReads.CLOSED:
+            _take_back_left(hass, note.valve)
+            return
+        entity = valve_entity(hass, note.valve)
+        opening = note.stood_at if entity.position is None else entity.position
+        _LOGGER.warning(
+            "The valve %s was held open by the plugin and does not read closed; it may be left "
+            "open",
+            note.valve,
+        )
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            f"{LEFT_ISSUE}_{note.valve}",
+            is_fixable=True,
+            is_persistent=True,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=LEFT_ISSUE,
+            translation_placeholders={
+                "room": room_name(hass, note.room_id),
+                "valve": entity.name or name or note.valve,
+                "opening": f"{opening:g}",
+            },
+        )
+
+        @callback
+        def look_again(_now: datetime) -> None:
+            try:
+                if _reads(hass, note) is ValveReads.CLOSED:
+                    _take_back_left(hass, note.valve)
+            except Exception:
+                _LOGGER.exception("Could not read the valve %s again", note.valve)
+
+        job = HassJob(look_again, "Smart Boiler valve left open", cancel_on_shutdown=True)
+        async_call_later(hass, LOOK_AGAIN_S, job)
+    except Exception:  # what follows it, and the other valves, go on
+        _LOGGER.exception("Could not tell that the valve %s may be left open", note.valve)
+
+
+def _take_back_left(hass: HomeAssistant, valve: str) -> None:
+    ir.async_delete_issue(hass, DOMAIN, f"{LEFT_ISSUE}_{valve}")
 
 
 async def async_remove_store(hass: HomeAssistant, entry_id: str) -> None:
@@ -272,7 +309,8 @@ class _Told:
 @dataclass(slots=True, eq=False)
 class _Kept:
     """A note with what is done for it: a hold, a closing, or neither yet (an earlier run's).
-    ``begun``: VT has the answer, and the journal the start."""
+    ``begun``: VT has the answer, and the journal the start. ``name``: the valve's last known one;
+    ``told_left``: the writer itself has told that it does not close."""
 
     note: HoldNote
     since: float
@@ -281,6 +319,8 @@ class _Kept:
     begun: bool = False
     gone_at: float | None = None
     complained: bool = False
+    name: str | None = None
+    told_left: bool = False
 
 
 @dataclass(slots=True)
@@ -357,7 +397,8 @@ class ValveWriter:
     # --- lifecycle ------------------------------------------------------------------------
 
     async def async_load(self) -> None:
-        """The notes an earlier run left. Never raises."""
+        """The notes an earlier run left. A repair that names such a valve stays until its note is
+        dropped. Never raises."""
         try:
             found = notes_from(await self._store.async_load())
         except Exception:  # damaged, or of a later version: VT moves those valves at its next need
@@ -367,7 +408,6 @@ class ValveWriter:
         for note in found:
             self._notes[note.valve] = _Kept(note, now)
             self._used = True
-            ir.async_delete_issue(self.hass, DOMAIN, f"{LEFT_ISSUE}_{note.valve}")
 
     def start(self) -> None:
         """Its own clock, and its closing at Home Assistant's stop."""
@@ -861,16 +901,18 @@ class ValveWriter:
 
     def _work_on(self, record: _Kept, now: float) -> None:
         note = record.note
-        running = self.hass.state is CoreState.running
-        if valve_entity(self.hass, note.valve).known or not running:
+        if self._regulated(note) is False:
+            # Another room's now: VT moves it there, and nothing is left to tell.
+            self._leave(record, tell=not self._naming(note.valve) - {note.room_id})
+            return
+        entity = valve_entity(self.hass, note.valve)
+        record.name = entity.name or record.name
+        if entity.known or self.hass.state is not CoreState.running:
             record.gone_at = None
         else:
             record.gone_at = now if record.gone_at is None else record.gone_at
             if now - record.gone_at >= GONE_S:
-                _LOGGER.warning(
-                    "The valve %s is no longer in Home Assistant; it may stand open", note.valve
-                )
-                self._drop(note.valve, Cause.ROOM_GONE)
+                self._leave(record)
                 return
         reads = _reads(self.hass, note)
         if record.closing is None:
@@ -885,11 +927,41 @@ class ValveWriter:
             self._lane(note.valve).slow = False  # what was given up has arrived
         if closing is None or shut or reads is ValveReads.WIDER or self._opened_unheard(note):
             self._drop(note.valve, Cause.VT_CLOSED)
-        elif write_due(closing, now):
+            return
+        if stuck(closing, now) and not record.told_left and now - self._seen_at > SILENT_S:
+            # R39's alarm is control's, and none runs that would tell it.
+            record.told_left = True
+            tell_left(self.hass, note, record.name)
+        if write_due(closing, now):
             task = self._task(self._async_write(record))
             if not task.done():
                 self._tasks.add(task)
                 task.add_done_callback(self._tasks.discard)
+
+    def _leave(self, record: _Kept, *, tell: bool = True) -> None:
+        """The plugin can close this valve no more: VT does not regulate it there any longer, or
+        Home Assistant has it no more. The note goes, and the user is told."""
+        if tell:
+            tell_left(self.hass, record.note, record.name)
+        del self._notes[record.note.valve]
+        self._save_soon()
+
+    def _regulated(self, note: HoldNote) -> bool | None:
+        """Whether VT still regulates the noted valve through the noted room; ``None``: not known
+        now."""
+        try:
+            return regulates_valve(self.hass, note.room_id, note.valve)
+        except Exception:
+            self._failed("reading whether VT regulates a valve")
+            return None
+
+    def _naming(self, valve: str) -> set[str]:
+        """The thermostats that drive this valve now; none where that cannot be read."""
+        try:
+            return thermostats_naming(self.hass, valve)
+        except Exception:
+            self._failed("reading which rooms name a valve")
+            return set()
 
     def _wanted_shut(self, note: HoldNote, now: float) -> bool | None:
         """A note of an earlier run: whether VT still wants the valve shut. What VT last asked to
@@ -908,11 +980,7 @@ class ValveWriter:
 
     def _told_of(self, note: HoldNote) -> tuple[str, HoldTold | None]:
         """The noted valve's room as VT has it now: one renamed since names the valve."""
-        try:
-            naming = thermostats_naming(self.hass, note.valve)
-        except Exception:  # the noted room, then
-            self._failed("reading which rooms name a valve")
-            naming = set()
+        naming = self._naming(note.valve)
         room_id = note.room_id if not naming or note.room_id in naming else min(naming)
         return room_id, self._told_room(room_id)
 
@@ -937,9 +1005,10 @@ class ValveWriter:
                 del self._late[valve]
 
     def _drop(self, valve: str, cause: Cause) -> None:
-        """The note goes: nothing more is written there."""
+        """The note goes, as the valve is shut or has been moved by another: nothing more is
+        written there, and nothing is left to tell."""
         record = self._notes.pop(valve, None)
-        ir.async_delete_issue(self.hass, DOMAIN, f"{LEFT_ISSUE}_{valve}")
+        _take_back_left(self.hass, valve)
         if record is None:
             return
         self._save_soon()
@@ -953,12 +1022,14 @@ class ValveWriter:
         return (
             not self._stopped
             and self._notes.get(record.note.valve) is record
+            and self._regulated(record.note) is not False
             and not self._opened_unheard(record.note)
         )
 
     async def _async_write(self, record: _Kept) -> None:
-        """R38: the noted value to the opening entity, then 100 minus it to the closing one. The
-        note is looked for before each."""
+        """R38: the noted value to the opening entity, then 100 minus it to the closing one; not to
+        one that reads shut further than that already, so never wider (R35). The note is looked for
+        before each."""
         valve = record.note.valve
         lane = self._lane(valve)
         async with lane.lock:
@@ -968,10 +1039,12 @@ class ValveWriter:
             record.closing = written(record.closing, self._clock())
             note = record.note
             stands = valve_entity(self.hass, valve).position
-            if stands is not None and stands < note.closed:
-                return  # shut further than VT's closed position: never written wider (R35)
-            await self._async_set(record, lane, valve, note.closed)
-            if note.closing_entity is not None and self._due(record):
+            if stands is None or stands >= note.closed:
+                await self._async_set(record, lane, valve, note.closed)
+            if note.closing_entity is None or not self._due(record):
+                return
+            shut = valve_entity(self.hass, note.closing_entity).position
+            if shut is None or shut <= OPEN_PCT - note.closed:
                 await self._async_set(record, lane, note.closing_entity, OPEN_PCT - note.closed)
 
     async def _async_set(self, record: _Kept, lane: _Lane, entity_id: str, value: float) -> None:
@@ -998,19 +1071,23 @@ class ValveWriter:
 
     @property
     def held_rooms(self) -> frozenset[str]:
-        """The rooms with a valve held or being closed. Not one in which VT has another valve
-        open: that room takes heat."""
+        """The rooms with a valve held, or being closed and in time: none calls (R40). Not one in
+        which VT has another valve open, nor one whose thermostat regulates the noted valve no
+        more: such a room takes heat."""
+        now = self._clock()
         taking = {told.room_id for told in self._told.values() if told.opens}
         return frozenset(
             record.note.room_id
             for record in self._notes.values()
-            if (record.hold is not None or record.closing is not None)
+            if (record.hold is not None or _closes(record, now))
             and record.note.room_id not in taking
+            and self._regulated(record.note) is not False
         )
 
     @property
     def held_valves(self) -> frozenset[str]:
-        """The valves with any note, one of an earlier run too."""
+        """The valves with any note: one of an earlier run too, and one that did not close in time.
+        Where they stand is not VT's, so the limit's sum counts none (``Opening.held``)."""
         return frozenset(self._notes)
 
     @property
@@ -1040,6 +1117,11 @@ class ValveWriter:
         log = _LOGGER.debug if what in self._failures else _LOGGER.error
         self._failures.add(what)
         log("The valves held open: an error while %s", what, exc_info=True)
+
+
+def _closes(record: _Kept, now: float) -> bool:
+    """Whether the valve is being closed, and still in time (R39)."""
+    return record.closing is not None and not stuck(record.closing, now)
 
 
 def _shown(record: _Kept, now: float) -> HeldValve:

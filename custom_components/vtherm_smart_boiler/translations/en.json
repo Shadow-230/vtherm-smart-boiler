@@ -4907,11 +4907,18 @@
     },
     "valve_shut_late": {
       "title": "A late command may have shut a valve",
-      "description": "{rooms}: a command of Smart Boiler that reached {valves} late may have shut it after Versatile Thermostat had opened it. The room may stay cold until Versatile Thermostat moves the valve again. Change the room's temperature by a degree and back, and it will. This notice goes once the valve moves."
+      "description": "{rooms}: a command of Smart Boiler that reached {valves} late may have shut it after Versatile Thermostat had opened it. The room may stay cold until Versatile Thermostat moves the valve again. Raise the room's temperature until the valve opens, then set it back. This notice goes once the valve moves."
     },
     "held_valve_left": {
       "title": "A valve may have been left open",
-      "description": "{room}: Smart Boiler was switched off or removed while it kept {valve} open for the boiler's pump, at {opening} %, and the valve did not read closed. The radiator may stay warm. Close the valve by hand, or change the room's temperature by a degree and back, so that Versatile Thermostat moves it."
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "A valve may have been left open",
+            "description": "{room}: Smart Boiler kept {valve} open for the boiler's pump, and the valve did not read closed after that (last seen at {opening} %). Smart Boiler cannot make sure that it closes, and the radiator may stay warm.\n\nClose the valve by hand. Or, where Versatile Thermostat still regulates it, raise the room's temperature until the valve moves and then set it back: Versatile Thermostat then closes it. Then submit to dismiss this notice."
+          }
+        }
+      }
     },
     "frost_moved_to_vt": {
       "title": "Frost protection is now Versatile Thermostat's alone",
