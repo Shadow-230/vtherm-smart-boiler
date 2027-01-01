@@ -138,6 +138,13 @@ READS: dict[tuple[str, str], str] = {
         "Home Assistant's signal of a changed entry and its component-loaded event: VT's "
         "entries' domain and state only, to register with a new API"
     ),
+    # boiler_decider.py (W61, R21): where Zone Boiler Demand is set up, the plugin leaves VT's one
+    # decider place before that plugin's own setup begins.
+    ("boiler_decider.py", "BoilerDecider.start"): (
+        "Home Assistant's signal of a changed entry: Zone Boiler Demand's domains only, to leave "
+        "VT's decider place when its entry is added or switched on and to take it when it is "
+        "removed"
+    ),
     # dashboard.py (plan-vd-vtherm-dashboard.md, VD1)
     ("dashboard.py", "DashboardPlugin.start"): (
         "Home Assistant's component-loaded event: the VTherm Dashboard's domain only, to declare "
