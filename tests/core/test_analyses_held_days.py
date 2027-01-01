@@ -113,11 +113,33 @@ def held_around(
     history.held = Series(samples)
 
 
+def control_around(
+    history: History,
+    moments: list[float],
+    idle_from: float,
+    idle_to: float,
+    state: str = "idle",
+    other: Any = "heating",
+) -> None:
+    """Control's recorded state ``state`` (idle: the boiler told not to heat) from ``idle_from`` to
+    ``idle_to`` seconds from each moment, ``other`` at any other time."""
+    samples: list[tuple[float, Any]] = [(0.0, other)]
+    for moment in moments:
+        samples += [(moment + idle_from, state), (moment + idle_to, other)]
+    history.control_state = Series(samples)
+
+
+def quiet_before(history: History, moments: list[float], began: float, quiet: float = 60.0) -> None:
+    """Control idle for ``quiet`` seconds up to ``began`` seconds after each moment (but not
+    before it): the quiet after a burn's end that makes a hold a new call."""
+    control_around(history, moments, max(0.0, began - quiet), began + 3000.0)
+
+
 @pytest.mark.parametrize(
     ("began", "ended", "samples"),
     [
         (-2.0, 100.0, 0),  # the hold began with VT's "off": that "off" was ours
-        (5.0, 20.0, 1),  # the hold began just after: the rooms called again (W61.13, a return)
+        (5.0, 20.0, 1),  # the hold began just after: still VT's "off", the helper tells its return
         (-500.0, -9.0, 0),  # still held 10 s before it: the hold's own "off"
         (-500.0, -11.0, 1),  # over 11 s before it: VT's own "off"
         (-500.0, -30.0, 1),
@@ -150,6 +172,7 @@ def test_an_off_with_no_helper_return_is_a_sample_a_hold_within_the_window_is_it
     called, moments = offs([math.inf])
     history = helper_history(called)
     held_around(history, moments, began, began + 120.0)
+    quiet_before(history, moments, began, quiet=began)  # control idle from the "off" on
     found = evidence(history, OFF_DELAY, NOW)
     assert (found.samples, found.returns) == (1, returns)
 
@@ -163,6 +186,7 @@ def test_only_a_hold_of_wanted_heat_after_an_off_is_a_return(kind: str, returns:
     called, moments = offs([math.inf])
     history = helper_history(called)
     held_around(history, moments, 60.0, 180.0, kind)
+    quiet_before(history, moments, 60.0, quiet=60.0)
     found = evidence(history, OFF_DELAY, NOW)
     assert (found.samples, found.returns) == (1, returns)
     if returns:
@@ -171,16 +195,31 @@ def test_only_a_hold_of_wanted_heat_after_an_off_is_a_return(kind: str, returns:
 
 @pytest.mark.parametrize(
     ("helper_back", "hold_at", "expected"),
-    [(150.0, 20.0, 20.0), (150.0, 100.0, 30.0), (400.0, 100.0, 100.0), (120.0, 100.0, 0.0)],
-    ids=["hold_first", "helper_first", "helper_never_in_time", "delay_swallows_the_helpers_return"],
+    [
+        (200.0, 40.0, 40.0),  # the hold after 40 s of quiet comes before the helper's 80 s
+        (150.0, 20.0, 30.0),  # W61.13: a hold 20 s after the "off" has no quiet before it: no
+        # return of its own, the helper's 150 − 120 = 30 s tells (it was 20 s before)
+        (150.0, 100.0, 30.0),
+        (400.0, 100.0, 100.0),
+        (120.0, 100.0, 0.0),
+    ],
+    ids=[
+        "hold_first",
+        "hold_without_quiet_is_none",
+        "helper_first",
+        "helper_never_in_time",
+        "delay_swallows_the_helpers_return",
+    ],
 )
 def test_the_earlier_of_the_helpers_return_and_the_first_hold_is_the_return(
     helper_back: float, hold_at: float, expected: float
 ) -> None:
-    """VT's delay (120 s) is left out of the helper's return, not of the hold's."""
+    """VT's delay (120 s) is left out of the helper's return, not of the hold's. A hold is a
+    return only after a quiet (control idle for 30 s or more since the "off")."""
     called, moments = offs([helper_back])
     history = helper_history(called)
     held_around(history, moments, hold_at, hold_at + 30.0)
+    quiet_before(history, moments, hold_at, quiet=hold_at)
     found = evidence(history, OFF_DELAY, NOW)
     assert (found.samples, found.returns) == (1, 1)
     assert found.percentile_s == pytest.approx(expected)
@@ -195,6 +234,7 @@ def test_the_cutoffs_hold_of_wanted_heat_after_an_off_is_a_return_too() -> None:
     history.outdoor_cutoff = Series(
         [(0.0, False), (moments[0] + 40.0, True), (moments[0] + 400.0, False)]
     )
+    control_around(history, moments, 0.0, 400.0)  # idle from the "off": a quiet of 40 s
     found = evidence(history, OFF_DELAY, NOW)
     assert (found.samples, found.returns) == (1, 1)
 
@@ -209,6 +249,7 @@ def test_a_relay_house_with_the_limit_learns_the_length_the_same_house_without_i
     limited_called, _ = offs([3000.0] * 24, start=NOW - 5 * DAY)
     limited = helper_history(limited_called)
     held_around(limited, moments, 60.0, 3000.0)
+    quiet_before(limited, moments, 60.0)
     without = evidence(plain, 0.0, NOW)
     with_limit = evidence(limited, 0.0, NOW)
     assert (without.samples, without.returns) == (24, 24)
@@ -225,6 +266,7 @@ def test_the_same_house_with_the_limit_where_the_relays_open_first_learns_it_too
     for moment in moments:
         samples += [(moment + 60.0, "opening"), (moment + 100.0, "held"), (moment + 3000.0, "none")]
     limited.held = Series(samples)
+    quiet_before(limited, moments, 60.0)
     assert target(evidence(limited, 0.0, NOW)) == target(
         evidence(helper_history(plain_called), 0.0, NOW)
     )
