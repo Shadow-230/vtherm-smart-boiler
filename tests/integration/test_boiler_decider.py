@@ -56,9 +56,11 @@ from custom_components.vtherm_smart_boiler.boiler_decider import (
     vt_asks_decider,
 )
 from custom_components.vtherm_smart_boiler.const import DOMAIN, VT_DOMAIN
+from custom_components.vtherm_smart_boiler.core.signals import Signal
 
 from .conftest import requires_vendor
 from .test_control import Rig, add_current_entry, options, rig, set_up  # noqa: F401
+from .valve_hook_bed import vt_asks_a_boiler_decider
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
@@ -1665,7 +1667,7 @@ async def test_the_entry_without_vt_waits_and_stays_running(rig: Rig):
     assert rig.entry.runtime_data.control is not None
 
 
-# --- The real VT: it asks no decider ------------------------------------------------------------
+# --- The real VT: it asks no decider, or it does ------------------------------------------------
 
 
 @requires_vendor
@@ -1677,9 +1679,11 @@ async def test_the_real_vt_refuses_and_the_plugin_says_so_once(
 ):
     """The pinned VT (13.0.2) asks no decider: ``vtherm_api`` refuses a registration as not
     supported. No decider, no error, one line in the log however many steps follow, and R18 reads
-    VT's helper."""
+    VT's helper. Only where the vendored VT refuses one: VT 14 asks, and the test after it."""
     from .test_vendor import VT_HELPER, controlling_with_the_plugin, steady_room
 
+    if vt_asks_a_boiler_decider():
+        pytest.skip("this VT asks a central boiler decider: the next test is its counterpart")
     caplog.set_level(logging.DEBUG, logger=LOGGER)
     entry, _boiler = await controlling_with_the_plugin(hass, hass_storage, steady_room())
     decider = entry.runtime_data.boiler_decider
@@ -1700,3 +1704,54 @@ async def test_the_real_vt_refuses_and_the_plugin_says_so_once(
     helper = hass.states.get(VT_HELPER)
     assert helper is not None
     assert decider.would_call is {"on": True, "off": False}.get(helper.state)
+
+
+@requires_vendor
+async def test_the_real_vt_that_asks_a_decider_takes_the_plugin_and_its_no_turns_vts_helper_off(
+    hass: HomeAssistant,
+    freezer: Any,
+    hass_storage: dict[str, Any],
+    caplog: pytest.LogCaptureFixture,
+):
+    """A VT that asks a decider (VT 14) takes the plugin's registration: the plugin is the
+    decider, the question is answered, VT's thresholds are what it keeps of them (R18). Its "no"
+    — the plugin holds heating back — turns VT's helper off although VT's thresholds say heat,
+    at once and with no refusal in the log; "no" ended, VT's thresholds decide again and the
+    helper is on. The plugin never answers "yes"."""
+    from .test_vendor import VT_HELPER, controlling_with_the_plugin, later, steady_room
+
+    if not vt_asks_a_boiler_decider():
+        pytest.skip("this VT asks no central boiler decider: the test before it is its counterpart")
+    caplog.set_level(logging.DEBUG, logger=LOGGER)
+    entry, boiler = await controlling_with_the_plugin(hass, hass_storage, steady_room())
+    decider = entry.runtime_data.boiler_decider
+    assert decider is not None  # the cut-off is on by default
+    api = VThermAPI.get_vtherm_api(hass)
+    assert decider.state is DeciderState.US
+    assert api.get_central_boiler_decider() is decider
+    assert vt_asks_decider(hass) is True
+    assert warned(caplog) == []
+
+    async def helper_comes_to(state: str) -> bool:
+        for _ in range(20):
+            helper = hass.states.get(VT_HELPER)
+            if helper is not None and helper.state == state:
+                return True
+            await later(hass, freezer, 30.0)
+        return False
+
+    await hass.services.async_call(  # VT's own count: one device calls
+        "number",
+        "set_value",
+        {"entity_id": "number.central_number_activation_threshold", "value": 1},
+        blocking=True,
+    )
+    assert await helper_comes_to("on")
+    assert decider.would_call is True  # VT's thresholds say heat
+    boiler.set_many({Signal.OUTDOOR: 25.0})  # a warm day: the outdoor cut-off holds heating back
+    assert await helper_comes_to("off")
+    assert api.get_central_boiler_decider() is decider
+    assert decider.would_call is not None  # VT's thresholds, as its last question gave them
+    boiler.set_many({Signal.OUTDOOR: 0.0})
+    assert await helper_comes_to("on")
+    assert warned(caplog) == []
