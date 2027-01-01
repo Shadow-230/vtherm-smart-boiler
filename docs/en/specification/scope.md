@@ -1377,8 +1377,8 @@ How control decides (principle 12):
   valves, the outdoor cut-off or the least pause is on (the cut-off is by default) or the plugin may
   hold a valve open for the pump (W9; not beside a bypass), and Zone Boiler Demand is not set up. It
   answers "no" while "Heating held" is on; else it leaves the decision to VT's own thresholds.
-  In a least pause it answers "no" until one of VT's activation delays before the pause ends, so that VT's wait and the pause end together; "Heating held" goes off then, and
-  heat still waits to the pause's end (`may_start` stays false).
+  In a least pause it answers "no" until one of VT's activation delays before the pause ends, so
+  that VT's wait and the pause end together; "Heating held" goes off then, and heat still waits to the pause's end (`may_start` stays false).
   It never answers "yes", as VT would obey that even in "Stopped". On a "no" VT turns its helper off,
   so Auto-TPI skips those cycles; one with heat for a part of it is still learned as a whole one. VT
   takes one such plugin at a time: one that comes later is refused, and where Zone Boiler Demand is set

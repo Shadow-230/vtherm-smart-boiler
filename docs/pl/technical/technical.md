@@ -1004,8 +1004,8 @@ mówi, jak to jest zbudowane.
   zablokowanym lub oddanym i przy nieudanym kroku. Zachowuje `threshold_decision` każdego pytania,
   czyli to, co mówią progi VT, na potrzeby „czy VT by wezwał”. Rejestruje się na końcu
   konfiguracji, po wszystkim, co może się nie udać, gdy sterowanie jest ustawione, a limit,
-  odcięcie lub najkrótsza przerwa włączone albo zawór może być trzymany otwarty, i odchodzi wraz z wyładowaniem wpisu. Przy rejestracji VT sam decyduje od
-  nowa; potem wtyczka prosi go (`request_central_boiler_decision`) za każdym razem, gdy zmieni się
+  odcięcie lub najkrótsza przerwa włączone albo zawór może być trzymany otwarty (`may_hold_valves`: nie
+  obok obejścia), i odchodzi wraz z wyładowaniem wpisu. Przy rejestracji VT sam decyduje od nowa; potem wtyczka prosi go (`request_central_boiler_decision`) za każdym razem, gdy zmieni się
   jej odpowiedź, nigdy wewnątrz odpowiedzi; „not configured” i „not supported” są łapane. Gdy Zone Boiler
   Demand jest ustawiony, nigdy się nie rejestruje: tamta wtyczka czyta czujnik i mówi VT. Oddaje
   miejsce na ogłoszenie Home Assistanta o dodaniu lub włączeniu wpisu Zone Boiler Demand, przed
@@ -1116,7 +1116,9 @@ w [zakresie](../specification/scope.md#7-funkcje-według-etapów); ta część m
   `write_due`, `written`, `read_back_due` i `stuck` śledzą zamknięcie. `valve_writer.py`
   (`ValveWriter`, jeden na wpis) to **jedyny moduł, który zapisuje zawór pokoju**. Zapisuje wartość
   zamknięcia, o którą prosił VT, do encji otwarcia, a 100 minus tę wartość do encji zamykania, gdy
-  zawór ją ma: nigdy otwarcia i nigdy szerzej, niż zawór stoi.
+  zawór ją ma: nigdy otwarcia i nigdy szerzej, niż zawór stoi. Zapisuje tylko zawór, który VT reguluje
+  (`regulates_valve`). Gdy w tym czasie zmieniono termostat, notatka znika, a mówi o tym zgłoszenie
+  `held_valve_left`, chyba że zawór wskazuje już inny termostat.
 - **Pytanie VT.** VT 14 pyta moduł funkcji przed zapisem regulowanego zaworu i czeka 10 sekund.
   `VThermLink.hold_room` daje pokój tak, jak widzi go reguła (`HoldTold`), `valve_entity` — położenie,
   zakres i krok encji, a `thermostats_naming` — które termostaty ją wskazują. Gdy `may_begin` na to
@@ -1127,7 +1129,8 @@ w [zakresie](../specification/scope.md#7-funkcje-według-etapów); ta część m
 - **Wyścigi.** Ostatnie słowo o zaworze ma VT. Pytanie albo raport, które zawór otwierają, od razu
   zabierają jego notatkę; każdy zapis najpierw szuka notatki, a pytanie czeka na trwający zapis (jedna
   blokada na zawór, najwyżej 8 s, `WRITE_S`). Z dwóch pytań o jeden zawór liczy się nowsze. Zapis, który
-  trwał dłużej, jest obserwowany: gdy zawór czyta się potem jako zamknięty, choć VT go otworzył,
+  trwał dłużej, może jeszcze dotrzeć: dopóki zawór nie zostanie odczytany albo nie przyjmie na czas
+  późniejszego zapisu, otwarcie przez VT jest obserwowane, a gdy zawór czyta się potem jako zamknięty,
   wymienia go `shut_by_us`.
 - **Zegar.** Moduł ma własny krok co 10 s (`TICK`), osobny od kroku sterowania. Sterowanie mówi mu po
   każdym kroku, co widziało (`HouseSeen`), a po kroku nieudanym `None`. Sterowanie milczące przez 60 s
@@ -1137,11 +1140,15 @@ w [zakresie](../specification/scope.md#7-funkcje-według-etapów); ta część m
   gdy zawór jest trzymany, każdy pokój jest znany i nie woła żaden poza trzymanymi (`_only_held`,
   `_without_held`), poza okresem rozpoznania. `held` to wtedy `only_held_valves`, w kolejności pod
   odcięciem, a decydent odpowiada VT „nie”. Przytrzymanie „wyłącz” VT (I26) biegnie od tej chwili.
-  `core/demand.py` nie liczy pokoju z `valve_held` ani do wezwań, ani do roszczeń do wody; limit liczy
-  jego zawór jako otwarty. Historia zapisuje ten czas jako `idle`, bo nie jest wstrzymane żadne chciane
-  ciepło.
+  `core/demand.py` nie liczy pokoju z `valve_held` ani do wezwań, ani do roszczeń do wody. To pokój
+  z zaworem trzymanym albo zamykanym krócej niż 10 minut (`held_rooms`); zaworem, który się nie zamknął,
+  zajmuje się alarm, a jego pokój liczy się jak każdy inny. Suma limitu liczy zawór z notatką jako
+  0 punktów (`Opening.held`), ale reguła 3 minut nie liczy go jako zamkniętego. Bez limitu trzymanie nie
+  zaczyna się obok pokoju, którego stan nie jest znany; z limitem może. Historia
+  zapisuje ten czas jako `idle`, bo nie jest wstrzymane żadne chciane ciepło.
 - **Start, zatrzymanie i awaria.** Notatki są we własnym magazynie ([6](#6-stan-trwały)). Przy starcie
-  są wczytywane, a zgłoszenie o zaworze, który mógł zostać otwarty, znika. Każda jest załatwiana, także
+  są wczytywane; zgłoszenie o zaworze, który mógł zostać otwarty, zostaje, aż zniknie jego notatka, bo
+  zawór czyta się jako zamknięty albo został ruszony. Każda jest załatwiana, także
   przy wyłączonej opcji: zawór jest zamykany, chyba że VT chce go otwartego, według udziału, który VT
   zastosował, albo tego, o co ostatnio prosił (`last_asked`); gdy nie wiadomo ani jednego, ani
   drugiego, zamykany jest po dłuższym z dwóch: `SHARE_WAIT_S` i cyklu pokoju z minutą. Przy wyładowaniu
@@ -1149,19 +1156,25 @@ w [zakresie](../specification/scope.md#7-funkcje-według-etapów); ta część m
   w 5 s (`STOP_S`), a notatki zostają, więc następny start odczytuje każdy zawór.
 - **Co pokazuje na zewnątrz.** Czujnik binarny `valve_held` („Zawór trzymany otwarty”; atrybuty `rooms`,
   `valves`, `zones`, `since`, z których `zones` nie jest zapisywany), obecny, gdy opcja jest włączona,
-  a VT pozwala trzymać zawór, albo gdy została notatka; alarm sterowania `VALVE_NOT_CLOSED`
-  (`alarm_valve_not_closed`, atrybuty `rooms`, `valves`; bez reakcji, bez zatrzasku), oceniany także
-  przy wyłączonym sterowaniu; zgłoszenia `valve_not_closed`, `valve_shut_late` i `held_valve_left`
-  (część 6); rodzaje dziennika `valve_hold` i `valve_hold_end`, drugi z przyczyną. Strona opisuje pokój
-  słowami „otwarty dla pompy”. Narzędzie stanu asystentów podaje `control.hold_last_valves` (`on`,
-  `can_act`, `cannot_act_because`, `held_count`, `held`), a diagnostyka sekcję `valve_hold` (`on`,
+  a VT pozwala trzymać zawór, albo gdy została notatka. Jest włączony dla zaworu trzymanego albo
+  zamykanego na czas (`HeldShown.for_pump`), nie dla takiego, który się nie zamknął. Dalej alarm
+  sterowania `VALVE_NOT_CLOSED` (`alarm_valve_not_closed`, atrybuty `rooms`, `valves`; bez reakcji, bez
+  zatrzasku), oceniany także przy wyłączonym sterowaniu; zgłoszenia `valve_not_closed`,
+  `valve_shut_late` i `held_valve_left` (część 6); rodzaje dziennika `valve_hold` i `valve_hold_end`,
+  drugi z przyczyną, jedna para na pokój, od pierwszego trzymanego zaworu do ostatniego puszczonego.
+  Strona opisuje pokój słowami „otwarty dla pompy”. Narzędzie stanu asystentów podaje
+  `control.hold_last_valves` (`on`, `can_act`, `cannot_act_because`, `held_count`, `held`), narzędzie
+  pokoi `held_open` przy każdym pokoju (puste, gdy nie wiadomo), a diagnostyka sekcję `valve_hold` (`on`,
   `vt_lets`, `valves`, `shut_by_us`).
 - **Ustawienie.** `hold_last_valves` w sekcji sterowania, flaga; wszystko poza `true` czyta się jako
-  wyłączone. Formularz pokazuje je na poziomie zaawansowanym, a na prostym, gdy jest włączone, tylko
-  tam, gdzie VT pozwala trzymać zawór (`vt_holds_valves`, od VT 14), nie zaznaczono obejścia, a jakiś
-  pokój ma odpowiedni zawór (według obiegów `holding_rooms` w `control.py`). To, co zapisano, zostaje,
-  gdy jest ukryte. Włączenie, zanim VT przekazał jakikolwiek pokój, jest odrzucane
-  (`hold_last_valves_no_rooms_yet`).
+  wyłączone. Formularz pokazuje je tylko tam, gdzie VT pozwala trzymać zawór (`vt_holds_valves`, od
+  VT 14; `hold_shown`). Zapisane jako włączone jest wtedy widoczne na obu poziomach, cokolwiek innego
+  zachodzi, żeby dało się je wyłączyć. Inaczej jest widoczne na poziomie zaawansowanym, gdy nie
+  zaznaczono obejścia, a jakiś pokój ma odpowiedni zawór (według obiegów `holding_rooms` w `control.py`)
+  albo VT nie przekazał żadnego pokoju. `hold_notes` mówi, dlaczego nic nie robi (`hold_note_bypass`,
+  `hold_note_no_flame`, `hold_note_no_room`) albo działa rzadko i które pokoje pomija. To, co zapisano,
+  zostaje, gdy jest ukryte. Włączenie, gdy VT nie przekazał żadnego pokoju, przy pierwszej konfiguracji
+  albo podczas przeładowania VT, jest odrzucane (`hold_last_valves_no_rooms_yet`).
 
 **Pilnowanie stref (`core/zone_watch.py`, `follow_zones`).** Okres rozpoznania po starcie
 (najwyżej 10 minut), okres przejściowy każdej strefy i przypadek, gdy wszystkie strefy są
@@ -1725,6 +1738,8 @@ Zatrzymanie koordynatora usuwa zgłoszenia stanu bieżącego, które zgłosił, 
 z radą i zapisuje ich magazyn (I24.1; [6](#6-stan-trwały)). Gdy wpis jest wyłączony albo jego
 konfiguracja nie udała się na dobre, każdy trzymany zawór, który nie czyta się jako zamknięty, wymienia
 zgłoszenie `held_valve_left` (`valve_writer.async_tell_left`), bo nikt go już nie zamknie.
+Zawór jest odczytywany jeszcze raz 2 minuty później (`LOOK_AGAIN_S`), a zgłoszenie znika, gdy czyta
+się wtedy jako zamknięty.
 
 **Usunięcie.** Jeśli przy usuwaniu wpisu oddanie kotła wciąż jest zaległe, nie da się go już
 ponowić: zgłoszenie w Naprawach, które przetrwa wpis, mówi użytkownikowi, żeby oddał kocioł
@@ -1827,7 +1842,9 @@ ostatnio zapisanej w dzienniku — potrzebę obiegu, która trzyma wodę, przytr
 gdy zmienia się jego długość (`vt_off_hold`, I26.2), limit otwartych zaworów trzymający z dala
 wzywane ciepło (`valves_held`, z przyczyną, sumą i sumą potrzebną, zapisywane, gdy wstrzymanie
 trwa 2 minuty; zmiana przyczyny to jeszcze jedno `valves_held`; `valves_held_end`, raz, z czasem
-trwania), obieg za zaworem mieszającym prowadzonym
+trwania), zawory pokoju trzymane otwarte dla pompy (W9: `valve_hold` i `valve_hold_end` z przyczyną;
+najwyżej `VALVES_PAIRS_PER_DAY`, 24, takie pary na dobę, liczone osobno od par limitu), obieg za
+zaworem mieszającym prowadzonym
 przez wtyczkę (I28.5: `mixing_target`, jego woda, dopóki prowadzi go sterowanie — obieg jako
 `subject`, `value` i `previous` w °C — od pierwszej wartości, potem przy każdej zmianie o co
 najmniej 1 K, `MIXING_STEP_K`; `mixing_closed`, zażądano zamknięcia jego zaworu dla bezpieczeństwa,
@@ -1868,7 +1885,9 @@ pozostałymi magazynami wpisu przy jego usunięciu.
 zamykany: pokój, zawór i jego encję zamykania, wartość zamknięcia, o którą prosił VT, i położenie,
 w którym zawór stał. Jest zapisywany od razu i atomowo, zanim VT dostanie odpowiedź, a to, co naprawdę
 trafiło na dysk, jest sprawdzane (`on_disk`). Notatka znika, gdy zawór czyta się jako zamknięty, gdy
-otworzy go VT albo ktoś inny albo gdy zaworu od 10 minut nie ma w Home Assistancie. Notatka, której nie
+otworzy go VT albo ktoś inny, gdy VT już go nie reguluje albo gdy od 10 minut nie ma go w Home
+Assistancie; w dwóch ostatnich przypadkach, gdy zawór nie czyta się jako zamknięty, mówi o tym
+zgłoszenie `held_valve_left`. Notatka, której nie
 da się odczytać, jest pomijana; gdy nie da się odczytać magazynu, mówi o tym log, a te zawory ruszy VT
 przy następnej potrzebie. Znika razem z innymi magazynami wpisu przy jego usunięciu.
 
@@ -2010,7 +2029,7 @@ termostat. **Stan bieżący** sterowania albo sygnału ma, jak dotąd, własną 
 | `valves_not_known_<entry>` | stan bieżący | blokada grzania, bo nie da się odczytać otwarcia (W61); jedno zgłoszenie, jego tekst jeden z czterech (`valves_not_known`, `valves_never_told`, każdy też `_frost` blisko zamarznięcia); do naprawienia: jego przycisk ustawia wybór z powrotem na sam alarm; znika wraz z alarmem blokady |
 | `valve_not_closed_<entry>` | stan bieżący | zawór trzymany otwarty dla pompy (W9) nie czyta się jako zamknięty 10 minut po pierwszym zapisie zamknięcia; ostrzeżenie, nie do naprawienia; znika, gdy zawór się zamknie albo VT go ruszy |
 | `valve_shut_late_<entry>` | stan bieżący | spóźniony zapis wtyczki mógł zamknąć zawór, który VT już otworzył (W9); ostrzeżenie, nie do naprawienia; znika, gdy zawór się ruszy |
-| `held_valve_left_<valve>` | trwałe | wtyczka została wyłączona, usunięta albo nie dała się uruchomić na dobre, gdy trzymała ten zawór otwarty, a zawór nie czytał się jako zamknięty (W9); po jednym na zawór, ostrzeżenie, nie do naprawienia; przetrwa wpis i znika, gdy wtyczka znów ma notatkę o tym zaworze |
+| `held_valve_left_<valve>` | trwałe | wtyczka trzymała ten zawór otwarty i nie ma już jak go dopilnować, a zawór nie czytał się jako zamknięty (W9): wpis wyłączono, usunięto albo nie dał się uruchomić na dobre; zaworu od 10 minut nie ma w Home Assistancie; VT już go nie reguluje; albo sterowanie milczy, więc nie ma kto podnieść alarmu. Po jednym na zawór, ostrzeżenie; do naprawienia, ale potwierdzenie tylko je zamyka (`ConfirmRepairFlow`). Przetrwa wpis; znika, gdy 2 minuty później zawór czyta się jako zamknięty albo gdy znika jego notatka |
 | `valve_opening_lost`, `rooms_held_long` | stan bieżący | zawór lub przekaźnik nieodczytywalny przez 10 minut; pokoje wstrzymane przez godzinę przez limit, gdy prosiły o ciepło i były o 1 K lub więcej poniżej nastawy; nie do naprawienia, znikają, gdy minie przyczyna, i przy wyładowaniu |
 | `reactions_removed`, `vt_settings_moved`, `frost_moved_to_vt` | informacja o aktualizacji | mówiona raz przy aktualizacji, już trwała, zostaje do usunięcia wpisu; żadna z reguł jej nie zmienia |
 
