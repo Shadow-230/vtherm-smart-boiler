@@ -133,6 +133,11 @@ READS: dict[tuple[str, str], str] = {
         "of an over_switch, which VT names in entry_infos: the user's own devices — their "
         "states, the valve's max and a relay's last change — for the valve guard (W61, R1, R2)"
     ),
+    ("vtherm_link.py", "valve_entity"): (
+        "the opening and closing entity VT names in its question before it writes a valve, the "
+        "user's own number or input_number: its state, min, max and step, for the valves held "
+        "open until the pump stops (W9, R33 to R38)"
+    ),
     ("vtherm_link.py", "VThermLink.capabilities"): (
         "VT loaded: the state of VT's config entries, nothing in them (gap 19)"
     ),

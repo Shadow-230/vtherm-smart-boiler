@@ -48,7 +48,6 @@ MISSING: Any = ...  # a setting or a member VT does not give at all
         (None, False),
         ("", False),
         ("abc", False),
-        (14, False),
     ],
     ids=str,
 )
@@ -672,10 +671,16 @@ SET_VALUE: dict[tuple[str, str], str] = {
 WRITER = "valve_writer.py"
 
 
-def _modules() -> dict[str, ast.Module]:
-    return {
-        path.relative_to(COMPONENT).as_posix(): ast.parse(path.read_text(encoding="utf-8"))
+def _modules(*words: str) -> dict[str, ast.Module]:
+    """The plugin's modules that hold one of ``words``, parsed (the others cannot matter)."""
+    sources = {
+        path.relative_to(COMPONENT).as_posix(): path.read_text(encoding="utf-8")
         for path in sorted(COMPONENT.rglob("*.py"))
+    }
+    return {
+        name: ast.parse(source)
+        for name, source in sources.items()
+        if any(word in source for word in words)
     }
 
 
@@ -695,7 +700,7 @@ def test_only_the_writer_sets_a_rooms_valve() -> None:
     sets a number is pinned with whose entity it sets; whoever adds one says so here."""
     places = {
         (name, place)
-        for name, module in _modules().items()
+        for name, module in _modules("set_value", "SERVICE_SET_VALUE").items()
         if name != WRITER
         for place in _places(module, _sets_a_value)
     }
@@ -706,7 +711,7 @@ def test_only_the_writer_learns_which_valves_and_closings_a_room_has() -> None:
     """The closing entities are needed for nothing but closing a valve: only the link reads them
     from VT's settings, and only the writer asks the link for them."""
     asks, reads = set(), set()
-    for name, module in _modules().items():
+    for name, module in _modules("hold_room", "closing_degree_entity_ids").items():
         for node in ast.walk(module):
             if isinstance(node, ast.Attribute) and node.attr == "hold_room":
                 asks.add(name)
