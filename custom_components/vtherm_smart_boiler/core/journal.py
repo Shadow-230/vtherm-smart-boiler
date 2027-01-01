@@ -71,8 +71,10 @@ were, and so do those kept before this rule, where a change of cause was an end 
 The least pause after heating (W4) is never told — there may be dozens a day —, and a hold of the
 limit that goes on after one is told from there.
 
-W9 (R41): each valve held open until the boiler's pump stops — ``VALVE_HOLD`` as its hold begins and
-``VALVE_HOLD_END`` with the cause as it ends (``core.valve_hold.Cause``); the room as the subject.
+W9 (R41): each room with a valve held open until the boiler's pump stops — ``VALVE_HOLD`` as its
+first valve is held and ``VALVE_HOLD_END`` as its last one is let go, with that one's cause
+(``core.valve_hold.Cause``); the room as the subject. At most ``VALVES_PAIRS_PER_DAY`` such pairs a
+day are told, counted apart from the limit's: past that neither the start nor its end.
 """
 
 from __future__ import annotations
@@ -514,13 +516,13 @@ def _valves_end(told: ValvesTold, at: float) -> Entry:
     )
 
 
-def valve_starts(entries: Iterable[Entry], now: float) -> tuple[float, ...]:
+def valve_starts(
+    entries: Iterable[Entry], now: float, kind: Kind = Kind.VALVES_HELD
+) -> tuple[float, ...]:
     """W61: when the holds the journal told in the last day began, so that the day's limit holds
-    across a restart."""
+    across a restart. W9: with its ``kind``, those of the valves held open."""
     return tuple(
-        entry.at
-        for entry in entries
-        if entry.kind is Kind.VALVES_HELD and now - DAY < entry.at <= now
+        entry.at for entry in entries if entry.kind is kind and now - DAY < entry.at <= now
     )
 
 
@@ -883,11 +885,39 @@ def off_hold_moved(at: float, hold_s: float, previous_s: float, source: str) -> 
     return Entry(at, Kind.VT_OFF_HOLD, (source,), value=hold_s, previous=previous_s)
 
 
-def valve_hold(at: float, room_id: str, *, begun: bool, cause: str | None) -> Entry:
-    """W9: a valve of ``room_id`` held open from ``at``, or no longer, with the ``cause``."""
+@dataclass(frozen=True, slots=True)
+class RoomHold:
+    """W9: a room with valves held open now: how many, and whether the start was told."""
+
+    valves: int
+    told: bool
+
+
+def valve_hold(
+    before: RoomHold | None,
+    at: float,
+    room_id: str,
+    *,
+    begun: bool,
+    cause: str | None,
+    starts: Sequence[float],
+) -> tuple[RoomHold | None, Entry | None]:
+    """W9: a valve of ``room_id`` held open from ``at``, or no longer, with the ``cause``; by the
+    room's hold ``before`` and when the holds told in the last day began (``starts``). Returns the
+    room's hold after it, and the entry: a room's hold is told as its first valve is held and ended
+    as its last one is let go, past ``VALVES_PAIRS_PER_DAY`` starts in a day neither."""
+    valves = 0 if before is None else before.valves
     if begun:
-        return Entry(at, Kind.VALVE_HOLD, subject=room_id)
-    return Entry(at, Kind.VALVE_HOLD_END, subject=room_id, cause=cause)
+        if before is not None:
+            return replace(before, valves=valves + 1), None
+        told = len(starts) < VALVES_PAIRS_PER_DAY
+        return RoomHold(1, told), Entry(at, Kind.VALVE_HOLD, subject=room_id) if told else None
+    if before is None:
+        return None, None  # its start is not known
+    if valves > 1:
+        return replace(before, valves=valves - 1), None
+    end = Entry(at, Kind.VALVE_HOLD_END, subject=room_id, cause=cause)
+    return None, end if before.told else None
 
 
 def lowest_water_found(at: float, lowest: float | None, asked: float | None) -> Entry:
