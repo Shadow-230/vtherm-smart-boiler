@@ -117,7 +117,7 @@ def held_around(
     ("began", "ended", "samples"),
     [
         (-2.0, 100.0, 0),  # the hold began with VT's "off": that "off" was ours
-        (5.0, 20.0, 0),  # the hold began just after the "off" was recorded
+        (5.0, 20.0, 1),  # the hold began just after: the rooms called again (W61.13, a return)
         (-500.0, -9.0, 0),  # still held 10 s before it: the hold's own "off"
         (-500.0, -11.0, 1),  # over 11 s before it: VT's own "off"
         (-500.0, -30.0, 1),
@@ -137,19 +137,109 @@ def test_an_off_inside_a_hold_and_its_return_is_no_sample(
 
 
 @pytest.mark.parametrize(
-    ("began", "samples"),
-    [(100.0, 0), (299.0, 0), (301.0, 1), (400.0, 1)],
-    ids=["soon_after", "one_second_inside", "one_second_outside", "long_after"],
+    ("began", "returns"),
+    [(100.0, 1), (180.0, 1), (181.0, 0), (299.0, 0), (301.0, 0), (400.0, 0)],
+    ids=["soon_after", "at_the_window", "a_second_after_it", "299", "301", "long_after"],
 )
-def test_an_off_with_no_return_is_out_while_a_hold_began_within_the_window(
-    began: float, samples: int
+def test_an_off_with_no_helper_return_is_a_sample_a_hold_within_the_window_is_its_return(
+    began: float, returns: int
 ) -> None:
-    """With no return, the window after the "off" is 180 s and VT's delay (here 300 s): a hold
-    that began within it took part in that "off"; a later one did not — a true stop."""
+    """W61.13, finding 1: an "off" of VT's own that the helper never left is one sample; a hold
+    of wanted heat that began within ``RETURN_WITHIN_S`` (180 s) after it is the rooms calling
+    again — a return —, a later one says nothing: a true stop."""
     called, moments = offs([math.inf])
     history = helper_history(called)
     held_around(history, moments, began, began + 120.0)
-    assert evidence(history, OFF_DELAY, NOW).samples == samples
+    found = evidence(history, OFF_DELAY, NOW)
+    assert (found.samples, found.returns) == (1, returns)
+
+
+@pytest.mark.parametrize(
+    ("kind", "returns"),
+    [("held", 1), ("opening", 1), ("shown", 0), ("idle", 0), ("none", 0), ("bogus", 0)],
+)
+def test_only_a_hold_of_wanted_heat_after_an_off_is_a_return(kind: str, returns: int) -> None:
+    """A hold of nothing wanted (idle) is no return; a relay's opening waited for is."""
+    called, moments = offs([math.inf])
+    history = helper_history(called)
+    held_around(history, moments, 60.0, 180.0, kind)
+    found = evidence(history, OFF_DELAY, NOW)
+    assert (found.samples, found.returns) == (1, returns)
+    if returns:
+        assert found.percentile_s == pytest.approx(60.0)
+
+
+@pytest.mark.parametrize(
+    ("helper_back", "hold_at", "expected"),
+    [(150.0, 20.0, 20.0), (150.0, 100.0, 30.0), (400.0, 100.0, 100.0), (120.0, 100.0, 0.0)],
+    ids=["hold_first", "helper_first", "helper_never_in_time", "delay_swallows_the_helpers_return"],
+)
+def test_the_earlier_of_the_helpers_return_and_the_first_hold_is_the_return(
+    helper_back: float, hold_at: float, expected: float
+) -> None:
+    """VT's delay (120 s) is left out of the helper's return, not of the hold's."""
+    called, moments = offs([helper_back])
+    history = helper_history(called)
+    held_around(history, moments, hold_at, hold_at + 30.0)
+    found = evidence(history, OFF_DELAY, NOW)
+    assert (found.samples, found.returns) == (1, 1)
+    assert found.percentile_s == pytest.approx(expected)
+
+
+def test_the_cutoffs_hold_of_wanted_heat_after_an_off_is_a_return_too() -> None:
+    called, moments = offs([math.inf])
+    history = helper_history(called)
+    history.held = Series(
+        [(0.0, "none"), (moments[0] + 50.0, "held"), (moments[0] + 400.0, "none")]
+    )
+    history.outdoor_cutoff = Series(
+        [(0.0, False), (moments[0] + 40.0, True), (moments[0] + 400.0, False)]
+    )
+    found = evidence(history, OFF_DELAY, NOW)
+    assert (found.samples, found.returns) == (1, 1)
+
+
+def test_a_relay_house_with_the_limit_learns_the_length_the_same_house_without_it_does() -> None:
+    """W61.13, finding 1. 24 "off"s of VT's, the rooms calling again 60 s after each. Without
+    the limit the helper is on again then; with it Smart Boiler says no and the helper stays off
+    for an hour — the hold begins at that moment. Both learn 60 s from 24 samples and 24 returns;
+    before, the second counted none, or no return."""
+    plain_called, moments = offs([60.0] * 24, start=NOW - 5 * DAY)
+    plain = helper_history(plain_called)
+    limited_called, _ = offs([3000.0] * 24, start=NOW - 5 * DAY)
+    limited = helper_history(limited_called)
+    held_around(limited, moments, 60.0, 3000.0)
+    without = evidence(plain, 0.0, NOW)
+    with_limit = evidence(limited, 0.0, NOW)
+    assert (without.samples, without.returns) == (24, 24)
+    assert (with_limit.samples, with_limit.returns) == (24, 24)
+    assert target(with_limit) == target(without) == (60.0, HoldSource.LEARNED)
+
+
+def test_the_same_house_with_the_limit_where_the_relays_open_first_learns_it_too() -> None:
+    """The rooms' call is held back by a relay's opening (R12) first: opening, then held."""
+    plain_called, moments = offs([60.0] * 24, start=NOW - 5 * DAY)
+    limited_called, _ = offs([3000.0] * 24, start=NOW - 5 * DAY)
+    limited = helper_history(limited_called)
+    samples: list[tuple[float, Any]] = [(0.0, "none")]
+    for moment in moments:
+        samples += [(moment + 60.0, "opening"), (moment + 100.0, "held"), (moment + 3000.0, "none")]
+    limited.held = Series(samples)
+    assert target(evidence(limited, 0.0, NOW)) == target(
+        evidence(helper_history(plain_called), 0.0, NOW)
+    )
+
+
+def test_an_off_made_by_the_plugins_own_hold_is_still_no_sample_beside_a_learned_return() -> None:
+    """Left out is only an "off" the plugin's own hold made: one with a hold begun 2 s before."""
+    called, moments = offs([60.0] * 3 + [3000.0] * 2)
+    history = helper_history(called)
+    samples: list[tuple[float, Any]] = [(0.0, "none")]
+    for moment in moments[3:]:
+        samples += [(moment - 2.0, "held"), (moment + 2900.0, "none")]
+    history.held = Series(samples)
+    found = evidence(history, 0.0, NOW)
+    assert (found.samples, found.returns) == (3, 3)
 
 
 def test_the_outdoor_cutoffs_holds_are_left_out_too() -> None:

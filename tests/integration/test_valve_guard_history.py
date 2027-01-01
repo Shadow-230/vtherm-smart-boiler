@@ -32,6 +32,7 @@ from custom_components.vtherm_smart_boiler.core.signals import Signal
 from .cutoff_support import with_cutoff
 from .guard_support import with_guard
 from .harness import BOILER_ENTITIES, analyse_now
+from .test_boiler_decider import install_vt, other_decider
 from .test_control import EXPECTED, Rig, add_current_entry, options, rig, set_up  # noqa: F401
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
@@ -60,10 +61,16 @@ async def begin(
     cutoff: bool = False,
     control: bool = True,
     signals: tuple[Signal, ...] = (),
+    decider: bool = False,
     **settings: Any,
 ) -> None:
     """The entry set up with the limit of open valves and the outdoor cut-off as given, control
-    switched on and let run for two steps; ``signals``: more of the boiler's signals mapped."""
+    switched on and let run for two steps; ``signals``: more of the boiler's signals mapped.
+    ``decider``: VT asks a central boiler decider and another plugin holds the place (W61.13): a
+    room that calls stands for VT's call, so a helper off in a hold is the plugin's own word; with
+    none, VT asks nobody and its helper off is its own "off"."""
+    if decider:
+        install_vt(rig.hass).register_central_boiler_decider(other_decider())
     entry_options = with_cutoff(
         with_guard(options(rig.zones), valve_guard=guard, **settings), outdoor_cutoff=cutoff
     )
@@ -396,7 +403,7 @@ async def test_starts_the_limit_makes_are_named_as_its_own_and_the_finding_names
     go: the frequent-starts finding says the limit makes them (cause "holds"), most starts are
     counted as after a hold, and VT's setup is not blamed."""
     rig.zones.give_valves("living", 80)
-    await begin(rig, valve_guard_wait_min=1)
+    await begin(rig, valve_guard_wait_min=1, decider=True)
     rig.zones.set_helper("off")
     await swing(rig, 16)
     alarm = await frequent_starts(rig)
@@ -416,7 +423,7 @@ async def test_the_same_swings_with_holds_too_short_to_count_do_not_name_the_lim
     """Negative: the holds are under two minutes — the ordinary morning start, where a room's
     valve opens and lets the guard go — so no start is the limit's and the finding never says so."""
     rig.zones.give_valves("living", 80)
-    await begin(rig, valve_guard_wait_min=1)
+    await begin(rig, valve_guard_wait_min=1, decider=True)
     rig.zones.set_helper("off")
     await swing(rig, 16, held_s=50.0)
     alarm = await frequent_starts(rig)
@@ -431,7 +438,7 @@ async def test_the_finding_names_the_limit_only_where_its_holds_are_most_of_the_
     kind. The long ones are counted as the limit's — and are a minority: the finding does not
     name the limit."""
     rig.zones.give_valves("living", 80)
-    await begin(rig, valve_guard_wait_min=1)
+    await begin(rig, valve_guard_wait_min=1, decider=True)
     rig.zones.set_helper("off")
     for index in range(16):
         await swing(rig, 1, held_s=130.0 if index % 3 == 0 else 50.0)
@@ -490,7 +497,7 @@ async def burning(rig: Rig, valve: int = 100) -> None:
     """The limit on with its wait at one minute, the valves open, VT calling, the flame on."""
     rig.zones.give_valves("living", valve)
     short_room(rig)
-    await begin(rig, valve_guard_wait_min=1, signals=(Signal.MODULATION,))
+    await begin(rig, valve_guard_wait_min=1, signals=(Signal.MODULATION,), decider=True)
     rig.zones.set_helper("on")
     rig.flame = True
 

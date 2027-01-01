@@ -224,10 +224,61 @@ def test_holding_with_rooms_calling_while_vts_helper_is_off_names_the_cutoff_r18
     it is SB's own "off" that is the reason the helper is off. The command and the status are
     as before."""
     for would_call in (True, None):
-        state, [decision] = run([inputs(0.0, vt_heat=False, vt_would_call=would_call)])
+        state, [decision] = run(
+            [inputs(0.0, vt_heat=False, vt_would_call=would_call, rooms_decide=True)]
+        )
         assert off(decision)
         assert Reason.OUTDOOR_CUTOFF in decision.reasons, would_call
         assert state.cutoff.status == "holding"
+
+
+def test_a_room_that_calls_stands_for_vts_call_only_where_the_rooms_decide() -> None:
+    """W61.13, finding 5 (a): where VT asks no decider (before VT 14) its helper alone tells
+    whether it would call — off, it does not, whatever the rooms: the cut-off is not named, the
+    reasons are today's. The command is the same both ways."""
+    decides, [held] = run([inputs(0.0, vt_heat=False, rooms_decide=True)])
+    alone, [plain] = run([inputs(0.0, vt_heat=False, rooms_decide=False)])
+    assert off(held)
+    assert off(plain)
+    assert Reason.OUTDOOR_CUTOFF in held.reasons
+    assert Reason.OUTDOOR_CUTOFF not in plain.reasons
+    assert Reason.NO_DEMAND in plain.reasons
+    assert decides.cutoff.status == alone.cutoff.status == "holding"
+
+
+def test_the_helper_on_is_a_call_whether_or_not_the_rooms_decide() -> None:
+    for asked in (True, False):
+        _state, [decision] = run([inputs(0.0, vt_heat=True, rooms_decide=asked)])
+        assert off(decision)
+        assert Reason.OUTDOOR_CUTOFF in decision.reasons
+
+
+@pytest.mark.parametrize(
+    ("helper", "decide", "wanted"),
+    [
+        (True, False, True),
+        (True, True, True),
+        (False, True, True),  # VT asks a decider: its helper is off for the hold alone
+        (False, False, False),  # VT asks none: the helper off is VT's own "off", nobody called
+    ],
+)
+def test_heat_wanted_under_the_cutoff_alone_follows_who_decides(
+    helper: bool, decide: bool, wanted: bool
+) -> None:
+    """W61.13, finding 5 (a): what the history takes for a hold of wanted heat (``heat_wanted``,
+    so a day's mark ``cutoff_held`` and ``held_long``) is given for a house with the cut-off
+    alone as it was before W61 where VT asks no decider: only VT's helper on is a call."""
+    _state, [decision] = run([inputs(0.0, vt_heat=helper, rooms_decide=decide)])
+    assert off(decision)
+    assert decision.heat_wanted is wanted
+
+
+def test_no_room_calling_is_no_call_even_where_the_rooms_decide() -> None:
+    """``rooms_decide`` makes a room that calls stand for VT: none calls, none stands."""
+    silent = inputs(0.0, vt_heat=False, rooms_decide=True, zones=(quiet(0.0),))
+    _state, [decision] = run([silent])
+    assert off(decision)
+    assert Reason.OUTDOOR_CUTOFF not in decision.reasons
 
 
 def test_holding_while_vt_waits_its_delay_names_the_cutoff_not_the_delay() -> None:
@@ -238,8 +289,10 @@ def test_holding_while_vt_waits_its_delay_names_the_cutoff_not_the_delay() -> No
 
     Brought along for W61: this test pinned "no ``outdoor_cutoff`` while VT waits". With
     ``vt_would_call`` False the reasons are the old ones."""
-    waiting = [inputs(t, vt_heat=False, vt_delay=True) for t in (0.0, 10.0, 20.0)]
-    on = inputs(30.0, vt_heat=True)
+    waiting = [
+        inputs(t, vt_heat=False, vt_delay=True, rooms_decide=True) for t in (0.0, 10.0, 20.0)
+    ]
+    on = inputs(30.0, vt_heat=True, rooms_decide=True)
     _state, decisions = run([*waiting, on])
     for d in decisions[:3]:
         assert off(d)
@@ -259,6 +312,19 @@ def test_holding_while_vt_waits_its_delay_names_the_cutoff_not_the_delay() -> No
     for with_option, without in zip(quiet, today[:3], strict=True):
         assert Reason.OUTDOOR_CUTOFF not in with_option.reasons
         assert with_option.reasons == without.reasons
+
+
+def test_holding_while_vt_waits_its_delay_where_it_asks_no_decider_names_the_delay() -> None:
+    """W61.13, finding 5 (a): with no decider asked (before VT 14) VT's helper alone tells; it is
+    off and VT waits its delay, so the delay is the reason, as before W61, rooms calling or not."""
+    waiting = [inputs(t, vt_heat=False, vt_delay=True) for t in (0.0, 10.0, 20.0)]
+    _state, decisions = run(waiting)
+    _state, today = run(waiting, CONFIG)
+    for held, plain in zip(decisions, today, strict=True):
+        assert off(held)
+        assert Reason.OUTDOOR_CUTOFF not in held.reasons
+        assert Reason.ACTIVATION_DELAY in held.reasons
+        assert held.reasons == plain.reasons
 
 
 def test_holding_with_vt_calling_and_a_delay_flag_still_says_the_cutoff() -> None:

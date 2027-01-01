@@ -145,7 +145,7 @@ def test_an_unknown_foreign_or_wrongly_typed_value_is_not_known(value: object) -
     assert history.hold_at(B + 50) is NONE
     assert history.hold_at(B + 250) is NONE
     assert history.held_back(B + 150) is False
-    assert history.ended_by_hold(B + 150) is False
+    assert history.ended_by_hold(B + 50, B + 150) is False
 
 
 def test_no_series_and_before_its_first_sample_nothing_is_known() -> None:
@@ -210,12 +210,28 @@ def test_the_seconds_held_while_heat_was_wanted() -> None:
             (0, HELD), (1000, IDLE), (2000, OPENING), (2500, None), (3000, SHOWN), (4000, NONE)
         ),
         zones=a_room([(0, False), (3400, True)]),
+        vt_called=Series([(B, False), (B + 3400, True)]),
     )
     assert history.held_wanted_s(B, B + 5000) == pytest.approx(1000 + 600)
     assert history.held_wanted_s(B + 500, B + 1500) == pytest.approx(500)
     assert history.held_wanted_s(B - 1000, B) == 0.0
     assert history.held_wanted_s(B + 200, B + 200) == 0.0
     assert history.held_wanted_s(B + 300, B + 100) == 0.0  # an empty window
+
+
+def test_of_a_hold_read_back_only_vts_helper_on_counts_in_the_seconds_held() -> None:
+    """A room asking while VT's helper is off is no call of VT's: a hold read back from the
+    recorder (shown) marks the day only where the helper was on (W61.13, finding 5 b)."""
+    held = held_series((0, SHOWN), (1000, NONE))
+    rooms = a_room([(0, True)])
+    off = History(held=held, zones=rooms, vt_called=Series([(B, False)]))
+    assert off.held_wanted_s(B, B + 1000) == 0.0
+    unknown = History(held=held, zones=rooms)  # the helper not recorded at all
+    assert unknown.held_wanted_s(B, B + 1000) == 0.0
+    late = History(held=held, zones=rooms, vt_called=Series([(B, False), (B + 400, True)]))
+    assert late.held_wanted_s(B, B + 1000) == pytest.approx(600)
+    on = History(held=held, vt_called=Series([(B, True)]))  # the helper on, no room asks
+    assert on.held_wanted_s(B, B + 1000) == pytest.approx(1000)
 
 
 def test_the_cutoffs_own_seconds_are_left_out_of_the_seconds_held() -> None:
@@ -257,34 +273,99 @@ def test_the_limits_are_two_minutes_before_and_ten_seconds_after() -> None:
 def test_a_hold_that_began_within_the_limits_ended_the_burn_while_it_stands(
     after_begin: float, ended: bool
 ) -> None:
+    """The burn began long before the hold; it ended ``after_begin`` seconds after it began."""
     history = History(held=held_series((-5000, NONE), (0, HELD)))
-    assert history.ended_by_hold(B + after_begin) is ended
+    assert history.ended_by_hold(B - 1000, B + after_begin) is ended
 
 
 def test_a_hold_that_began_long_before_or_was_over_long_before_did_not_end_it() -> None:
     history = History(held=held_series((-5000, NONE), (0, HELD), (600, NONE)))
-    assert history.ended_by_hold(B + 2000) is False  # the hold was over long before
-    assert history.ended_by_hold(B - 2000) is False  # it had not begun
+    assert history.ended_by_hold(B + 1900, B + 2000) is False  # the hold was over long before
+    assert history.ended_by_hold(B - 2100, B - 2000) is False  # it had not begun
     lasting = History(held=held_series((-5000, NONE), (0, HELD)))
-    assert lasting.ended_by_hold(B + 5000) is False  # a hold never ended, begun hours before
+    assert lasting.ended_by_hold(B + 4900, B + 5000) is False  # begun hours before
 
 
 def test_a_hold_that_began_before_the_history_ended_nothing_we_can_tell() -> None:
     """The series begins in the middle of a hold: when it began is not known, so a burn hours
     into it is not told as ended by it."""
     history = History(held=held_series((0, HELD)))
-    assert history.ended_by_hold(B + 3 * 3600.0) is False
+    assert history.ended_by_hold(B + 3 * 3600.0 - 600, B + 3 * 3600.0) is False
 
 
-def test_the_cutoffs_hold_ended_a_burn_too() -> None:
-    history = History(outdoor_cutoff=Series([(B - 5000, False), (B, True), (B + 5000, False)]))
-    assert history.ended_by_hold(B + 100) is True
-    assert history.ended_by_hold(B + 300) is False
+def test_a_hold_or_an_opening_from_before_the_burn_says_nothing_of_its_end() -> None:
+    """W61.13, finding 2: only a hold that began after the burn's start can have ended it. One
+    already there at the start — a relay's opening the burn came out of, say — tells nothing, the
+    flame's end within two minutes of its beginning or not."""
+    start, end = B + 300, B + 400
+    for kind in (HELD, OPENING):
+        before = History(held=held_series((-5000, NONE), (100, kind)))  # there before the burn
+        assert before.ended_by_hold(start, end) is False
+        over = History(held=held_series((-5000, NONE), (100, kind), (350, NONE)))
+        assert over.ended_by_hold(start, end) is False  # over within the burn: it began before
+        within = History(held=held_series((-5000, NONE), (350, kind)))
+        assert within.ended_by_hold(start, end) is True  # began during the burn
+
+
+def test_a_hold_begun_again_during_the_burn_ended_it() -> None:
+    history = History(held=held_series((-5000, HELD), (200, NONE), (350, HELD)))
+    assert history.ended_by_hold(B + 300, B + 400) is True
+
+
+def test_a_hold_begun_within_two_minutes_but_before_the_burn_is_no_end() -> None:
+    """The flame went out 30 s after it began, the hold 100 s earlier: the hold was there first."""
+    history = History(held=held_series((-5000, NONE), (0, HELD)))
+    assert history.ended_by_hold(B + 100, B + 130) is False
+    assert history.ended_by_hold(B - 100, B + 30) is True
+
+
+def test_a_hold_that_began_early_in_a_long_burn_counts_back_only_two_minutes() -> None:
+    """The window of the burn's end is two minutes whatever its length: a hold that began long
+    before the flame went out, in a burn of an hour, did not end it."""
+    history = History(held=held_series((-5000, NONE), (100, HELD)))
+    assert history.ended_by_hold(B, B + 3600) is False
+    assert history.ended_by_hold(B, B + 200) is True
+
+
+def test_an_idle_hold_and_the_cutoffs_end_no_burn() -> None:
+    """Idle: nobody wanted heat, nothing was stopped for it. The cut-off's hold: no heat was
+    asked from there on (``heat_asked``), read by each analysis already (W61.13)."""
+    idle = History(held=held_series((-5000, NONE), (50, IDLE)))
+    assert idle.ended_by_hold(B, B + 100) is False
+    cutoff = History(outdoor_cutoff=Series([(B - 5000, False), (B, True), (B + 5000, False)]))
+    assert cutoff.ended_by_hold(B - 1000, B + 100) is False
+    assert cutoff.ended_by_hold(B - 1000, B + 300) is False
+
+
+def test_the_sensor_on_beside_the_cutoff_is_no_end_either() -> None:
+    """A house with the cut-off alone: "Heating held" is on with it, the edges a fraction of a
+    second apart; the burn the cut-off ended is not the plugin's own hold's."""
+    history = History(
+        held=held_series((-5000, NONE), (0.4, HELD), (5000, NONE)),
+        outdoor_cutoff=Series([(B - 5000, False), (B, True), (B + 5000, False)]),
+    )
+    assert history.ended_by_hold(B - 1000, B + 20) is False
+
+
+@pytest.mark.parametrize("start_after_end", [True, False])
+def test_an_empty_or_reversed_burn_is_no_end(start_after_end: bool) -> None:
+    history = History(held=held_series((-5000, NONE), (0, HELD)))
+    start, end = (B + 100, B) if start_after_end else (B, B)
+    assert history.ended_by_hold(start, end) is False
 
 
 def test_no_series_and_no_hold_ended_nothing() -> None:
-    assert History().ended_by_hold(B) is False
-    assert History(held=held_series((0, NONE))).ended_by_hold(B + 5) is False
+    assert History().ended_by_hold(B - 10, B) is False
+    assert History(held=held_series((0, NONE))).ended_by_hold(B, B + 5) is False
+    assert History().tells_ended() is None
+
+
+def test_a_history_that_tells_holds_gives_the_question_of_two_moments() -> None:
+    history = History(held=held_series((-5000, NONE), (0, HELD)))
+    asks = history.tells_ended()
+    assert asks is not None
+    assert asks(B - 100, B + 5) is True
+    assert asks(B + 100, B + 150) is False
 
 
 # --- the call for heat, under a hold -------------------------------------------------------------

@@ -62,14 +62,16 @@ def opening_relay_step(t: float = 0.0, **kw):
     return step(t, openings=(guard_room("z", relay("z-r", True, t)),), **kw)
 
 
-def held_through(percent: float, end: int, *, delay: bool):
+def held_through(percent: float, end: int, *, delay: bool, decide: bool = False):
     """A burn at 60 %, then VT's "off" from t = 10 with the flame burning, the valve at
     ``percent``; with ``delay`` VT says it waits its activation delay (I23), else it is the hold
-    of VT's "off" (I26)."""
+    of VT's "off" (I26). ``decide``: VT asks the plugin (the rooms decide), so a room that calls
+    stands for VT's call while its helper is off (R18)."""
     wait = {"vt_delay": True, "vt_delay_at": 10.0, "vt_delay_s": 300.0} if delay else {}
     steps = [step(0.0, 60.0, flame=True)]
     steps += [
-        step(float(t), percent, vt_heat=False, flame=True, **wait) for t in range(10, end + 1, 10)
+        step(float(t), percent, vt_heat=False, flame=True, rooms_decide=decide, **wait)
+        for t in range(10, end + 1, 10)
     ]
     return steps
 
@@ -306,7 +308,7 @@ ROWS = [
     ),
     (
         "8 over 11: the wait's end ends the hold",
-        held_through(10.0, 70, delay=True),
+        held_through(10.0, 70, delay=True, decide=True),
         ONE_MIN,
         False,
         ControlMode.IDLE,
@@ -333,7 +335,7 @@ ROWS = [
     ),
     (
         "8 over 12: the wait's end ends the hold, which had 60 seconds to run",
-        held_through(10.0, 70, delay=False),
+        held_through(10.0, 70, delay=False, decide=True),
         ONE_MIN,
         False,
         ControlMode.IDLE,
@@ -442,6 +444,25 @@ def test_a_stale_spell_through_the_wait_stops_at_the_first_fresh_step(config) ->
 
 
 # --- the guard's stop ends I23 and I26, and nothing starts them again --------------------------
+
+
+@PATHS
+@pytest.mark.parametrize("delay", [True, False])
+def test_the_stop_is_the_same_where_vt_asks_no_decider_only_its_reason_is_not_the_valves(
+    config, delay
+) -> None:
+    """W61.13, finding 5 (a): with no decider asked (before VT 14) VT's own "off" means it would
+    not call, so the guard's stop ends the hold all the same — the command is the same — but the
+    reason shown is not the valves': nobody calls."""
+    asked = held_through(10.0, 70, delay=delay, decide=True)
+    alone = held_through(10.0, 70, delay=delay, decide=False)
+    _state, decided = run(asked, replace(config, **ONE_MIN))
+    _state, plain = run(alone, replace(config, **ONE_MIN))
+    assert off(decided[-1])
+    assert off(plain[-1])
+    assert Reason.VALVES_TOO_CLOSED in decided[-1].reasons
+    assert Reason.VALVES_TOO_CLOSED not in plain[-1].reasons
+    assert decided[-1].mode is plain[-1].mode
 
 
 @PATHS
@@ -787,24 +808,32 @@ def test_nothing_restored_and_openings_not_read_yet_is_no_start(config) -> None:
 
 @PATHS
 @pytest.mark.parametrize(
-    ("helper", "would_call", "calls", "named"),
+    ("helper", "would_call", "calls", "named", "decide"),
     [
-        (True, None, True, True),
-        (True, None, False, True),  # VT's helper on, whatever the rooms: it would call
-        (False, None, True, True),  # the helper is off but a room calls: it would call (R18)
-        (False, None, False, False),
-        (False, True, False, True),  # SB is the decider: VT's last answer was "call"
-        (False, False, True, False),  # ... and "do not call", though a room calls
-        (True, False, True, False),  # a helper on and the answer "no": the answer wins
+        (True, None, True, True, False),
+        (True, None, False, True, False),  # VT's helper on, whatever the rooms: it would call
+        # The helper is off but a room calls: it would call (R18) — where the rooms decide (VT asks
+        # a decider whose answer is not known); with no decider asked, its helper alone tells.
+        (False, None, True, True, True),
+        (False, None, True, False, False),
+        (False, None, False, False, True),
+        (False, None, False, False, False),
+        (False, True, False, True, False),  # SB is the decider: VT's last answer was "call"
+        (False, False, True, False, False),  # ... and "do not call", though a room calls
+        (False, False, True, False, True),  # the answer is known: the rooms do not decide
+        (True, False, True, False, False),  # a helper on and the answer "no": the answer wins
         # The helper cannot be read: that alone keeps heating off (decision 3) and is what the user
         # must mend, so it is named and not the valves.
-        (None, True, True, False),
+        (None, True, True, False, False),
+        (None, None, True, False, True),
     ],
 )
 def test_a_too_closed_hold_is_named_only_where_vt_would_call(
-    config, helper, would_call, calls, named
+    config, helper, would_call, calls, named, decide
 ) -> None:
-    one = step(0.0, 30.0, calls=calls, vt_heat=helper, vt_would_call=would_call)
+    one = step(
+        0.0, 30.0, calls=calls, vt_heat=helper, vt_would_call=would_call, rooms_decide=decide
+    )
     _state, [decision] = run([one], config)
     assert off(decision)
     assert decision.guard.status is GuardStatus.HELD
@@ -845,19 +874,24 @@ def test_the_lock_is_always_named(config, helper, would_call) -> None:
 
 @PATHS
 @pytest.mark.parametrize(
-    ("helper", "would_call", "calls", "named"),
+    ("helper", "would_call", "calls", "named", "decide"),
     [
-        (True, None, True, True),
-        (False, None, True, True),
-        (False, True, False, True),
-        (False, None, False, False),
-        (False, False, True, False),
+        (True, None, True, True, False),
+        (False, None, True, True, True),
+        (False, None, True, False, False),  # no decider asked: the helper alone tells
+        (False, True, False, True, False),
+        (False, None, False, False, True),
+        (False, None, False, False, False),
+        (False, False, True, False, False),
+        (False, False, True, False, True),
     ],
 )
 def test_a_relay_still_opening_is_named_only_where_vt_would_call(
-    config, helper, would_call, calls, named
+    config, helper, would_call, calls, named, decide
 ) -> None:
-    one = opening_relay_step(calls=calls, vt_heat=helper, vt_would_call=would_call)
+    one = opening_relay_step(
+        calls=calls, vt_heat=helper, vt_would_call=would_call, rooms_decide=decide
+    )
     _state, [decision] = run([one], config)
     assert off(decision)
     assert decision.guard.status is GuardStatus.OPENING
@@ -866,20 +900,31 @@ def test_a_relay_still_opening_is_named_only_where_vt_would_call(
 
 @PATHS
 @pytest.mark.parametrize(
-    ("helper", "would_call", "calls", "named"),
+    ("helper", "would_call", "calls", "named", "decide"),
     [
-        (True, None, True, True),  # as before W33
-        (False, None, True, True),  # mends W33: a room calls, VT's helper is off (R18)
-        (False, None, False, False),
-        (False, True, False, True),
-        (True, False, True, False),
-        (False, False, True, False),
+        (True, None, True, True, False),  # as before W33
+        (False, None, True, True, True),  # mends W33: a room calls, VT's helper is off (R18)
+        (False, None, True, False, False),  # with no decider asked the helper alone tells
+        (False, None, False, False, True),
+        (False, None, False, False, False),
+        (False, True, False, True, False),
+        (True, False, True, False, False),
+        (False, False, True, False, False),
+        (False, False, True, False, True),
     ],
 )
-def test_the_cutoffs_reason_follows_the_same_rule(config, helper, would_call, calls, named) -> None:
+def test_the_cutoffs_reason_follows_the_same_rule(
+    config, helper, would_call, calls, named, decide
+) -> None:
     cut = replace(config, valve_guard=None, outdoor_cutoff=CUT)
     one = step(
-        0.0, 60.0, calls=calls, vt_heat=helper, vt_would_call=would_call, outdoor_sensor=25.0
+        0.0,
+        60.0,
+        calls=calls,
+        vt_heat=helper,
+        vt_would_call=would_call,
+        outdoor_sensor=25.0,
+        rooms_decide=decide,
     )
     _state, [decision] = run([one], cut)
     assert off(decision)
