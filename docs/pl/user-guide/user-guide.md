@@ -428,7 +428,7 @@ Co znaczy każde sprawdzenie i wartości budynku (źródła są tutaj; ekran ich
     jej prawdopodobnym zakresem i liczbą dni z 21. Przy 1–2 dniach zostaje `unknown`. Zostaje
     `unknown` także wtedy, gdy dni mówią za mało: zakres ±100 % lub szerszy, jak w łagodnym albo bardzo
     wyrównanym tygodniu. Mówi, na co czeka: na więcej dni, na dni chłodniejsze lub cieplejsze
-    albo na dni mniej rozrzucone.
+    albo na pewniejszy pomiar, który dadzą kolejne dni, chłodniejsze i cieplejsze.
   - **Tylko do wglądu.** Wartość wstępna o niczym nie decyduje: diagnoza, stopniodni, szacunek
     z mocy kotła i podpowiedź odcięcia zewnętrznego czekają na wartość, która się liczy.
     Sterowanie jej nigdy nie czyta. Z początku opiera się częściowo na tym, co zwykłe w domach,
@@ -446,8 +446,12 @@ Co znaczy każde sprawdzenie i wartości budynku (źródła są tutaj; ekran ich
     atrybut `source`: `early` oznacza pierwszą, przybliżoną wartość, a nie pomiar, który się
     liczy. Przykład jest w [13](#13-przykłady-automatyzacji).
 
-  O budynku niczego się nie wpisuje: straty ciepła i próg grzania są mierzone, a dopóki się nie
-  liczą, diagnoza mówi, że łagodnych dni nie dało się jeszcze sprawdzić.
+  O budynku niczego się nie wpisuje: straty ciepła i próg grzania są mierzone. Sprawdzenie
+  łagodnych dni wymaga obu. Dopóki się nie liczą, diagnoza mówi, czego brakuje i jak daleko jest
+  pomiar, na przykład „13 z 21 dni grzania”. Po resecie podaje też, od którego dnia liczą się dni.
+  Gdy najpierw brakuje czegoś innego, wymienia właśnie to: najmniejszą moc kotła, dobę temperatur
+  zewnętrznych w dni grzania albo to, czego wymaga sam pomiar, czyli modulację palnika i
+  największą moc kotła.
 - **Wyzerowanie wartości budynku i jego cofnięcie.** Przyciski zerowania zapominają zmierzone
   straty ciepła albo próg grzania: dni sprzed nie liczą się już, a pierwsza wartość wraca po 3
   dniach grzania, ta, która się liczy — najwcześniej po 3 tygodniach grzania, często później. Do
@@ -646,7 +650,8 @@ przy własnym sterowaniu albo przy swoim termostacie.
     mrozem VT, gdy VT o nią woła).
     - Wyłączone, gdy steruje kotłem i go nie wzywa, z powodem:
       - nic nie woła;
-      - pokoje wołają, a kocioł centralny VT nie;
+      - pokoje wołają, a kocioł centralny VT nie (gdy decyduje Zone Boiler Demand i nie każe
+        grzać, strona mówi „Pokoje wołają, Zone Boiler Demand jeszcze nie każe grzać”);
       - kocioł centralny VT czeka na opóźnienie włączenia;
       - kocioł zgłasza usterkę;
       - VT woła, ale odcięcie zewnętrzne wstrzymuje ogrzewanie
@@ -714,7 +719,22 @@ więcej niż jeden zimny poranek.
 **Z Zone Boiler Demand.** Gdy wtyczka Zone Boiler Demand for Versatile Thermostat jest
 zainstalowana i włączona, to ona, a nie progi VT, decyduje, który pokój wzywa kocioł. Smart Boiler
 niczego z tego wtedy nie sprawdza: nie ma listy ani zgłoszeń, a te, które były, znikają w ciągu
-5 minut. Nie radzi też podnosić progów VT przy częstych startach.
+5 minut. Przy częstych startach jego rada wymienia też ustawienia Zone Boiler Demand.
+
+Gdy Zone Boiler Demand decyduje, kafelek **Progi VT** zmienia się w **Zone Boiler Demand**:
+
+- jej odpowiedź (**Grzać** albo **Nie grzać**) i powód, jej własnymi słowami;
+- moc, o którą proszą razem strefy wołające według mocy, na tle mocy, od której uruchamiają kocioł
+  (albo poniżej której ich wezwanie się kończy);
+- strefy, które się teraz liczą;
+- próg mocy VT, z polem dla administratora, bo nadal uruchamia on te strefy;
+- próg liczby urządzeń VT w jednej linijce: rezerwa, gdy Zone Boiler Demand nie odpowiada.
+
+Gdy nie decyduje albo jej odpowiedzi nie da się odczytać, kafelek pokazuje dwa progi VT jak dawniej,
+z uwagą. Nie decyduje, gdy czeka na VT, gdy VT nie umie jej zapytać, gdy w VT decyduje inna wtyczka
+albo gdy nie ma odpowiedzi. Dla minionej chwili wybranej na wykresie jej odpowiedzi nie widać.
+Kafelek tylko pokazuje: wtyczka nigdy według niego nie steruje i niczego
+nie zapisuje w Zone Boiler Demand.
 
 #### Częste starty i co je wywołało
 
@@ -743,13 +763,13 @@ Wyzwalacz z ponad połową startów nazywa prawdopodobną przyczynę i mówi, na
 | Przyczyna | Na co spojrzeć |
 |---|---|
 | Ustawienia VT: krótkie wezwania z jednego lub dwóch pokoi (wezwanie poniżej 10 minut) | podnieś próg urządzeń albo mocy w VT, ustaw jego opóźnienie aktywacji albo wydłuż cykl pokoi; zobacz kafelek **Progi VT** |
-| Częste wezwania VT (więcej pokoi albo dłuższe; z Zone Boiler Demand każde) | opóźnienie aktywacji VT i cykl pokoi |
+| Częste wezwania VT (więcej pokoi albo dłuższe; z Zone Boiler Demand każde) | opóźnienie aktywacji VT i cykl pokoi; z Zone Boiler Demand także wyższy próg mocy w VT albo większa histereza w jej ustawieniach |
 | Najmniejszy płomień kotła jest ponad potrzebą domu | nic do zmiany w VT: przy takiej pogodzie kocioł może tylko się włączać i wyłączać |
 | Woda cieplejsza, niż biorą pokoje | krzywa grzewcza może być ustawiona za wysoko |
 | Własne restarty kotła, obciążenie nieznane | jedno z dwóch powyższych; rozstrzygnie to strata ciepła domu, gdy będzie znana |
 | Tuż po ciepłej wodzie | nic do zmiany dla ogrzewania |
 | Limit otwartych zaworów wstrzymuje grzanie i znów je zwalnia | wydłuż **Czekanie przed zatrzymaniem** albo obniż **Start od sumy** w **Trybie sterowania**; przy przekaźnikach czekaj co najmniej jeden cykl |
-| Kocioł rusza znów, gdy tylko skończy się najkrótsza przerwa | VT wzywa prawie bez przerwy: wydłuż **Długość przerwy** i spójrz na progi oraz opóźnienie włączenia kotła centralnego VT |
+| Kocioł rusza znów, gdy tylko skończy się najkrótsza przerwa | VT wzywa prawie bez przerwy: wydłuż **Długość przerwy** i spójrz na progi oraz opóźnienie włączenia kotła centralnego VT albo, jeśli używasz Zone Boiler Demand, na jej ustawienia |
 | Interfejs kotła się restartuje | w VT ani w kotle nie ma czego zmieniać: sprawdź zasilanie i połączenie interfejsu |
 
 Wpis dziennika o ostrzeżeniu albo alarmie pokazuje to pod **Dlaczego** ([4.12](#412-strona-smart-boiler-i-karty)),
@@ -2912,10 +2932,10 @@ diagnostyce.
   histerezy, gdy palenia kończą się z wezwaniem VT, albo zbyt gorąca woda w obiegu, gdy żaden
   obieg nie ma własnego pomiaru — jest osobno w grupie **Nie dotyczy**, z powodem.
 - Stan sygnałów.
-- Wartości budynku z ich źródłem: wartość wpisana przez Ciebie zawsze wygrywa, zmierzoną wtyczka
-  dopasowuje z obserwowanych dni. Gdy wartość jeszcze się nie liczy, strona pokazuje, jak daleko
-  jest pomiar: dni grzania wobec 21 potrzebnych do wartości, która się liczy, i rozrzut
-  temperatur zewnętrznych tych dni wobec 8 K.
+- Wartości budynku z ich źródłem: wtyczka mierzy je sama z obserwowanych dni i niczego się nie
+  wpisuje. Gdy wartość jeszcze się nie liczy, strona pokazuje, jak daleko jest pomiar: dni grzania
+  wobec 21 potrzebnych do wartości, która się liczy, i rozrzut temperatur zewnętrznych tych dni
+  wobec 8 K.
   - Straty ciepła od 3 dni grzania pokazują wartość wstępną z plakietką „Wczesna”, jej
     prawdopodobnym zakresem i dokładnością, z dopiskiem, że nic jej jeszcze nie używa. Wcześniej
     pokazują „—” i „1 z 3 dni grzania na pierwszą wartość; wtyczka używa jej od 21 dni”. Gdy tydzień był za łagodny albo za równy na zakres poniżej ±100 %, strona to mówi.
@@ -2981,7 +3001,7 @@ diagnostyce.
   **włączony**, **wyłączony: teraz bez ciepła dla tego obiegu**, **jego urządzenie jest poza
   zasięgiem**, **w trakcie oddawania** albo **oddany**.
 - **Czyją wodę daje kocioł**, w domu, w którym jakikolwiek obieg ma własną wodę:
-  - **Woda z kotła według: …** z obiegami albo **krzywą główną** i **Wołające teraz: …**.
+  - **Woda z kotła według: …** z obiegami albo **krzywą główną** i **Na tej wodzie wołają teraz: …**.
   - **woda jest trzymana po ostatnim wołaniu z: …**, gdy żaden pokój nie woła, ale trzymanie trwa.
   - **Teraz żadne wołanie nie ustala wody z kotła; woda czeka** tam, gdzie nikt nie woła.
   - **Kocioł grzeje tylko obieg, który sam miesza: …** z jego zadaną, gdy wołają tylko pokoje tego
@@ -3136,6 +3156,9 @@ diagnostyce.
   Home Assistanta. Pod nimi kafelek wymienia pokoje, które same nie wezwą kotła i na niego czekały,
   a pozostałe zwija pod **Pokaż wszystkie** ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)).
   Kafelek pokazuje próg 0 jako wyłączony.
+- Gdy Zone Boiler Demand decyduje, kafelek jest zamiast tego kafelkiem **Zone Boiler Demand**: jej
+  odpowiedź, powód, moc, o którą proszą jej strefy, na tle mocy uruchamiającej kocioł, i próg mocy VT;
+  próg liczby urządzeń VT tylko jako rezerwa ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)).
 - Przy progu urządzeń 1 jeden zawór lekko uchylony przy nastawie podtrzymuje pracę kotła.
 
 **Wykresy.**
@@ -3244,7 +3267,7 @@ wstecz. Karta Przegląd czyta recorder Home Assistanta, który domyślnie trzyma
   wtyczka nic tam nie zapisuje;
 - zapomina zmierzoną wartość budynku własnymi przyciskami wtyczki i to cofa
   ([4.1](#41-monitorowanie-i-diagnoza-kotła)): jest dopasowywana od nowa z dni, które zaczną się
-  potem, a wartość wpisana przez Ciebie zostaje i wygrywa. Jedno i drugie może zrobić tylko
+  potem. Jedno i drugie może zrobić tylko
   administrator; strona najpierw pyta i mówi, ile to kosztuje;
 - używa Twoich własnych encji ciepłej wody na kafelku **Ciepła woda** — zadanej i włączania —
   akcjami samego Home Assistanta oraz składa prośbę **Grzej wodę teraz**, która niczego nie
@@ -3514,7 +3537,7 @@ Wtyczka nie ma własnego kodu MCP: jej narzędzia udostępnia Home Assistant.
 | Boiler status | czy palnik się pali i jego modulacja, woda na zasilaniu i powrocie, temperatura na zewnątrz, ciśnienie wody, ciepła woda, stan sterowania z powodami i z tym, co je blokuje, restarty interfejsu kotła oraz nieudane zapłony i zaniki płomienia |
 | Boiler alarms | alarmy i ostrzeżenia włączone teraz, z powodami, od kiedy trwają i z dowodami, alarmy, których nie da się teraz ocenić, z powodem, oraz sześć punktów kontrolnych. Ostrzeżenie o czujniku zewnętrznym nazywa ten czujnik i pokoje, które VT ograniczył |
 | Boiler journal | co wtyczka zapisała i dlaczego, od najnowszych — domyślnie ostatnie 24 godziny, najwyżej 7 dni |
-| Boiler burner | starty na godzinę, mediana spalania, krótkie spalania, godziny pracy palnika oraz diagnoza kotła z powodami, dniami, które obejmuje każda liczba, metodą i powodem, dla którego jest wstępna |
+| Boiler burner | starty na godzinę, mediana spalania, krótkie spalania, godziny pracy palnika oraz diagnoza kotła z powodami, dniami, które obejmuje każda liczba, metodą i powodem, dla którego jest wstępna. Gdy łagodne dni nie są jeszcze sprawdzone: czego brakuje i jak daleko jest pomiar |
 | Boiler analyses | to, co pokazuje zakładka **Analizy**: starty palnika z ostatnich 28 dni, dzień po dniu i według godzin, oraz ten tydzień wobec poprzedniego. Także gaz wobec pogody ze wszystkich przechowywanych dni, najwyżej z roku, bez sterowania i pod sterowaniem |
 | Heating curve | nachylenie i przesunięcie krzywej, woda, którą daje teraz, najniższa i najwyższa woda oraz proponowana minimalna temperatura zasilania na łagodne dni |
 | Rooms and the boiler | każdy termostat VT tak, jak widzi go kocioł: czy grzeje teraz, jego obieg, czy najbardziej potrzebuje tam ciepła, ile brakuje mu do nastawy, jego okno |
@@ -3536,6 +3559,11 @@ Dla każdego obiegu za zaworem mieszającym podaje jego wodę teraz, wodę zmies
 dostał zawór (°C albo %) i stan napędu. Podaje też, która z sześciu reguł trzyma zawór prowadzony
 przez położenie (`rule`, jak w Stanie sterowania), i czy zawór jest zamknięty dla bezpieczeństwa
 albo się nie zamyka.
+
+Gdy Zone Boiler Demand jest ustawiona, narzędzie Boiler status podaje też, co ona mówi
+(`zone_boiler_demand`): czy decyduje, jej odpowiedź i powód oraz ile stref się liczy. Podaje też
+moc, o którą proszą jej strefy wołające według mocy, moc, od której uruchamiają kocioł, i moc,
+poniżej której ich wezwanie się kończy. Nie nazywa żadnej strefy.
 
 Narzędzie Boiler settings podaje najkrótszą przerwę (`least_pause`): czy jest włączona, czy
 wartość nadaje się do użycia, minuty, czy teraz wstrzymuje ciepło i kiedy się kończy.

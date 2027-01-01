@@ -89,6 +89,15 @@ so that VT does not learn from cycles that cannot heat (section 3, "The limit of
   before — so 1.5 kW is 1500 W on VT 13 and 1000 W on VT 12, and 0.8 kW is 800 W and 0 (off).
   A request to VT's author for both in the API was drafted and never sent; if VT's API ever
   carries them, the exception goes.
+- **Zone Boiler Demand's heat call, for showing only.** Where its plugin has a config entry that
+  is not disabled, `vtherm_link.read_zone_boiler_demand` reads the state and attributes of its
+  heat call entity, found in the entity registry by platform and unique id, and
+  `core/zone_boiler_demand.demand_now` sorts them into three cases: it decides (its attribute
+  `control` is `active` and the state is on or off), it does not decide now (`control` is another
+  known code, or `active` with the state unknown), or its answer cannot be read (no entity, a
+  state or `control` that is not known, or an `answer` that contradicts the state). The page, the
+  assistants' status tool (`control.zone_boiler_demand`, no zone named) and the diagnostics
+  download show it. Control never reads it, and the plugin writes nothing to Zone Boiler Demand.
 - **The outdoor sensor's silence, for the warning only** (W21, `core/vt_safety.py`; never control).
   The plugin reads, apart from the rooms' `ZoneState` and `RUNTIME_MEMBERS`, which hold none of it:
   from each thermostat's `entry_infos`, the outdoor sensor VT names

@@ -13,7 +13,10 @@ the rooms' valves are too closed), and Home Assistant's
 information about integrations and entries (VT loaded or not). One exception reads VT's own
 entities: its central boiler's two thresholds, the ``number`` entities the user picks (I14.12),
 for the analyses and the advice only, never for control (the owner's of 2026-12-01,
-``plan-i16-long-burn.md`` decision 6).
+``plan-i16-long-burn.md`` decision 6). Another plugin's entity is read as well, Zone Boiler
+Demand's heat call (the owner, 2027-01-01): its entry and its registry entry by unique id, its
+state and attributes handed whole to a pure parser, for the page, the assistants and the
+diagnostics only, never for control.
 
 A read cannot tell by itself whose entity it gets, so the guard pins every place that reads, and
 says there whose entity it is:
@@ -81,6 +84,11 @@ ATTRIBUTES_HANDED_ON = {
         "the weather's units, to parse_forecast: temperature_unit, wind_speed_unit and "
         "precipitation_unit"
     ),
+    ("vtherm_link.py", "read_zone_boiler_demand"): (
+        "Zone Boiler Demand's heat call, another plugin's entity shown only: its attributes are "
+        "handed whole to the pure parser core.zone_boiler_demand.demand_now, which keeps only the "
+        "figures, codes and counts it validates, never for control"
+    ),
 }
 
 _USER = "an entity the user picks in the plugin's settings"
@@ -135,6 +143,17 @@ READS: dict[tuple[str, str], str] = {
     ("vtherm_link.py", "zone_boiler_demand_set_up"): (
         "another plugin's config entries, Zone Boiler Demand's: only whether one is set up and not "
         "disabled (the owner, 2026-12-27)"
+    ),
+    # The owner, 2027-01-01: Zone Boiler Demand's heat call shown on the Overview, never for
+    # control. Its entry by domain, its entity by platform and unique id in the registry.
+    ("vtherm_link.py", "zone_boiler_demand_heat_call"): (
+        "another plugin's config entries, Zone Boiler Demand's, and its heat call in the entity "
+        "registry by platform and unique id: shown only, never for control"
+    ),
+    ("vtherm_link.py", "read_zone_boiler_demand"): (
+        "Zone Boiler Demand's heat call, another plugin's entity found by its unique id: its "
+        "state and attributes shown on the page, to the assistants and in the diagnostics, never "
+        "for control"
     ),
     ("vtherm_link.py", "_threshold"): (
         "VT's two central-boiler thresholds, the number entities the user picks (I14.12): the "
@@ -648,3 +667,18 @@ def test_the_guard_catches_a_planted_read(source: str, module: str, expected: st
     """Negative: each kind of read the guard watches, planted where it is not allowed, is
     caught."""
     assert expected in violations(source, module, {**READS, **FOUND})
+
+
+def test_what_zone_boiler_demand_says_is_only_shown() -> None:
+    """The owner, 2027-01-01: Zone Boiler Demand's heat call is for showing. Only the assistants'
+    tools and the diagnostics read it, and only the page's command names its entity; nothing of
+    control, of the alarms or of what VT gets does."""
+    users: dict[str, set[str]] = {}
+    for path in sorted(COMPONENT.rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.ImportFrom):
+                for name in node.names:
+                    users.setdefault(name.name, set()).add(path.relative_to(COMPONENT).as_posix())
+    assert users["read_zone_boiler_demand"] == {"diagnostics.py", "llm.py"}
+    assert users["zone_boiler_demand_heat_call"] == {"websocket_api.py"}
+    assert users["demand_now"] == {"vtherm_link.py"}

@@ -438,8 +438,8 @@
         },
         "data_description": {
           "vt_boiler_helper": "The on/off helper (input_boolean) VT's central boiler turns on and off; control waits until it is picked. Never point VT's commands at the boiler itself: two controllers would fight.",
-          "vt_device_threshold_entity": "VT's number entity for how many heating devices start the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it.",
-          "vt_power_threshold_entity": "VT's number entity for the total power that starts the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it."
+          "vt_device_threshold_entity": "VT's number entity for how many heating devices start the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it. Where Zone Boiler Demand decides, it is only a reserve.",
+          "vt_power_threshold_entity": "VT's number entity for the total power that starts the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it. Zone Boiler Demand uses it for its zones that call by power."
         }
       },
       "control_alarms": {
@@ -992,8 +992,8 @@
         },
         "data_description": {
           "vt_boiler_helper": "The on/off helper (input_boolean) VT's central boiler turns on and off; control waits until it is picked. Never point VT's commands at the boiler itself: two controllers would fight.",
-          "vt_device_threshold_entity": "VT's number entity for how many heating devices start the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it.",
-          "vt_power_threshold_entity": "VT's number entity for the total power that starts the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it."
+          "vt_device_threshold_entity": "VT's number entity for how many heating devices start the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it. Where Zone Boiler Demand decides, it is only a reserve.",
+          "vt_power_threshold_entity": "VT's number entity for the total power that starts the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it. Zone Boiler Demand uses it for its zones that call by power."
         }
       },
       "control_alarms": {
@@ -1577,7 +1577,12 @@
           "detail": {
             "name": "Detail",
             "state": {
-              "estimate_only": "The house is only roughly estimated so far: enter its heat loss or wait until it is measured"
+              "min_power_missing": "The boiler's lowest output is not given: enter it as “Minimum power” in the plugin's settings",
+              "outdoor_missing": "Too little is known of the outdoor temperature in heating weather: at least a day is needed. Check the outdoor sensor or the weather in the plugin's settings if this lasts",
+              "heat_not_known": "The house cannot be measured: “Modulation” or “Maximum power” is missing in the plugin's settings",
+              "house_not_measured": "The house's heat loss and heating threshold are missing: the plugin measures them itself and there is nothing to enter",
+              "heat_loss_not_measured": "The house's heat loss is missing: the plugin measures it itself and there is nothing to enter",
+              "heating_threshold_not_measured": "The house's heating threshold is missing: the plugin measures it itself and there is nothing to enter"
             }
           },
           "reasons_text": {
@@ -1689,7 +1694,7 @@
             "state": {
               "days": "More heating days",
               "spread": "Colder and milder days: the weather has been too even",
-              "accuracy": "Days that scatter less: the range is still too wide"
+              "accuracy": "A more certain measurement: more days help, colder and milder ones"
             }
           },
           "accuracy": {
@@ -1749,7 +1754,7 @@
             "state": {
               "days": "More heating days",
               "spread": "Colder and milder days: the weather has been too even",
-              "accuracy": "Days that scatter less: the range is still too wide"
+              "accuracy": "A more certain measurement: more days help, colder and milder ones"
             }
           },
           "early": {
@@ -1798,7 +1803,7 @@
             "name": "No estimate from power because",
             "state": {
               "boiler_min_power": "the boiler's minimum power is not entered",
-              "design_load": "the house's heat loss and heating threshold do not both count yet (entered, or measured with confidence)",
+              "design_load": "the house's heat loss and heating threshold do not both count yet (measured with confidence)",
               "curve": "no heating curve is entered",
               "min_power_not_below_load": "the minimum power is not below the house's load on the curve's design day, so the curve has no point where the boiler's lowest power covers the house",
               "not_condensing": "the boiler does not condense: take the value from its manual"
@@ -3112,7 +3117,7 @@
             "name": "Likely cause",
             "state": {
               "vt_setup": "VT's set-up: short calls from one or two rooms start the boiler. Raise VT's device or power threshold, set its activation delay, or lengthen the rooms' cycle (the VT thresholds tile on the Smart Boiler page)",
-              "vt_calls": "VT's calls: VT starts the boiler often. Set VT's activation delay or lengthen the rooms' cycle (the VT thresholds tile on the Smart Boiler page)",
+              "vt_calls": "VT's calls: VT starts the boiler often. Set VT's activation delay or lengthen the rooms' cycle; with Zone Boiler Demand, look at its settings too",
               "boiler_minimum": "The boiler restarts on its own: its smallest flame gives more than the house needs now, so it can only switch on and off. Nothing to change in VT",
               "water": "The boiler restarts on its own: the water gets warmer than the rooms take, and the burner stops by itself. The heating curve may be set too high",
               "water_main_curve": "The boiler restarts on its own: the main curve's water gets warmer than its rooms take, and the burner stops by itself. The main curve may be set too high",
@@ -3123,7 +3128,7 @@
               "mixed": "No one cause: VT's calls, the boiler's own restarts and hot water share the starts",
               "interface_restarts": "The boiler's interface restarts: the starts come right after it restarted (its restart indicator). Nothing to change in VT or the boiler; look at the interface's power supply and connection",
               "holds": "The limit of open valves stops heating and lets go again, and the boiler starts right after. Lengthen “Wait before the stop”, or lower “Start from a sum of”, in Control mode under “Start only with enough valves open”; with relays wait one cycle or more. With everything shut it stops after 3 minutes, whatever that wait",
-              "pauses": "The boiler starts again as soon as the least pause after heating is over: VT calls almost without a break. A longer pause, “How long the pause lasts” in Control mode, saves more starts; look also at the thresholds and the activation delay of VT's central boiler"
+              "pauses": "The boiler starts again as soon as the least pause after heating is over: VT calls almost without a break. A longer pause, “How long the pause lasts” in Control mode, saves more starts; look also at the thresholds and the activation delay of VT's central boiler, or at Zone Boiler Demand's settings if you use it"
             }
           }
         }

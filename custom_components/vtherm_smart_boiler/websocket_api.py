@@ -114,7 +114,7 @@ from .journal import observed
 from .panel import served_version
 from .sensor import burner_metrics, water_source_attributes
 from .units import system_unit
-from .vtherm_link import ThermostatRole, thermostat_of_entry
+from .vtherm_link import ThermostatRole, thermostat_of_entry, zone_boiler_demand_heat_call
 
 if TYPE_CHECKING:
     from .coordinator import MonitorData, SmartBoilerCoordinator
@@ -394,6 +394,11 @@ def installation_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) 
         # I16.3: each room's answer — can it call the boiler by itself — against the thresholds
         # as the plugin read them now, with its wait at full demand; none without control.
         "zones_call": None if picked is None else zones_call_view(coordinator, picked),
+        # The owner, 2027-01-01: where Zone Boiler Demand is set up, its domain and its heat call,
+        # whose state the page reads in the browser, as the thresholds'. Shown only.
+        "zone_boiler_demand": None
+        if (demand := zone_boiler_demand_heat_call(hass)) is None
+        else {"domain": demand[0], "heat_call": demand[1]},
     }
 
 

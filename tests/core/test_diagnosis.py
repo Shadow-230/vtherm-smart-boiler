@@ -9,12 +9,12 @@ import pytest
 
 from custom_components.vtherm_smart_boiler.core.building import LoadModel
 from custom_components.vtherm_smart_boiler.core.diagnosis import (
-    ESTIMATE_ONLY,
     LARGE_MIN_POWER,
     Diagnosis,
     DiagnosisOptions,
     DiagnosisResult,
     LoadBasis,
+    LoadMissing,
     ProvisionalCause,
     Reason,
     ReasonCode,
@@ -210,8 +210,8 @@ def test_shares_on_minutes_of_data_decide_nothing() -> None:
 def test_the_load_check_needs_a_confident_model() -> None:
     """T-43 (S-17): only rough answers — a default loss (0.3, as the floor area's estimate gave
     up to I8), the class default threshold — and a minimum power: the load is not judged, and
-    the reason says the model is an estimate only; nothing of it can make the diagnosis.
-    Entered values judge it."""
+    the reason names what is missing; nothing of it can make the diagnosis. Trusted values
+    judge it."""
     from custom_components.vtherm_smart_boiler.core.history import History
     from custom_components.vtherm_smart_boiler.core.monitor import diagnosis, summarize
     from custom_components.vtherm_smart_boiler.core.signals import Signal
@@ -225,6 +225,7 @@ def test_the_load_check_needs_a_confident_model() -> None:
             Signal.FLAME: flame,
             Signal.RETURN: Series([(0, 35.0)]),  # condensing: judged, fine
             Signal.DHW_ACTIVE: Series([(0, False)]),
+            Signal.MODULATION: Series([(0, 50.0)]),
         },
         weather=Series([(0, 8.0)]),
     )
@@ -235,30 +236,147 @@ def test_the_load_check_needs_a_confident_model() -> None:
             Estimate(150 * 80 / 1000 / 35, Source.DEFAULT, 0.3),
         )
         .with_estimate(ParameterKey.BOILER_MIN_POWER, Estimate(4.0, Source.ENTERED))
+        .with_estimate(ParameterKey.BOILER_MAX_POWER, Estimate(24.0, Source.ENTERED))
     )
+
+    def lacks(parameters: ParameterSet) -> LoadMissing | None:
+        found = diagnosis(summarize(history, parameters, 0, 8 * DAY))
+        return reason(found, ReasonCode.LOAD_UNKNOWN).detail
+
     summary = summarize(history, rough, 0, 8 * DAY)
     assert summary.load_below_min is None
     result = diagnosis(summary)
     load = reason(result, ReasonCode.LOAD_UNKNOWN)
     assert load.kind is ReasonKind.MISSING
-    assert load.detail == ESTIMATE_ONLY
+    assert load.detail is LoadMissing.HOUSE
     assert not any(r.code is ReasonCode.LOAD_OFTEN_BELOW_MIN_POWER for r in result.reasons)
-    # The user's own loss with the default threshold is half a model: an estimate still.
+    # One of the two values is half a model: the other is named.
     half = rough.with_estimate(ParameterKey.LOSS_COEFFICIENT, Estimate(0.2, Source.ENTERED))
-    assert reason(diagnosis(summarize(history, half, 0, 8 * DAY)), ReasonCode.LOAD_UNKNOWN).detail
-    # Both entered: judged — 1.4 kW at 8 °C, below the 4 kW minimum all the time.
+    assert lacks(half) is LoadMissing.HEATING_THRESHOLD
+    other = rough.with_estimate(ParameterKey.HEATING_THRESHOLD, Estimate(15.0, Source.ENTERED))
+    assert lacks(other) is LoadMissing.HEAT_LOSS
+    # Both trusted: judged — 1.4 kW at 8 °C, below the 4 kW minimum all the time.
     entered = half.with_estimate(ParameterKey.HEATING_THRESHOLD, Estimate(15.0, Source.ENTERED))
     judged = diagnosis(summarize(history, entered, 0, 8 * DAY))
     # The 4 kW minimum is 0.57 of the 7 kW design load (0.2 kW/K over 35 K): a large boiler.
     assert ReasonCode.LOAD_BELOW_MIN_LARGE_BOILER in codes(judged)
-    # Without a minimum power, or without any outdoor temperature, the load is unknown, but
-    # not for the model's sake.
-    no_power = rough.without(ParameterKey.BOILER_MIN_POWER, Source.ENTERED)
-    missing = reason(diagnosis(summarize(history, no_power, 0, 8 * DAY)), ReasonCode.LOAD_UNKNOWN)
-    assert missing.detail is None
+    # Without the highest output or the modulation the house cannot be measured at all.
+    no_highest = rough.without(ParameterKey.BOILER_MAX_POWER, Source.ENTERED)
+    assert lacks(no_highest) is LoadMissing.HEAT
+    del history.signals[Signal.MODULATION]
+    assert lacks(rough) is LoadMissing.HEAT
+    # Without a minimum power, or without any outdoor temperature, that is named first.
+    assert lacks(rough.without(ParameterKey.BOILER_MIN_POWER, Source.ENTERED)) is (
+        LoadMissing.MIN_POWER
+    )
     history.weather = Series()
-    no_outdoor = reason(diagnosis(summarize(history, rough, 0, 8 * DAY)), ReasonCode.LOAD_UNKNOWN)
-    assert no_outdoor.detail is None
+    assert lacks(rough) is LoadMissing.OUTDOOR
+    assert lacks(entered) is LoadMissing.OUTDOOR
+
+
+_MODEL = LoadModel(0.2, 15.0)
+LACKS = [
+    # What the user can set comes before what is only measured, and before its parts.
+    ("nothing at all", LoadBasis(heat_known=False), False, LoadMissing.MIN_POWER),
+    ("no minimum power, the house known", LoadBasis(_MODEL), True, LoadMissing.MIN_POWER),
+    ("no outdoor temperature", LoadBasis(_MODEL, 4.0), False, LoadMissing.OUTDOOR),
+    ("no heat, no house", LoadBasis(None, 4.0, heat_known=False), True, LoadMissing.HEAT),
+    (
+        "no heat, one value known",
+        LoadBasis(None, 4.0, loss_known=True, heat_known=False),
+        True,
+        LoadMissing.HEAT,
+    ),
+    ("no house", LoadBasis(None, 4.0), True, LoadMissing.HOUSE),
+    (
+        "the loss known",
+        LoadBasis(None, 4.0, loss_known=True),
+        True,
+        LoadMissing.HEATING_THRESHOLD,
+    ),
+    (
+        "the threshold known",
+        LoadBasis(None, 4.0, threshold_known=True),
+        True,
+        LoadMissing.HEAT_LOSS,
+    ),
+    # A house measured before the modulation was unmapped is known still.
+    (
+        "everything known",
+        LoadBasis(_MODEL, 4.0, loss_known=True, threshold_known=True, heat_known=False),
+        True,
+        None,
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("basis", "outdoor_known", "missing"), [row[1:] for row in LACKS], ids=[row[0] for row in LACKS]
+)
+def test_the_load_check_names_one_missing_input(
+    basis: LoadBasis, outdoor_known: bool, missing: LoadMissing | None
+) -> None:
+    """The one input to see to first, so that nobody waits for a measurement that cannot be
+    made, nor looks for a field that is not there."""
+    assert basis.missing(outdoor_known) is missing
+
+
+@pytest.mark.parametrize(
+    ("loss", "threshold", "known"),
+    [
+        (None, None, (False, False)),
+        (Estimate(0.2, Source.MEASURED, 0.9), None, (True, False)),
+        (None, Estimate(15.0, Source.MEASURED, 0.9), (False, True)),
+        # Negative: measured, but not certain enough to decide anything.
+        (Estimate(0.2, Source.MEASURED, 0.49), Estimate(15.0, Source.MEASURED, 0.9), (False, True)),
+        (Estimate(0.2, Source.DEFAULT, 1.0), Estimate(15.0, Source.DEFAULT, 1.0), (False, False)),
+        (Estimate(0.2, Source.MEASURED, 0.5), Estimate(15.0, Source.MEASURED, 0.5), (True, True)),
+    ],
+)
+def test_the_load_basis_says_which_value_of_the_house_is_known(
+    loss: Estimate | None, threshold: Estimate | None, known: tuple[bool, bool]
+) -> None:
+    """Each of the two values for itself, by the rule that lets the check use them."""
+    parameters = ParameterSet()
+    if loss is not None:
+        parameters = parameters.with_estimate(ParameterKey.LOSS_COEFFICIENT, loss)
+    if threshold is not None:
+        parameters = parameters.with_estimate(ParameterKey.HEATING_THRESHOLD, threshold)
+    basis = LoadBasis.from_parameters(parameters)
+    assert (basis.loss_known, basis.threshold_known) == known
+    assert (basis.model is not None) is all(known)
+
+
+@pytest.mark.parametrize(
+    ("modulation", "lowest", "highest", "known"),
+    [
+        (True, 4.0, 24.0, True),
+        (False, 4.0, 24.0, False),
+        (True, None, 24.0, False),
+        (True, 4.0, None, False),
+    ],
+)
+def test_the_heat_is_known_from_the_modulation_and_both_outputs(
+    modulation: bool, lowest: float | None, highest: float | None, known: bool
+) -> None:
+    """Measuring the house needs the boiler's heat: its modulation and both its outputs."""
+    parameters = ParameterSet()
+    for key, value in (
+        (ParameterKey.BOILER_MIN_POWER, lowest),
+        (ParameterKey.BOILER_MAX_POWER, highest),
+    ):
+        if value is not None:
+            parameters = parameters.with_estimate(key, Estimate(value, Source.ENTERED))
+    assert LoadBasis.from_parameters(parameters, modulation=modulation).heat_known is known
+
+
+def test_a_load_share_over_too_little_time_waits_for_the_outdoor_temperature() -> None:
+    """Nothing missing in the house or the boiler, and under a day of outdoor temperature in
+    heating weather: that is what is named, never the house."""
+    short = assess(10 * DAY, stats(1.0, 0.1), Share(0.9, DAY), Share(0.9, 600.0))
+    assert reason(short, ReasonCode.LOAD_UNKNOWN).detail is LoadMissing.OUTDOOR
+    none = assess(10 * DAY, stats(1.0, 0.1), Share(0.9, DAY), Share(None, 0.0))
+    assert reason(none, ReasonCode.LOAD_UNKNOWN).detail is LoadMissing.OUTDOOR
 
 
 def test_fine_needs_three_of_four_checks_made() -> None:
@@ -436,7 +554,7 @@ PRECEDENCE = [
             (C.SOME_STARTS, I, None),
             (C.START_LOSS_LOW, F, None),
             (C.LOW_CONDENSING, P, None),
-            (C.LOAD_UNKNOWN, M, None),
+            (C.LOAD_UNKNOWN, M, LoadMissing.OUTDOOR),
         ],
     ),
     (
@@ -459,14 +577,18 @@ PRECEDENCE = [
             (C.SOME_STARTS, I, None),
             (C.START_LOSS_LOW, F, None),
             (C.CONDENSING_UNKNOWN, M, None),
-            (C.LOAD_UNKNOWN, M, None),
+            (C.LOAD_UNKNOWN, M, LoadMissing.OUTDOOR),
         ],
     ),
     (
         "a boiler not built to condense: two of three checks",
         {"days": 10, "heating": stats(2.0, 0.3), "condensing": 0.1, "options": _NON_CONDENSING},
         Diagnosis.FINE,
-        [(C.SOME_STARTS, I, None), (C.START_LOSS_LOW, F, None), (C.LOAD_UNKNOWN, M, None)],
+        [
+            (C.SOME_STARTS, I, None),
+            (C.START_LOSS_LOW, F, None),
+            (C.LOAD_UNKNOWN, M, LoadMissing.OUTDOOR),
+        ],
     ),
     (
         "minutes of a known return decide nothing",
@@ -486,14 +608,19 @@ PRECEDENCE = [
         ],
     ),
     (
-        "a load model from rule-of-thumb values only is named",
-        {"days": 10, "heating": stats(1.0, 0.1), "condensing": 0.9, "estimate_only": True},
+        "what the load check lacks is named",
+        {
+            "days": 10,
+            "heating": stats(1.0, 0.1),
+            "condensing": 0.9,
+            "load_missing": LoadMissing.HOUSE,
+        },
         Diagnosis.FINE,
         [
             (C.FEW_STARTS, F, None),
             (C.START_LOSS_LOW, F, None),
             (C.GOOD_CONDENSING, F, None),
-            (C.LOAD_UNKNOWN, M, ESTIMATE_ONLY),
+            (C.LOAD_UNKNOWN, M, LoadMissing.HOUSE),
         ],
     ),
     (
@@ -555,7 +682,7 @@ def test_the_precedence_of_the_diagnosis(
         None if condensing is None else Share(condensing, given.get("condensing_s", DAY)),
         None if load is None else Share(load, DAY),
         given.get("options", OPTIONS),
-        load_estimate_only=given.get("estimate_only", False),
+        load_missing=given.get("load_missing"),
         burner_signal=given.get("burner", True),
     )
     assert result.diagnosis is diagnosis
@@ -656,7 +783,6 @@ def test_each_check_made_counts_once(
         None if condensing is None else Share(condensing, DAY),
         None if load is None else Share(load, DAY),
         options,
-        load_estimate_only=False,
     )
     assert result.diagnosis is Diagnosis.NOT_ENOUGH_DATA
     assert result.reasons[0] == Reason(ReasonCode.CHECKS_MADE, ReasonKind.DATA, made, needed)

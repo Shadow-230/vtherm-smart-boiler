@@ -13,6 +13,7 @@ import type { HassEntity, Installation } from "./types";
 import { secondAlone, secondAloneText } from "./second-circuit";
 import { namesShort } from "./valves";
 import { waterSource, waterSourceNames, waterSourceText } from "./water-source";
+import { zoneBoilerDemand } from "./zone-boiler-demand";
 
 export type Translate = (key: string, values?: Record<string, string>) => string;
 
@@ -44,7 +45,8 @@ export interface StatusView {
    * openings together 30 %, 50 % needed to start", "Heating is locked: a valve cannot be read",
    * "Heating starts once the valve is open"). */
   held?: string;
-  /** W45: why the boiler stands while rooms call — "Rooms call, VT's central boiler does not", "VT's
+  /** W45: why the boiler stands while rooms call — "Rooms call, VT's central boiler does not" (where
+   * Zone Boiler Demand decides, "…, Zone Boiler Demand does not ask for heat yet"), "VT's
    * central boiler waits its activation delay" or "The boiler reports a fault", in the plugin's own
    * words (`callReasonText`), where the burner is not lit or not seen; absent otherwise, and where
    * the plugin's texts are not loaded. Takes the burner's words' place as `held` does, after it. */
@@ -178,8 +180,15 @@ const STANDS_SKIPS: Record<Stands, string> = {
  * replaces; `null` where there is none to tell or the plugin's text for it is not to be had. */
 function standsWords(inputs: LiveInputs, now: BoilerNow): { text: string; skip: string } | null {
   if (now.stands == null) return null;
+  const skip = STANDS_SKIPS[now.stands];
+  // Zone Boiler Demand decides in place of VT's thresholds: it is named. Only now: a past moment
+  // does not hold what it said then.
+  if (now.stands === "below_threshold" && inputs.past !== true) {
+    const demand = zoneBoilerDemand(inputs.installation, inputs.states);
+    if (demand?.heat === false) return { text: inputs.t("status.stands_zone_boiler_demand"), skip };
+  }
   const text = inputs.callReasonText?.(now.stands);
-  return typeof text === "string" && text.trim() !== "" ? { text, skip: STANDS_SKIPS[now.stands] } : null;
+  return typeof text === "string" && text.trim() !== "" ? { text, skip } : null;
 }
 
 /** W33 (the owner's decisions of 2026-12-18): VT calls and the outdoor cut-off holds heating off —

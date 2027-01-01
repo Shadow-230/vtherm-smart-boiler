@@ -89,6 +89,15 @@ cykli, które nie mogą grzać (część 3, „Limit otwartych zaworów”).
   tej wartości w VT — więc 1,5 kW to 1500 W w VT 13 i 1000 W w VT 12, a 0,8 kW to 800 W i 0
   (wyłączone). Prośba do autora VT o oba w API została napisana i nigdy
   nie wysłana; jeśli API VT kiedyś je poda, wyjątek zniknie.
+- **Wezwanie ciepła Zone Boiler Demand, tylko do pokazania.** Gdy jej wtyczka ma wpis konfiguracji,
+  który nie jest wyłączony, `vtherm_link.read_zone_boiler_demand` czyta stan i atrybuty encji jej
+  wezwania ciepła, znalezionej w rejestrze encji po platformie i unikalnym identyfikatorze, a
+  `core/zone_boiler_demand.demand_now` sortuje je na trzy przypadki: decyduje (jej atrybut
+  `control` to `active`, a stan to włączony albo wyłączony), teraz nie decyduje (`control` to inny
+  znany kod albo `active` przy stanie nieznanym) albo jej odpowiedzi nie da się odczytać (brak
+  encji, nieznany stan lub `control`, albo `answer` sprzeczny ze stanem). Pokazują to strona,
+  narzędzie stanu asystentów (`control.zone_boiler_demand`, bez nazwy żadnej strefy) i pobrana
+  diagnostyka. Sterowanie nigdy tego nie czyta, a wtyczka niczego nie zapisuje w Zone Boiler Demand.
 - **Cisza czujnika zewnętrznego, tylko dla ostrzeżenia** (W21, `core/vt_safety.py`; nigdy
   sterowanie). Wtyczka czyta, osobno od `ZoneState` pokoi i `RUNTIME_MEMBERS`, które nic z tego nie
   zawierają: z `entry_infos` każdego termostatu czujnik zewnętrzny, który wskazuje VT

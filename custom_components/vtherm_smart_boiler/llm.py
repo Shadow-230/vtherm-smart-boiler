@@ -97,10 +97,12 @@ from .control_config import (
 )
 from .coordinator import gas_source
 from .core.alarms import AlarmKind
+from .core.boiler_call import CallReason
 from .core.building import MIN_FIT_DAYS, MIN_KNOWN_DAYS, MIN_OUTDOOR_SPREAD_K
 from .core.controller import ControlMode, circuit_group, fallback_setpoint
 from .core.curve import CURVE_BEND, slope_of
 from .core.day_starts import StartsMean, recent_starts
+from .core.diagnosis import LoadMissing
 from .core.installation import CircuitControl, DhwType, MixingDrive, MixingTarget
 from .core.journal import option_fields
 from .core.parameters import PARAMETER_DEFS, ParameterKey, Source
@@ -109,6 +111,7 @@ from .core.signature import Comparison, SignatureFit
 from .core.valve_guard import shown_sum
 from .core.water import WaterChoice
 from .core.water_source import MAIN_GROUP, WaterSource
+from .core.zone_boiler_demand import DemandNow
 from .entity import (
     code_text,
     cutoff_attributes,
@@ -128,7 +131,7 @@ from .sensor import (
     verdict_attributes,
 )
 from .units import shown_kind, shown_unit, system_unit, to_shown
-from .vtherm_link import read_vt_thresholds
+from .vtherm_link import read_vt_thresholds, read_zone_boiler_demand
 from .websocket_api import (
     NOT_RUNNING,
     PRESSURE_ALARMS,
@@ -596,6 +599,15 @@ class BoilerStatusTool(ReadTool):
         "no call would start the boiler (true, false, or null, not known "
         "— never read null as false); ends_at, when it ends (ISO time, null while it is not "
         "running). While it holds a call back the reason is least_pause. "
+        "zone_boiler_demand, in control, only where the plugin Zone Boiler Demand is set up (null: "
+        "it is not): it decides zone by zone whether the boiler heats, in place of Versatile "
+        "Thermostat's two thresholds: decides (false: it does not decide now, control or reason "
+        "says why, and the thresholds do, but with control taken another plugin does, and with "
+        "not_configured nobody may; null: it cannot be read), heat (its answer), reason (its own "
+        "code), and for its zones that call by power the watts they ask for together "
+        "(asked_power_w), from which they start the boiler (starts_from_w: Versatile "
+        "Thermostat's power threshold, null: off or not known) and below which their call ends "
+        "(ends_below_w); zones_counting, how many zones count. "
         "Use it for 'is the boiler heating?', 'why does control not run?', 'how hot is the "
         "water?', 'what is the pressure?'. "
         "null means not known now (not linked, or not reported lately); control null: the "
@@ -668,6 +680,7 @@ def _control(ask: Ask) -> dict[str, Any] | None:
     mode = status.mode.value
     no_heat = status.no_heat
     no_heat_reason = None if no_heat.reason is None else no_heat.reason.value
+    demand = read_zone_boiler_demand(ask.hass)
     return {
         "on": status.enabled,
         "state": mode,
@@ -687,9 +700,9 @@ def _control(ask: Ask) -> dict[str, Any] | None:
         ],
         "heat_call": status.boiler_called,
         "heat_call_reason": status.call_reason,
-        "heat_call_reason_text": ask.text(
-            "binary_sensor", "boiler_called", "call_reason", status.call_reason
-        ),
+        "heat_call_reason_text": _call_reason_text(ask, status.call_reason, demand),
+        # The owner, 2027-01-01: what Zone Boiler Demand says, where it is set up.
+        "zone_boiler_demand": _demand_told(demand),
         "rooms_calling": status.demand_count,
         # I12.9: "Gives no heat" — ``None`` while it cannot be told, control off included — and its
         # reason; W64: whether the boiler's own pauses count yet, ``None`` with the switch off and
@@ -728,6 +741,33 @@ def _control(ask: Ask) -> dict[str, Any] | None:
             "value": ask.temperature(status.setpoint_probe_value),
         },
         "boiler_lowest_water": ask.temperature(status.boiler_lowest_water),
+    }
+
+
+def _call_reason_text(ask: Ask, reason: str | None, demand: DemandNow | None) -> str | None:
+    """Why the boiler is not called, in words. Where Zone Boiler Demand decides and asks for no
+    heat, the page's sentence that names it, in place of VT's thresholds."""
+    if reason == CallReason.BELOW_THRESHOLD and demand is not None and demand.heat is False:
+        said = ask.page_text("status.stands_zone_boiler_demand")
+        if said is not None:
+            return said
+    return ask.text("binary_sensor", "boiler_called", "call_reason", reason)
+
+
+def _demand_told(demand: DemandNow | None) -> dict[str, Any] | None:
+    """What Zone Boiler Demand says of the boiler now; ``None`` where it is not set up. No zone is
+    named: only how many count."""
+    if demand is None:
+        return None
+    return {
+        "decides": demand.decides,
+        "heat": demand.heat,
+        "control": demand.control,
+        "reason": demand.reason,
+        "asked_power_w": demand.asked_w,
+        "starts_from_w": demand.start_w,
+        "ends_below_w": demand.end_w,
+        "zones_counting": demand.zones,
     }
 
 
@@ -1351,6 +1391,8 @@ def _verdict(ask: Ask) -> dict[str, Any]:
         told = {**reason, "text": ask.text("sensor", "verdict", "reasons", reason["code"])}
         if "detail" in reason:
             told["detail_text"] = ask.text("sensor", "verdict", "detail", reason["detail"])
+            if (measuring := _measuring(ask, reason["detail"])) is not None:
+                told["measuring"] = measuring
         if "cause" in reason:
             told["cause_text"] = ask.text("sensor", "verdict", "cause", reason["cause"])
         reasons.append(told)
@@ -1368,6 +1410,34 @@ def _verdict(ask: Ask) -> dict[str, Any]:
         "days_under_control": attributes["days_under_control"],
         "monitoring_since": attributes["monitoring_since"],
         "sizing": attributes["sizing"],
+    }
+
+
+# The details of the load check that wait for the house to be measured, with the values each waits
+# for (``LoadMissing``), as the page's card knows them.
+_HOUSE_WAITS: dict[str, tuple[ParameterKey, ...]] = {
+    LoadMissing.HOUSE: (ParameterKey.LOSS_COEFFICIENT, ParameterKey.HEATING_THRESHOLD),
+    LoadMissing.HEAT_LOSS: (ParameterKey.LOSS_COEFFICIENT,),
+    LoadMissing.HEATING_THRESHOLD: (ParameterKey.HEATING_THRESHOLD,),
+}
+
+
+def _measuring(ask: Ask, detail: str) -> dict[str, Any] | None:
+    """How far the measuring has got that the check of the mild days waits for, as the page's card
+    tells it: of two values the one with the fewer heating days. ``None`` where the check waits
+    for something else, or before the first analysis."""
+    early = {} if ask.data is None else ask.data.early
+    values = [early[key] for key in _HOUSE_WAITS.get(detail, ()) if key in early]
+    if not values:
+        return None
+    slowest = min(values, key=lambda value: value.days)
+    return {
+        "heating_days": slowest.days,
+        "heating_days_needed": MIN_KNOWN_DAYS,
+        "outdoor_spread": ask.difference(slowest.spread, 1),
+        "outdoor_spread_needed": ask.difference(MIN_OUTDOOR_SPREAD_K, 1),
+        "outdoor_spread_unit": shown_unit("K", ask.system),
+        "waits_for": slowest.waits_for.value,
     }
 
 
@@ -1763,8 +1833,9 @@ class SettingsTool(ReadTool):
         "unit, its default and whether it differs; source: "
         "yours (stored), default, or measured (the building's values). worked_out: values the "
         "plugin reads or works out, each with where it comes from (vt: Versatile Thermostat's "
-        "own settings; vt_off_hold_default, _learned, _minimum or _none: how long control holds "
-        "VT's off — the default, learned from how soon the rooms called again over the last "
+        "own settings, where vt_device_threshold is only a reserve if Zone Boiler Demand decides, "
+        "see the status tool; vt_off_hold_default, _learned, _minimum or _none: how long control "
+        "holds VT's off — the default, learned from how soon the rooms called again over the last "
         "week, the shortest, or none, followed at once; outdoor_cutoff_status and "
         "outdoor_cutoff_outdoor: the outdoor cut-off's status now — holding, below, "
         "no_live_reading, invalid or off — and the outdoor value it reads; "

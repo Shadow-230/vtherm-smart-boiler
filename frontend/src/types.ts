@@ -180,6 +180,10 @@ export interface Installation {
   /** The rooms against VT's thresholds as the plugin read them (I16.3); `null` without control,
    * missing from an older plugin. */
   zones_call?: ZonesCall | null;
+  /** Where the plugin Zone Boiler Demand is set up: its domain and its heat call, the binary sensor
+   * whose state the page reads itself (`zone-boiler-demand.ts`; `null`: none to read); `null` where
+   * it is not set up, missing from an older plugin. */
+  zone_boiler_demand?: { domain: string; heat_call: string | null } | null;
 }
 
 /** Over a window, seconds: the zone's demand and VT's call both known, at full demand, and of

@@ -18,11 +18,14 @@ ends of a hold the other tests leave loose. Written from the plan, not from the 
 
 from __future__ import annotations
 
+import threading
 from typing import Any
 
 import pytest
 
+import custom_components.vtherm_smart_boiler as integration
 from custom_components.vtherm_smart_boiler import control as control_module
+from custom_components.vtherm_smart_boiler import coordinator as coordinator_module
 
 from .test_boiler_decider import asked, fresh_api  # noqa: F401
 from .test_control import (  # the fixtures come with them
@@ -120,23 +123,53 @@ async def test_a_failed_step_never_leaves_the_sensor_on_where_the_tidy_up_fails(
 # --- control removed since a history with holds was kept ---------------------------------------
 
 
+@pytest.mark.parametrize("read_first", [True, False], ids=["read-first", "sensor-gone-first"])
 async def test_a_hold_in_the_kept_history_does_not_last_once_control_is_removed(
-    rig: Rig, recorded: Recorder
+    rig: Rig, recorded: Recorder, monkeypatch: pytest.MonkeyPatch, read_first: bool
 ) -> None:
     """The copy ends in a hold. Control is removed from the settings and the entry set up again:
     nothing tells a hold on any more, so the series ends not known at the start — and no hold
-    stands now, however the copy ended."""
+    stands now, however the copy ended.
+
+    The history is read beside the setup, whose last step takes the sensor "Heating held" out of
+    the registry: either may come first, and both are brought about here. With the sensor gone
+    first the recorder is not asked for it, and the series is empty: no hold either."""
     copy = await hold_in_a_copy(rig, recorded)
     assert rig.entry is not None
     assert copy.held[-1][1] == HELD
     rig.hass.config_entries.async_update_entry(
         rig.entry, options=without_control(dict(rig.entry.options))
     )
+    gone = threading.Event()
+    left: list[tuple[Any, ...]] = []
+    remove = integration._remove_stale_entities
+    read_copy = coordinator_module.history_from_stored
+
+    def removed(*args: Any) -> None:
+        if read_first:
+            left.append(args)  # once the history is read, below
+        else:
+            remove(*args)
+            gone.set()
+
+    def read(*args: Any) -> Any:
+        assert read_first or gone.wait(10)
+        return read_copy(*args)
+
+    monkeypatch.setattr(integration, "_remove_stale_entities", removed)
+    monkeypatch.setattr(coordinator_module, "history_from_stored", read)
     await again(rig, copy=None)
+    for args in left:
+        remove(*args)
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    assert len(left) == read_first
     assert rig.entry.runtime_data.control is None
     kept = plain(rig)
-    assert kept[-1][1] is None, kept
-    assert kept[-1][0] <= now()
+    if read_first:
+        assert kept[-1][1] is None, kept
+        assert kept[-1][0] <= now()
+    else:
+        assert kept == []
     assert history(rig).held_back(now()) is False
     assert history(rig).hold_at(now()) is None
 

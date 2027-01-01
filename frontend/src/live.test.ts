@@ -10,6 +10,7 @@ import {
   heatWords,
   liveView,
   type LiveInputs,
+  type StatusView,
 } from "./live";
 import type { HassEntity, Installation } from "./types";
 import { followUnit } from "./units";
@@ -1204,5 +1205,223 @@ describe("the second circuit alone", () => {
         }
       }
     }
+  });
+});
+
+// The water's sentence names the rooms of the group whose water the boiler gives, not all rooms
+// that call (the contract of 2027-01-01, "Texts": `water_source.calling`).
+describe("the water's sentence while rooms on that water call", () => {
+  const attributes = { water_basis: "calling", water_groups: ["main"], water_rooms: ["climate.a"], water_unknown_rooms: [] };
+  const water = (language: string) =>
+    liveView(
+      inputs(
+        HEATING.map((e) => (e.entity_id === "sensor.control_state" ? entity(e.entity_id, "heating", attributes) : e)),
+        INSTALLATION,
+        language,
+      ),
+    ).status.water ?? "";
+
+  it("says the rooms call on this water, in English and Polish", () => {
+    expect(water("en")).toMatch(/^Boiler water set by: main curve\. Calling now on this water: \S+\./);
+    expect(water("en")).not.toContain("Calling now: ");
+    expect(water("pl")).toMatch(/^Woda z kotła według: .+\. Na tej wodzie wołają teraz: .+\./);
+    expect(water("pl")).not.toContain("Wołające teraz");
+  });
+});
+
+// ---------------------------------------------------------------------------------- Zone Boiler Demand
+
+// The contract of 2027-01-01 ("The page", live.ts): where the boiler stands for `below_threshold`,
+// now, and Zone Boiler Demand decides and says no heat, the status line says so in the page's own
+// text (`status.stands_zone_boiler_demand`) instead of "VT's central boiler does not". Every other
+// case keeps the plugin's own text: Zone Boiler Demand says heat, does not decide now, cannot be
+// read, is not there, a past moment, another reason. Display only: nothing else of the status moves.
+describe("the reason the boiler stands, beside Zone Boiler Demand", () => {
+  const DOMAIN = "vtherm_zone_boiler_demand";
+  const ZBD = "binary_sensor.demand_heat_call";
+  const WITH_ZBD = { ...INSTALLATION, zone_boiler_demand: { domain: DOMAIN, heat_call: ZBD } } as unknown as Installation;
+  const PLUGIN_TEXTS = { en: en as unknown, pl: pl as unknown };
+  const readerOf = (language: "en" | "pl") => (code: string): string => {
+    let node: unknown = PLUGIN_TEXTS[language];
+    for (const part of ["entity", "binary_sensor", "boiler_called", "state_attributes", "call_reason", "state", code]) {
+      if (typeof node !== "object" || node === null) return "";
+      node = (node as Record<string, unknown>)[part];
+    }
+    return typeof node === "string" ? node : "";
+  };
+  const OWN = {
+    below_threshold: "Rooms call, VT's central boiler does not",
+    activation_delay: "VT's central boiler waits its activation delay",
+    boiler_fault: "The boiler reports a fault",
+  } as const;
+  const ZBD_SENTENCE = "Rooms call, Zone Boiler Demand does not ask for heat yet";
+  const ZBD_SENTENCE_PL = "Pokoje wołają, Zone Boiler Demand jeszcze nie każe grzać";
+  const NOT_HEATING = "The boiler is not heating";
+
+  /** The Heat call off with a reason, two rooms calling, the burner not lit. */
+  function states(reason: string, extra: { flame?: string; call?: string; count?: string } = {}): HassEntity[] {
+    return [
+      entity("binary_sensor.flame", extra.flame ?? "off"),
+      entity("binary_sensor.dhw", "off"),
+      entity("binary_sensor.called", extra.call ?? "off", { call_reason: reason }),
+      entity("sensor.control_state", "idle", { reasons: ["no_demand", "curve"] }),
+      entity("sensor.calling", extra.count ?? "2", { calling_zones: ["climate.a"], calling_circuits: ["c1"] }),
+    ];
+  }
+  const NO_HEAT = { control: "active", answer: "idle", reason: "below_limit", asked_w: 200, vt_power_threshold: 400 };
+
+  function view(
+    reason: string,
+    zbd: HassEntity | null,
+    setting: { installation?: Installation; language?: "en" | "pl"; past?: boolean; extra?: Parameters<typeof states>[1] } = {},
+  ) {
+    const language = setting.language ?? "en";
+    const all = [...states(reason, setting.extra), ...(zbd ? [zbd] : [])];
+    const base = {
+      ...inputs(all, setting.installation ?? WITH_ZBD, language),
+      callReasonText: readerOf(language),
+      reasonText: (code: string) => `«${code}»`,
+    };
+    return liveView(setting.past === true ? { ...base, past: true } : base);
+  }
+  const said = (status: StatusView, language = "en") => heatWords(status, (key) => localize(language, key));
+
+  describe("told as Zone Boiler Demand's", () => {
+    it("says it where Zone Boiler Demand decides and says no heat, and the rooms call and the burner is not lit", () => {
+      const { status } = view("below_threshold", entity(ZBD, "off", NO_HEAT));
+      expect(status.stands).toBe(ZBD_SENTENCE);
+      expect(said(status)).toBe(ZBD_SENTENCE);
+      expect(status.stands).toBe(localize("en", "status.stands_zone_boiler_demand"));
+      expect(status.heat).toBe("off");
+      expect(status.held).toBeUndefined();
+    });
+
+    it("leads the Overview's detail with it, and keeps Control state's other reasons", () => {
+      const { status } = view("below_threshold", entity(ZBD, "off", NO_HEAT));
+      expect(status.detail.startsWith(ZBD_SENTENCE)).toBe(true);
+      expect(status.detail).toContain("«curve»");
+      expect(status.detail).not.toContain(OWN.below_threshold);
+    });
+
+    it("says it in Polish, in the page's own Polish text", () => {
+      const { status } = view("below_threshold", entity(ZBD, "off", NO_HEAT), { language: "pl" });
+      expect(status.stands).toBe(ZBD_SENTENCE_PL);
+      expect(status.stands).toBe(localize("pl", "status.stands_zone_boiler_demand"));
+      expect(said(status, "pl")).toBe(ZBD_SENTENCE_PL);
+    });
+
+    it("says it where the burner is not seen: the flame unavailable or unknown", () => {
+      for (const flame of ["unavailable", "unknown"]) {
+        expect(view("below_threshold", entity(ZBD, "off", NO_HEAT), { extra: { flame } }).status.stands, flame).toBe(ZBD_SENTENCE);
+      }
+    });
+
+    it("changes nothing else of the status: the state, the title, the code, the flame", () => {
+      const own = view("below_threshold", entity(ZBD, "on", { ...NO_HEAT, answer: "heat" })).status;
+      const told = view("below_threshold", entity(ZBD, "off", NO_HEAT)).status;
+      const apart = { stands: undefined, detail: undefined };
+      expect({ ...told, ...apart }).toEqual({ ...own, ...apart });
+    });
+  });
+
+  describe("told as the plugin's own text, as before", () => {
+    it("where Zone Boiler Demand says heat", () => {
+      const { status } = view("below_threshold", entity(ZBD, "on", { ...NO_HEAT, answer: "heat" }));
+      expect(status.stands).toBe(OWN.below_threshold);
+      expect(said(status)).toBe(OWN.below_threshold);
+    });
+
+    it.each([
+      ["waiting", "off"], ["waiting", "on"], ["unsupported", "off"], ["taken", "off"], ["taken", "unknown"],
+      ["not_configured", "off"], ["active", "unknown"],
+    ])("where it does not decide now: control %s, state %s", (control, state) => {
+      const { status } = view("below_threshold", entity(ZBD, state, { ...NO_HEAT, control }));
+      expect(status.stands, `${control} ${state}`).toBe(OWN.below_threshold);
+      expect(status.detail.startsWith(OWN.below_threshold)).toBe(true);
+    });
+
+    it.each([
+      ["an unavailable state", entity(ZBD, "unavailable", NO_HEAT)],
+      ["a state it does not know", entity(ZBD, "maybe", NO_HEAT)],
+      ["control that is none of the five", entity(ZBD, "off", { ...NO_HEAT, control: "gremlins" })],
+      ["control that is missing", entity(ZBD, "off", { ...NO_HEAT, control: undefined })],
+      ["an answer that contradicts the state", entity(ZBD, "off", { ...NO_HEAT, answer: "heat" })],
+      ["an answer of defer with a state off", entity(ZBD, "off", { ...NO_HEAT, answer: "defer" })],
+      ["attributes that are missing", { ...entity(ZBD, "off"), attributes: null } as unknown as HassEntity],
+      ["no entity at all", null],
+    ])("where its answer cannot be read: %s", (_name, zbd) => {
+      expect(view("below_threshold", zbd).status.stands).toBe(OWN.below_threshold);
+    });
+
+    it("where the plugin names no Zone Boiler Demand, or names it wrongly, whatever an entity of that id says", () => {
+      const off = entity(ZBD, "off", NO_HEAT);
+      for (const field of [
+        undefined, null, {}, "x", [DOMAIN], { heat_call: ZBD }, { domain: "", heat_call: ZBD }, { domain: 7, heat_call: ZBD },
+        { domain: DOMAIN, heat_call: null }, { domain: DOMAIN, heat_call: 7 },
+      ]) {
+        const installation = { ...INSTALLATION, zone_boiler_demand: field } as unknown as Installation;
+        expect(view("below_threshold", off, { installation }).status.stands, JSON.stringify(field)).toBe(OWN.below_threshold);
+      }
+      expect(view("below_threshold", off, { installation: INSTALLATION }).status.stands).toBe(OWN.below_threshold);
+    });
+
+    it("for a past moment, whatever Zone Boiler Demand's entity says there", () => {
+      const off = entity(ZBD, "off", NO_HEAT);
+      const past = view("below_threshold", off, { past: true }).status;
+      const without = view("below_threshold", off, { past: true, installation: INSTALLATION }).status;
+      expect(past.stands).toBe(without.stands);
+      expect(past.detail).toBe(without.detail);
+      expect(past.stands).not.toBe(ZBD_SENTENCE);
+      expect(said(past)).not.toContain("Zone Boiler Demand");
+    });
+
+    it("for another reason: the activation delay, or the boiler's fault", () => {
+      for (const reason of ["activation_delay", "boiler_fault"] as const) {
+        const { status } = view(reason, entity(ZBD, "off", NO_HEAT));
+        expect(status.stands, reason).toBe(OWN[reason]);
+        expect(said(status), reason).not.toContain("Zone Boiler Demand");
+      }
+    });
+
+    it("where the Heat call's reason is none the page tells, Zone Boiler Demand adds nothing", () => {
+      for (const reason of ["no_demand", "gremlins", "not_controlling"]) {
+        const { status } = view(reason, entity(ZBD, "off", NO_HEAT));
+        expect(status.stands, reason).toBeUndefined();
+        expect(said(status), reason).toBe(NOT_HEATING);
+      }
+    });
+
+    it("where the boiler does not stand: the burner lit, the boiler called, or no room calling", () => {
+      const off = entity(ZBD, "off", NO_HEAT);
+      for (const extra of [{ flame: "on" }, { call: "on" }, { count: "0" }, { count: "unknown" }, { count: "-1" }]) {
+        const { status } = view("below_threshold", off, { extra });
+        expect(status.stands, JSON.stringify(extra)).toBeUndefined();
+        expect(said(status), JSON.stringify(extra)).not.toContain("Zone Boiler Demand");
+      }
+    });
+
+    it("in Polish too, where it does not decide", () => {
+      const { status } = view("below_threshold", entity(ZBD, "unknown", NO_HEAT), { language: "pl" });
+      expect(status.stands).toBe(readerOf("pl")("below_threshold"));
+      expect(status.stands).not.toBe(ZBD_SENTENCE_PL);
+    });
+  });
+
+  describe("without failing on a wrong Zone Boiler Demand", () => {
+    it("never throws or shows a raw key, and tells its own sentence only where it is readable, active and says no heat", () => {
+      const wrong = [undefined, null, "x", 7, NaN, true, [], {}, [1], { a: 1 }, "idle", "heat", "defer", "active", "taken"];
+      for (const state of ["on", "off", "unknown", "unavailable", ""]) {
+        for (const control of wrong) {
+          for (const answer of wrong) {
+            const { status } = view("below_threshold", entity(ZBD, state, { control, answer, reason: control, asked_w: answer }));
+            expect(status.detail).not.toMatch(/undefined|NaN|\[object|status\.stands/);
+            const sayingNoHeat = state === "off" && control === "active" && answer !== "heat" && answer !== "defer";
+            expect(status.stands, `${state} ${JSON.stringify(control)} ${JSON.stringify(answer)}`).toBe(
+              sayingNoHeat ? ZBD_SENTENCE : OWN.below_threshold,
+            );
+          }
+        }
+      }
+    });
   });
 });
