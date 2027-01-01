@@ -116,6 +116,7 @@ _RUNTIME_MODULES = (
     "hot_water_request",
     "journal",
     "panel",
+    "valve_writer",
     "websocket_api",
 )
 
@@ -146,6 +147,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
         async_apply_setting,
         async_remove_cards,
     )
+    from .valve_writer import async_tell_left
     from .websocket_api import async_setup_websocket
 
     try:
@@ -170,6 +172,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
         # section of another shape (PB-06) — stop the entry with a reason, and a boiler the last
         # run held is not forgotten.
         await _async_report_owed_from_store(hass, entry)
+        await async_tell_left(hass, entry.entry_id)  # W9: nor a valve it held open
         if isinstance(err, ConfigError):
             code, subject = err.code, err.subject or "-"
         else:
@@ -193,6 +196,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
         # What the last run left, first: a hand-back it owed is made before anything else can
         # fail, and the unit that makes it is the one that runs (P-05, C14).
         await coordinator.async_load()
+        # W9: the rooms' valves it held open, whatever the settings are now; never raises.
+        await coordinator.valve_writer.async_load()
         coordinator.journal = Journal(hass, entry.entry_id)
         await coordinator.journal.async_load()
         # I22: the hot-water request, and what the removed built-in "heat now" still owes —
@@ -260,6 +265,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
             # switch gave it back when added (P-11); with none stored, control is off.
             await coordinator.control.async_restore_enabled(coordinator.control.stored_wish is True)
         feature_manager.async_attach(hass, coordinator)
+        # W9: with the option off, or no control, too: what the last run left is closed.
+        coordinator.valve_writer.start()
         entry.async_on_unload(entry.add_update_listener(_async_options_updated))
         # The journal (I10.6) follows from here: the start, then each change.
         entry.async_on_unload(coordinator.journal.async_follow(coordinator))
@@ -430,20 +437,23 @@ async def _async_setup_failed(
     again (PB-07), then every clock, listener and task stops. Home Assistant retries a setup
     that is not ready, which hands back first again; after an error, the issue stays until a
     reload or an options change. Then, where the house is left unheated, SB-10's issue says so
-    (``_report_not_heated``). Last, a mixing valve still held is told (W42) — not where Home
-    Assistant tries the setup again by itself (``retried``): each try hands it back again, and its
-    notice would come and go with every one."""
+    (``_report_not_heated``). Last, a mixing valve still held is told (W42), and a room's valve the
+    plugin held open (W9) — not where Home Assistant tries the setup again by itself
+    (``retried``): each try hands it back again, and its notice would come and go with every one."""
     from . import feature_manager
     from .control import report_owed_hand_back
     from .second_drive import stored_debts, stored_hold
+    from .valve_writer import async_tell_left
 
     logger = logging.getLogger(__name__)
+    for unit in _units(coordinator):
+        await unit.async_stop()  # hands back again if still owed; never raises
+    # W9: while it closes valves it must still hear VT open one, so VT is let go of after it.
+    await coordinator.valve_writer.async_stop()
     try:
         feature_manager.async_detach(hass, coordinator)
     except Exception:
         logger.exception("Could not let go of VT after a failed setup")
-    for unit in _units(coordinator):
-        await unit.async_stop()  # hands back again if still owed; never raises
     await _async_stop_hot_water(coordinator)
     if forwarded:
         try:
@@ -468,6 +478,8 @@ async def _async_setup_failed(
         _report_not_heated(hass, entry, coordinator.stored_control)
         if not retried:
             _tell_held_valves(coordinator)
+    if not retried:
+        await async_tell_left(hass, entry.entry_id)
     if hasattr(entry, "runtime_data"):
         # Not left for the options flow or a listener to take for a running entry.
         object.__delattr__(entry, "runtime_data")
@@ -1363,6 +1375,7 @@ def _migrate_alarms(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 async def async_unload_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) -> bool:
     from . import feature_manager
+    from .valve_writer import async_tell_left
 
     coordinator = entry.runtime_data
     control = coordinator.control
@@ -1378,6 +1391,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry)
             # own list alone: Home Assistant skips that one where the rest of the unload fails,
             # and VT would be told "no heat" until a restart.
             coordinator.boiler_decider.stop()
+        # W9: the rooms' valves held open are closed, after the boiler's hand-back, before the
+        # journal's stop and while VT's questions are still heard. Never raises.
+        await coordinator.valve_writer.async_stop()
     carried = None if control is None else control.carried
     unloaded = False
     try:
@@ -1406,6 +1422,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry)
             # W42: the units have stopped, and no run follows to hand back a mixing valve that did
             # not take it — also where the entry was disabled during this very unload.
             _tell_held_valves(coordinator)
+            await async_tell_left(hass, entry.entry_id)  # W9: nor to close a room's valve
         if control is not None and carried is not None:
             await _async_pass_carry(hass, entry, carried, unloaded is True, control.shutdown_begun)
     return unloaded
@@ -1569,6 +1586,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     from .hot_water_request import request_store
     from .journal import journal_store
     from .panel import async_hide_panel
+    from .valve_writer import async_remove_store, async_tell_left
 
     async_hide_panel(hass)  # the page goes with the entry (a reload keeps it: F17)
     # I23.5: a carry no setup took goes with the entry; its owed hand-back is told below.
@@ -1645,6 +1663,9 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
             translation_key="hand_back_owed_after_removal",
         )
     _tell_stored_valves(hass, read.state)  # W42: each outlives the entry, as those already up
+    # W9: a room's valve the plugin held open and did not see closed, likewise.
+    await async_tell_left(hass, entry.entry_id)
+    await async_remove_store(hass, entry.entry_id)
     # Nothing of the entry stays behind: its stores — the last-run record, the rooms' history
     # and the history's copy too — and its forecast weeks.
     # I22.4: a hot-water setpoint the removed built-in "heat now" still leaves raised is put
