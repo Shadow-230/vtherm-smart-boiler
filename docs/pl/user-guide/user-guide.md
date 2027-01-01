@@ -3776,8 +3776,8 @@ Boiler settings podaje też stan limitu i sumę.
 Narzędzie Boiler status podaje też **Trzymaj ostatnie zawory otwarte do zatrzymania pompy**
 (`hold_last_valves`): czy opcja jest włączona i może tu działać. Jeśli nie może, `cannot_act_because`
 mówi dlaczego: VT starszy niż 14, bypass, brak sygnału płomienia albo brak pasującego zaworu. Mówi,
-ile zaworów jest teraz trzymanych, od kiedy i czy któryś jest właśnie zamykany albo się nie zamknął. Pokój i jego zawór nazywa tylko tam,
-gdzie są udostępnione asystentowi. Opcję podaje też narzędzie Boiler settings.
+ile zaworów jest teraz trzymanych, od kiedy i czy któryś jest właśnie zamykany albo się nie zamknął.
+Pokój i jego zawór nazywa tylko tam, gdzie są udostępnione asystentowi. Opcję podaje też narzędzie Boiler settings.
 
 Narzędzie Boiler journal wymienia też początki i końce wstrzymywania przez limit, początki i końce
 wstrzymywania przez odcięcie zewnętrzne oraz każdy zawór trzymany otwarty z powodem, dla którego się to

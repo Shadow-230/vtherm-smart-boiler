@@ -3433,9 +3433,9 @@ do not depend on this.
     alarms and warnings. In the "Control: …" line, **Calls the boiler for heat** is shown where
     control passes a call on: it is the command, not a sign of heat. Where rooms
     call, the boiler is not called and the burner does not show a flame, the group's first line
-    says why, as the Overview does. VT's boiler does not call, or waits its delay. The boiler reports a
+    says why, as the Overview does. VT's boiler does not call, or waits its delay. The boiler has a
     fault. The outdoor cut-off or the least pause holds heating. Too few valves are open. A valve
-    cannot be read or is still opening. Only valves held open for the pump would call.
+    cannot be read or is still opening. Only valves held for the pump would call.
     - While control runs, **Setpoint sent to the boiler** stands beside **Curve water now**: the
       value control last sent.
     - Where the two differ by half a degree Celsius or more, a line below says why, if the plugin
@@ -3653,8 +3653,8 @@ can be used, the minutes, whether it holds heat back now and when it ends.
 The Boiler status tool also tells the limit of open valves (`valve_guard`): whether the plugin
 holds the rooms' heat back now, the reason, and whether heating would start if VT called. With **No,
 alarm only** its `on` is false. It tells the sum of the openings, the start and stop sums and the
-valves that cannot be read. It names the rooms and circuits without heat only where they are exposed to the assistant. The Boiler settings
-tool tells the limit's status and the sum, too.
+valves that cannot be read. It names the rooms and circuits without heat only where they are exposed
+to the assistant. The Boiler settings tool tells the limit's status and the sum, too.
 
 The Boiler status tool also tells **Keep the last valves open until the pump stops**
 (`hold_last_valves`): whether the
