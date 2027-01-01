@@ -435,6 +435,61 @@ def _given(answers: Mapping[str, Any], names: set[str]) -> dict[str, Any]:
     return {key: value for key, value in answers.items() if key in names and value is not None}
 
 
+def _choices(item: Mapping[str, Any]) -> list[str] | None:
+    """The choices of a serialized field that is a list of ticks — a select that takes several —,
+    their values as text; ``None`` for any other field. An entity picker is no list of ticks."""
+    selector = item.get("selector")
+    select = selector.get("select") if isinstance(selector, Mapping) else None
+    if not isinstance(select, Mapping) or select.get("multiple") is not True:
+        return None
+    options = select.get("options")
+    if not isinstance(options, list | tuple):
+        return None
+    return [
+        str(option["value"]) if isinstance(option, Mapping) and "value" in option else str(option)
+        for option in options
+    ]
+
+
+def _with_fresh_choices(
+    values: dict[str, Any],
+    result: Mapping[str, Any],
+    offered: Mapping[str, list[str]],
+    *,
+    drop_gone: bool = False,
+) -> dict[str, Any]:
+    """W67: the answers to a list of ticks, with each choice the page did not show given the tick
+    the fresh form holds for it. ``offered``: the choices the page showed, by field. A room VT
+    handed over between the form the page read and its save is in the fresh form and not in the
+    page's answer; left out of it, it would be read as unticked — and, in a list of ticks that
+    names the rooms that are exceptions, become one. A choice the page showed is answered as the
+    page ticked it; an answer naming no choice of the fresh form stays for its selector to refuse,
+    or goes (``drop_gone``) where the answers are to be shown: no tick box is left to clear it by.
+    A field the page sent no choices for, or the form has no list of ticks at, is left as it is."""
+    if not offered:
+        return values
+    held = form_values(result.get("data_schema"))
+    fresh = {
+        str(item.get("name")): choices
+        for item in serialized_fields(result.get("data_schema"))
+        if (choices := _choices(item)) is not None
+    }
+    found = dict(values)
+    for name, shown in offered.items():
+        answer, choices = values.get(name), fresh.get(name)
+        if choices is None or not isinstance(answer, list | tuple):
+            continue
+        page = set(shown)
+        ticked = held.get(name)
+        ticks = {str(tick) for tick in ticked} if isinstance(ticked, list | tuple) else set()
+        kept = {str(tick) for tick in answer if str(tick) in page or str(tick) not in choices}
+        new = {choice for choice in choices if choice not in page and choice in ticks}
+        wanted = kept | new
+        gone = [] if drop_gone else sorted(wanted - set(choices))
+        found[name] = [choice for choice in choices if choice in wanted] + gone
+    return found
+
+
 @dataclass
 class _Drive:
     """One options flow driven with the page's answers (``sections``: by menu item, then by
@@ -448,6 +503,10 @@ class _Drive:
     # user's has hidden since are answered as the form shows them, as Home Assistant's own form
     # sends a field it shows.
     seen: Mapping[str, Mapping[str, list[str]]] = field(default_factory=dict)
+    # W67: the choices the page has offered in each list of ticks, by item, step and field. A
+    # choice it did not show is answered as the fresh form holds it (``_with_fresh_choices``);
+    # none sent: every answer as before.
+    offered: Mapping[str, Mapping[str, Mapping[str, list[str]]]] = field(default_factory=dict)
     done: set[str] = field(default_factory=set)
     # The warnings the user has not kept yet: all of the save's are gathered, so that one
     # confirmation keeps them (the owner, 2026-12-26); with any, nothing is saved.
@@ -457,27 +516,41 @@ class _Drive:
         return await self.hass.config_entries.options.async_configure(flow_id, data)
 
     def _view(
-        self, result: Mapping[str, Any], answers: Mapping[str, Any] | None = None
+        self,
+        result: Mapping[str, Any],
+        answers: Mapping[str, Any] | None = None,
+        offered: Mapping[str, list[str]] | None = None,
     ) -> dict[str, Any]:
         """A form's view; with the page's ``answers`` to it as its values, so the page keeps its
-        draft as the user left it."""
+        draft as the user left it. In a list of ticks (``offered``: the choices the page showed)
+        each choice the page did not show is ticked as the form holds it: the next save names it
+        among those shown, so it would count as unticked by the user."""
         view = form_view(result, self.texts)
         if answers is not None:
             names = {str(item.get("name")) for item in view["fields"]}
-            view["values"] = {**view["values"], **_plain(_given(answers, names))}
+            shown = _with_fresh_choices(
+                _given(answers, names), result, offered or {}, drop_gone=True
+            )
+            view["values"] = {**view["values"], **_plain(shown)}
         return view
 
-    def _answers(self, item: str, step: str) -> tuple[Mapping[str, Any] | None, set[str]]:
-        """The page's answers to the form ``step`` met within ``item``, and the fields it has
-        shown for it: its own, or — a form the flow leads to that is a menu item of its own, the
-        mode after the connection — that item's."""
+    def _answers(
+        self, item: str, step: str
+    ) -> tuple[Mapping[str, Any] | None, set[str], Mapping[str, list[str]]]:
+        """The page's answers to the form ``step`` met within ``item``, the fields it has shown
+        for it and the choices it offered in its lists of ticks: its own, or — a form the flow
+        leads to that is a menu item of its own, the mode after the connection — that item's."""
         for owner in (item, step):
             answers = (self.sections.get(owner) or {}).get(step)
             if answers is not None:
                 if owner != item:
                     self.done.add(step)
-                return answers, set((self.seen.get(owner) or {}).get(step) or ())
-        return None, set()
+                return (
+                    answers,
+                    set((self.seen.get(owner) or {}).get(step) or ()),
+                    (self.offered.get(owner) or {}).get(step) or {},
+                )
+        return None, set(), {}
 
     async def run(self, flow_id: str, result: Any) -> Stop | None:
         """``None`` once saved."""
@@ -515,6 +588,7 @@ class _Drive:
         shown: dict[str, Any] = {}  # each step's form last shown
         seen: dict[str, set[str]] = {}  # each step's fields shown
         shown_before: dict[str, set[str]] = {}  # each step's fields the page has shown
+        offered: dict[str, Mapping[str, list[str]]] = {}  # each step's lists of ticks, offered
         rounds: dict[str, int] = {}
         while result.get("type") is FlowResultType.FORM:
             step = str(result["step_id"])
@@ -525,14 +599,14 @@ class _Drive:
             seen[step] = seen.get(step, set()) | names
             answers = None if step in CONFIRMATIONS else given.get(step)
             if answers is None and step not in CONFIRMATIONS:
-                answers, shown_before[step] = self._answers(item, step)
+                answers, shown_before[step], offered[step] = self._answers(item, step)
             if answers is None:
                 if token not in self.confirm:
                     kind = CONFIRM if step in CONFIRMATIONS else MORE
                     return Stop(kind, item, self._view(result)), result
                 values = _given(self.confirm[token], names)
             elif step in last and errors:
-                view = self._view(result, answers)
+                view = self._view(result, answers, offered.get(step))
                 if not all(code in WARNINGS for code in errors.values()):
                     return Stop(ERRORS, item, view), result
                 view["token"] = warning_token(item, result, last[step])
@@ -542,31 +616,35 @@ class _Drive:
                 # the same answers again.
                 values = last[step]
             elif (names - set(answers)) - shown_before.get(step, set()):
-                return Stop(MORE, item, self._view(result, answers)), result
+                return Stop(MORE, item, self._view(result, answers, offered.get(step))), result
             else:
                 # A field the page showed and an answer has hidden since: as the form shows it.
                 hidden = names - set(answers)
                 shows = form_values(result.get("data_schema"))
                 given[step] = answers
-                values = {
-                    **{key: value for key, value in shows.items() if key in hidden},
-                    **_given(answers, names),
-                }
+                values = _with_fresh_choices(
+                    {
+                        **{key: value for key, value in shows.items() if key in hidden},
+                        **_given(answers, names),
+                    },
+                    result,
+                    offered.get(step, {}),
+                )
             rounds[step] = rounds.get(step, 0) + 1
             if rounds[step] > MAX_ROUNDS:
-                return Stop(MORE, item, self._view(result, answers)), result
+                return Stop(MORE, item, self._view(result, answers, offered.get(step))), result
             last[step] = values
             try:
                 result = await self._configure(flow_id, values)
             except InvalidData as err:  # outside a field's bounds, as Home Assistant's own form
-                view = self._view(result, answers)
+                view = self._view(result, answers, offered.get(step))
                 where = str(err.path[0]) if err.path else "base"
                 view["errors"] = {where: "invalid_value"}
                 view["error_texts"] = {where: str(err.error_message or err)}
                 return Stop(ERRORS, item, view), result
         for step, answers in given.items():
             if set(answers) - seen[step]:
-                return Stop(MORE, item, self._view(shown[step], answers)), result
+                return Stop(MORE, item, self._view(shown[step], answers, offered.get(step))), result
         return None, result
 
     async def _save(self, flow_id: str, result: Any) -> Stop | None:
@@ -614,6 +692,7 @@ _ANSWERS = vol.Schema({str: {str: {str: object}}})
         vol.Required("sections"): dict,
         vol.Optional("confirm"): dict,
         vol.Optional("seen"): dict,
+        vol.Optional("offered"): dict,
         vol.Optional("language"): str,
     }
 )
@@ -632,6 +711,7 @@ async def ws_settings_save(
         sections = _ANSWERS(msg["sections"])
         confirm = vol.Schema({str: {str: object}})(msg.get("confirm") or {})
         seen = vol.Schema({str: {str: [str]}})(msg.get("seen") or {})
+        offered = vol.Schema({str: {str: {str: [str]}}})(msg.get("offered") or {})
     except vol.Invalid as err:
         connection.send_error(msg["id"], "invalid_format", str(err))
         return
@@ -640,7 +720,7 @@ async def ws_settings_save(
     menu = await manager.async_init(entry.entry_id)
     flow_id = menu["flow_id"]
     try:
-        drive = _Drive(hass, texts, sections, confirm, seen)
+        drive = _Drive(hass, texts, sections, confirm, seen, offered)
         stop = await drive.run(str(flow_id), menu)
     finally:
         _close(hass, flow_id)

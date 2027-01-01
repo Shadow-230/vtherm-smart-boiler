@@ -31,8 +31,6 @@
           "valve_guard_stop": "Stop poniżej sumy",
           "valve_guard_opening_min": "Czas otwierania siłownika przekaźnika",
           "valve_guard_wait_min": "Czekanie przed zatrzymaniem",
-          "valve_guard_small_rooms": "Pokoje za małe na samodzielne grzanie",
-          "valve_guard_small_frost": "Ignoruj oznaczenie blisko zamarzania",
           "least_pause": "Najkrótsza przerwa po grzaniu",
           "least_pause_min": "Długość przerwy",
           "hold_last_valves": "Trzymaj ostatnie zawory otwarte do zatrzymania pompy"
@@ -43,16 +41,26 @@
           "outdoor_cutoff": "Domyślnie włączone: powyżej progu centralne ogrzewanie zostaje wyłączone, nawet gdy VT woła, także przeciw mrozowi. Ciepła woda grzeje dalej, obieg sterowany inną automatyką też. Potrzebny czujnik zewnętrzny lub encja pogody w „Ogrzewaniu”.",
           "outdoor_cutoff_temperature": "Domyślnie {cutoff_default}. Czujnik w słońcu lub w ciepłym miejscu zawyża odczyt i trzyma grzanie wyłączone: zamontuj go w cieniu. Po utracie czujnika odcięcie trzyma jeszcze godzinę, potem puszcza albo decyduje encja pogody. Źródło, które milczy 6 godzin, też puszcza.",
           "outdoor_cutoff_band": "Grzanie wraca, gdy na zewnątrz jest o tyle chłodniej niż próg; domyślnie {cutoff_band_default}. Gdy odcięcie wstrzymuje grzanie, VT przed wersją 14, a także nowszy, któremu tego nie przekazano, może uczyć się z cykli bez ciepła: w ciepłe dni lepiej wyłącz jego samouczenie.",
-          "valve_guard": "Alarm: gdy pompa tłoczy w zamknięte zawory. Blokada: kocioł grzeje tylko przy dość otwartych zaworach. Nie zastępuje obejścia. Z blokadą pokój, który woła sam, a otwiera się za mało lub nie da się odczytać, nie dostanie ciepła, też w mróz.",
+          "valve_guard": "Alarm: pompa tłoczy w zamknięte zawory. Blokada: grzanie tylko przy dość otwartych. Nie zastępuje obejścia. Z blokadą pokój, który woła sam, a otwiera się za mało lub nie da się odczytać, nie dostanie ciepła; wyjątek: „Pokoje i limity”.",
           "valve_guard_start": "Otwarcia wszystkich zaworów razem, w procentach. Otwarty przekaźnik to 100. Wybierz nie więcej, niż może się otworzyć pokój, który ma móc wołać sam.",
           "valve_guard_stop": "Poniżej tej sumy grzanie staje, gdy minie ustawiony tu czas czekania. Co najmniej 10 mniej niż pierwsza liczba; na początek mniej więcej połowa.",
           "valve_guard_opening_min": "Przekaźnik to otwarty zawór dopiero po takim czasie od włączenia albo po opóźnieniu włączenia kotła w Versatile Thermostat (najwyżej 5 minut z niego), gdy jest dłuższe. Siłowniki termiczne: 3 do 5 minut.",
           "valve_guard_wait_min": "Jak długo suma może być poniżej drugiej liczby, zanim grzanie stanie; gdy wszystko zamknięte, najwyżej 3 minuty. Przy przekaźnikach 10 minut: krócej to dużo więcej startów. Przy zaworach w procentach wystarczą 2 minuty.",
-          "valve_guard_small_rooms": "Dla małych pokoi, np. łazienki. Same nie uruchomią kotła: czekają na zawory innych pokoi, w łagodne dni godzinami, a gdy inne są wyłączone, nie dostaną ciepła. Nie dla pokoju, który często woła sam.",
-          "valve_guard_small_frost": "Na początku włączone. Gdy VT woła o ciepło, a pokój ma poniżej {small_frost} (aż do {small_release}) albo od godziny nie ma odczytu, liczy się jak inne. Wyłączone: wezwanie VT czeka też blisko zamarzania. O ochronę przed mrozem dba VT.",
           "least_pause": "Po zatrzymaniu grzania kocioł czeka tyle minut. Dla kotłów, które często startują, przy przekaźnikach lub podłogówce. Pokoje czekają dłużej, także w mróz; klimakonwektory stygną w parę minut.",
           "least_pause_min": "Liczona od końca grzania. Wezwania w mróz i zasobnik sterowany inną automatyką też czekają; ciepła woda grzana przez sam kocioł nie. Dłużej to mniej startów, ale pokoje dłużej czekają. Od 3 do 10 minut; na początek 5.",
           "hold_last_valves": "Smart Boiler sam zamyka te zawory, do 20 minut po końcu grzania. Tylko zawory sterowane przez VT w procentach; przy przekaźnikach i innych potrzebne jest obejście. Gdy zawór się nie zamknie, wskaże go alarm."
+        }
+      },
+      "room_limits": {
+        "title": "Pokoje i limity",
+        "description": "Jak pokoje liczą się w limicie otwartych zaworów („Start dopiero przy otwartych zaworach” w „Trybie sterowania”). Kocioł nadal grzeje tylko wtedy, gdy woła Versatile Thermostat.{no_rooms}",
+        "data": {
+          "valve_guard_frost_rooms": "Nie respektuj limitów poniżej {frost}",
+          "valve_guard_small_rooms": "Pokoje za małe na samodzielne grzanie"
+        },
+        "data_description": {
+          "valve_guard_frost_rooms": "Na początku wszystkie. Gdy taki pokój prosi o ciepło poniżej {frost}, aż będzie miał {release}, kocioł może grzać przy zbyt małym otwarciu zaworów: przegrzewać się i często startować. Odznacz pokoje stale zimne lub na ochronie przed mrozem.",
+          "valve_guard_small_rooms": "Dla małych pokoi, np. łazienki. Same nie uruchomią kotła: czekają na zawory innych pokoi, w łagodne dni godzinami, a gdy inne są wyłączone, nie dostaną ciepła. Nie dla pokoju, który często woła sam."
         }
       },
       "interface": {
@@ -261,6 +269,7 @@
           "add_circuit": "Dodaj obieg",
           "control": "Urządzenie sterujące",
           "mode": "Tryb sterowania",
+          "room_limits": "Pokoje i limity",
           "control_curve": "Temperatura wody z kotła",
           "control_behaviour": "Połączenie z Versatile Thermostat",
           "control_alarms": "Gdy kocioł nie słucha albo steruje nim inny sterownik",
@@ -610,6 +619,7 @@
           "add_circuit": "Dodaj obieg",
           "control": "Urządzenie sterujące",
           "mode": "Tryb sterowania",
+          "room_limits": "Pokoje i limity",
           "control_curve": "Temperatura wody z kotła",
           "control_behaviour": "Połączenie z Versatile Thermostat",
           "control_alarms": "Gdy kocioł nie słucha albo steruje nim inny sterownik",
@@ -647,8 +657,6 @@
           "valve_guard_stop": "Stop poniżej sumy",
           "valve_guard_opening_min": "Czas otwierania siłownika przekaźnika",
           "valve_guard_wait_min": "Czekanie przed zatrzymaniem",
-          "valve_guard_small_rooms": "Pokoje za małe na samodzielne grzanie",
-          "valve_guard_small_frost": "Ignoruj oznaczenie blisko zamarzania",
           "least_pause": "Najkrótsza przerwa po grzaniu",
           "least_pause_min": "Długość przerwy",
           "hold_last_valves": "Trzymaj ostatnie zawory otwarte do zatrzymania pompy"
@@ -660,16 +668,27 @@
           "outdoor_cutoff": "Domyślnie włączone: powyżej progu centralne ogrzewanie zostaje wyłączone, nawet gdy VT woła, także przeciw mrozowi. Ciepła woda grzeje dalej, obieg sterowany inną automatyką też. Potrzebny czujnik zewnętrzny lub encja pogody w „Ogrzewaniu”.",
           "outdoor_cutoff_temperature": "Domyślnie {cutoff_default}. Czujnik w słońcu lub w ciepłym miejscu zawyża odczyt i trzyma grzanie wyłączone: zamontuj go w cieniu. Po utracie czujnika odcięcie trzyma jeszcze godzinę, potem puszcza albo decyduje encja pogody. Źródło, które milczy 6 godzin, też puszcza.",
           "outdoor_cutoff_band": "Grzanie wraca, gdy na zewnątrz jest o tyle chłodniej niż próg; domyślnie {cutoff_band_default}. Gdy odcięcie wstrzymuje grzanie, VT przed wersją 14, a także nowszy, któremu tego nie przekazano, może uczyć się z cykli bez ciepła: w ciepłe dni lepiej wyłącz jego samouczenie.",
-          "valve_guard": "Alarm: gdy pompa tłoczy w zamknięte zawory. Blokada: kocioł grzeje tylko przy dość otwartych zaworach. Nie zastępuje obejścia. Z blokadą pokój, który woła sam, a otwiera się za mało lub nie da się odczytać, nie dostanie ciepła, też w mróz.",
+          "valve_guard": "Alarm: pompa tłoczy w zamknięte zawory. Blokada: grzanie tylko przy dość otwartych. Nie zastępuje obejścia. Z blokadą pokój, który woła sam, a otwiera się za mało lub nie da się odczytać, nie dostanie ciepła; wyjątek: „Pokoje i limity”.",
           "valve_guard_start": "Otwarcia wszystkich zaworów razem, w procentach. Otwarty przekaźnik to 100. Wybierz nie więcej, niż może się otworzyć pokój, który ma móc wołać sam.",
           "valve_guard_stop": "Poniżej tej sumy grzanie staje, gdy minie ustawiony tu czas czekania. Co najmniej 10 mniej niż pierwsza liczba; na początek mniej więcej połowa.",
           "valve_guard_opening_min": "Przekaźnik to otwarty zawór dopiero po takim czasie od włączenia albo po opóźnieniu włączenia kotła w Versatile Thermostat (najwyżej 5 minut z niego), gdy jest dłuższe. Siłowniki termiczne: 3 do 5 minut.",
           "valve_guard_wait_min": "Jak długo suma może być poniżej drugiej liczby, zanim grzanie stanie; gdy wszystko zamknięte, najwyżej 3 minuty. Przy przekaźnikach 10 minut: krócej to dużo więcej startów. Przy zaworach w procentach wystarczą 2 minuty.",
-          "valve_guard_small_rooms": "Dla małych pokoi, np. łazienki. Same nie uruchomią kotła: czekają na zawory innych pokoi, w łagodne dni godzinami, a gdy inne są wyłączone, nie dostaną ciepła. Nie dla pokoju, który często woła sam.",
-          "valve_guard_small_frost": "Na początku włączone. Gdy VT woła o ciepło, a pokój ma poniżej {small_frost} (aż do {small_release}) albo od godziny nie ma odczytu, liczy się jak inne. Wyłączone: wezwanie VT czeka też blisko zamarzania. O ochronę przed mrozem dba VT.",
           "least_pause": "Po zatrzymaniu grzania kocioł czeka tyle minut. Dla kotłów, które często startują, przy przekaźnikach lub podłogówce. Pokoje czekają dłużej, także w mróz; klimakonwektory stygną w parę minut.",
           "least_pause_min": "Liczona od końca grzania. Wezwania w mróz i zasobnik sterowany inną automatyką też czekają; ciepła woda grzana przez sam kocioł nie. Dłużej to mniej startów, ale pokoje dłużej czekają. Od 3 do 10 minut; na początek 5.",
           "hold_last_valves": "Smart Boiler sam zamyka te zawory, do 20 minut po końcu grzania. Tylko zawory sterowane przez VT w procentach; przy przekaźnikach i innych potrzebne jest obejście. Gdy zawór się nie zamknie, wskaże go alarm."
+        }
+      },
+      "room_limits": {
+        "title": "Pokoje i limity",
+        "description": "{now}Jak pokoje liczą się w limicie otwartych zaworów („Start dopiero przy otwartych zaworach” w „Trybie sterowania”). Kocioł nadal grzeje tylko wtedy, gdy woła Versatile Thermostat.{no_rooms}",
+        "data": {
+          "valve_guard_frost_rooms": "Nie respektuj limitów poniżej {frost}",
+          "valve_guard_small_rooms": "Pokoje za małe na samodzielne grzanie",
+          "valve_guard_frost_kept": "Pokoje, w których limity obowiązują także blisko zamarzania"
+        },
+        "data_description": {
+          "valve_guard_frost_rooms": "Na początku wszystkie. Gdy taki pokój prosi o ciepło poniżej {frost}, aż będzie miał {release}, kocioł może grzać przy zbyt małym otwarciu zaworów: przegrzewać się i często startować. Odznacz pokoje stale zimne lub na ochronie przed mrozem.",
+          "valve_guard_small_rooms": "Dla małych pokoi, np. łazienki. Same nie uruchomią kotła: czekają na zawory innych pokoi, w łagodne dni godzinami, a gdy inne są wyłączone, nie dostaną ciepła. Nie dla pokoju, który często woła sam."
         }
       },
       "interface": {
@@ -1421,8 +1440,9 @@
         "guard_note_alarm_hot_water": "Kocioł grzeje też ciepłą wodę, więc alarm „Brak przepływu: zawory zamknięte, pompa pracuje” potrzebuje sygnału „Ciepła woda użytkowa (c.w.u.) aktywna”: dopóki nie ustawiono tego sygnału w „Ciepła woda”, alarm nie przyjdzie.",
         "guard_note_bypass": "W „Ogrzewaniu” zaznaczono „Bypass lub sprzęgło hydrauliczne”: taki dom nie potrzebuje ani opcji „Start dopiero przy otwartych zaworach”, ani alarmu „Brak przepływu: zawory zamknięte, pompa pracuje”, który tam nie przyjdzie.",
         "guard_note_circuits": "Obiegi, które proszą przez encję i nie mają zaznaczonego „Ma własną drogę dla wody”, też czekają na otwarte zawory: {circuits}.",
-        "guard_note_never_tells": "Pokoje, które nigdy nie mówią, jak bardzo są otwarte ich zawory; wołając same, nie dostaną ciepła: {rooms}.",
-        "guard_note_reach": "Pokoje, których zawory razem nie osiągną {start}, więc wołając same, nie dostaną ciepła: {rooms}.",
+        "room_limits_no_rooms": "Versatile Thermostat nie podaje teraz pokoi. Otwórz to okno ponownie za chwilę.",
+        "guard_note_never_tells": "Pokoje, które nigdy nie mówią, jak bardzo są otwarte ich zawory; wołając same, nie dostaną ciepła (wyjątek: „Pokoje i limity”): {rooms}.",
+        "guard_note_reach": "Pokoje, których zawory razem nie osiągną {start}, więc wołając same, nie dostaną ciepła (wyjątek: „Pokoje i limity”): {rooms}.",
         "guard_note_reach_unread": "Pokoje, których największego otwarcia zaworu nie udało się odczytać, liczone jako w pełni otwarte: {rooms}.",
         "guard_note_time_vt": "Przekaźnik liczy się jako otwarty, gdy jest włączony przez {minutes} min: opóźnienie włączenia kotła w VT jest dłuższe niż czas ustawiony tutaj. Liczy się go najwyżej 5 min.",
         "guard_note_time_own": "Przekaźnik liczy się jako otwarty, gdy jest włączony przez {minutes} min, jak ustawiono tutaj: opóźnienie włączenia kotła w VT, z którego liczy się najwyżej 5 min, nie jest dłuższe albo nie jest znane.",
@@ -4866,7 +4886,7 @@
         "step": {
           "confirm": {
             "title": "Wyłączyć limit otwartych zaworów?",
-            "description": "W pokoju jest blisko zera, a limit otwartych zaworów nie pozwala kotłowi grzać, bo nie wiadomo, czy woda ma którędy płynąć. Zadziałaj teraz: rury mogą zamarznąć. Pokoje bez ciepła: {rooms}. Zawory i przekaźniki, których nie da się odczytać: {valves}. Obiegi, których drogi nie da się odczytać: {circuits}. Otwarcia teraz: {sum} %, potrzeba: {limit} %.\n\nJeśli się da, otwórz zawór ręcznie i sprawdź jego baterię, łączność radiową i samo urządzenie. Gdy da się je odczytać, a zawory będą dość otwarte, grzanie wróci samo.\n\nPotwierdź, aby wyłączyć limit. Grzanie ruszy wtedy, gdy tylko Versatile Thermostat zawoła, ale także przy zbyt małej liczbie otwartych zaworów: kocioł może dostać za mało wody, przegrzewać się i często startować. Limit zostanie wyłączony, dopóki w ustawieniach, pod „Start dopiero przy otwartych zaworach”, nie wybierzesz ponownie „Tak, blokada i alarm”. Nie pomoże to przy zaworach, które Versatile Thermostat reguluje sam: nie woła dla nich, dopóki nie może ich odczytać. Zamknij to okno, aby zostawić limit."
+            "description": "W pokoju jest blisko zera, a limit otwartych zaworów nie pozwala kotłowi grzać, bo nie wiadomo, czy woda ma którędy płynąć. Zadziałaj teraz: rury mogą zamarznąć. Pokoje bez ciepła: {rooms}. Zawory i przekaźniki, których nie da się odczytać: {valves}. Obiegi, których drogi nie da się odczytać: {circuits}. Blisko zamarzania limit przestaje obowiązywać tylko dla pokoju, który jest zaznaczony w ustawieniach, w zakładce „Pokoje i limity”, prosi o ciepło i nie ma zamkniętego zaworu. Otwarcia teraz: {sum} %, potrzeba: {limit} %.\n\nJeśli się da, otwórz zawór ręcznie i sprawdź jego baterię, łączność radiową i samo urządzenie. Gdy da się je odczytać, a zawory będą dość otwarte, grzanie wróci samo.\n\nPotwierdź, aby wyłączyć limit. Grzanie ruszy wtedy, gdy tylko Versatile Thermostat zawoła, ale także przy zbyt małej liczbie otwartych zaworów: kocioł może dostać za mało wody, przegrzewać się i często startować. Limit zostanie wyłączony, dopóki w ustawieniach, pod „Start dopiero przy otwartych zaworach”, nie wybierzesz ponownie „Tak, blokada i alarm”. Nie pomoże to przy zaworach, które Versatile Thermostat reguluje sam: nie woła dla nich, dopóki nie może ich odczytać. Zamknij to okno, aby zostawić limit."
           }
         },
         "abort": {
@@ -4882,7 +4902,7 @@
         "step": {
           "confirm": {
             "title": "Wyłączyć limit otwartych zaworów?",
-            "description": "Te pokoje nigdy nie podają, jak otwarte są ich zawory: {rooms}. Gdy wołają same, nie dostaną ciepła, dopóki limit otwartych zaworów jest włączony, bo nie wiadomo, czy woda ma którędy płynąć. Otwarcia teraz: {sum} %, potrzeba: {limit} %.\n\nCiepło przyjdzie, gdy inne zawory będą dość otwarte albo po wyłączeniu limitu.\n\nPotwierdź, aby wyłączyć limit. Grzanie ruszy wtedy, gdy tylko Versatile Thermostat zawoła, ale także przy zbyt małej liczbie otwartych zaworów: kocioł może dostać za mało wody, przegrzewać się i często startować. Limit zostanie wyłączony, dopóki w ustawieniach, pod „Start dopiero przy otwartych zaworach”, nie wybierzesz ponownie „Tak, blokada i alarm”. Zamknij to okno, aby zostawić limit."
+            "description": "Te pokoje nigdy nie podają, jak otwarte są ich zawory: {rooms}. Gdy wołają same, nie dostaną ciepła, dopóki limit otwartych zaworów jest włączony, bo nie wiadomo, czy woda ma którędy płynąć. Blisko zamarzania limit może nie obowiązywać: zobacz „Pokoje i limity” w ustawieniach. Otwarcia teraz: {sum} %, potrzeba: {limit} %.\n\nCiepło przyjdzie, gdy inne zawory będą dość otwarte albo po wyłączeniu limitu.\n\nPotwierdź, aby wyłączyć limit. Grzanie ruszy wtedy, gdy tylko Versatile Thermostat zawoła, ale także przy zbyt małej liczbie otwartych zaworów: kocioł może dostać za mało wody, przegrzewać się i często startować. Limit zostanie wyłączony, dopóki w ustawieniach, pod „Start dopiero przy otwartych zaworach”, nie wybierzesz ponownie „Tak, blokada i alarm”. Zamknij to okno, aby zostawić limit."
           }
         },
         "abort": {
@@ -4898,7 +4918,7 @@
         "step": {
           "confirm": {
             "title": "Wyłączyć limit otwartych zaworów?",
-            "description": "W pokoju jest blisko zera, a limit otwartych zaworów nie pozwala kotłowi grzać. Zadziałaj teraz: rury mogą zamarznąć. Te pokoje nigdy nie podają, jak otwarte są ich zawory: {rooms}. Gdy wołają same, nie dostaną ciepła, dopóki limit jest włączony, bo nie wiadomo, czy woda ma którędy płynąć. Otwarcia teraz: {sum} %, potrzeba: {limit} %.\n\nCiepło przyjdzie, gdy inne zawory będą dość otwarte albo po wyłączeniu limitu.\n\nPotwierdź, aby wyłączyć limit. Grzanie ruszy wtedy, gdy tylko Versatile Thermostat zawoła, ale także przy zbyt małej liczbie otwartych zaworów: kocioł może dostać za mało wody, przegrzewać się i często startować. Limit zostanie wyłączony, dopóki w ustawieniach, pod „Start dopiero przy otwartych zaworach”, nie wybierzesz ponownie „Tak, blokada i alarm”. Zamknij to okno, aby zostawić limit."
+            "description": "W pokoju jest blisko zera, a limit otwartych zaworów nie pozwala kotłowi grzać. Zadziałaj teraz: rury mogą zamarznąć. Te pokoje nigdy nie podają, jak otwarte są ich zawory: {rooms}. Gdy wołają same, nie dostaną ciepła, dopóki limit jest włączony, bo nie wiadomo, czy woda ma którędy płynąć. Blisko zamarzania limit przestaje obowiązywać tylko dla pokoju, który jest zaznaczony w ustawieniach, w zakładce „Pokoje i limity”, prosi o ciepło i nie ma zamkniętego zaworu. Otwarcia teraz: {sum} %, potrzeba: {limit} %.\n\nCiepło przyjdzie, gdy inne zawory będą dość otwarte albo po wyłączeniu limitu.\n\nPotwierdź, aby wyłączyć limit. Grzanie ruszy wtedy, gdy tylko Versatile Thermostat zawoła, ale także przy zbyt małej liczbie otwartych zaworów: kocioł może dostać za mało wody, przegrzewać się i często startować. Limit zostanie wyłączony, dopóki w ustawieniach, pod „Start dopiero przy otwartych zaworach”, nie wybierzesz ponownie „Tak, blokada i alarm”. Zamknij to okno, aby zostawić limit."
           }
         },
         "abort": {
@@ -4910,15 +4930,11 @@
     },
     "valve_opening_lost": {
       "title": "Nie da się odczytać zaworu",
-      "description": "Od dziesięciu minut nie da się odczytać: {valves}. Limit otwartych zaworów liczy je jako zamknięte, więc grzanie może ruszyć później albo wcale, jeśli taki pokój woła sam. Sprawdź baterię, łączność radiową i samo urządzenie. To powiadomienie zniknie, gdy da się je odczytać."
+      "description": "Od dziesięciu minut nie da się odczytać: {valves}. Limit otwartych zaworów liczy je jako zamknięte, więc grzanie może ruszyć później albo wcale, jeśli taki pokój woła sam. Blisko zamarzania limit może nie obowiązywać: zobacz „Pokoje i limity” w ustawieniach. Sprawdź baterię, łączność radiową i samo urządzenie. To powiadomienie zniknie, gdy da się je odczytać."
     },
     "rooms_held_long": {
       "title": "Pokoje od godziny czekają na ciepło: za mało otwartych zaworów",
       "description": "{rooms}: co najmniej {short} poniżej zadanej temperatury albo pokój, którego termometrowi nie można ufać. Od godziny limit otwartych zaworów wstrzymuje grzanie, bo otwarcia razem nie sięgnęły {limit} %. Jeśli któregoś zaworu nie da się odczytać, zacznij od niego. W innym wypadku pomoże jedno z tych: niższa suma startu („Tryb sterowania”, „Start od sumy”), większe otwarcie tego pokoju w Versatile Thermostat albo wybór „Nie, tylko alarm” pod „Start dopiero przy otwartych zaworach”. Obniżaj sumę tylko tak, by woda nadal miała którędy płynąć, np. obejściem. To powiadomienie zniknie, gdy pokoje dostaną ciepło."
-    },
-    "rooms_held_long_small": {
-      "title": "Pokoje długo czekają na ciepło: pokój za mały na samodzielne grzanie czeka na inne",
-      "description": "{rooms}: co najmniej {short} poniżej zadanej temperatury albo pokój, którego termometrowi nie można ufać. Limit otwartych zaworów długo wstrzymuje grzanie: pokój za mały na samodzielne grzanie czeka co najmniej {small_wait}, każdy inny co najmniej godzinę. Według ustawień za małe na samodzielne grzanie: {small}. Taki pokój dostaje ciepło tylko wtedy, gdy otwarte są też zawory innych pokoi, a gdy tamte są wyłączone, nie dostaje go wcale. Niech poczeka albo usuń go z listy „Pokoje za małe na samodzielne grzanie” w „Trybie sterowania”: wtedy będzie mógł sam uruchomić kocioł. Jeśli są tu też inne pokoje, sprawdź, czy ich zawory da się odczytać, obniż „Start od sumy” (teraz {limit} %) albo pozwól im otworzyć się szerzej w Versatile Thermostat. Obniżaj sumę tylko tak, by woda nadal miała którędy płynąć, np. obejściem. To powiadomienie zniknie, gdy pokoje dostaną ciepło."
     },
     "valve_not_closed": {
       "title": "Zawór trzymany otwarty dla pompy kotła się nie zamknął",

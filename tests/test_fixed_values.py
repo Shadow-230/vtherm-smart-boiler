@@ -359,15 +359,18 @@ def test_every_fixed_value_of_the_scope_table(row: str, value: Any, expected: An
     assert value == expected, row
 
 
-def test_the_values_of_a_room_too_small_to_heat_alone() -> None:
-    """W66: its mark does not count below 7 °C, until 9 °C; the journal tells its hold after 30
+def test_the_values_of_the_limits_near_freezing_and_of_a_room_too_small_to_heat_alone() -> None:
+    """W67: the limits are lifted for a room below 7 °C, until 9 °C, and with no reading the
+    room stays as it was for an hour at most; W66: the journal tells the marks' hold after 30
     minutes. The frost alarm keeps its own 5 and 7 °C."""
     from custom_components.vtherm_smart_boiler import journal
+    from custom_components.vtherm_smart_boiler.core import alarms, near_freezing, small_rooms
     from custom_components.vtherm_smart_boiler.core import journal as core_journal
-    from custom_components.vtherm_smart_boiler.core import small_rooms
 
-    assert small_rooms.SMALL_FROST_BELOW == 7.0
-    assert small_rooms.SMALL_FROST_RELEASE == 9.0
+    assert (near_freezing.FROST_BELOW, near_freezing.FROST_RELEASE) == (7.0, 9.0)
+    assert alarms.UNKNOWN_HOLD_S == 3600.0  # the hour of F1 is the alarms' own
+    for gone in ("SMALL_FROST_BELOW", "SMALL_FROST_RELEASE", "FrostWatch"):
+        assert not hasattr(small_rooms, gone)
     assert (limits.FROST_ALARM_LIMIT, limits.FROST_ALARM_RELEASE) == (5.0, 7.0)
     # The plan leaves open which of the two journal modules holds it.
     told = [

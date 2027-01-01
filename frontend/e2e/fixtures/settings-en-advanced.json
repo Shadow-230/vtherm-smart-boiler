@@ -23,6 +23,7 @@
       "circuit",
       "control",
       "mode",
+      "room_limits",
       "control_curve",
       "control_behaviour",
       "control_alarms"
@@ -2063,7 +2064,7 @@
             },
             "errors": {},
             "error_texts": {},
-            "token": "6ba62d385c442955"
+            "token": "f1b7f94f0f2a1dc7"
           }
         ]
       },

@@ -26,8 +26,6 @@ from custom_components.vtherm_smart_boiler.control_config import section_as_migr
 from .small_rooms_support import (
     FROST,
     FROST_OVER,
-    LONG_SMALL,
-    SMALL_FROST,
     SMALL_ROOMS,
     WAIT_REASON,
     climates,
@@ -255,7 +253,9 @@ async def test_where_vts_own_threshold_is_not_reached_vts_reason_is_told(rig: Ri
 async def test_below_seven_degrees_the_bathroom_heats_alone_until_nine(
     rig: Rig, relay: FakeRelay, path: str
 ) -> None:
-    """Warm at first: a room first read between 7 and 9 °C counts as near freezing (S4)."""
+    """The limits are lifted below 7 °C, until 9 °C (W67): a room first read at 7 °C is not near and
+    waits by its mark; below 7 it heats alone, and goes on to 9; then the mark counts again, and a
+    reading of 7.5 °C afterwards does not lift anything."""
     vt = obeying_vt(rig)
     house = await small_house(rig, path, relay)
     house.before_step = vt.tick
@@ -280,10 +280,10 @@ async def test_below_seven_degrees_the_bathroom_heats_alone_until_nine(
 
 
 @both_paths
-async def test_with_the_tick_off_it_waits_however_cold(
+async def test_on_the_list_of_rooms_that_keep_the_limits_it_waits_however_cold(
     rig: Rig, relay: FakeRelay, path: str
 ) -> None:
-    house = await small_house(rig, path, relay, **{SMALL_FROST: False})
+    house = await small_house(rig, path, relay, kept=("bath",))
     asking(rig, "bath", 1.0, current_temperature=3.0, temperature=20.0)
     await house.run(70 * MINUTE, step=20)
     assert not house.lit()
@@ -304,138 +304,58 @@ async def test_near_freezing_vt_must_still_call(rig: Rig) -> None:
     assert await house.heats_within(MINUTE) is not None
 
 
-# --- the long hold's repair -----------------------------------------------------------------------
+# --- a marked room's wait is no warning -----------------------------------------------------------
+# The owner, 2027-01-01: Smart Boiler steers the boiler, not the rooms' heat. The reason of the wait
+# is told by the sensors; no repair issue and no line of the log's warnings names a marked room.
 
 
-async def test_with_the_other_rooms_off_the_repair_names_the_bathroom_after_twelve_hours(
+async def test_with_the_other_rooms_off_the_bathrooms_wait_brings_no_repair(
     rig: Rig, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """As in summer: the living room off, its valve shut: the bathroom waits with no end. A wait of
-    hours is what its mark means; after twelve a warning says why and what to do. Heat ends it."""
+    """As in summer: the living room off, its valve shut: the bathroom waits with no end. Its mark
+    means just that: after 14 hours there is no repair and no warning, the reason is told all the
+    while, and it heats as the living room opens."""
     house = await small_house(rig)
     rig.zones.set("living", "off", hvac_action="off", on_percent=0.0, valve_open_percent=0)
     short(rig, "bath")
-    await house.run(12 * HOUR - 2 * MINUTE, step=120)
-    assert house.issue(LONG_ISSUE) is None
+    for _ in range(14):
+        await house.run(HOUR, step=120)
+        assert house.issue(LONG_ISSUE) is None
+        held_for_it(house)
     assert long_told(caplog) == []
-    await house.run(4 * MINUTE)
-    told = house.issue(LONG_ISSUE)
-    assert told is not None
-    assert told.translation_key == LONG_SMALL
-    assert (told.severity, told.is_fixable) == (ir.IssueSeverity.WARNING, False)
-    shown = told.translation_placeholders or {}
-    assert set(shown) == {"rooms", "limit", "short", "small", "small_wait"}
-    assert "bath" in shown["rooms"]
-    assert shown["small"] == shown["rooms"]
-    assert shown["limit"] == "50"
-    assert shown["small_wait"] == "12 h"
-    [line] = long_told(caplog)
-    assert "for an hour" not in line  # it was twelve
-    await house.run(HOUR, step=120)
     assert not house.lit()
-    assert house.issue(LONG_ISSUE) is not None
     rig.zones.set_valve("living", 60)
     await house.run(30)
     assert house.heats()
-    assert house.issue(LONG_ISSUE) is None
 
 
-async def test_the_repair_names_each_room_and_among_them_the_small_one(rig: Rig) -> None:
-    """Both rooms wait: after an hour the living room alone is named, in today's words, though the
-    bathroom's mark is what holds; after twelve both are, and only the marked one as too small."""
+async def test_the_repair_names_the_other_room_and_never_the_marked_one(rig: Rig) -> None:
+    """Both rooms wait: after an hour the living room alone is named, in the words of a house with
+    no mark, though the bathroom's mark is what holds; after 13 hours still it alone."""
     house = await small_house(rig, opening=10)
     short(rig, "living")
     short(rig, "bath")
     await house.run(59 * MINUTE, step=20)
     assert house.issue(LONG_ISSUE) is None
     await house.run(3 * MINUTE)
-    told = house.issue(LONG_ISSUE)
-    assert told is not None
-    assert house.told("reason") == WAIT_REASON
-    assert told.translation_key == LONG_ISSUE
-    shown = told.translation_placeholders or {}
-    assert set(shown) == {"rooms", "limit", "short"}
-    assert "living" in shown["rooms"]
-    assert "bath" not in shown["rooms"]
-    await house.run(11 * HOUR, step=120)
-    told = house.issue(LONG_ISSUE)
-    assert told is not None
-    assert told.translation_key == LONG_SMALL
-    shown = told.translation_placeholders or {}
-    assert "living" in shown["rooms"]
-    assert "bath" in shown["rooms"]
-    assert "bath" in shown["small"]
-    assert "living" not in shown["small"]
-
-
-async def test_the_repair_of_an_unmarked_room_keeps_todays_words(rig: Rig) -> None:
-    """A mark elsewhere in the house changes nothing for it, its placeholders either."""
-    relay_room(rig, "bath", "off", asks=False)
-    house = await small_house(rig, opening=40)
-    short(rig, "living")
-    await house.run(62 * MINUTE, step=20)
-    told = house.issue(LONG_ISSUE)
-    assert told is not None
-    assert told.translation_key == LONG_ISSUE
-    shown = told.translation_placeholders or {}
-    assert set(shown) == {"rooms", "limit", "short"}
-    assert "bath" not in shown["rooms"]
-
-
-async def test_the_repairs_words_follow_the_hold_while_it_stands(rig: Rig) -> None:
-    """The bathroom on a valve. At 60 % it is its mark that holds: the small room's words; at 40 %
-    it would not do with no mark either: today's; at 60 % again the small room's. One repair all
-    along, never gone in between."""
-    valve_room(rig, "bath", 60)
-    house = await small_house(rig)
-    short(rig, "bath")
-    await house.run(12 * HOUR + 4 * MINUTE, step=120)
-
-    def key() -> str | None:
+    for hours in (0, 12):
+        await house.run(hours * HOUR, step=120)
         told = house.issue(LONG_ISSUE)
         assert told is not None
-        small = {"small", "small_wait"} & set(told.translation_placeholders or {})
-        assert len(small) == (2 if told.translation_key == LONG_SMALL else 0)
-        return told.translation_key
-
-    for opening, reason, words in (
-        (60, WAIT_REASON, LONG_SMALL),
-        (40, TOO_CLOSED, LONG_ISSUE),
-        (60, WAIT_REASON, LONG_SMALL),
-    ):
-        rig.zones.set_valve("bath", opening)
-        for _ in range(6):
-            await house.run(10)
-            key()  # there all the time
-        assert house.told("reason") == reason
-        assert key() == words
-    assert not house.lit()
+        assert house.told("reason") == WAIT_REASON
+        assert told.translation_key == LONG_ISSUE
+        shown = told.translation_placeholders or {}
+        assert set(shown) == {"rooms", "limit", "short"}
+        assert "living" in shown["rooms"]
+        assert "bath" not in shown["rooms"]
 
 
-async def test_a_marked_room_is_told_after_an_hour_once_its_mark_counts_no_more(rig: Rig) -> None:
-    """Its valve at 40 %, held either way: two hours are no warning while the mark counts; below
-    7 °C it does not, so the room has waited longer than any other may: told at once, in today's
-    words."""
-    valve_room(rig, "bath", 40)
-    house = await small_house(rig)
-    short(rig, "bath")
-    await house.run(2 * HOUR, step=30)
-    assert house.issue(LONG_ISSUE) is None
-    asking(rig, "bath", current_temperature=5.0, temperature=21.0)
-    await house.run(MINUTE)
-    told = house.issue(LONG_ISSUE)
-    assert told is not None
-    assert told.translation_key == LONG_ISSUE
-    assert "bath" in (told.translation_placeholders or {})["rooms"]
-    assert not house.lit()
-
-
-async def test_a_mark_that_counts_not_for_a_moment_keeps_its_twelve_hours(
+async def test_a_mark_that_counts_not_for_a_moment_brings_no_repair(
     rig: Rig, caplog: pytest.LogCaptureFixture
 ) -> None:
     """The bathroom on a valve at 40 % has waited five hours; the living room's valve cannot be read
-    for half a minute while it asks, so no mark counts then. The list says whose twelve hours they
-    are: no repair flashes up, and the log has no warning."""
+    for half a minute while it asks, so no mark counts then. The user's list says whose wait is no
+    warning: no repair flashes up, and the log has none."""
     valve_room(rig, "bath", 40)
     house = await small_house(rig)
     short(rig, "bath")
@@ -455,28 +375,30 @@ async def test_a_mark_that_counts_not_for_a_moment_keeps_its_twelve_hours(
     assert not house.lit()
 
 
-@pytest.mark.parametrize("tick", [True, False])
-async def test_a_marked_room_near_freezing_is_told_after_one_hour_as_any_other(
-    rig: Rig, tick: bool
+@pytest.mark.parametrize("kept", [False, True], ids=["lifting", "kept"])
+async def test_near_freezing_a_marked_room_is_never_named_by_the_long_hold_repair(
+    rig: Rig, kept: bool
 ) -> None:
-    """Cold all along, its valve at 40 %: with the tick on its mark is ignored, so it is named after
-    the hour, in today's words; with the tick off the mark holds, and two hours are no warning."""
-    valve_room(rig, "bath", 40)
-    house = await small_house(rig, **{SMALL_FROST: tick})
-    asking(rig, "bath", current_temperature=5.0, temperature=21.0)
-    await house.run(58 * MINUTE, step=20)
+    """F6, W67: its valve at 60 %, held by its mark alone: two hours are no warning while the mark
+    counts. Below 7 °C the limits are lifted and the room heats — no hold, no repair; on the list of
+    rooms that keep the limits the mark holds, and no wait of a marked room is ever a warning, in
+    frost too."""
+    valve_room(rig, "bath", 60)
+    house = await small_house(rig, kept=("bath",) if kept else ())
+    short(rig, "bath")
+    await house.run(2 * HOUR, step=30)
     assert house.issue(LONG_ISSUE) is None
-    await house.run(4 * MINUTE)
-    told = house.issue(LONG_ISSUE)
-    if tick:
-        assert told is not None
-        assert told.translation_key == LONG_ISSUE
-        assert "bath" in (told.translation_placeholders or {})["rooms"]
-    else:
-        assert told is None
+    asking(rig, "bath", current_temperature=5.0, temperature=21.0)
+    await house.run(70 * MINUTE, step=20)
+    assert house.issue(LONG_ISSUE) is None
+    assert house.heats() is not kept
+    if kept:
+        assert not house.lit()
+        held_for_it(house)
         await house.run(HOUR, step=120)
         assert house.issue(LONG_ISSUE) is None
-    assert not house.lit()
+    else:
+        assert house.told("limits_lifted_by") == climates(rig, "bath")
 
 
 # --- the sum a user is shown ----------------------------------------------------------------------

@@ -27,17 +27,17 @@ FLOWS = ("config", "options")
 
 # (step, field): (English label, English description, Polish label, Polish description).
 PLAN: dict[tuple[str, str], tuple[str, str, str, str]] = {
-    # 2027-01-01: the field is a choice of "alarm only" or "hold heating and alarm". The English
-    # words are the owner's; the Polish ones are shortened to the 240 characters (they were 260).
+    # 2027-01-01: the field is a choice of "alarm only" or "hold heating and alarm"; since W67 near
+    # freezing is the tab "Rooms and limits"'s. Shortened to the 240 characters.
     ("mode", "valve_guard"): (
         "Start only with enough valves open",
-        "The alarm comes when the pump pushes against shut valves. Hold: the boiler heats only with"
-        " the valves open enough. It replaces no bypass. With the hold, a room calling alone that"
-        " opens too little or cannot be read stays cold, in frost too.",
+        "Alarm: the pump pushes against shut valves. Hold: heat only with the valves open enough. It"
+        " replaces no bypass. With the hold, a room calling alone that opens too little or cannot be"
+        " read stays cold; near freezing see “Rooms and limits”.",
         "Start dopiero przy otwartych zaworach",
-        "Alarm: gdy pompa tłoczy w zamknięte zawory. Blokada: kocioł grzeje tylko przy dość"
-        " otwartych zaworach. Nie zastępuje obejścia. Z blokadą pokój, który woła sam, a otwiera"
-        " się za mało lub nie da się odczytać, nie dostanie ciepła, też w mróz.",
+        "Alarm: pompa tłoczy w zamknięte zawory. Blokada: grzanie tylko przy dość otwartych. Nie"
+        " zastępuje obejścia. Z blokadą pokój, który woła sam, a otwiera się za mało lub nie da się"
+        " odczytać, nie dostanie ciepła; wyjątek: „Pokoje i limity”.",
     ),
     ("mode", "valve_guard_start"): (
         "Start from a sum of",

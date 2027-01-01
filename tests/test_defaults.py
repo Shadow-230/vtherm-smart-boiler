@@ -410,9 +410,11 @@ ROWS: list[tuple[str, Callable[[], Any], Any]] = [
     ("valve guard: on stops below a sum of 25", lambda: _guard_on().stop, 25),
     ("valve guard: a relay actuator opens in 3 min", lambda: _guard_on().opening_min, 3),
     ("valve guard: the wait before the stop 2 min", lambda: _guard_on().wait_min, 2),
-    # W66 — rooms too small to heat alone: none marked, and a marked one may heat near freezing
+    # W66 — rooms too small to heat alone: none marked
     ("valve guard: no room marked too small", lambda: _guard_on().small_rooms, ()),
-    ("valve guard: the mark ignored near freezing", lambda: _guard_on().small_frost_alone, True),
+    # W67 — near freezing every room lifts the limits (the second option on at first, principle
+    # 11): no room is on the list of those that keep them
+    ("valve guard: no room keeps the limits near freezing", lambda: _guard_on().frost_kept, ()),
     ("valve guard: the stored defaults' switch", lambda: _guard_defaults("valve_guard"), False),
     ("valve guard: the stored defaults' start", lambda: _guard_defaults("valve_guard_start"), 50),
     ("valve guard: the stored defaults' stop", lambda: _guard_defaults("valve_guard_stop"), 25),

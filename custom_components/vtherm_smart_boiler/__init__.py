@@ -1759,21 +1759,34 @@ def _report_valve_guard(hass: HomeAssistant, entry: ConfigEntry, config: EntryCo
     raised while it cannot, where control is set up and not monitoring only; the guard holds
     nothing meanwhile and control runs —, else deleted, so a value fixed and saved clears it at
     the save's reload. Nothing is raised for a guard that is off: its numbers are not judged.
-    W66 (S5): what the list of small rooms holds that names no room is left out and only logged."""
+    W66 (S5), W67 (F7): what a list of rooms holds that names no room is left out and only
+    logged."""
     from homeassistant.helpers import issue_registry as ir
 
-    from .control_config import GUARD_KEYS, cutoff_controlled, unusable_small_rooms
+    from .control_config import (
+        GUARD_KEYS,
+        VALVE_GUARD_FROST_KEPT,
+        VALVE_GUARD_SMALL_ROOMS,
+        cutoff_controlled,
+        unusable_small_rooms,
+    )
 
     issue_id = f"{VALVE_GUARD_INVALID_ISSUE}_{entry.entry_id}"
     problem = config.control.valve_guard_problem
     controls = cutoff_controlled(entry.options) and config.control.configured
     section = entry.options.get(CONTROL)
     stored = section if isinstance(section, Mapping) else {}
-    if controls and unusable_small_rooms(stored):
-        logging.getLogger(__name__).warning(
-            "The stored list of rooms too small to heat alone holds something that names no room; "
-            "it is left out, and the limit of open valves goes on"
-        )
+    lists = {
+        VALVE_GUARD_SMALL_ROOMS: "too small to heat alone",
+        VALVE_GUARD_FROST_KEPT: "that keep the limits near freezing",
+    }
+    for key, rooms in lists.items():
+        if controls and unusable_small_rooms(stored, (key,)):
+            logging.getLogger(__name__).warning(
+                "The stored list of rooms %s holds something that names no room; it is left out, "
+                "and the limit of open valves goes on",
+                rooms,
+            )
     if not controls or problem is None:
         ir.async_delete_issue(hass, DOMAIN, issue_id)
         return
@@ -2720,14 +2733,26 @@ def _removed_issue_id(entry_id: str, entity: str) -> str:
     return f"{REMOVED_ISSUE}_{entry_id}_{entity}"
 
 
+def _told_fields(fields: tuple[str, ...]) -> tuple[str, ...]:
+    """The fields a removal is told for. W67: not the list of rooms that keep the limits near
+    freezing: an exception for a room that is gone does nothing."""
+    from .control_config import VALVE_GUARD_FROST_KEPT
+
+    return tuple(name for name in fields if name != f"{CONTROL}.{VALVE_GUARD_FROST_KEPT}")
+
+
 def _report_removed(
     hass: HomeAssistant, entry: ConfigEntry, entity: str, fields: tuple[str, ...]
 ) -> None:
     """The repair issue of an entity the options name that Home Assistant removed: a warning,
-    not fixable, kept across restarts (nothing would raise it again)."""
+    not fixable, kept across restarts (nothing would raise it again). None for an entity only
+    fields that need none name (``_told_fields``)."""
     from homeassistant.helpers import issue_registry as ir
 
-    shown = ", ".join(fields) or "-"
+    told = _told_fields(fields)
+    if fields and not told:
+        return
+    shown = ", ".join(told) or "-"
     logging.getLogger(__name__).warning(
         "%s is no longer in Home Assistant (%s): the plugin goes on without it", entity, shown
     )
@@ -2746,8 +2771,8 @@ def _report_removed(
 def _clear_removed_issues(
     hass: HomeAssistant, entry: ConfigEntry, named: Mapping[str, tuple[str, ...]]
 ) -> None:
-    """At setup: an entity's removal issue goes once the options no longer name it or it is
-    back in the registry."""
+    """At setup: an entity's removal issue goes once the options no longer name it in a field it
+    is told for (``_told_fields``) or it is back in the registry."""
     from homeassistant.helpers import entity_registry as er
     from homeassistant.helpers import issue_registry as ir
 
@@ -2757,7 +2782,7 @@ def _clear_removed_issues(
         if domain != DOMAIN or not issue_id.startswith(prefix):
             continue
         entity = issue_id.removeprefix(prefix)
-        if entity not in named or registry.async_get(entity) is not None:
+        if not _told_fields(named.get(entity, ())) or registry.async_get(entity) is not None:
             ir.async_delete_issue(hass, DOMAIN, issue_id)
 
 

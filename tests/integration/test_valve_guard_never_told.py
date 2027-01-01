@@ -101,10 +101,13 @@ async def test_two_plain_heads_are_both_named(rig: Rig, relay: FakeRelay, path: 
 async def test_near_freezing_a_plain_head_has_the_frost_words_of_rooms_that_never_tell(
     rig: Rig, relay: FakeRelay, path: str
 ) -> None:
-    """A plain head's room at 4 °C over two hours: the frost words of the same repair; warm
-    again, the ordinary ones; the lock's event told once."""
+    """A plain head's room at 4 °C over two hours, on the list that keeps the limits near freezing
+    (W67: otherwise it lifts them): the frost words of the same repair; warm again, the ordinary
+    ones; the lock's event told once."""
     plain_room(rig, "living")
-    house = await open_house(rig, path, relay, settle=True)
+    house = await open_house(
+        rig, path, relay, settle=True, valve_guard_frost_kept=[rig.zones.entities["living"]]
+    )
     await told(house, NEVER)
     rig.outdoor = -10.0
     rig.live()
@@ -141,9 +144,12 @@ async def test_beside_a_valve_that_cannot_be_read_the_ordinary_words_stay(
 async def test_beside_a_valve_that_cannot_be_read_in_frost_the_ordinary_frost_words_stay(
     rig: Rig, relay: FakeRelay, path: str
 ) -> None:
+    """With the cold room on the list that keeps the limits (W67: otherwise it lifts them)."""
     plain_room(rig, "living")
     valve_room(rig, "bath", 60)
-    house = await open_house(rig, path, relay, settle=True)
+    house = await open_house(
+        rig, path, relay, settle=True, valve_guard_frost_kept=[rig.zones.entities["bath"]]
+    )
     rig.zones.set_helper("on")
     lose(rig, "bath")
     await house.run(5 * MINUTE)

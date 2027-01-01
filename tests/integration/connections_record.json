@@ -99,9 +99,7 @@
             "guard_wait_max": "15 min",
             "guard_wait_min": "1 min",
             "pause_max": "10 min",
-            "pause_min": "3 min",
-            "small_frost": "7 °C",
-            "small_release": "9 °C"
+            "pause_min": "3 min"
           },
           "step": "mode"
         }
@@ -178,9 +176,7 @@
             "guard_wait_max": "15 min",
             "guard_wait_min": "1 min",
             "pause_max": "10 min",
-            "pause_min": "3 min",
-            "small_frost": "7 °C",
-            "small_release": "9 °C"
+            "pause_min": "3 min"
           },
           "step": "mode"
         }
@@ -259,9 +255,7 @@
             "guard_wait_max": "15 min",
             "guard_wait_min": "1 min",
             "pause_max": "10 min",
-            "pause_min": "3 min",
-            "small_frost": "7 °C",
-            "small_release": "9 °C"
+            "pause_min": "3 min"
           },
           "step": "mode"
         }
@@ -327,9 +321,7 @@
             "guard_wait_max": "15 min",
             "guard_wait_min": "1 min",
             "pause_max": "10 min",
-            "pause_min": "3 min",
-            "small_frost": "7 °C",
-            "small_release": "9 °C"
+            "pause_min": "3 min"
           },
           "step": "mode"
         }
@@ -2273,9 +2265,7 @@
             "guard_wait_max": "15 min",
             "guard_wait_min": "1 min",
             "pause_max": "10 min",
-            "pause_min": "3 min",
-            "small_frost": "7 °C",
-            "small_release": "9 °C"
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -2311,9 +2301,7 @@
             "guard_wait_max": "15 min",
             "guard_wait_min": "1 min",
             "pause_max": "10 min",
-            "pause_min": "3 min",
-            "small_frost": "7 °C",
-            "small_release": "9 °C"
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -2684,9 +2672,7 @@
             "guard_wait_max": "15 min",
             "guard_wait_min": "1 min",
             "pause_max": "10 min",
-            "pause_min": "3 min",
-            "small_frost": "7 °C",
-            "small_release": "9 °C"
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -2722,9 +2708,7 @@
             "guard_wait_max": "15 min",
             "guard_wait_min": "1 min",
             "pause_max": "10 min",
-            "pause_min": "3 min",
-            "small_frost": "7 °C",
-            "small_release": "9 °C"
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -3041,9 +3025,7 @@
             "guard_wait_max": "15 min",
             "guard_wait_min": "1 min",
             "pause_max": "10 min",
-            "pause_min": "3 min",
-            "small_frost": "7 °C",
-            "small_release": "9 °C"
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -3279,9 +3261,7 @@
             "guard_wait_max": "15 min",
             "guard_wait_min": "1 min",
             "pause_max": "10 min",
-            "pause_min": "3 min",
-            "small_frost": "7 °C",
-            "small_release": "9 °C"
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -3317,9 +3297,7 @@
             "guard_wait_max": "15 min",
             "guard_wait_min": "1 min",
             "pause_max": "10 min",
-            "pause_min": "3 min",
-            "small_frost": "7 °C",
-            "small_release": "9 °C"
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -3701,9 +3679,7 @@
             "guard_wait_max": "15 min",
             "guard_wait_min": "1 min",
             "pause_max": "10 min",
-            "pause_min": "3 min",
-            "small_frost": "7 °C",
-            "small_release": "9 °C"
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -3737,9 +3713,7 @@
             "guard_wait_max": "15 min",
             "guard_wait_min": "1 min",
             "pause_max": "10 min",
-            "pause_min": "3 min",
-            "small_frost": "7 °C",
-            "small_release": "9 °C"
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -3994,9 +3968,7 @@
             "guard_wait_max": "15 min",
             "guard_wait_min": "1 min",
             "pause_max": "10 min",
-            "pause_min": "3 min",
-            "small_frost": "7 °C",
-            "small_release": "9 °C"
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -4240,9 +4212,7 @@
             "guard_wait_max": "15 min",
             "guard_wait_min": "1 min",
             "pause_max": "10 min",
-            "pause_min": "3 min",
-            "small_frost": "7 °C",
-            "small_release": "9 °C"
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -4278,9 +4248,7 @@
             "guard_wait_max": "15 min",
             "guard_wait_min": "1 min",
             "pause_max": "10 min",
-            "pause_min": "3 min",
-            "small_frost": "7 °C",
-            "small_release": "9 °C"
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -4553,9 +4521,7 @@
             "guard_wait_max": "15 min",
             "guard_wait_min": "1 min",
             "pause_max": "10 min",
-            "pause_min": "3 min",
-            "small_frost": "7 °C",
-            "small_release": "9 °C"
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -4789,9 +4755,7 @@
             "guard_wait_max": "15 min",
             "guard_wait_min": "1 min",
             "pause_max": "10 min",
-            "pause_min": "3 min",
-            "small_frost": "7 °C",
-            "small_release": "9 °C"
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -4825,9 +4789,7 @@
             "guard_wait_max": "15 min",
             "guard_wait_min": "1 min",
             "pause_max": "10 min",
-            "pause_min": "3 min",
-            "small_frost": "7 °C",
-            "small_release": "9 °C"
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -5288,9 +5250,7 @@
             "guard_wait_max": "15 min",
             "guard_wait_min": "1 min",
             "pause_max": "10 min",
-            "pause_min": "3 min",
-            "small_frost": "7 °C",
-            "small_release": "9 °C"
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -5324,9 +5284,7 @@
             "guard_wait_max": "15 min",
             "guard_wait_min": "1 min",
             "pause_max": "10 min",
-            "pause_min": "3 min",
-            "small_frost": "7 °C",
-            "small_release": "9 °C"
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -5739,9 +5697,7 @@
             "guard_wait_max": "15 min",
             "guard_wait_min": "1 min",
             "pause_max": "10 min",
-            "pause_min": "3 min",
-            "small_frost": "7 °C",
-            "small_release": "9 °C"
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -6094,9 +6050,7 @@
             "guard_wait_max": "15 min",
             "guard_wait_min": "1 min",
             "pause_max": "10 min",
-            "pause_min": "3 min",
-            "small_frost": "7 °C",
-            "small_release": "9 °C"
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -6130,9 +6084,7 @@
             "guard_wait_max": "15 min",
             "guard_wait_min": "1 min",
             "pause_max": "10 min",
-            "pause_min": "3 min",
-            "small_frost": "7 °C",
-            "small_release": "9 °C"
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -6600,9 +6552,7 @@
             "guard_wait_max": "15 min",
             "guard_wait_min": "1 min",
             "pause_max": "10 min",
-            "pause_min": "3 min",
-            "small_frost": "7 °C",
-            "small_release": "9 °C"
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -6636,9 +6586,7 @@
             "guard_wait_max": "15 min",
             "guard_wait_min": "1 min",
             "pause_max": "10 min",
-            "pause_min": "3 min",
-            "small_frost": "7 °C",
-            "small_release": "9 °C"
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -7070,9 +7018,7 @@
             "guard_wait_max": "15 min",
             "guard_wait_min": "1 min",
             "pause_max": "10 min",
-            "pause_min": "3 min",
-            "small_frost": "7 °C",
-            "small_release": "9 °C"
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -7455,9 +7401,7 @@
             "guard_wait_max": "15 min",
             "guard_wait_min": "1 min",
             "pause_max": "10 min",
-            "pause_min": "3 min",
-            "small_frost": "7 °C",
-            "small_release": "9 °C"
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -7493,9 +7437,7 @@
             "guard_wait_max": "15 min",
             "guard_wait_min": "1 min",
             "pause_max": "10 min",
-            "pause_min": "3 min",
-            "small_frost": "7 °C",
-            "small_release": "9 °C"
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -7866,9 +7808,7 @@
             "guard_wait_max": "15 min",
             "guard_wait_min": "1 min",
             "pause_max": "10 min",
-            "pause_min": "3 min",
-            "small_frost": "7 °C",
-            "small_release": "9 °C"
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -7904,9 +7844,7 @@
             "guard_wait_max": "15 min",
             "guard_wait_min": "1 min",
             "pause_max": "10 min",
-            "pause_min": "3 min",
-            "small_frost": "7 °C",
-            "small_release": "9 °C"
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -8223,9 +8161,7 @@
             "guard_wait_max": "15 min",
             "guard_wait_min": "1 min",
             "pause_max": "10 min",
-            "pause_min": "3 min",
-            "small_frost": "7 °C",
-            "small_release": "9 °C"
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -8461,9 +8397,7 @@
             "guard_wait_max": "15 min",
             "guard_wait_min": "1 min",
             "pause_max": "10 min",
-            "pause_min": "3 min",
-            "small_frost": "7 °C",
-            "small_release": "9 °C"
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -8499,9 +8433,7 @@
             "guard_wait_max": "15 min",
             "guard_wait_min": "1 min",
             "pause_max": "10 min",
-            "pause_min": "3 min",
-            "small_frost": "7 °C",
-            "small_release": "9 °C"
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -8803,9 +8735,7 @@
             "guard_wait_max": "15 min",
             "guard_wait_min": "1 min",
             "pause_max": "10 min",
-            "pause_min": "3 min",
-            "small_frost": "7 °C",
-            "small_release": "9 °C"
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -8958,9 +8888,7 @@
             "guard_wait_max": "15 min",
             "guard_wait_min": "1 min",
             "pause_max": "10 min",
-            "pause_min": "3 min",
-            "small_frost": "7 °C",
-            "small_release": "9 °C"
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -9150,9 +9078,7 @@
             "guard_wait_max": "15 min",
             "guard_wait_min": "1 min",
             "pause_max": "10 min",
-            "pause_min": "3 min",
-            "small_frost": "7 °C",
-            "small_release": "9 °C"
+            "pause_min": "3 min"
           },
           "step": "mode"
         },
@@ -9186,9 +9112,7 @@
             "guard_wait_max": "15 min",
             "guard_wait_min": "1 min",
             "pause_max": "10 min",
-            "pause_min": "3 min",
-            "small_frost": "7 °C",
-            "small_release": "9 °C"
+            "pause_min": "3 min"
           },
           "step": "mode"
         },

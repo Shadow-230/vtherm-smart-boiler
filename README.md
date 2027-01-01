@@ -59,7 +59,7 @@ signal says so.
 - **Start only with enough valves open** (needs Versatile Thermostat 14): your choice, an alarm alone
   (the default) or also a hold, where the boiler starts only once the rooms' valves are together open
   enough; a valve that cannot be read then counts as closed. You may mark small rooms, so that the
-  boiler does not heat for them alone.
+  boiler does not heat for them alone. A room near freezing can lift these limits; you choose which.
 - **Least pause after heating** (off by default, needs Versatile Thermostat 14): after heating
   stops, nothing starts for a set time.
 - **Keep the last valves open until the pump stops** (off by default, needs Versatile Thermostat 14):

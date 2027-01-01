@@ -312,11 +312,12 @@ GUARD_BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
 # no.
 GUARD_SWITCH_PROBLEM = "switch"
 # W66 (the owner's yes of 2027-01-01): the rooms too small to heat alone — a list of their
-# thermostats, none at first — and whether that mark is ignored near freezing, on unless a
-# ``False`` is stored. Apart from ``GUARD_KEYS``: a bad value here never puts the guard out of use
-# (S5), and no repair issue names it.
+# thermostats, none at first. W67: the rooms that keep the limits near freezing, none at first:
+# every other one may lift them there. Apart from ``GUARD_KEYS``: a bad value here never puts the
+# guard out of use (S5, F7), and no repair issue names it.
 VALVE_GUARD_SMALL_ROOMS = "valve_guard_small_rooms"
-VALVE_GUARD_SMALL_FROST = "valve_guard_small_frost"
+VALVE_GUARD_FROST_KEPT = "valve_guard_frost_kept"
+ROOM_LISTS = (VALVE_GUARD_SMALL_ROOMS, VALVE_GUARD_FROST_KEPT)
 # An entity ID as Home Assistant accepts it (``homeassistant.core.valid_entity_id``): small
 # letters, digits and "_", in either part no "_" first or last, nor two together.
 _ENTITY_ID = re.compile(r"[a-z0-9]+(?:_[a-z0-9]+)*\.[a-z0-9]+(?:_[a-z0-9]+)*")
@@ -1757,19 +1758,18 @@ def map_control_entities(
 ) -> dict[str, Any]:
     """A control section — the options' own, or one stored with the control state ("taken
     with") — rebuilt with ``visit(key, entity)`` for every entity it names (``ENTITY_KEYS``, and
-    W66: each room of the list of those too small to heat alone, while the guard of open valves is
-    on; kept hidden with it off, the list names nothing: not followed, not missed); everything
-    else as it is, an entry of that list that is no entity ID too."""
+    W66, W67: each room of the two lists of ``ROOM_LISTS``, while the guard of open valves is on;
+    kept hidden with it off, they name nothing: not followed, not missed); everything else as it
+    is, an entry of those lists that is no entity ID too."""
     result = dict(section)
     for key in ENTITY_KEYS:
         entity = section.get(key)
         if isinstance(entity, str) and entity:
             result[key] = visit(key, entity)
-    small = section.get(VALVE_GUARD_SMALL_ROOMS)
-    if section.get(VALVE_GUARD) is True and isinstance(small, list):
-        result[VALVE_GUARD_SMALL_ROOMS] = [
-            visit(VALVE_GUARD_SMALL_ROOMS, room) if names_room(room) else room for room in small
-        ]
+    for key in ROOM_LISTS if section.get(VALVE_GUARD) is True else ():
+        listed = section.get(key)
+        if isinstance(listed, list):
+            result[key] = [visit(key, room) if names_room(room) else room for room in listed]
     return result
 
 
@@ -1868,27 +1868,39 @@ def parse_outdoor_cutoff(data: Mapping[str, Any]) -> tuple[CutoffConfig, str | N
 
 
 def names_room(entry: object) -> bool:
-    """W66 (S5): an entry of the list of small rooms that can name one: an entity ID Home Assistant
-    accepts. The form's check too: what its field would refuse could not be saved unchanged."""
+    """W66 (S5), W67 (F7): an entry of a list of rooms that can name one: an entity ID Home
+    Assistant accepts. The form's check too."""
     return isinstance(entry, str) and _ENTITY_ID.fullmatch(entry) is not None
 
 
-def stored_small_rooms(data: Mapping[str, Any]) -> tuple[str, ...]:
-    """W66 (S5): the rooms stored as too small to heat alone, sorted, each once; what cannot name a
-    room is left out, and anything but a list names none. Whether the guard is on is not asked."""
-    stored = data.get(VALVE_GUARD_SMALL_ROOMS)
+def _stored_rooms(data: Mapping[str, Any], key: str) -> tuple[str, ...]:
+    """The rooms the list ``key`` stores, sorted, each once; what cannot name a room is left out,
+    and anything but a list names none. Whether the guard is on is not asked."""
+    stored = data.get(key)
     if not isinstance(stored, list):
         return ()
     return tuple(sorted({entry for entry in stored if names_room(entry)}))
 
 
-def unusable_small_rooms(data: Mapping[str, Any]) -> bool:
-    """W66 (S5): whether the stored list of small rooms holds anything left out: it is no list, or
-    an entry names no room. Never with the guard off, which reads no list."""
-    stored = data.get(VALVE_GUARD_SMALL_ROOMS)
-    if data.get(VALVE_GUARD) is not True or stored is None:
+def stored_small_rooms(data: Mapping[str, Any]) -> tuple[str, ...]:
+    """W66 (S5): the rooms stored as too small to heat alone (``_stored_rooms``)."""
+    return _stored_rooms(data, VALVE_GUARD_SMALL_ROOMS)
+
+
+def stored_frost_kept(data: Mapping[str, Any]) -> tuple[str, ...]:
+    """W67 (F7): the rooms stored as keeping the limits near freezing (``_stored_rooms``); none:
+    every room may lift them."""
+    return _stored_rooms(data, VALVE_GUARD_FROST_KEPT)
+
+
+def unusable_small_rooms(data: Mapping[str, Any], lists: Sequence[str] = ROOM_LISTS) -> bool:
+    """W66 (S5), W67 (F7): whether one of the stored ``lists`` of rooms, both of them unless named,
+    holds anything left out: it is no list, or an entry names no room. Never with the guard off,
+    which reads no list."""
+    if data.get(VALVE_GUARD) is not True:
         return False
-    return not isinstance(stored, list) or not all(names_room(entry) for entry in stored)
+    found = [stored for key in lists if (stored := data.get(key)) is not None]
+    return not all(isinstance(rooms, list) and all(map(names_room, rooms)) for rooms in found)
 
 
 def parse_valve_guard(data: Mapping[str, Any]) -> tuple[ValveGuardConfig | None, str | None]:
@@ -1901,8 +1913,8 @@ def parse_valve_guard(data: Mapping[str, Any]) -> tuple[ValveGuardConfig | None,
       NaN, out of range, a stop closer than the gap to the start (a value off the form's step
       counts as usable): a configuration ``follow_guard`` reports ``invalid`` (holds nothing),
       with the problem for its repair issue;
-    - W66 (S5): the small rooms' list and tick never make it unusable: what names no room is left
-      out (``stored_small_rooms``), and only a stored ``False`` switches the tick off."""
+    - W66 (S5), W67 (F7): the lists of small rooms and of rooms that keep the limits near freezing
+      never make it unusable: what names no room is left out."""
 
     def stored(key: str) -> Any:
         raw = data.get(key)
@@ -1925,7 +1937,7 @@ def parse_valve_guard(data: Mapping[str, Any]) -> tuple[ValveGuardConfig | None,
         opening_min=_kept_number(opening),
         wait_min=_kept_number(wait),
         small_rooms=stored_small_rooms(data),
-        small_frost_alone=data.get(VALVE_GUARD_SMALL_FROST) is not False,
+        frost_kept=stored_frost_kept(data),
     )
     return config, None if found is None else found.value
 

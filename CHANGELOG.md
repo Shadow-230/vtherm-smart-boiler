@@ -14,11 +14,17 @@ are GitHub pre-releases.
   low-flow alarm. At first it is "No, alarm only", and nothing is held back. With "Yes, hold heating
   and alarm" the boiler starts only once the rooms' valves are together open enough, 50 % by default,
   and stops below 25 %, or after 3 minutes at the latest with every valve shut. A valve that cannot
-  be read then counts as closed and can lock heating with no time limit, in frost too: read the user
-  guide before you choose it. You may mark rooms too small to heat alone, none at first: they wait
-  for other rooms, on mild days for hours, and get no heat while those are off. Near freezing, from
-  below 7 °C until 9 °C, VT's call for such a room gets through, unless you switch that off; frost
-  protection stays with VT.
+  be read then counts as closed and can lock heating with no time limit: read the user guide before
+  you choose it. You may mark rooms too small to heat alone, none at first: they wait for other
+  rooms, on mild days for hours, and get no heat while those are off. Both lists are in a new tab,
+  **Rooms and limits**, which shows once the hold is saved. In it each room has a switch, **Ignore
+  the limits below 7 °C**, on for all rooms at first. While such a room asks for heat below 7 °C,
+  until it is 9 °C, and its own valve is not surely shut, neither the limit nor a mark holds
+  heating back, and a lock ends. VT or Zone Boiler Demand must still call: it is no protection from
+  freezing. The boiler may get hot and start often with a valve only a few percent open, and
+  between about 5 and 22 % no alarm comes. Untick rooms that are always cold or kept at frost
+  protection. A room that lifts the limits shows in the attribute `limits_lifted_by` of **Heating
+  held**, in the diagnostics (`limits_lifted_by` and `near_freezing`) and on the card **Open valves**.
 - **Keep the last valves open until the pump stops** (needs Versatile Thermostat 14, off by default,
   advanced level): the last valves stay open until the boiler's pump stops, 20 minutes after heating
   at most, and then the plugin closes them. Only valves VT regulates in percent can have it. If Home
@@ -47,6 +53,11 @@ are GitHub pre-releases.
 - **Zone Boiler Demand on the Overview**: where that plugin decides, its answer, why, and what its
   zones ask for take the place of the **VT thresholds** tile, and the line at the top names it while
   it asks for no heat though rooms call. Shown only: control never reads it.
+- **The assistants' tools**: they tell the limit of open valves whole: its status and problem, the
+  rooms that lift the limits near freezing, and what keeps the low-flow alarm from coming. They tell
+  too the valves a late command may have shut, when VT's activation delay ends, each room's two
+  settings and whether it is near freezing, and the plugin's open repairs, each with its title. The
+  journal tool gives the cause of a hold's end in words, beside the code. They only read.
 
 ### Fixed
 

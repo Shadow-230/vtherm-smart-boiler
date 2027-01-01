@@ -50,8 +50,12 @@ OTHER_PLACEHOLDERS = {
     "guide",
     "pause_min",
     "pause_max",
+    # W66 put the two temperatures of a tick into "Control mode"; W67 moved them to the tab
+    # "Rooms and limits" (``frost``, ``release``). Neither is a note of the guard.
     "small_frost",
     "small_release",
+    "frost",
+    "release",
 }
 
 
