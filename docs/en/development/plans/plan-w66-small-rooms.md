@@ -100,6 +100,8 @@ read: VT may call through a relay's off part, and without the mark the burn woul
   (`unread_ways`). An open relay of a marked room then still lets the house heat. A marked room's own
   valve that cannot be read is no such cause.
 
+*Note: W67 ([plan-w67-limits-near-freezing.md](plan-w67-limits-near-freezing.md)) took S4's place: a switch for each room lifts the limits near freezing, and this tick is gone.*
+
 **S4. Near freezing,** with the tick on, per marked room. The tick only lets a call through that is there;
 it never starts heating. Frost protection stays with VT. The frost alarm keeps its own 5 and 7 °C. "Near"
 is kept from step to step:

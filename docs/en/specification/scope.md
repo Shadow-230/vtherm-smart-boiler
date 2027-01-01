@@ -82,8 +82,11 @@ stages"), and sends what it reads to the AI provider the user chose.
     method, control mode (flow setpoint, on/off, and later thermostat-like), limits, curve,
     the flue-gas limits; when to heat is VT's (principle 12), except above an outdoor
     temperature: the outdoor cut-off (W33) is the user's choice too, **on by default** at 20 °C
-    with a band of 1 K — the one option that ships on, with a one-time notice after an update,
-    because a warm-weather shutoff is what makers' controllers do from the factory. The limit of
+    with a band of 1 K — an option that ships on, with a one-time notice after an update,
+    because a warm-weather shutoff is what makers' controllers do from the factory. The other is the
+    switch "Ignore the limits below 7 °C" of each room (W67), **on for every room at first**: it
+    works only where the limit of open valves is chosen, and it only lets through a call that VT or
+    Zone Boiler Demand already makes. The limit of
     open valves (W61), the least pause after heating (W4) and the last valves held open for the pump
     (W9) are the user's choice as well, **off by default** (principle 12, exceptions 8 to 10).
     Each has a cautious default and a description of what it does and what it risks — in the config flow and
@@ -175,19 +178,20 @@ stages"), and sends what it reads to the AI provider the user chose.
        which is this limit. The openings of the rooms' valves are added up in percent; a relay that
        is on counts 100 once its actuator had the time to open. Heating starts only once the sum
        reaches one number (default 50 %), and stops once it has stayed below a lower one (default
-       25 %) for a set wait, or for 3 minutes where every valve is read and shut. While the limit holds, VT's call, frost calls included, gives no heat,
+       25 %) for a set wait, or for 3 minutes where every valve is read and shut. While the limit holds, VT's call, frost calls included but for a room near freezing that lifts the limit (below), gives no heat,
        and no other circuit gets any. Only hot water, and a circuit with its own way for the water
        (exception 7), go on. Reason: a boiler that burns against nearly shut valves gets too little
        water, runs hot, and stops and starts again and again. The limit is no bypass, and it does not
        promise the least flow the boiler's maker asks for. The price: a room that calls alone and
-       opens too little gets no heat, in frost too. It ends by itself once the valves are open
+       opens too little gets no heat, but for near freezing (below). It ends by itself once the valves are open
        enough. The binary sensor "Heating held" tells it, with its reason; after an hour with a room
        1 K or more short, a notice does.
 
        **The lock** is its hardest part. A valve that cannot be read counts as shut, at once: it may
        be shut, and the plugin does not guess. Where a room asks for heat, its valve cannot be read
        or never tells its opening, and the other valves are not open enough, heating is locked off
-       **with no time limit, in frost too**. The house may then cool down and its pipes may freeze.
+       **with no time limit**, but for a room near freezing that lifts the limit (below). The house may
+       then cool down and its pipes may freeze.
        It is so by the owner's decision: whoever wants the boiler never to run against shut valves
        switches the limit on, and everybody else leaves it off. An alarm, "Heating locked: a valve
        cannot be read", says so after 2 minutes, with a repair at error level that names the rooms
@@ -202,10 +206,17 @@ stages"), and sends what it reads to the AI provider the user chose.
        marked room counts only together with others, so the boiler does not heat for it alone. Reason: an
        open relay counts 100, so without the mark one bathroom on a relay starts the boiler alone. The
        price: such a room waits, for hours on mild days, and gets no heat while the other rooms are off.
-       Near freezing the mark is ignored, from the moment the room falls below 7 °C until it is back at
-       9 °C, unless the user switches that off. That only lets a call
-       through that VT, or Zone Boiler Demand, already makes. The plugin gives no protection from
-       freezing: that stays with VT.
+       Both lists are in the tab "Rooms and limits" (below).
+
+       **Near freezing** (W67), **the user's choice per room, on for every room at first**: a room
+       that is below 7 °C, until it is back at 9 °C, asks for heat and has its own valve not surely
+       shut lifts the limits: no mark counts, and neither the limit's hold nor the lock holds
+       heating. VT, or Zone Boiler Demand, must still call: the plugin gives no protection from
+       freezing. Reason: the mark and the limit protect the boiler, and a cold room is not theirs to
+       steer; the owner, 2027-01-01. The price: the boiler may get hot and start often with a valve
+       only a few percent open, and the low-flow alarm comes only where every valve is at 5 % or less,
+       so between that and about 22 % nothing warns. Rooms that are always cold, or kept at frost
+       protection, would lift the limits all winter: the user unticks them.
     9. The least pause after heating (W4), **the user's choice, off by default**: "Least pause after
        heating", 3 to 10 minutes, 5 when switched on. It counts from the step at which the plugin
        turns heating off, for whatever reason — VT's "off", the limit, the outdoor cut-off,
@@ -1374,12 +1385,31 @@ How control decides (principle 12):
       the lock stands in the rest of the house: an unmarked room asks and its opening cannot be read or is
       never told, or a circuit's way cannot be read. An open relay of a marked room then still lets the
       house heat.
-    - *Near freezing.* With "Ignore the mark near freezing", on at first, a room's mark does not count
-      from the moment the room falls below 7 °C until it is back at 9 °C; nor after an hour with no reading that can be
-      trusted. It only lets a call through, and never starts heating. Frost protection stays with VT. The
-      7 °C are VT's default frost preset: a lower limit would hold its call back. With another preset
-      the tick still works at 7 and 9 °C. The rest of the limit
-      holds for such a room as for any other.
+    - *Near freezing* (W67; `core/near_freezing.py`). The tab "Rooms and limits", right after "Control
+      mode" in both flows, shown where control is offered and the hold is stored, holds two lists of
+      ticks, one for each room by its name: the rooms too small to heat alone (none at first), and
+      "Ignore the limits below 7 °C", **all rooms at first**; what is stored is the rooms left
+      unticked (`valve_guard_frost_kept`), so a room VT hands over later lifts the limits. A room is
+      near freezing from a reading below 7 °C until one of 9 °C or more, equal being equal. Only a real
+      reading says either: fresh, from −30 to 45 °C and trusted, or measured by VT less than an hour
+      ago. With none, what was known stays for an hour, then the room is not near freezing: a
+      thermometer that is gone never takes the limits away for long. One that hangs with an old value
+      is believed as long as VT believes it.
+      A room lifts the limits while it is near freezing, asks for heat, is not outside the boiler on
+      purpose, is not on the list of those that keep them, and its own way is not surely shut: its
+      water passes (a mixing valve closed for safety gives none), and one of its valves is open above
+      5 %, or it cannot be read, or a relay of it is on and still opening. One room is enough. While
+      it lifts, no mark counts, nothing locks, a burn goes on with neither wait, and before a start
+      the state is `free` or `opening`. It ends at once as the last room is done: a burn is then not
+      cut, the sum below the stop holds it after the wait. The lock's alarm ends with the lock, also
+      where VT does not call. It only lets a call through, and never starts heating: VT's or Zone
+      Boiler Demand's call is still needed, and the plugin gives no protection from freezing. What
+      stays: the least pause, the outdoor cut-off, VT's "Stopped", the boiler's fault, a mixing valve
+      closed for safety, the low-flow alarm and the repairs of a valve that cannot be read. With every
+      valve surely shut the boiler does not start. The 7 °C are VT's default frost preset; a room kept
+      there never reaches 9 °C and lifts the limits at each call, so it is to be unticked. Nothing is
+      stored of the watch: it lives in memory only. The page's card "Open valves", the attribute
+      `limits_lifted_by` of "Heating held", the diagnostics and the assistants' tools tell it.
     - *What stays as it is.* The low-flow alarm, the valves held open for the pump (W9), and what is
       written to the boiler.
     - *Stored values.* A list that cannot be used marks nothing, an entry that is no entity ID is left out,
@@ -1419,7 +1449,8 @@ How control decides (principle 12):
   `valves_not_known`, `least_pause`, `outdoor_cutoff` or `only_held_valves` (no room but held ones calls);
   `may_start` says whether VT's call would heat now; with the limit on, `start_above`, `stop_below`,
   `openings_sum` (marked rooms by their cap, but in full with `valves_too_closed` and `valves_not_known`) and `openings_not_known` (how many valves
-  cannot be read) give its figures. It is off
+  cannot be read) give its figures; `limits_lifted_by` lists the climate entities of the rooms near
+  freezing that lift the limits (empty where none does, none where not known). It is off
   while nothing is held back, control switched off or handed back included; and unavailable, never
   off, while the plugin does not know: before control's first step, after a step that failed, and
   while control waits for data.
@@ -1552,8 +1583,9 @@ How control decides (principle 12):
   control was set up. While control does not hold the boiler and nothing else heats, the alarm
   "handed back in frost" still tells of a room below 5 °C (S-57). Above the outdoor cut-off's
   threshold VT's frost calls are held off like any other call. So they are while the limit of open
-  valves holds, its lock with no time limit (principle 12, exception 8); where a room is near
-  freezing then, below 5 °C and until 7 °C, the lock's repair says so.
+  valves holds, its lock with no time limit (principle 12, exception 8), but for a room near freezing
+  that lifts the limits; where a room is near freezing and does not, below 5 °C and until 7 °C, the
+  lock's repair says so.
 - **VT's activation delay is VT's own** (I12.8): VT's central boiler waits it out before it turns
   the helper on; the plugin times none of it, but where it was heating it holds heating on
   through the wait for VT's delay and 30 s at most (above). While VT waits — its event said so
@@ -2159,8 +2191,8 @@ in K, as stored; shown in Home Assistant's unit, I14.13):
   hold heating and alarm", with the sum a
   start needs, the sum heating stops below, the opening time of a relay's actuator (asked only where
   a room has a relay; VT's activation delay, at most 5 minutes of it, where that is longer) and the wait before the
-  stop; the rooms too small to heat alone (none at first), and "Ignore the mark near freezing" (on at
-  first); and, at a circuit run by other automation that asks by an entity, "Has its own way for the
+  stop; the tab "Rooms and limits" with the rooms too small to heat alone (none at first), and "Ignore the
+  limits below 7 °C" (on for every room at first); and, at a circuit run by other automation that asks by an entity, "Has its own way for the
   water" and "Its way is open" (risks: above, and principle 12, exception 8).
 - Low-flow alarm when every way for the water has been closed while the pump runs: after 3 minutes
   of the burner burning without a break, after 5 minutes from the flame going out or where the flame
@@ -2192,12 +2224,12 @@ Defaults of the safety options and why (each is checked again on real boilers' d
 | Fallback setpoint | without any reading the last effective outdoor temperature for 1 h, then the last day's mean of the recorded ones (the weather entity's alone while the sensor is left out), held; under 6 h of it recorded, the curve's water at −15 °C (the owner's decision of 2026-11-30, I14.11; no field) | never zero heat; the valves keep rooms from overheating. The hour: no maker holds a reading for hours — a wired fault switches at once (Viessmann, Danfoss ECL, tekmar, Siemens RVL470), a bus value is lost after 5–60 min (Theben EU 1 KNX); the day's mean: Stiebel Eltron EAC 5; −15 °C: the design point, as Buderus Logamatic 4321 and Remeha Tzerra take it, where most makers assume 0 °C ([literature](literature.md)) |
 | VT's helper | none — the user picks the helper VT's central boiler switches; control waits for it | the plugin follows VT's decision and never guesses one (I12.8) |
 | Keep the last valves open until the pump stops | off | the plugin then closes a room's valve itself, and a crash while it is held can leave the valve open (§9); a house with a bypass or a low-loss header does not need it |
-| Start only with enough valves open | No, alarm only | the lock can leave a house cold, in frost too, so only a user who knows it chooses the hold (principle 12, exception 8); a house with a bypass or a low-loss header does not need it, and the form says so |
+| Start only with enough valves open | No, alarm only | the lock can leave a house cold, in frost too where a room does not lift the limits (W67), so only a user who knows it chooses the hold (principle 12, exception 8); a house with a bypass or a low-loss header does not need it, and the form says so |
 | Start from a sum of / Stop below a sum of | 50 % (20–100 %) / 25 % (5 % to the start less 10); steps of 5 | in the simulator this pair ended nearly all burning against nearly shut valves; no maker and no publication gives such a number, as no source turns percent into litres; above 100 % a room calling alone could never start the boiler. Too high: a room calling alone waits long, or for good; too low: little protection. Provisional |
 | Opening time of a relay's actuator | 3 min (0–10 min) | thermal actuators open in 3 to 4 minutes, and floor controllers wait mostly 3 (Danfoss TWA-A, Salus PL07, Rehau). Too short: the boiler starts against valves still shut; too long: short calls never count. Provisional |
 | Wait before the stop | 10 min where a room has a relay as the limit is switched on, else 2 min (1–15 min); 3 min at most with every valve read and shut | with relays a shorter wait brought many more starts in the simulator; a long one lets the boiler heat on that long after the last valve shuts. Provisional |
 | Rooms too small to heat alone | none | a marked room waits for others, for hours on mild days, and gets no heat while they are off; only the user knows which room seldom calls alone |
-| Ignore the mark near freezing | on | it only lets a call through that VT or Zone Boiler Demand already makes, from below 7 °C until 9 °C; off, that call waits for the other rooms. Frost protection stays with VT either way |
+| Ignore the limits below 7 °C (one switch for each room) | on for every room, the second option that ships on, beside the outdoor cut-off (principle 11) | it only lets a call through that VT or Zone Boiler Demand already makes, from below 7 °C until 9 °C, while the room asks and its own valve is not surely shut; the boiler may then run hot and start often, and no alarm comes between about 5 and 22 %. Frost protection stays with VT either way. Rooms that are always cold, or kept at frost protection, are to be unticked |
 | Has its own way for the water | not ticked | the plugin cannot see such a circuit's valve; a wrong tick heats against a shut one |
 | Comfort correction — not offered (inert) | off whatever is stored, no field; its limit's default 3 K (0.5–10 K), kept as stored | not offered (the owner's decision of 2026-12-08, §7) |
 | Alarm reaction | information; the hand-backs of decision 7 always | another controller is writing — never fight; the plugin stops heating only where the boiler itself stops |
@@ -2307,7 +2339,8 @@ own, not found in any publication: the claim's hold (30 minutes then, 15 minutes
 | Low-flow alarm after 3 min of the burner burning without a break (`LOW_FLOW_BURNING_S`), 5 min from the flame going out or with the flame never known (`LOW_FLOW_HOLD_S`), 8 min of the whole stretch at the latest (`LOW_FLOW_LONGEST_S`); once given, it stays to the end of the stretch | `core/alarms.py`, `core/water_path.py` | decided (the owner, 2027-01-01; 5 min, and 10 with the flame out, before): 3 min, as the plugin's own hold of VT's "off" lasts 3 min at most and a thermal actuator takes about 3 to shut; 5 min, the makers' commonest pump overrun (Vaillant, Worcester, Buderus); 8 min, the two together, so that a flame that comes and goes cannot put it off for good. In a trial on 24 simulated houses 0.1 warnings a day while burning and 0.6 with the flame out; reads each valve's own opening and each relay's state |
 | The limit of open valves: a valve at or below 5 % counts shut; at most 5 min of VT's activation delay count as an actuator's opening time; the form advises a wait of at least that time + 7 min with relays, 10 to 15 min; after a start the wait before the stop begins once every device was read, at the latest after 10 min; with every device read and shut without a break it holds after 3 min, where the set wait is longer (`SHUT_HOLD_S`) | `core/valve_guard.py` | W61, the plugin's own, provisional: 3 min, the low-flow alarm's, so that the hold never comes later than the warning; 5 %, the low-flow alarm's limit — no source gives one, and users saw valves that pass no water up to 11–22 %; 5 min, about the longest opening time found; 7 min, what the start values leave between the two (10 and 3); 10 min, the recognition period's |
 | The lock's alarm after 2 min of the lock, not before 10 min after a start; cleared after 2 min with everything it names readable, or 10 min without the lock; the warning for an opening lost after 10 min; the one for rooms held after 1 h without heat, 1 K or more short or the temperature not trusted | `core/valve_watch.py` | W61, the plugin's own, provisional: a head or a relay that comes and goes with each cycle gives one alarm, not one a cycle |
-| Rooms too small to heat alone: the mark is ignored from the moment the room falls below 7 °C (`SMALL_FROST_BELOW`) until it is back at 9 °C (`SMALL_FROST_RELEASE`), and after 1 h with no reading that can be trusted (`UNKNOWN_HOLD_S`); the journal tells their hold after 30 min (`SMALL_ROOMS_TOLD_S`) | `core/small_rooms.py`, `core/alarms.py`, `core/journal.py` | W66, all provisional: 7 °C, the owner's (2027-01-01), as VT's frost preset stands there by default; the 9 °C, the cap itself and the 30 min are the plugin's own: a marked relay calls and stops with each VT cycle, and would fill the journal |
+| Near freezing: a room lifts the limits from a reading below 7 °C (`FROST_BELOW`) until one of 9 °C or more (`FROST_RELEASE`); with no real reading what was known stays for 1 h (`UNKNOWN_HOLD_S`), then the room is not near freezing; a valve at 5 % or less counts as shut (`SHUT_PCT`) | `core/near_freezing.py`, `core/alarms.py`, `core/valve_guard.py` | W67, all provisional: 7 °C, the owner's (2027-01-01), as VT's frost preset stands there by default; the 9 °C keeps the limits from coming and going with the thermometer's last digit; the hour is the plugin's own, as elsewhere for a lost reading |
+| Rooms too small to heat alone: the cap itself, and the journal tells their hold after 30 min (`SMALL_ROOMS_TOLD_S`) | `core/small_rooms.py`, `core/journal.py` | W66, provisional, the plugin's own: a marked relay calls and stops with each VT cycle, and would fill the journal |
 | VT's activation delay counts as the same gap in heat where it begins within 60 s of the end of a hold | `control.py` (`HOLD_BRIDGE_S`) | W61, the plugin's own, provisional |
 | A hold in the analyses: a day on which wanted heat was held for over 6 h in all is left out of the heat-loss fit; a burn counts as ended by a hold that began in it at most 2 min before the flame went out, or 10 s after; a start belongs to a hold of 2 min or more; the journal tells a hold after 2 min, at most 24 a day | `core/building.py`, `core/history.py`, `core/starts.py`, `core/journal.py` | W61, the plugin's own, provisional: leaving out each day with a short hold would leave no fit |
 | A valve held open for the pump (W9), its end: the pump read off for 60 s (`PUMP_OFF_S`); without a believed pump signal 5 min (`OVERRUN_UNKNOWN_S`) after the later of the plugin's stop and the flame going out; 20 min after heating stopped at the latest (`AFTER_HEATING_S`); the room more than 1 K (`WARM_K`) above its highest setpoint of the last 30 min (`SETPOINT_KEPT_S`); control silent for 60 s (`SILENT_S`) | `core/valve_hold.py`, `valve_writer.py` | the plugin's own, provisional (K4): 5 min, the makers' commonest pump overrun; 20 min, above the longest overrun found, about 15 min (ATAG, a user's report; [literature](literature.md)) |
