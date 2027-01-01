@@ -507,10 +507,11 @@ boiler stays with its own control or its thermostat.
     leave the power threshold at 0. VT takes a room's power as its mean over the cycle. So by power
     it goes on calling while the relay is off and the valve is shut.
   - **Rooms with valves in percent, with or without some on relays:** let VT call by power, and
-    leave the device threshold at 0. For VT a valve calls as soon as it is open at all, and below
-    5 % hardly any water passes. Set the power threshold above the power of the small rooms, and
-    below the power of any room that must be able to heat alone. A room under the threshold gets
-    heat only while others call, in frost too. The numbers are [below](#start-only-with-enough-valves-open).
+    leave the device threshold at 0. By number a valve calls as soon as it is open at all, also at
+    5 % or less, which this plugin counts as shut. Set the power threshold above the power of the
+    small rooms, and below the power of any room that must be able to heat alone. A room under the
+    threshold gets heat only while others call, in frost too. The numbers are
+    [below](#start-only-with-enough-valves-open).
 - Then pick that helper in the plugin's **Link with Versatile Thermostat**.
 - In the same item you may pick VT's two thresholds: the plugin suggests VT's own entities, and you
   keep them or pick others.
@@ -748,7 +749,7 @@ A trigger with more than half of the starts names the likely cause, with what to
 | The water warmer than the rooms take | the heating curve may be set too high |
 | The boiler's own restarts, the load not known | either of the two above; the house's heat loss, once known, tells which |
 | Right after hot water | nothing to change for heating |
-| The limit of open valves stops heating and lets go again | lengthen **Wait before the stop**, or lower **Start from a sum of**, in **Control mode**; with relays wait one cycle or more, and see how VT should call ([step 6](#start-only-with-enough-valves-open)). With everything shut it stops after 3 minutes at the latest, even with a longer wait |
+| The limit of open valves stops heating and lets go again | lengthen **Wait before the stop**, or lower **Start from a sum of**, in **Control mode**; with relays wait one cycle or more, and see how VT should call ([step 7](#start-only-with-enough-valves-open)). With everything shut it stops after 3 minutes at the latest, even with a longer wait |
 | The boiler starts again as soon as the least pause is over | VT calls almost without a break: lengthen **How long the pause lasts**, and look at the thresholds and activation delay of VT's central boiler, or at Zone Boiler Demand's settings if you use it |
 | The boiler's interface restarts | nothing to change in VT or the boiler: look at the interface's power supply and connection |
 
@@ -912,23 +913,24 @@ until it has cooled enough to ask for more. In a 5-minute cycle it needs 60 %.
    what the slowest actuator of the house needs: thermal ones 3 to 5 minutes. 0 or 1 is enough only
    where every relay drives a motor that opens in seconds. VT's activation delay need not be set
    for it, but a longer one counts. VT's cycles should be 10 minutes or longer.
-
-   **With every room on a relay, let VT call the boiler by the number of devices, not by their
-   power.** By power VT goes on calling through a relay's off part, with every valve shut. The alarm
-   then comes often, and the limit holds often. In our simulations the alarm came 6 to 20 times a
-   day on average by a power threshold of 350 to 1000 W, and less than once a day by number.
-
-   **With valves in percent in the house, let VT call by power,** also where some rooms are on
-   relays. By number the alarm came 1 to 6 times a day there on average, and 20 times in the worst
-   run. By power it depends on the threshold. At a very low one, 350 W, it came about once a day or
-   less in houses of five rooms or more, and 5 to 18 times in houses of three rooms. At 2000 W, about
-   15 % of all the rooms' power in those houses, it hardly came at all, and the rooms were as warm.
-   So set the power threshold above the power of the small rooms, and below the power of any room
-   that must be able to heat alone.
-
-   Set VT this way for the alarm alone, too. With Zone Boiler Demand deciding, VT's thresholds
-   matter less: in the simulations the alarm hardly came then.
-7. Save, and look at the result for a few days: the sensor **Heating held** ([below](#the-sensor-heating-held)),
+7. Set **how VT calls the boiler**. It matters for the alarm alone too.
+   - **Every room on a relay: by the number of devices.** By power VT goes on calling through a
+     relay's off part, with every valve shut. The alarm then comes often, and the limit holds often.
+     In our simulations the alarm came 6 to 20 times a day on average by a power threshold of 350 to
+     1000 W, and less than once a day by number.
+   - **Valves in percent in the house, alone or beside relays: by power.** By number the alarm came 1
+     to 6 times a day on average, and 20 times in the worst run. By power it depends on the
+     threshold. At a very low one, 350 W, it came about once a day or less in houses of five rooms or
+     more, and 5 to 18 times in houses of three rooms. At 2000 W, about 15 % of all the rooms' power
+     in those houses, it hardly came at all.
+   - **How high the power threshold:** above the power of the small rooms, and below the power of any
+     room that must be able to heat alone. While the rooms called together, they were as warm at 2000
+     W. A small room wanted warmer than the rest was not. A bathroom set to 24 °C stayed about 0.6 °C
+     short on average, instead of 0.2 °C. In mild weather it waited up to 8 hours for the others.
+     Alone it gets no heat at all, in frost too.
+   - **With Zone Boiler Demand deciding** (it needs VT 13.1 or later), VT's thresholds matter less: in
+     the simulations the alarm hardly came then.
+8. Save, and look at the result for a few days: the sensor **Heating held** ([below](#the-sensor-heating-held)),
    the journal, and whether a room waits for heat.
 
 A worked example, with invented numbers: a flat has five rooms with valves in percent, and SmartPI in

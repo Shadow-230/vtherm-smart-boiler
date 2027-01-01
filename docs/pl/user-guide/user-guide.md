@@ -533,10 +533,11 @@ przy własnym sterowaniu albo przy swoim termostacie.
     urządzeń, a próg mocy zostaw na 0. Moc pokoju VT liczy jako średnią z cyklu. Według mocy woła
     więc dalej także wtedy, gdy przekaźnik jest wyłączony, a zawór zamknięty.
   - **Pokoje z zaworami w procentach, także gdy część jest na przekaźnikach:** niech VT woła według
-    mocy, a próg urządzeń zostaw na 0. Dla VT zawór woła, gdy tylko jest choć trochę otwarty,
-    a poniżej 5 % woda prawie nie płynie. Próg mocy ustaw powyżej mocy małych pokoi, ale poniżej
-    mocy pokoju, który ma umieć ogrzać się sam. Pokój słabszy niż próg dostaje ciepło tylko, gdy
-    wołają też inne, także w mróz. Liczby są [niżej](#start-dopiero-przy-otwartych-zaworach).
+    mocy, a próg urządzeń zostaw na 0. Według liczby zawór woła, gdy tylko jest choć trochę otwarty,
+    także przy 5 % lub mniej, a taki zawór ta wtyczka liczy jako zamknięty. Próg mocy ustaw powyżej
+    mocy małych pokoi, ale poniżej mocy pokoju, który ma umieć ogrzać się sam. Pokój słabszy niż próg
+    dostaje ciepło tylko, gdy wołają też inne, także w mróz. Liczby są
+    [niżej](#start-dopiero-przy-otwartych-zaworach).
 - Potem wybierz tego pomocnika w **Połączeniu z Versatile Thermostat** wtyczki.
 - W tej samej pozycji możesz wybrać dwa progi VT: wtyczka podpowiada encje VT, a ty je zostawiasz
   albo wybierasz inne.
@@ -786,7 +787,7 @@ Wyzwalacz z ponad połową startów nazywa prawdopodobną przyczynę i mówi, na
 | Woda cieplejsza, niż biorą pokoje | krzywa grzewcza może być ustawiona za wysoko |
 | Własne restarty kotła, obciążenie nieznane | jedno z dwóch powyższych; rozstrzygnie to strata ciepła domu, gdy będzie znana |
 | Tuż po ciepłej wodzie | nic do zmiany dla ogrzewania |
-| Limit otwartych zaworów wstrzymuje grzanie i znów je zwalnia | wydłuż **Czekanie przed zatrzymaniem** albo obniż **Start od sumy** w **Trybie sterowania**; przy przekaźnikach czekaj co najmniej jeden cykl i sprawdź, jak ma wołać VT ([krok 6](#start-dopiero-przy-otwartych-zaworach)). Gdy wszystko zamknięte, grzanie staje najpóźniej po 3 minutach, także przy dłuższym czekaniu |
+| Limit otwartych zaworów wstrzymuje grzanie i znów je zwalnia | wydłuż **Czekanie przed zatrzymaniem** albo obniż **Start od sumy** w **Trybie sterowania**; przy przekaźnikach czekaj co najmniej jeden cykl i sprawdź, jak ma wołać VT ([krok 7](#start-dopiero-przy-otwartych-zaworach)). Gdy wszystko zamknięte, grzanie staje najpóźniej po 3 minutach, także przy dłuższym czekaniu |
 | Kocioł rusza znów, gdy tylko skończy się najkrótsza przerwa | VT wzywa prawie bez przerwy: wydłuż **Długość przerwy** i spójrz na progi oraz opóźnienie włączenia kotła centralnego VT albo, jeśli używasz Zone Boiler Demand, na jej ustawienia |
 | Interfejs kotła się restartuje | w VT ani w kotle nie ma czego zmieniać: sprawdź zasilanie i połączenie interfejsu |
 
@@ -960,24 +961,24 @@ potrzebuje 60 %.
    albo 1 wystarcza tylko tam, gdzie każdy przekaźnik steruje napędem, który otwiera w kilka sekund.
    Opóźnienia włączenia w VT nie trzeba do tego ustawiać, ale dłuższe się liczy. Cykle VT powinny
    mieć 10 minut lub więcej.
-
-   **Gdy wszystkie pokoje są na przekaźnikach, niech VT woła kocioł według liczby urządzeń, a nie ich
-   mocy.** Według mocy VT woła dalej, gdy przekaźnik jest wyłączony, a wszystkie zawory zamknięte.
-   Alarm przychodzi wtedy często i limit często wstrzymuje. W naszych symulacjach alarm przychodził
-   przy progu mocy od 350 do 1000 W średnio 6 do 20 razy dziennie, a według liczby rzadziej niż raz
-   dziennie.
-
-   **Gdy w domu są zawory w procentach, niech VT woła według mocy,** także wtedy, gdy część pokoi
-   jest na przekaźnikach. Według liczby alarm przychodził tam średnio 1 do 6 razy dziennie,
-   a w najgorszej próbie 20 razy. Według mocy zależy to od progu. Przy bardzo niskim, 350 W,
-   przychodził mniej więcej raz dziennie lub rzadziej w domach z pięcioma i więcej pokojami, a 5 do
-   18 razy w domach z trzema. Przy 2000 W, czyli około 15 % mocy wszystkich pokoi w tych domach, nie
-   było go prawie wcale, a pokoje były tak samo ciepłe. Ustaw więc próg mocy powyżej mocy małych
-   pokoi, ale poniżej mocy pokoju, który ma umieć ogrzać się sam.
-
-   Ustaw VT tak samo także przy samym alarmie. Gdy decyduje Zone Boiler Demand, progi VT znaczą
-   mniej: w symulacjach alarmu wtedy prawie nie było.
-7. Zapisz i przez kilka dni patrz na wynik: czujnik **Grzanie wstrzymane**
+7. Ustaw, **jak VT woła kocioł**. Ma to znaczenie także przy samym alarmie.
+   - **Wszystkie pokoje na przekaźnikach: według liczby urządzeń.** Według mocy VT woła dalej, gdy
+     przekaźnik jest wyłączony, a wszystkie zawory zamknięte. Alarm przychodzi wtedy często i limit
+     często wstrzymuje. W naszych symulacjach alarm przychodził przy progu mocy od 350 do 1000 W
+     średnio 6 do 20 razy dziennie, a według liczby rzadziej niż raz dziennie.
+   - **W domu są zawory w procentach, same albo obok przekaźników: według mocy.** Według liczby alarm
+     przychodził średnio 1 do 6 razy dziennie, a w najgorszej próbie 20 razy. Według mocy zależy to od
+     progu. Przy bardzo niskim, 350 W, przychodził mniej więcej raz dziennie lub rzadziej w domach
+     z pięcioma i więcej pokojami, a 5 do 18 razy w domach z trzema. Przy 2000 W, czyli około 15 %
+     mocy wszystkich pokoi w tych domach, nie było go prawie wcale.
+   - **Jak wysoki próg mocy:** powyżej mocy małych pokoi, ale poniżej mocy pokoju, który ma umieć
+     ogrzać się sam. Gdy pokoje wołały razem, przy 2000 W były tak samo ciepłe. Mały pokój, który ma
+     być cieplejszy od reszty, już nie. Łazience ustawionej na 24 °C brakowało średnio około 0,6 °C
+     zamiast 0,2 °C. W łagodne dni czekała na inne pokoje nawet 8 godzin. Sam taki pokój nie dostanie
+     ciepła wcale, także w mróz.
+   - **Gdy decyduje Zone Boiler Demand** (wymaga VT 13.1 lub nowszego), progi VT znaczą mniej:
+     w symulacjach alarmu wtedy prawie nie było.
+8. Zapisz i przez kilka dni patrz na wynik: czujnik **Grzanie wstrzymane**
    ([niżej](#czujnik-grzanie-wstrzymane)), dziennik i to, czy jakiś pokój czeka na ciepło.
 
 Przykład z wymyślonymi liczbami: mieszkanie ma pięć pokoi z zaworami w procentach i SmartPI w
