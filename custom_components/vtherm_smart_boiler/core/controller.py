@@ -1061,7 +1061,7 @@ def decide(
         rooms=rooms,
     )
     ways = _passing_now(inputs, config)
-    guard_before, heated = state.guard, _heated_rooms(state, inputs)
+    guard_before, heated = state.guard, _heated_rooms(state, inputs, config)
     guard, asked = _follow_guard(state, inputs, config, ways.unread, heating=heated)
     if guard.status in _GUARD_OFF:
         ways = CircuitsPassing()  # no guard at work: no circuit is told apart
@@ -1222,16 +1222,19 @@ def _circuit_awaited(guard: GuardState, inputs: ControlInputs, config: ControlCo
     return circuits_awaited(config.other_automation, inputs.circuit_requests, inputs.circuit_ways)
 
 
-def _heated_rooms(state: ControlState, inputs: ControlInputs) -> bool:
+def _heated_rooms(state: ControlState, inputs: ControlInputs, config: ControlConfig) -> bool:
     """Whether a burn for the rooms runs as the step begins: the last step heated them, or a restart
     gives that burn again, so that it goes on between the two sums (R6). What was stored with the
-    command says whether it was for the rooms: a second circuit may heat alone with the boiler's
-    own heating off, and a circuit that passes the guard heats no room (R8)."""
+    command says whether it was for the rooms: a second circuit the boiler mixes itself may heat
+    alone with the boiler's own heating off — with no such circuit the store contradicts itself, and
+    "off" is no burn —, and a circuit that passes the guard heats no room (R8)."""
     if state.controlling:
         return state.heats_rooms
     restored = inputs.restored_command
     if restored is None:
         return False
+    if inputs.restored_rooms and not restored.ch_enable:
+        return any(group.mixer is Mixer.BOILER for group in config.own_water)
     return restored.ch_enable if inputs.restored_rooms is None else inputs.restored_rooms
 
 
@@ -1456,7 +1459,7 @@ def _nothing_new(
     decision follows."""
     now, demand = inputs.now, calls.demand
     if recognition:
-        heated = _heated_rooms(state, inputs)
+        heated = _heated_rooms(state, inputs, config)
         return _keep_under_guard(state, now, _held(state, inputs), calls, heated)
     if inputs.restored_command is not None and not state.controlling and not inputs.target_ready:
         # The recognition period ended while the restored command still waited for its write
