@@ -28,7 +28,7 @@ too: the gateway reads the fault details once per new fault and never again afte
 from __future__ import annotations
 
 import statistics
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from enum import StrEnum
 from itertools import pairwise
@@ -419,6 +419,7 @@ def unstable_ignition(
     known_s: float | None = None,
     counters: Sequence[Series[float]] = (),
     tries: int | None = None,
+    ended_by_hold: Callable[[float], bool] | None = None,
 ) -> Alarm:
     """Complete burns shorter than ``shortest_s`` in the last day — flame lost soon after
     ignition — more than ``limit`` of them in one call for heat (``_one_call``); a hot-water burn
@@ -434,7 +435,9 @@ def unstable_ignition(
     of the day the flame was known — under half, it cannot be judged. ``counters`` (I14.14): the
     boiler's own counts of unsuccessful starts and of flame losses, where mapped — with a known
     value in the day, their rises are judged instead of the short burns (``_counters_alarm``),
-    by the boiler's ``tries`` before a lockout where given."""
+    by the boiler's ``tries`` before a lockout where given. ``ended_by_hold`` (W61,
+    ``History.tells_ended``): whether the plugin's own hold ended the burn that ended then — it
+    lost no flame and never counts."""
     kind = AlarmKind.UNSTABLE_IGNITION
     by_counters = _counters_alarm(counters, now, tries, previous)
     if by_counters is not None:
@@ -451,6 +454,7 @@ def unstable_ignition(
             and now - DAY <= b.burn.start < now
             and _asked_throughout(demand, b.burn.start, b.burn.end)
             and _short_of_setpoint(flow, setpoint, b.burn.end)
+            and not (ended_by_hold is not None and ended_by_hold(b.burn.end))
         ),
         key=lambda burn: burn.start,
     )
@@ -862,6 +866,7 @@ def hysteresis_samples(
     max_setpoint_change: float = 1.0,
     *,
     demand: Series[bool] | None,
+    ended_by_hold: Callable[[float], bool] | None = None,
 ) -> list[float]:
     """Flow when the burner stopped minus flow when it restarted, for heating cycles.
 
@@ -870,7 +875,8 @@ def hysteresis_samples(
     I12.7b) was known "asking" throughout — a pause without demand comes from the zones, not
     the burner's hysteresis (P-29); without either, none — and,
     when the setpoint is mapped, only those during which it was known throughout and its range
-    stayed within ``max_setpoint_change`` (PB-67).
+    stayed within ``max_setpoint_change`` (PB-67). A pause after a burn the plugin's own hold ended
+    (``ended_by_hold``, W61) is none either: the burner did not stop by itself.
     """
     samples: list[float] = []
     if demand is None:
@@ -883,6 +889,8 @@ def hysteresis_samples(
         stop, restart = before.burn.end, after.burn.start
         asked = duration_where(demand, stop, restart, lambda calling: calling is True)
         if asked < restart - stop - _EPSILON:
+            continue
+        if ended_by_hold is not None and ended_by_hold(stop):
             continue
         off_flow, on_flow = flow.value_at(stop), flow.value_at(restart)
         if off_flow is None or on_flow is None:

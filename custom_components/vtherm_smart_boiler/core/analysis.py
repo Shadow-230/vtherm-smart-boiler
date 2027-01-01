@@ -338,8 +338,13 @@ def _trends(
         else:
             flow = history.signal(Signal.FLOW)
             setpoint = history.signals.get(Signal.CH_SETPOINT)
-            base_pauses = hysteresis_samples(flow, burns_in(baseline), setpoint, demand=demand)
-            last_pauses = hysteresis_samples(flow, burns_in(recent), setpoint, demand=demand)
+            ours = history.tells_ended()  # W61: a burn the plugin's hold ended is no sample
+            base_pauses, last_pauses = (
+                hysteresis_samples(
+                    flow, burns_in(window), setpoint, demand=demand, ended_by_hold=ours
+                )
+                for window in (baseline, recent)
+            )
             trend = compare_windows(base_pauses, last_pauses, min_samples=MIN_HYSTERESIS_PAUSES)
             if trend is None and burns_follow_call(burns_in((baseline[0], recent[1])), demand):
                 fast = Alarm(
