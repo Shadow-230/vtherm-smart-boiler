@@ -84,7 +84,7 @@ stages"), and sends what it reads to the AI provider the user chose.
     temperature: the outdoor cut-off (W33) is the user's choice too, **on by default** at 20 °C
     with a band of 1 K — an option that ships on, with a one-time notice after an update,
     because a warm-weather shutoff is what makers' controllers do from the factory. The other is the
-    switch "Ignore the limits below 7 °C" of each room (W67), **on for every room at first**: it
+    switch "Ignore the limits below 7 °C" of each room (W67; the switch for each room is the owner's decision, that it is on at first was told to him), **on for every room at first**: it
     works only where the limit of open valves is chosen, and it only lets through a call that VT or
     Zone Boiler Demand already makes. The limit of
     open valves (W61), the least pause after heating (W4) and the last valves held open for the pump
@@ -208,7 +208,7 @@ stages"), and sends what it reads to the AI provider the user chose.
        price: such a room waits, for hours on mild days, and gets no heat while the other rooms are off.
        Both lists are in the tab "Rooms and limits" (below).
 
-       **Near freezing** (W67), **the user's choice per room, on for every room at first**: a room
+       **Near freezing** (W67), **the user's choice per room** (the owner decided the switch for each room; that it is on for every room at first was told to him): a room
        that is below 7 °C, until it is back at 9 °C, asks for heat and has its own valve not surely
        shut lifts the limits: no mark counts, and neither the limit's hold nor the lock holds
        heating. VT, or Zone Boiler Demand, must still call: the plugin gives no protection from
@@ -1423,7 +1423,7 @@ How control decides (principle 12):
     "Heating held" (below); the alarm "Heating locked: a valve cannot be read" with its repair and
     the event `vtherm_smart_boiler_valve_lock` at its start and its end (`type` `start` or `end`, the
     rooms, valves and circuits, the sum and the limit); a warning for a valve or relay not readable
-    for 10 minutes, and one for rooms that waited an hour, never a marked one unless its mark is ignored near freezing; the page's card "Open valves", the journal
+    for 10 minutes, and one for rooms that waited an hour, never a marked one, near freezing neither; the page's card "Open valves", the journal
     (a hold's start, a change of its cause, its end) and the AI assistants' tools. The sum is shown
     rounded down, so it never reads as enough while heating waits. Where marked rooms wait for others,
     the page and the journal give no figures, as "together 0 %" beside an open relay would puzzle; the
