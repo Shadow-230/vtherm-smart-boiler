@@ -483,16 +483,22 @@ async def test_a_room_outside_the_boiler_counts_its_valve_and_never_calls(
         (0, 3, 180),  # VT waits nothing: the plugin's own field
         (0, 0, 0),  # neither: a relay that is on is open
         (None, 1, 60),  # VT tells none
-        (120, 10, 120),  # VT's delay goes before the field
+        (120, 10, 600),  # the field goes before a shorter VT delay, and counts whole
+        (60, 3, 180),  # VT's short delay no longer shortens the time
+        (240, 3, 240),  # VT's delay is the longer
+        (180, 3, 180),
         (600, 1, 300),  # at most 5 minutes of it
+        (600, 8, 480),  # the field above 5 minutes counts whole
+        (120, 0, 120),  # the field at 0: VT's delay alone
+        (-60, 3, 180),  # a negative delay is none
         ("soon", 2, 120),  # no number: the field
     ],
 )
 async def test_a_relay_counts_once_its_actuator_had_the_time_to_open(
     rig: Rig, relay: FakeRelay, path: str, told: Any, field: int, expected: float
 ) -> None:
-    """R2: the opening time is VT's activation delay where above 0, else the field. VT's helper
-    is on all along here, as where the plugin's "no" did not reach VT."""
+    """R2: the opening time is the longer of VT's activation delay (at most 5 minutes of it) and
+    the field. VT's helper is on all along here, as where the plugin's "no" did not reach VT."""
     device = relay_room(rig, "living", "off", asks=False)
     if told is None:
         rig.zones.stand_in.entry_infos.pop(VT_DELAY)
@@ -526,10 +532,10 @@ async def test_the_opening_time_and_vts_delay_run_together(
     rig: Rig, relay: FakeRelay, path: str
 ) -> None:
     """R12: a relay turns on, VT announces its delay of 2 minutes: the start comes as both end,
-    never at their sum."""
+    never at their sum. The field is 0 here, so VT's delay is the opening time."""
     device = relay_room(rig, "living", "off", asks=False)
     rig.zones.stand_in.entry_infos[VT_DELAY] = 120
-    house = await open_house(rig, path, relay)
+    house = await open_house(rig, path, relay, opening=0)
     await house.run(MINUTE)
     rig.zones.set_helper("off")
     relay_says(rig, device, "on")

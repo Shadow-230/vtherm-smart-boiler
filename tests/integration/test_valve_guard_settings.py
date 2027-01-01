@@ -760,20 +760,22 @@ async def test_the_cycle_is_judged_against_the_opening_time_that_counts_now(
 async def test_which_opening_time_counts_is_told_and_follows_vts_delay(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """VT's delay where above 0, at most 5 minutes of it — and under 2 minutes with a relay it
-    protects little; the field's where VT's is 0 or not told."""
+    """The longer of VT's delay (at most 5 minutes of it) and the field counts: VT's short delay
+    changes nothing beside the field's 3 minutes; a longer one is told; beyond 5 minutes it is
+    counted as 5. (The table of notes is ``test_valve_guard_opening_time.py``'s.)"""
     asks_decider(monkeypatch, True)
     relay(rig, cycle_min=10)
     await running(rig, **{SWITCH: True, OPENING: 3, WAIT: 10})
     seen: dict[int | None, str] = {}
-    for delay in (None, 0, 60, 150, 300, 420):
+    for delay in (None, 0, 60, 150, 240, 300, 420):
         settings = vt_central_settings(central_boiler_activation_delay_sec=delay)
         rig.zones.stand_in.entry_infos = settings
         seen[delay] = await notes(rig)
     assert seen[0] == seen[None]  # VT tells none: the field counts, as at 0
-    assert seen[150] != seen[0]
-    assert seen[60] not in (seen[0], seen[150])  # under two minutes: protects little
-    assert seen[300] != seen[150]
+    assert seen[60] == seen[0]  # VT's is shorter than the field: the field counts
+    assert seen[150] == seen[0]
+    assert seen[240] != seen[150]  # longer than the field: VT's counts
+    assert seen[300] != seen[240]
     assert seen[420] == seen[300]  # counted up to 5 minutes
 
 

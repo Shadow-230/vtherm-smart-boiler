@@ -287,52 +287,136 @@ def test_guard_problem_contradictory_input_is_a_problem_not_a_crash() -> None:
 # --- opening_time_s: R2 --------------------------------------------------------------------------
 
 
+# The owner's choice of 2027-01-01 ("1b", ``research/2026-12-31-plan-w61/fixes-8-opening-time.md``):
+# T is the longer of VT's activation delay (at most 5 minutes of it) and the plugin's own field.
+
+UNUSABLE_VT = [None, 0, 0.0, -1, -600, math.nan, math.inf, -math.inf, True, False, "180", "", []]
+UNUSABLE_OWN = [None, True, False, "3", "", math.nan, math.inf, -math.inf, -1, 11, 10**400, [], {}]
+HUGE_VT = [10**400, -(10**400), 10**30]
+
+
+def _id(value: Any) -> str:
+    """Stable, short test ids (a huge whole number's repr is very long)."""
+    return f"{type(value).__name__}-{str(value)[:12]}"
+
+
 @pytest.mark.parametrize(
-    ("vt", "expected"),
+    ("vt", "own", "expected_s"),
     [
-        (1, 1.0),
-        (10, 10.0),
-        (180, 180.0),
-        (299, 299.0),
-        (300, 300.0),
-        (310, 300.0),  # only 5 minutes of VT's delay count
-        (600, 300.0),
-        (10_000, 300.0),
-        (0.5, 0.5),
-        (180.0, 180.0),
+        (0, 3, 180.0),  # the decision's table, row by row
+        (None, 3, 180.0),
+        (60, 3, 180.0),
+        (180, 3, 180.0),
+        (240, 3, 240.0),
+        (600, 3, 300.0),
+        (600, 8, 480.0),
+        (120, 0, 120.0),
+        (0, 0, 0.0),
+        (None, 0, 0.0),
     ],
 )
-def test_vt_delay_is_the_opening_time_up_to_five_minutes(vt, expected) -> None:
-    for own in (0, 3, 10):
-        assert opening_time_s(vt, own) == pytest.approx(expected)
+def test_the_opening_time_is_the_longer_of_vts_delay_and_the_field(vt, own, expected_s) -> None:
+    assert opening_time_s(vt, own) == pytest.approx(expected_s)
 
 
 @pytest.mark.parametrize(
-    "vt", [0, 0.0, None, -1, -600, math.nan, math.inf, -math.inf, True, False, "180", "", [], {}]
+    ("vt", "own", "expected_s"),
+    [
+        (179.0, 3, 180.0),
+        (180.0, 3, 180.0),
+        (181.0, 3, 181.0),  # VT's delay just above the field
+        (299.0, 3, 299.0),
+        (300.0, 3, 300.0),  # VT's delay at its cap
+        (301.0, 3, 300.0),  # only 5 minutes of it count
+        (10_000, 3, 300.0),
+        (10_000, 0, 300.0),
+        (0.5, 0, 0.5),
+        (1, 0, 1.0),
+        (299.0, 5, 300.0),  # the field at 5 minutes: the cap equals it
+        (400.0, 5, 300.0),
+        (400.0, 5.5, 330.0),  # the field above the cap counts whole
+        (600.0, 10, 600.0),
+        (10_000, 10, 600.0),
+        (10, 2.5, 150.0),
+    ],
 )
+def test_both_bounds_and_the_cap_of_vts_delay(vt, own, expected_s) -> None:
+    assert opening_time_s(vt, own) == pytest.approx(expected_s)
+
+
+def test_the_field_above_five_minutes_counts_whole_and_vts_delay_never_adds_to_it() -> None:
+    for own in (6, 7.5, 8, 10):
+        for vt in (None, 0, 60, 300, 600, 10_000):
+            assert opening_time_s(vt, own) == pytest.approx(own * MIN)
+
+
+@pytest.mark.parametrize("vt", UNUSABLE_VT, ids=_id)
 @pytest.mark.parametrize(
     ("own", "expected"), [(0, 0.0), (1, 60.0), (3, 180.0), (10, 600.0), (2.5, 150.0)]
 )
-def test_without_a_usable_vt_delay_the_own_field_counts(vt, own, expected) -> None:
+def test_without_a_usable_vt_delay_the_field_alone_counts(vt, own, expected) -> None:
     assert opening_time_s(vt, own) == pytest.approx(expected)
 
 
-@pytest.mark.parametrize("own", [None, True, False, "3", "", math.nan, math.inf, -math.inf, [], {}])
-def test_an_own_field_that_cannot_be_used_falls_back_to_the_default(own) -> None:
+@pytest.mark.parametrize("own", UNUSABLE_OWN, ids=_id)
+def test_a_field_that_cannot_be_used_counts_as_its_default_of_three_minutes(own) -> None:
     default = OPENING_DEFAULT_MIN * MIN
-    assert opening_time_s(None, own) == pytest.approx(default)
-    assert opening_time_s(0, own) == pytest.approx(default)
-    assert opening_time_s("x", own) == pytest.approx(default)
-    assert opening_time_s(180, own) == pytest.approx(180.0)  # VT's delay needs no field
+    assert default == 180.0
+    for vt in UNUSABLE_VT:
+        assert opening_time_s(vt, own) == pytest.approx(default), repr(vt)
+
+
+@pytest.mark.parametrize("own", UNUSABLE_OWN, ids=_id)
+@pytest.mark.parametrize(
+    ("vt", "expected"),
+    [(60, 180.0), (180, 180.0), (240, 240.0), (300, 300.0), (600, 300.0), (10_000, 300.0)],
+)
+def test_vts_delay_counts_where_it_is_longer_than_the_default_in_the_fields_place(
+    vt, expected, own
+) -> None:
+    """The field unusable takes its default, 3 minutes, in its place: VT's delay then counts
+    where it is longer, and the default where it is not."""
+    assert opening_time_s(vt, own) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("vt", HUGE_VT, ids=_id)
+def test_a_huge_whole_number_as_vts_delay_never_raises(vt) -> None:
+    for own in (0, 3, 10, None):
+        value = opening_time_s(vt, own)
+        assert math.isfinite(value)
+        assert 0.0 <= value <= 600.0
+    assert opening_time_s(10**30, 3) == pytest.approx(300.0)  # a large delay is capped
+    assert opening_time_s(-(10**400), 3) == pytest.approx(180.0)  # never a usable delay
+
+
+def test_both_sides_unusable_count_the_default_and_never_zero() -> None:
+    for vt in UNUSABLE_VT:
+        for own in UNUSABLE_OWN:
+            assert opening_time_s(vt, own) == pytest.approx(180.0), (vt, own)
+
+
+def test_both_sides_zero_give_no_opening_time() -> None:
+    assert opening_time_s(0, 0) == 0.0
+    assert opening_time_s(None, 0) == 0.0
+    assert opening_time_s(-5, 0) == 0.0
 
 
 def test_the_opening_time_is_never_negative_nor_beyond_ten_minutes() -> None:
-    for vt in (None, -1, 0, 50, 999, math.nan, "x", True):
-        for own in (None, -1, -0.1, 0, 3, 10, 11, 999, math.nan, "x", True):
+    for vt in (None, -1, 0, 50, 999, math.nan, "x", True, 10**400):
+        for own in (None, -1, -0.1, 0, 3, 10, 11, 999, math.nan, "x", True, 10**400):
             value = opening_time_s(vt, own)
             assert isinstance(value, float)
             assert math.isfinite(value)
             assert 0.0 <= value <= 600.0
+
+
+def test_the_opening_time_is_never_shorter_than_either_side_that_can_be_used() -> None:
+    for vt in (0, 30, 100, 180, 250, 300, 900):
+        for own in (0, 1, 3, 4, 5, 6, 10):
+            value = opening_time_s(vt, own)
+            assert value >= min(vt, VT_OPENING_MAX_S) - 1e-9
+            assert value >= own * MIN - 1e-9
+            assert value == pytest.approx(max(min(vt, VT_OPENING_MAX_S), own * MIN))
 
 
 # --- room_asks: "a room asks" --------------------------------------------------------------------

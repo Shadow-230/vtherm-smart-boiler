@@ -1137,14 +1137,16 @@ def _guard_notes(flow: Any) -> set[str]:
         RoomOpenings("climate.odd", True, (Opening("number.z", percent=5.0),), 100.0, True),
         RoomOpenings("climate.relay", True, (relay,), 100.0, cycle_s=60.0),
     )
-    answers = {"valve_guard": True, "valve_guard_wait_min": 1}
-    return {
-        key
-        for delay in (60.0, 0.0)
-        for key, _words in flow.guard_notes(
-            options, answers, flow.GuardView(offered=True, rooms=rooms, vt_delay_s=delay)
-        )
-    }
+    # The opening time that counts is the longer of VT's delay (at most 5 minutes) and the field:
+    # VT's the longer (the "vt" note), the field's (the "own" note), and under 2 minutes either
+    # way (the short note); VT's delay not told at all.
+    cases = ((60.0, 3), (600.0, 3), (60.0, 1), (0.0, 0), (None, 3))
+    found: set[str] = set()
+    for delay, field in cases:
+        answers = {"valve_guard": True, "valve_guard_wait_min": 1, "valve_guard_opening_min": field}
+        view = flow.GuardView(offered=True, rooms=rooms, vt_delay_s=delay)
+        found |= {key for key, _words in flow.guard_notes(options, answers, view)}
+    return found
 
 
 def _panel_schemas(flow: Any) -> dict[str, Any]:
