@@ -65,33 +65,46 @@ class HoldKind(StrEnum):
     HELD = "held"  # held while heat was wanted
     OPENING = "opening"  # only a relay's opening is waited for (R12), heat wanted
     PAUSE = "pause"  # the least pause after heating kept wanted heat waiting (W4), to its end
+    # W66: held while heat was wanted, by the marks of rooms too small to heat alone.
+    SMALL = "small"
     # Held, as the recorder shows the sensor "Heating held": who wanted heat is not told there.
     SHOWN = "shown"
     SHOWN_PAUSE = "shown_pause"  # likewise, and its reason was the least pause (W4)
+    SHOWN_SMALL = "shown_small"  # likewise, a room too small to heat alone waiting (W66)
 
 
-# The holds as the recorder shows them.
-_SHOWN = frozenset({HoldKind.SHOWN, HoldKind.SHOWN_PAUSE})
+# The holds as the recorder shows them, each with what it is where heat was wanted.
+_SHOWN = {
+    HoldKind.SHOWN: HoldKind.HELD,
+    HoldKind.SHOWN_PAUSE: HoldKind.PAUSE,
+    HoldKind.SHOWN_SMALL: HoldKind.SMALL,
+}
+# The holds of wanted heat that are no least pause: by the limit of open valves or the cut-off. Only
+# what makes the next start tells the two apart (``core.starts``).
+HELD_BY_LIMIT = frozenset({HoldKind.HELD, HoldKind.SMALL})
 # The holds of wanted heat: the plugin's word against the call, not a part of every start.
-HELD_WANTED = frozenset({HoldKind.HELD, HoldKind.PAUSE})
+HELD_WANTED = HELD_BY_LIMIT | {HoldKind.PAUSE}
 # The kinds that kept wanted heat from the rooms. "Idle" kept none: nothing stopped for it.
 KEPT_BACK = HELD_WANTED | {HoldKind.OPENING}
 
 
 def hold_kind(
-    held: bool | None, wanted: bool, opening: bool, pausing: bool = False
+    held: bool | None, wanted: bool, opening: bool, pausing: bool = False, small: bool = False
 ) -> HoldKind | None:
     """The kind of one control step, the one place that makes it: ``held``, as "Heating held"
     shows it (``None``: not known); ``wanted``, whether anyone wanted heat
     (``ControlDecision.heat_wanted``); ``opening``, whether a relay's opening is waited for;
     ``pausing``, whether the least pause after heating runs — to its end, also in its last
-    moments, when "Heating held" no longer shows it (R13). It comes before any other hold."""
+    moments, when "Heating held" no longer shows it (R13). It comes before any other hold.
+    ``small``, whether what holds is the marks of rooms too small to heat alone (W66)."""
     if held is None:
         return None
     if pausing:
         return HoldKind.PAUSE if wanted else HoldKind.IDLE
+    if held and wanted:
+        return HoldKind.SMALL if small else HoldKind.HELD
     if held:
-        return HoldKind.HELD if wanted else HoldKind.IDLE
+        return HoldKind.IDLE
     return HoldKind.OPENING if opening and wanted else HoldKind.NONE
 
 
@@ -305,7 +318,7 @@ class History:
         inputs: tuple[Series[Any], ...] = (called, cutoff, self.held)
         return any(
             cutoff.value_at(t) is True
-            and (called.value_at(t) is True or _kind(self.held.value_at(t)) is HoldKind.HELD)
+            and (called.value_at(t) is True or _kind(self.held.value_at(t)) in HELD_BY_LIMIT)
             for t in {start, *_times_within(inputs, start, end)}
         )
 
@@ -318,10 +331,10 @@ class History:
 
     def hold_at(self, t: float) -> HoldKind | None:
         """The hold at ``t``; ``None`` where not known. One read back from the recorder
-        (``SHOWN``, ``SHOWN_PAUSE``) kept wanted heat back where VT's helper was on, or a room or a
+        (``SHOWN`` and its like) kept wanted heat back where VT's helper was on, or a room or a
         circuit asked — not a circuit beside the outdoor cut-off, which heats on top of it."""
         kind = _kind(self.held.value_at(t))
-        if kind not in _SHOWN:
+        if kind is None or kind not in _SHOWN:
             return kind
         wanted = (
             self.vt_called.value_at(t) is True
@@ -331,9 +344,7 @@ class History:
                 and any(asks.value_at(t) is True for asks in self.circuits_asking.values())
             )
         )
-        if not wanted:
-            return HoldKind.IDLE
-        return HoldKind.PAUSE if kind is HoldKind.SHOWN_PAUSE else HoldKind.HELD
+        return _SHOWN[kind] if wanted else HoldKind.IDLE
 
     def holds(self, start: float, end: float) -> Series[str]:
         """``hold_at`` over ``[start, end)``, ``None`` where not known."""
@@ -377,7 +388,7 @@ class History:
 
         def wanted(values: Sequence[Any]) -> bool:
             own, held, called = values
-            return own == HoldKind.HELD and (_kind(held) is not HoldKind.SHOWN or called is True)
+            return own in HELD_BY_LIMIT and (_kind(held) not in _SHOWN or called is True)
 
         inputs: list[Series[Any]] = [self.own_holds(start, end), self.held, self.vt_called]
         return duration_where(combine(inputs, start, end, wanted), start, end, _is_true)
