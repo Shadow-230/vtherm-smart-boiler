@@ -23,8 +23,7 @@ Status: where these items stand is on [the board](../plan.md).
 
 ## Start here
 
-The owner said yes on 2027-01-01 (W61.0). Work goes on at the first step without ✅. The work does not go into `qas` until the owner says that the version being made there is closed;
-until then it waits on its branch.
+The owner said yes on 2027-01-01 (W61.0). Work goes on at the first step without ✅. What is left waits for a regular VT 14.
 
 ## Where this comes from
 

@@ -10,9 +10,6 @@ are GitHub pre-releases.
 
 ### New
 
-- **The boiler's own pauses**: with the advanced setting "Count the boiler's own pauses", **Gives no
-  heat** is also on while the boiler waits with its pump standing. Off by default. Set SmartPI 1.2.1
-  or later, hot-water heating and a water sensor in each room first: the user guide tells how.
 - **Start only with enough valves open** (needs Versatile Thermostat 14, off by default): the
   boiler starts only once the rooms' valves are together open enough, 50 % by default, and stops
   below 25 %. A valve that cannot be read counts as closed and can lock heating with no time limit,
@@ -37,6 +34,24 @@ are GitHub pre-releases.
   the boiler through a circuit run by other automation and turn **Gives no heat** on.
 - **Low-flow warning**: once the flame is known to be out, it waits 10 minutes, not 5, so that the
   pump's ordinary run-on after a stop does not warn. While the burner burns it keeps 5.
+
+### Fixed
+
+- **Why the boiler does not heat**: **Heat call**, **Control state** and **Gives no heat** name a
+  hold of the plugin's own (the outdoor cut-off, the limit of open valves) as the reason while VT
+  would call, or a held circuit asks; a lock is always named. Before, the cut-off was named where
+  VT's own thresholds would not have called either.
+
+## [0.3.3] — 2027-01-01
+
+### New
+
+- **The boiler's own pauses**: with the advanced setting "Count the boiler's own pauses", **Gives no
+  heat** is also on while the boiler waits with its pump standing. Off by default. Set SmartPI 1.2.1
+  or later, hot-water heating and a water sensor in each room first: the user guide tells how.
+
+### Changed
+
 - **SmartPI 1.2.1**: the plugin is tested on it. In rooms with SmartPI's hot-water heating, its
   water sensor and **Gives no heat** picked, SmartPI now makes up for pauses of the boiler under
   30 minutes, such as heating hot water. A room may then go a little above its setpoint.
@@ -50,10 +65,6 @@ are GitHub pre-releases.
 
 ### Fixed
 
-- **Why the boiler does not heat**: **Heat call**, **Control state** and **Gives no heat** name a
-  hold of the plugin's own (the outdoor cut-off, the limit of open valves) as the reason while VT
-  would call, or a held circuit asks; a lock is always named. Before, the cut-off was named where
-  VT's own thresholds would not have called either.
 - **Blocked control**: AI assistants name what keeps control from running, and why an alarm cannot
   be judged. On the VTherm Dashboard's Overview, Control needs a look then, and when it gave the
   boiler back. Before, it was shown as fine.

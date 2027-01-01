@@ -308,8 +308,9 @@ Each topic lives only in its file; do not copy it here.
      `## [X.Y.Z] — <date>`; the test report `docs/en/testing/reports/unreleased.md` becomes
      `X.Y.Z.md`, its status line saying history, beside a fresh `unreleased.md` (English only: the
      owner, 2026-12-20); the board's rows (`docs/en/development/plan.md`, with its Polish twin),
-     the docs maps' rows, the README roadmap's
-     "(released)" and the plans' notes. The next tag is refused until it is done.
+     the docs maps' rows, the README roadmap, from which the released version's row is taken out
+     (the owner, 2027-01-01: it shows only what is ahead), and the plans' notes. The next tag is
+     refused until it is done.
      With it Claude looks at how long the full set makes a pull request wait (W52, the owner,
      2026-12-22): over the last ten green full runs on pull requests into `qas`, where the median
      wait is over 9 minutes and a part of the tests is the slowest job in most of them, it

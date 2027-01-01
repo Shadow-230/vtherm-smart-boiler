@@ -9,21 +9,18 @@ Status: current.
 
 ## In work
 
-| Code | What | State | Waits for | Plan |
-|---|---|---|---|---|
-| W61 | Part one: the boiler starts only with enough valves open — a least sum of openings, one limit to start and a lower one to stop; a lock where a valve cannot be read, with its alarm and its way out; the sensor "Heating held"; Smart Boiler as Versatile Thermostat's decider; a room calls by VT 14's rule (W59 for the rooms whose valves VT regulates); a circuit's own way for the water; the low-flow warning after 10 minutes once the flame is known out; shown on the page, in the journal, in the assistants' tools and in the diagnostics; off by default | built and tested on a branch, not in `qas` | the owner's word to put it into `qas`; with VT 13 the limit is not offered, so it works only with VT 14, which is not out as a regular release | [`plan-w61-enough-flow.md`](plans/plan-w61-enough-flow.md) |
-| W4 | A least pause of the boiler after heating, 3 to 10 minutes, a fixed number the user sets, off by default (the owner, 2026-12-28); counted from the step that stops heating, never stopping a burn; offered where VT asks a decider (VT 14). The least burn (W2) was dropped (the owner, 2027-01-01) | written, tested and documented on W61's branch; not in `qas` | the owner's word to put it into `qas` with W61; a regular VT 14 | in W61's plan |
+Nothing is in work at present.
 
 ## To do
 
 Grouped by the release each item is aimed at. 0.5 and 0.6 only read and count; nothing in them
 changes what is written to a boiler. 0.4 changes control, each part off by default. The order and the
-numbers are the owner's of 2026-12-28; 0.3.3 was added by him on 2026-12-30.
+numbers are the owner's of 2026-12-28.
 
 | Aimed at | Code | What | Plan |
 |---|---|---|---|
 | 0.4 | 0.3 | The plan of 0.4 and after: enough water flow and fewer starts (0.4), the boiler's data (0.5), where the starts come from (0.6), and the releases after them; each item below gets a step plan first | [`plan-0.3.md`](plans/plan-0.3.md) |
-| 0.4 | W61 | The rest of it, after part one (in work, above): the bench's percent rooms and the scenarios VG1 to VG6 for the test Home Assistant (they wait for VT 14 and for a bench that asks a decider and can make a relay unreadable); the pins moved to VT 14 once it is a regular release, has been checked and the owner says yes | in W61's plan |
+| 0.4 | W61 | The rest of it, after part one (done, below): the bench's percent rooms and the scenarios VG1 to VG6 for the test Home Assistant (they wait for VT 14 and for a bench that asks a decider and can make a relay unreadable); the pins moved to VT 14 once it is a regular release, has been checked and the owner says yes | in W61's plan |
 | 0.4 | W9 | The last open valve kept open until the boiler's pump stops; opt-in; with W61, which needs the same; not built | in W61's plan |
 | 0.5 | W24 | The boiler's electricity: the power now, the last 24 hours, and what it draws with the burner on and off, from a smart plug; the current is an open question (🔒) | [`plan-w24-boiler-electricity.md`](plans/plan-w24-boiler-electricity.md) |
 | 0.5 | W25 | The flame's ionisation current (OpenTherm ID 36), where an entity has it | in W28's plan |
@@ -53,7 +50,6 @@ numbers are the owner's of 2026-12-28; 0.3.3 was added by him on 2026-12-30.
 | Later | — | No monitoring mode for the whole plugin: an off or suggest-only choice per automatic feature | in `plan-0.3.md` |
 | Later | — | After Zone Boiler Demand's release (once VTherm Fine-Grained Demand): Smart Boiler brought in line with it (the texts on VT's thresholds; the "rooms cannot call" check already stops where it is set up) | in `plan-0.3.md` |
 | Later | B0 | A bench that compares versions of the control on the simulator, probably in a repository of its own; nothing built; waits for the owner's decisions (B0); holds nothing up | [`plan-b0-bench.md`](plans/plan-b0-bench.md) |
-| Later | W59 | One rule for every house: a room calls when VT says it heats, whatever the thermostat's type and the circuit; made in most places with W32, left in circuits run by other automation and in the notice of a boiler that does not heat while control is off. The number of boiler starts is checked first. W61's part one (in work, above) makes it for rooms whose valves VT regulates, and with it W59 is done; the row moves to "Done" once that part is in `qas` | in `plan-0.3.md` |
 | Later | — | Other switches (a valve entity as the heating's switch, relay commands beyond a switch), if a user asks | in `plan-0.3.md` |
 | Later | — | Room relations as a separate plugin, smaller than Smart Boiler (from `plan-i16-long-burn.md`) | in `plan-0.3.md` |
 | Later, parked | T1, T12 | Device templates: the testers' survey (T1) waits until there are testers; the whole J4 (T12) waits for the owner to start it | in `plan-t-device-templates-2.md` |
@@ -70,8 +66,12 @@ items went out again in each release after it.
 
 | Release | Code | What | Plan |
 |---|---|---|---|
-| Next release | W64 | "Gives no heat" also while the boiler pauses by itself: Versatile Thermostat calls, the burner is off and the pump stands, so that SmartPI 1.2.1 can make up for it; one switch for the whole boiler, off by default, and only where the boiler's pump has a signal | [`plan-w64-boiler-pause.md`](plans/plan-w64-boiler-pause.md) |
-| Next release | — | What keeps control from running named to the AI assistants, with the reason an alarm cannot be judged, and shown as a problem on the VTherm Dashboard's Overview; tested on SmartPI 1.2.1 | no plan of its own |
+| Next release | W61 | Part one: the boiler starts only with enough valves open — a least sum of openings, one limit to start and a lower one to stop; a lock where a valve cannot be read, with its alarm and its way out; the sensor "Heating held"; Smart Boiler as Versatile Thermostat's decider; a room calls by VT 14's rule (W59 for the rooms whose valves VT regulates); a circuit's own way for the water; the low-flow warning after 10 minutes once the flame is known out; shown on the page, in the journal, in the assistants' tools and in the diagnostics; off by default. Works only with Versatile Thermostat 14; with the tested version 13 it is not offered | [`plan-w61-enough-flow.md`](plans/plan-w61-enough-flow.md) |
+| Next release | W4 | A least pause of the boiler after heating, 3 to 10 minutes, a fixed number the user sets, off by default (the owner, 2026-12-28); counted from the step that stops heating, never stopping a burn; offered where VT asks a decider (VT 14). The least burn (W2) was dropped (the owner, 2027-01-01) | in W61's plan |
+| Next release | W59 | One rule for every house: a room calls when VT says it heats, whatever the thermostat's type and the circuit; made in most places with W32, in the rest with W61's part one | in `plan-0.3.md` |
+| 0.3.3 | W64 | "Gives no heat" also while the boiler pauses by itself: Versatile Thermostat calls, the burner is off and the pump stands, so that SmartPI 1.2.1 can make up for it; one switch for the whole boiler, off by default, and only where the boiler's pump has a signal | [`plan-w64-boiler-pause.md`](plans/plan-w64-boiler-pause.md) |
+| 0.3.3 | — | A floor behind a mixing valve the plugin runs starts its curve with slope 0.5, a slope already stored stays; the form warns of a floor on a curve of its own that is too steep; clearer texts of the circuit's settings | no plan of its own |
+| 0.3.3 | — | What keeps control from running named to the AI assistants, with the reason an alarm cannot be judged, and shown as a problem on the VTherm Dashboard's Overview; tested on SmartPI 1.2.1 | no plan of its own |
 | 0.3.2 | W21 | A warning about a silent outdoor sensor: an alarm and a repair issue once the sensor is gone for half of VT's safety delay, before VT cuts the heat of rooms that want much, or once VT has cut a room; the page and the VTherm Dashboard name the sensor and the rooms cut so far; information only | [`plan-w21-vt-safety-warning.md`](plans/plan-w21-vt-safety-warning.md) |
 | 0.3.2 | W29 | The boiler's interface: one card in Analyses, Diagnostics, with its restarts, the failed ignitions and the flame losses of the last 24 hours and 7 days; a sensor that cannot show a restart refused by the form; no false alarm of unstable ignition after a gateway's restart; in the guide, how to have an OpenTherm gateway ask for failed ignitions, flame losses, the flame's current and the diagnostic code (the plugin sends nothing) | [`plan-w29-gateway-health.md`](plans/plan-w29-gateway-health.md) |
 | 0.3.2 | W63 | The page's tab "Analyses" rebuilt: three sub-tabs (burner activity, energy, diagnostics); the burner's starts as bars for each day and each hour in place of the hour grid; the energy signature with its result first and an empty card that says what is missing; days of another gas source left out. It changes nothing in control | [`plan-w63-analyses-tab.md`](plans/plan-w63-analyses-tab.md) |
@@ -288,7 +288,8 @@ steps: every release collects data for the next one.
 | 0.3.1 | 2026-12-28 | The low-flow warning reads the valves and relays as they stand, and comes after 5 minutes instead of 15 |
 | 0.3.2-beta.1 | 2026-12-29 | The pre-release of 0.3.2, the very same code |
 | 0.3.2 | 2026-12-30 | A warning about a silent outdoor sensor, before VT cuts the rooms' heat; the restarts of the boiler's interface, the failed ignitions and the flame losses counted; Analyses in three sub-tabs; a calmer mixing valve, where the plugin runs it by its position |
-| 0.3.3 | aim: to be set | "Gives no heat" also in the pauses the boiler makes by itself (W64), with a switch, off by default |
+| 0.3.3-beta.1 | 2026-12-30 | The pre-release of 0.3.3, the same plugin code |
+| 0.3.3 | 2027-01-01 | "Gives no heat" also in the pauses the boiler makes by itself (W64), with a switch, off by default; a gentler start of the curve for a floor behind a mixing valve; what keeps control from running told by the assistants and the Overview; tested on SmartPI 1.2.1 |
 | 0.4 | aim: to be set; waits for VT 14's regular release | Enough water flow and fewer starts: a least sum of valve openings, a valve held until the pump stops, and a least pause; each off by default |
 | 0.5 | aim: to be set | The boiler's data, read and shown only |
 | 0.6 | aim: to be set | Where the starts come from, observed and counted only |
