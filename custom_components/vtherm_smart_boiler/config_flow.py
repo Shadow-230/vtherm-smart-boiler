@@ -1196,8 +1196,9 @@ def _small_offered(
 ) -> list[str]:
     """W66: the rooms that may be marked as too small to heat alone: the boiler's own that tell an
     opening, and those stored, a room that is gone too, until it is unpicked. None — the field is
-    not shown — unless the running VT asks a decider and heating is held."""
-    if not view.offered or not guard_shown(options, given, view) or not _guard_on(options, given):
+    not shown — unless the guard is shown and heating is held: also with an older VT put back, as
+    the marks stored act there too."""
+    if not guard_shown(options, given, view) or not _guard_on(options, given):
         return []
     rooms = [r.room_id for r in view.rooms if r.tells and r.room_id not in view.outside]
     return list(dict.fromkeys([*rooms, *_stored_small(options)]))

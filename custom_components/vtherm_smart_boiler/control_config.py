@@ -1754,15 +1754,16 @@ def map_control_entities(
 ) -> dict[str, Any]:
     """A control section — the options' own, or one stored with the control state ("taken
     with") — rebuilt with ``visit(key, entity)`` for every entity it names (``ENTITY_KEYS``, and
-    W66: each room of the list of those too small to heat alone); everything else as it is, an
-    entry of that list that is no text too."""
+    W66: each room of the list of those too small to heat alone, while the guard of open valves is
+    on; kept hidden with it off, the list names nothing: not followed, not missed); everything
+    else as it is, an entry of that list that is no text too."""
     result = dict(section)
     for key in ENTITY_KEYS:
         entity = section.get(key)
         if isinstance(entity, str) and entity:
             result[key] = visit(key, entity)
     small = section.get(VALVE_GUARD_SMALL_ROOMS)
-    if isinstance(small, list):
+    if section.get(VALVE_GUARD) is True and isinstance(small, list):
         result[VALVE_GUARD_SMALL_ROOMS] = [
             visit(VALVE_GUARD_SMALL_ROOMS, room) if _names_room(room) else room for room in small
         ]
