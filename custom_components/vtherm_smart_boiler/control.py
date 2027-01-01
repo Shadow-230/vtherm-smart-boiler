@@ -1305,6 +1305,9 @@ class ControlStatus:
     held: HeldReason | None = None
     held_known: bool = False
     may_start: bool | None = None
+    # W61: whether anyone wanted heat a hold would keep back (``ControlDecision.heat_wanted``), for
+    # the history's ``held`` series; ``None`` while ``held_known`` is false.
+    heat_wanted: bool | None = None
     # W61 (R11): what the lock's alarm names, while it is on.
     lock: LockCause | None = None
 
@@ -3400,6 +3403,7 @@ class ControlUnit:
                 held=None,
                 held_known=False,
                 may_start=None,
+                heat_wanted=None,
                 lock=None,
             )
         else:
@@ -4556,11 +4560,13 @@ class ControlUnit:
         command standing meanwhile."""
         decision = out.decision
         sets = not out.hand_back and not out.blocked
+        known = decision.mode is not ControlMode.WAITING_DATA
         return {
             "guard": decision.guard,
             "held": decision.held if sets else None,
-            "held_known": decision.mode is not ControlMode.WAITING_DATA,
+            "held_known": known,
             "may_start": decision.may_start if sets else None,
+            "heat_wanted": decision.heat_wanted if known else None,
             "lock": self._lock_watch.cause if self._lock_watch.on else None,
         }
 
