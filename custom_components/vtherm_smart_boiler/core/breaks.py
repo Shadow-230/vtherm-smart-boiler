@@ -43,7 +43,9 @@ ended the burn before it, as the publications say:
 
 Where the outdoor cut-off held heating off while VT called (W33-D14), no heat was asked: the call
 is read through ``History.heat_asked``, so a pause there is a rest, not the boiler cycling and not
-a gap in the call.
+a gap in the call. A break the plugin's other holds made (W61) — one ended the burn before it, or
+kept wanted heat back at any moment of it — is left out whole, with no cause and no count: it is
+neither the boiler's nor the rooms'. An idle hold, nobody wanting heat, changes nothing.
 
 Each break is counted in the outdoor band (``core.season.band_of``, the bands the diagnosis
 already weighs by) of the outdoor reading as the flame went out; no reading, not a number or
@@ -82,11 +84,11 @@ from itertools import pairwise
 from typing import Any
 
 from .cycles import ClassifiedBurn
-from .history import History, ZoneSeries
+from .history import History, HoldKind, ZoneSeries
 from .interface_restart import made_the_stop
 from .metrics import DHW_KINDS
 from .season import BAND_K, band_of
-from .series import Series
+from .series import Series, duration_where
 from .signals import SIGNAL_SPECS, Signal
 from .stops import REST_MIN_S, Call, history_call, pause_in, room_short
 from .water_source import DEVICE_WATER, MAIN_GROUP, ONE_WATER, HouseWaters
@@ -410,13 +412,19 @@ def look_at_breaks(
     """The breaks of the history kept within ``[start, end)``, by band: the call as I20.1 reads
     it (``core.stops.history_call``), the outdoor (the history's, or ``outdoor``: the analysis's,
     a stuck sensor left out), the hot-water signal, the plugin's downtimes, the rooms kept,
-    the interface's restarts (I22.19), the house's ``waters`` (W32). ``None`` without a flame
-    signal mapped (S-43)."""
+    the interface's restarts (I22.19), the house's ``waters`` (W32), less the breaks the plugin's
+    own holds made (W61). ``None`` without a flame signal mapped (S-43)."""
     if not history.is_mapped(Signal.FLAME):
         return None
     flame = history.signal(Signal.FLAME)
     weather = history.outdoor() if outdoor is None else outdoor
     call = history_call(history)
+    holds = history.own_holds(start, end)
+
+    def ours(found: Break) -> bool:
+        return duration_where(
+            holds, found.start, found.end, lambda kind: kind == HoldKind.HELD
+        ) > 0.0 or history.ended_by_hold(found.start, cutoff=False)
 
     def bands(rooms: Iterable[ZoneSeries], holder: str | None) -> BreakBands:
         found = classify_breaks(
@@ -432,6 +440,7 @@ def look_at_breaks(
             rooms=tuple(rooms),
             restarts=history.interface_restarts,
         )
+        found = tuple(b for b in found if not ours(b))
         if holder is not None:
             found = tuple(
                 b for b in found if waters.given(history.water, holder, b.start - 1.0, b.start)

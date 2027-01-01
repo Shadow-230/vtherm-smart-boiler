@@ -42,6 +42,11 @@ asked of the boiler — ``History.heat_asked`` is false there, so the flame's pa
 the boiler cycling, and the run does not lengthen towards "rooms keep calling"; the share of the
 day VT called counts the heat asked.
 
+**Under the plugin's other holds** (W61): a pause in which wanted heat was held back, or only a
+relay's opening waited for, is neither a rest nor the boiler cycling — the call is not known there
+(``HistoryCall``), so one longer than a room-control period leaves the run "at least", counted from
+its end. An idle hold, nobody wanting heat, is a rest as at VT's "off".
+
 Every value provisional (K4); where each comes from, beside it. No Home Assistant imports.
 """
 
@@ -49,11 +54,11 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import pairwise
 from typing import Any, Protocol
 
-from .history import History, ZoneSeries, combine
+from .history import KEPT_BACK, History, ZoneSeries, combine
 from .long_run import asks_for_heat
 from .quiet_thermometer import thermometer_quiet
 from .readings import READING_TOLERANCE_K, ZoneState
@@ -132,22 +137,26 @@ class Call(Protocol):
 class HistoryCall:
     """Whether anything asked for heat, from the series kept (I20.1): ``asks_for_heat`` at each
     change of VT's call, the CH setpoint and the rooms' targets and modes — the targets of the
-    rooms heating only. Worked out only over the stretches asked for: the pauses."""
+    rooms heating only. Worked out only over the stretches asked for: the pauses. Not known where
+    ``holds`` kept wanted heat back (W61)."""
 
-    vt_called: Series[bool]  # VT's call less the outdoor cut-off's spans (``History.heat_asked``)
+    vt_called: Series[bool]  # VT's call less the plugin's holds (``History.heat_asked``)
     setpoint: Series[float]
     zones: tuple[ZoneSeries, ...]
+    holds: Series[str] = field(default_factory=Series)  # the cut-off's left out (``own_holds``)
 
     def segments(self, start: float, end: float) -> Iterator[Segment[bool]]:
         if end <= start:
             return
-        inputs: list[Series[Any]] = [self.vt_called, self.setpoint]
+        inputs: list[Series[Any]] = [self.vt_called, self.setpoint, self.holds]
         inputs += [series for zone in self.zones for series in (zone.target, zone.heating_enabled)]
         times = sorted({start, *(t for series in inputs for t in series.times_between(start, end))})
         for t0, t1 in pairwise([*times, end]):
             yield Segment(t0, t1, self.at(t0))
 
     def at(self, t: float) -> bool | None:
+        if self.holds.value_at(t) in KEPT_BACK:
+            return None
         targets = [
             zone.target.value_at(t)
             for zone in self.zones
@@ -166,7 +175,9 @@ def history_call(history: History) -> HistoryCall | None:
     zones = tuple(zone for zone in history.zones.values() if len(zone.target))
     if not len(history.vt_called) and not (len(setpoint) and zones):
         return None
-    return HistoryCall(history.heat_asked(), setpoint, zones)
+    return HistoryCall(
+        history.heat_asked(), setpoint, zones, history.own_holds(-math.inf, math.inf)
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -321,7 +332,7 @@ def look_at_stops(
     }
     active = combine(list(per_room.values()), day, now, _any) if per_room else None
     asked = history.heat_asked()
-    called = asked if len(asked) else None
+    called = asked if len(history.vt_called) else None
     return StopsLook(stop, rooms, _share(active, day, now), _share(called, day, now), rest_s)
 
 
