@@ -59,6 +59,21 @@ def test_valves_not_known_are_told_as_that_cause() -> None:
     assert held.cause is ValvesCause.NOT_KNOWN
 
 
+def test_a_wait_of_a_small_room_is_told_as_its_own_cause_without_figures() -> None:
+    """W66: "together 0 %" beside an open relay would puzzle, so no figure goes with this cause."""
+    guard = GuardState(status=GuardStatus("small_rooms"), sum_pct=0.0, start=50.0, stop=25.0)
+    found = told(held=HeldReason("small_rooms_wait"), guard=guard)
+    assert found == (ValvesHeld(ValvesCause("small_rooms")), True)
+    held, _known = found
+    assert held is not None
+    assert (held.sum_pct, held.limit_pct) == (None, None)
+
+
+def test_a_wait_of_a_small_room_nobody_wants_heat_in_is_none() -> None:
+    assert told(held=HeldReason("small_rooms_wait"), heat_wanted=False) == (None, True)
+    assert told(held=HeldReason("small_rooms_wait"), held_known=False) == (None, False)
+
+
 def test_the_sum_is_told_as_the_sensor_shows_it_rounded_down() -> None:
     """A sum short of the limit never reads as if it had reached it."""
     guard = GuardState(status=GuardStatus.HELD, sum_pct=49.9, start=50.0, stop=25.0)

@@ -440,8 +440,17 @@ async def test_a_shown_hold_is_held_where_vts_helper_was_on_and_idle_where_nobod
         ({"reason": 7}, "shown"),
         ({"reason": "least_pause"}, "shown_pause"),  # W4: a hold as well, told apart
         ({"reason": "valves_too_closed", "may_start": "maybe", "openings_sum": "many"}, "shown"),
+        ({"reason": "small_rooms_wait", "openings_sum": 0}, "shown"),  # W66: the limit's own
     ],
-    ids=["missing", "none", "unknown", "number", "the_least_pause", "odd_attributes"],
+    ids=[
+        "missing",
+        "none",
+        "unknown",
+        "number",
+        "the_least_pause",
+        "odd_attributes",
+        "a_small_room",
+    ],
 )
 async def test_the_reason_attribute_changes_nothing_the_state_decides(
     rig: Rig, recorded: Recorder, attributes: dict[str, Any], kind: str

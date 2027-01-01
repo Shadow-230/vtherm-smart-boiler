@@ -93,6 +93,34 @@ async def test_the_reasons_can_be_read_whatever_holds_are_switched_on(
     assert house.told("may_start") is True
 
 
+@pytest.mark.parametrize("path", PATHS)
+async def test_a_small_rooms_wait_reads_as_the_limits_hold_under_its_own_code(
+    rig: Rig, relay: FakeRelay, path: str
+) -> None:
+    """W66: whoever reads the three sensors finds them as in any hold of the limit, but for the
+    code: a room too small to heat alone calls alone, then the same room with its mark and a valve
+    that opens too little by itself."""
+    valve_room(rig, "living", 0, asks=False)
+    valve_room(rig, "bath", 60)
+    marked = [rig.zones.entities["bath"]]
+    house = await open_house(rig, path, relay, valve_guard_small_rooms=marked)
+    await house.run(2 * MINUTE)
+    small = read(house)
+    assert small[0] == ("on", "small_rooms_wait", False)
+    assert small[1][1] == "small_rooms_wait"
+    assert small[2] == ("on", "small_rooms_wait")
+    assert house.told("openings_sum") == 0
+    assert (house.told("start_above"), house.told("stop_below")) == (50, 25)
+    rig.zones.set_valve("bath", 20)
+    await house.run(MINUTE)
+    closed = read(house)
+    assert closed == tuple(
+        tuple("valves_too_closed" if item == "small_rooms_wait" else item for item in told)
+        for told in small
+    )
+    assert not house.lit()
+
+
 async def test_with_control_off_nothing_is_held_and_the_two_others_do_not_say_off(
     rig: Rig,
 ) -> None:
