@@ -58,7 +58,7 @@ def _vt_off_room_calls(t: float) -> Any:
 ENDED_BY = [
     pytest.param("limit", CAUSES["limit"], HeldReason.VALVES_TOO_CLOSED, id="the_limit"),
     pytest.param("limit", _lock, HeldReason.VALVES_NOT_KNOWN, id="the_lock"),
-    pytest.param("cutoff", CAUSES["cutoff"], HeldReason.OUTDOOR_CUTOFF, id="the_cutoff"),
+    pytest.param("cutoff", CAUSES["cutoff"], HeldReason.LEAST_PAUSE, id="the_cutoff"),
 ]
 
 
@@ -67,10 +67,11 @@ ENDED_BY = [
 def test_the_step_that_ended_the_burn_tells_what_ended_it_and_the_next_the_pause(
     config: Any, cause: str, make: Any, reason: HeldReason
 ) -> None:
-    """Point 1: the limit (or the lock, or the cut-off) ends the burn and the pause begins at that
-    same step: that one step's "held" is what it would be without the pause; the next step's is
-    ``least_pause``, while the room calls and the reason still holds on. Heat starts and stops as
-    before: off at that step, on again when the pause is over."""
+    """Point 1: the limit, or its lock, ends the burn and the pause begins at that same step: that
+    one step's "held" is what it would be without the pause; the next step's is ``least_pause``,
+    while the room calls and the reason still holds on. The cut-off has a sensor and a series of
+    its own: there "held" is the pause from the first step. Heat starts and stops as before: off at
+    that step, on again when the pause is over."""
     ticks = play(house(config, cause), make, seconds(700))
     stop = first_stop(ticks)
     ended = at(ticks, stop)
