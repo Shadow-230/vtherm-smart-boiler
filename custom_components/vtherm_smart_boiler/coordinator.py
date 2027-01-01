@@ -737,7 +737,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self.transport.heard = self.reports.heard
         self.link = VThermLink(hass)
         # W9: the only part that writes a room's valve; the rooms and openings it holds are marked.
-        self.valve_writer = ValveWriter(hass, self)
+        self.valve_writer = ValveWriter(hass, self, noted=self.journal_valve_hold)
         self.link.held = lambda: (self.valve_writer.held_rooms, self.valve_writer.held_valves)
         self.history = self._empty_history()
         # I12.7b: the rooms' history in a store of its own; nothing is written to it before it
@@ -2153,13 +2153,14 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
 
     def _append_hold(self, history: History, t: float, kind: HoldKind | None) -> None:
         """W61: a sample of what the plugin held back — kept where the limit of open valves, the
-        outdoor cut-off or the least pause after heating (W4) is on, or the history holds some
-        already: elsewhere the series stays empty and every analysis reads as without it."""
+        outdoor cut-off, the least pause after heating (W4) or the last valves held open for the
+        pump (W9) are on, or the history holds some already: elsewhere the series stays empty and every analysis reads as without it."""
         if self.control is None:
             return
         control = self.control.options.loop.control
         own = (control.outdoor_cutoff, control.valve_guard, control.least_pause)
-        if any(hold is not None and hold.on for hold in own) or len(history.held):
+        on = control.hold_last_valves or any(hold is not None and hold.on for hold in own)
+        if on or len(history.held):
             _append(history.held, t, kind)
 
     def _keeps_heat_back(self, now: float) -> bool:
@@ -2477,11 +2478,13 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         """W61: a recorded state of "Heating held" as the holds' series takes it; ``None``, not
         known, for anything but "on" and "off". W4: an "on" whose ``reason`` is the least pause is
         that, never the limit's hold; without a reason recorded, where the pause is on and the limit
-        of open valves off."""
+        of open valves off. W9: one for valves held open alone is a hold nobody wanted heat in."""
         kind = None if state is None else _HELD_SHOWN.get(state.state)
         if state is None or kind is not HoldKind.SHOWN:
             return kind
         reason = state.attributes.get("reason")
+        if reason == HeldReason.ONLY_HELD_VALVES:
+            return HoldKind.IDLE
         if reason is None and self.control is not None:
             control = self.control.options.loop.control
             guard, pause = control.valve_guard, control.least_pause

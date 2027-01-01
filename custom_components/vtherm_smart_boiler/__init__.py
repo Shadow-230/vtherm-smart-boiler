@@ -18,7 +18,9 @@ from .const import (
     DOMAIN,
     ROOMS_HELD_LONG_ISSUE,
     UNREADABLE_ISSUE,
+    VALVE_NOT_CLOSED_ISSUE,
     VALVE_OPENING_LOST_ISSUE,
+    VALVE_SHUT_LATE_ISSUE,
     VALVES_NOT_KNOWN_ISSUE,
     has_control_section,
     owes_hand_back,
@@ -1636,6 +1638,9 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         VALVES_NOT_KNOWN_ISSUE,
         VALVE_OPENING_LOST_ISSUE,
         ROOMS_HELD_LONG_ISSUE,
+        # W9 (R39): a valve held open that has not closed, one shut after VT had opened it.
+        VALVE_NOT_CLOSED_ISSUE,
+        VALVE_SHUT_LATE_ISSUE,
         CAP_NOT_RELEASED_ISSUE,  # a modulation cap an earlier version may have left (W18)
         # P-94: the installation's warnings (Y3), and the setup left unfinished (I14.4).
         *(f"{INSTALLATION_ISSUE}_{code.value}" for code in INSTALLATION_WARNINGS),
