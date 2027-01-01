@@ -143,8 +143,9 @@ Może istnieć tylko jeden wpis integracji: obsługuje jeden kocioł.
    Przełącznik) i ustaw kocioł centralny VT w konfiguracji centralnej VT: jego progi i
    opóźnienie włączenia oraz oba polecenia na pomocniku
    (`input_boolean.twoj_pomocnik/input_boolean.turn_on` i `…/input_boolean.turn_off`). Ustaw co
-   najmniej jeden próg powyżej 0, na przykład liczbę urządzeń na 1: oba mają domyślnie 0, a próg
-   0 jest wyłączony, więc VT nigdy nie przełączyłby pomocnika. Nigdy nie kieruj poleceń VT na sam
+   najmniej jeden próg powyżej 0 (który pasuje do twoich zaworów:
+   [4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)): oba mają domyślnie 0, a próg 0 jest wyłączony,
+   więc VT nigdy nie przełączyłby pomocnika. Nigdy nie kieruj poleceń VT na sam
    kocioł: dwa sterowniki nigdy nie mogą sterować tym samym kotłem. Monitorowanie działa i bez
    tego; sterowanie na to czeka.
 2. **Utwórz wpis.** Ustawienia → Urządzenia i usługi → Dodaj integrację → **Smart Boiler for
@@ -526,10 +527,16 @@ przy własnym sterowaniu albo przy swoim termostacie.
   wł./wył. (`input_boolean`), którego tworzysz — nigdy na samym kotle.
 - Co najmniej jeden próg musi być powyżej 0: oba mają domyślnie 0, a próg 0 jest wyłączony,
   więc VT nigdy nie przełącza pomocnika i nic nie grzeje.
-- **Przy pokojach na przekaźnikach niech VT woła według liczby urządzeń, a nie ich mocy:** ustaw próg
-  urządzeń, a próg mocy zostaw na 0. Moc pokoju VT liczy jako średnią z cyklu. Według mocy woła więc
-  dalej także wtedy, gdy przekaźnik jest wyłączony, a zawór zamknięty, i pompa kotła tłoczy na
-  zamknięte zawory ([niżej](#start-dopiero-przy-otwartych-zaworach)).
+- **Który próg ustawić, zależy od zaworów w pokojach.** Od tego zależy, jak często pompa kotła
+  tłoczy na zamknięte zawory:
+  - **Wszystkie pokoje na przekaźnikach:** niech VT woła według liczby urządzeń. Ustaw próg
+    urządzeń, a próg mocy zostaw na 0. Moc pokoju VT liczy jako średnią z cyklu. Według mocy woła
+    więc dalej także wtedy, gdy przekaźnik jest wyłączony, a zawór zamknięty.
+  - **Pokoje z zaworami w procentach, także gdy część jest na przekaźnikach:** niech VT woła według
+    mocy, a próg urządzeń zostaw na 0. Dla VT zawór woła, gdy tylko jest choć trochę otwarty,
+    a poniżej 5 % woda prawie nie płynie. Próg mocy ustaw powyżej mocy małych pokoi, ale poniżej
+    mocy pokoju, który ma umieć ogrzać się sam. Pokój słabszy niż próg dostaje ciepło tylko, gdy
+    wołają też inne, także w mróz. Liczby są [niżej](#start-dopiero-przy-otwartych-zaworach).
 - Potem wybierz tego pomocnika w **Połączeniu z Versatile Thermostat** wtyczki.
 - W tej samej pozycji możesz wybrać dwa progi VT: wtyczka podpowiada encje VT, a ty je zostawiasz
   albo wybierasz inne.
@@ -779,7 +786,7 @@ Wyzwalacz z ponad połową startów nazywa prawdopodobną przyczynę i mówi, na
 | Woda cieplejsza, niż biorą pokoje | krzywa grzewcza może być ustawiona za wysoko |
 | Własne restarty kotła, obciążenie nieznane | jedno z dwóch powyższych; rozstrzygnie to strata ciepła domu, gdy będzie znana |
 | Tuż po ciepłej wodzie | nic do zmiany dla ogrzewania |
-| Limit otwartych zaworów wstrzymuje grzanie i znów je zwalnia | wydłuż **Czekanie przed zatrzymaniem** albo obniż **Start od sumy** w **Trybie sterowania**; przy przekaźnikach czekaj co najmniej jeden cykl i niech VT woła według liczby urządzeń. Gdy wszystko zamknięte, grzanie staje najpóźniej po 3 minutach, także przy dłuższym czekaniu |
+| Limit otwartych zaworów wstrzymuje grzanie i znów je zwalnia | wydłuż **Czekanie przed zatrzymaniem** albo obniż **Start od sumy** w **Trybie sterowania**; przy przekaźnikach czekaj co najmniej jeden cykl i sprawdź, jak ma wołać VT ([krok 6](#start-dopiero-przy-otwartych-zaworach)). Gdy wszystko zamknięte, grzanie staje najpóźniej po 3 minutach, także przy dłuższym czekaniu |
 | Kocioł rusza znów, gdy tylko skończy się najkrótsza przerwa | VT wzywa prawie bez przerwy: wydłuż **Długość przerwy** i spójrz na progi oraz opóźnienie włączenia kotła centralnego VT albo, jeśli używasz Zone Boiler Demand, na jej ustawienia |
 | Interfejs kotła się restartuje | w VT ani w kotle nie ma czego zmieniać: sprawdź zasilanie i połączenie interfejsu |
 
@@ -798,7 +805,7 @@ zrobić:
 | **Tak, blokada i alarm** | ten sam alarm, a kocioł grzeje tylko, gdy zawory wszystkich pokoi razem są dość otwarte. Ten przewodnik nazywa to **limitem otwartych zaworów**, krótko limitem | pokoje mogą dłużej czekać na ciepło. Pokój, który woła sam i otwiera się za mało albo którego zaworu nie da się odczytać, nie dostanie ciepła, także w mróz |
 
 **Jak wybrać.** Zacznij od samego alarmu. Gdy wraca raz po raz, usuń najpierw przyczynę: zawór,
-obejście, próg VT przy przekaźnikach: licz urządzenia, nie moc
+obejście albo to, jak woła VT: według liczby urządzeń czy mocy
 ([Kiedy grzanie się włącza i wyłącza](#43-kiedy-grzanie-się-włącza-i-wyłącza)).
 Blokadę wybierz tam, gdzie kocioł nadal pali przy zamkniętych zaworach, obejścia nie da się założyć,
 a czekający pokój nie jest kłopotem. Przy VT starszym niż 14 nie ma wyboru, a alarm działa sam.
@@ -954,10 +961,22 @@ potrzebuje 60 %.
    Opóźnienia włączenia w VT nie trzeba do tego ustawiać, ale dłuższe się liczy. Cykle VT powinny
    mieć 10 minut lub więcej.
 
-   **Niech VT woła kocioł według liczby urządzeń, a nie ich mocy.** Według mocy VT woła dalej, gdy
-   przekaźnik jest wyłączony, a wszystkie zawory zamknięte. Alarm przychodzi wtedy często i limit
-   często wstrzymuje. W naszych symulacjach alarm przychodził według mocy jakieś 10 do 30 razy
-   dziennie, a według liczby od 0 do 4 razy. Ustaw więc VT tak samo także przy samym alarmie.
+   **Gdy wszystkie pokoje są na przekaźnikach, niech VT woła kocioł według liczby urządzeń, a nie ich
+   mocy.** Według mocy VT woła dalej, gdy przekaźnik jest wyłączony, a wszystkie zawory zamknięte.
+   Alarm przychodzi wtedy często i limit często wstrzymuje. W naszych symulacjach alarm przychodził
+   przy progu mocy od 350 do 1000 W średnio 6 do 20 razy dziennie, a według liczby rzadziej niż raz
+   dziennie.
+
+   **Gdy w domu są zawory w procentach, niech VT woła według mocy,** także wtedy, gdy część pokoi
+   jest na przekaźnikach. Według liczby alarm przychodził tam średnio 1 do 6 razy dziennie,
+   a w najgorszej próbie 20 razy. Według mocy zależy to od progu. Przy bardzo niskim, 350 W,
+   przychodził mniej więcej raz dziennie lub rzadziej w domach z pięcioma i więcej pokojami, a 5 do
+   18 razy w domach z trzema. Przy 2000 W, czyli około 15 % mocy wszystkich pokoi w tych domach, nie
+   było go prawie wcale, a pokoje były tak samo ciepłe. Ustaw więc próg mocy powyżej mocy małych
+   pokoi, ale poniżej mocy pokoju, który ma umieć ogrzać się sam.
+
+   Ustaw VT tak samo także przy samym alarmie. Gdy decyduje Zone Boiler Demand, progi VT znaczą
+   mniej: w symulacjach alarmu wtedy prawie nie było.
 7. Zapisz i przez kilka dni patrz na wynik: czujnik **Grzanie wstrzymane**
    ([niżej](#czujnik-grzanie-wstrzymane)), dziennik i to, czy jakiś pokój czeka na ciepło.
 
@@ -4716,7 +4735,7 @@ Alarmy monitora. Informują; wtyczka dalej grzeje.
 | Częste starty | alarm: więcej startów w ostatniej godzinie niż limit — 12 albo 60 ÷ (czas blokady taktowania kotła + 2 min), gdy podasz ten czas, nigdy powyżej 12; ostrzeżenie: ponad 6 na godzinę przez ostatnie 3 godziny. Nazywa wyzwalacz startów i prawdopodobną przyczynę ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)) | sprawdź cykl w VT (10–15 min dla gazu, co najmniej 20 dla oleju), progi i opóźnienie aktywacji VT, krzywą i limity — zgodnie z przyczyną |
 | Niestabilny zapłon | 3 lub więcej paleń na ogrzewanie gaśnie w ciągu minuty od zapłonu w jednym wezwaniu do grzania (w ciągu 15 minut, gdy wezwanie nie jest znane), bez poborów ciepłej wody. Dowody dla tej reguły są słabe. Gdy wskazano liczniki kotła nieudanych startów albo za słabego sygnału płomienia (zaawansowane, Sygnały kotła), reguła zamiast tego używa tych liczników. Daje wtedy alarm przy wzroście o 3 lub więcej na którymkolwiek w ciągu doby — albo o liczbę prób zapłonu kotła, gdy ją podasz. Przy tych licznikach ostrzega też przy wzroście w 2 lub więcej z ostatnich 7 dni | zleć sprawdzenie |
 | Dryf histerezy c.o. | pasmo wł./wył. kotła z czasem się przesuwa: o więcej niż 3 °C od ostatniego dnia do dni 4–8 wcześniej (usterka). Albo przesuwa się w ciągu tygodni — mediany dzienne z ostatniego tygodnia wobec tych z 3 tygodni kończących się 3 tygodnie wcześniej, o więcej niż 3 °C albo dwa razy zwykły rozrzut z dnia na dzień. To powolny dryf: widać już około 1 °C na tydzień. Jego atrybut mówi, które. Mierzy się go na przerwach, które palnik robi sam w trakcie wezwania ciepła; gdy palenia kończą się z wezwaniem VT — jak przy sterowaniu wtyczki — takich przerw prawie nie ma i pokazuje „nie dotyczy”, zamiast zostać nieznanym. Dopóki nie da się go ocenić, mówi, ile przerw ma, a ile potrzeba | zleć sprawdzenie |
-| Brak przepływu: zawory zamknięte, pompa pracuje | pompa pracuje, a droga dla wody w każdym pokoju jest zamknięta (otwarcie 5 % lub mniej): przez 3 minuty z palącym się palnikiem albo przez 5 minut od zgaśnięcia płomienia, łącznie najwyżej 8 minut. Płomień nieznany liczy się jak zgaszony. Raz dane, ostrzeżenie zostaje do końca swojego odcinka. Samo niczego nie zatrzymuje. Zawór trzymany otwarty dla pompy liczy się jako otwarty, a pokój na przekaźniku jest zamknięty, gdy przekaźnik jest wyłączony. Gdy któregoś pokoju nie da się odczytać, ostrzeżenie kasuje inny, otwarty pokój albo zatrzymanie pompy; w przeciwnym razie trzyma ono ostatni stan przez godzinę, a potem jest nieznane. Nie jest oceniane, gdy kocioł grzeje ciepłą wodę. Co jeszcze nie pozwala mu przyjść: [4.3](#start-dopiero-przy-otwartych-zaworach) | sprawdź zawory albo obejście (bypass); gdzie woda ma inną drogę, zaznacz **Bypass lub sprzęgło hydrauliczne**. Przy pokojach na przekaźnikach niech VT woła według liczby urządzeń, a nie ich mocy. Z VT 14: **Trzymaj ostatnie zawory otwarte do zatrzymania pompy** albo wybór **Tak, blokada i alarm** |
+| Brak przepływu: zawory zamknięte, pompa pracuje | pompa pracuje, a droga dla wody w każdym pokoju jest zamknięta (otwarcie 5 % lub mniej): przez 3 minuty z palącym się palnikiem albo przez 5 minut od zgaśnięcia płomienia, łącznie najwyżej 8 minut. Płomień nieznany liczy się jak zgaszony. Raz dane, ostrzeżenie zostaje do końca swojego odcinka. Samo niczego nie zatrzymuje. Zawór trzymany otwarty dla pompy liczy się jako otwarty, a pokój na przekaźniku jest zamknięty, gdy przekaźnik jest wyłączony. Gdy któregoś pokoju nie da się odczytać, ostrzeżenie kasuje inny, otwarty pokój albo zatrzymanie pompy; w przeciwnym razie trzyma ono ostatni stan przez godzinę, a potem jest nieznane. Nie jest oceniane, gdy kocioł grzeje ciepłą wodę. Co jeszcze nie pozwala mu przyjść: [4.3](#start-dopiero-przy-otwartych-zaworach) | sprawdź zawory albo obejście (bypass); gdzie woda ma inną drogę, zaznacz **Bypass lub sprzęgło hydrauliczne**. Jak ma wołać VT, według liczby czy mocy: [4.3](#start-dopiero-przy-otwartych-zaworach). Z VT 14: **Trzymaj ostatnie zawory otwarte do zatrzymania pompy** albo wybór **Tak, blokada i alarm** |
 | Za gorąca woda w obiegu | zasilanie powyżej temperatury alarmowej obiegu przez jego czas (obieg prosto z kotła: nie podczas grzania ciepłej wody). Alarm i jego tekst wymieniają obieg | sprawdź jego maksimum |
 | Długie palenie bez nagrzewania | palnik pracuje 3 h — razem z przerwami do 30 min, więc liczy się też kocioł, który ciągle gaśnie i startuje — a pomieszczenia się nie nagrzewają. Opis w całości pod tabelą. | woda za chłodna: podnieś krzywą; jeden pokój: ten pokój; za ciepła: obniż ją — krzywą, a w kotle wł./wył. jego własną nastawę wody |
 | Pokoje wciąż wołają | pokój woła 6 h, a kocioł ani razu nie ma postoju — te same pokoje przez cały ten czas poniżej nastaw o 0,5 °C lub więcej — więcej niż zwykłe wahanie regulatora pokoju — albo przy pełnym zapotrzebowaniu w VT. Pokoje wołające na zmianę się nie liczą. Kocioł ma postój, gdy nic nie prosi o ciepło dłużej niż jeden okres regulacji pokoi: najdłuższy z najdłuższego cyklu VT, 10 minut (jeden cykl przy 6 na godzinę, BRE 2017) i czasu blokady taktowania Twojego kotła, jeśli go podasz. Przerwa, gdy ciepło jest nadal wołane, to taktowanie kotła, a nie postój. Atrybuty wymieniają pokoje, a wpis w dzienniku pokazuje każdy pokój i od kiedy wołał, a także pokój, którego termometr milczy — ostatni pomiar w VT starszy niż opóźnienie bezpieczeństwa jego termostatu — i od jak dawna (**Dlaczego**) | woda dla nich za chłodna albo ich własne regulatory; zobacz przyczynę długiego palenia |
@@ -6143,7 +6162,8 @@ automatyzacją na prośbę, której akcją jest `script.turn_on` z Twoim skrypte
   atrybuty. `reason`, `openings_sum` i `start_above` mówią, czy przerwa jeszcze trwa, czy zawory są
   dość otwarte, czy któregoś nie da się odczytać ([4.3](#czujnik-grzanie-wstrzymane)).
 - **Alarm braku przepływu przychodzi często.** Kocioł pali albo jego pompa ma wybieg przy zamkniętych
-  zaworach. Przy pokojach na przekaźnikach niech VT woła według liczby urządzeń, a nie ich mocy
+  zaworach. Sprawdź, jak woła VT: według liczby urządzeń, gdy wszystkie pokoje są na przekaźnikach,
+  a w innych domach według mocy, z progiem powyżej mocy małych pokoi
   ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)). Gdy alarm przychodzi już po zgaśnięciu palnika,
   wybieg pompy jest długi: pomaga obejście, a z VT 14 opcja **Trzymaj ostatnie zawory otwarte do
   zatrzymania pompy**.

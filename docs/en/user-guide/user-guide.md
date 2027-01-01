@@ -132,9 +132,9 @@ Only one entry of the integration can exist: it runs one boiler.
    an on/off helper (Settings → Devices & services → Helpers → Toggle) and set up VT's central
    boiler in VT's central configuration: its thresholds and activation delay, and its two
    commands on the helper (`input_boolean.your_helper/input_boolean.turn_on` and
-   `…/input_boolean.turn_off`). Set at least one threshold above 0, for example the number of
-   devices at 1: both are 0 by default, and a threshold at 0 is off, so VT would never switch the
-   helper. Never point VT's commands at the boiler itself: two controllers must never drive the
+   `…/input_boolean.turn_off`). Set at least one threshold above 0 (which one suits your valves:
+   [4.3](#43-when-heating-goes-on-and-off)): both are 0 by default, and a threshold at 0 is off, so
+   VT would never switch the helper. Never point VT's commands at the boiler itself: two controllers must never drive the
    same boiler. Monitoring works without this; control waits for it.
 2. **Create the entry.** Settings → Devices & services → Add integration → **Smart Boiler for
    Versatile Thermostat**. The first screens ask how the boiler is connected and what kind it is
@@ -501,10 +501,16 @@ boiler stays with its own control or its thermostat.
   on/off helper (`input_boolean`) you create — never on the boiler itself.
 - At least one threshold must be above 0: both are 0 by default, and a threshold at 0 is off, so VT
   never switches the helper and nothing heats.
-- **With rooms on relays, let VT call by the number of devices, not by their power:** set the
-  device threshold and leave the power threshold at 0. VT takes a room's power as its mean over the
-  cycle. So by power it goes on calling while the relay is off and the valve is shut, and the
-  boiler's pump pushes against shut valves ([below](#start-only-with-enough-valves-open)).
+- **Which threshold to set depends on the rooms' valves.** It decides how often the boiler's pump
+  pushes against shut valves:
+  - **Every room on a relay:** let VT call by the number of devices. Set the device threshold and
+    leave the power threshold at 0. VT takes a room's power as its mean over the cycle. So by power
+    it goes on calling while the relay is off and the valve is shut.
+  - **Rooms with valves in percent, with or without some on relays:** let VT call by power, and
+    leave the device threshold at 0. For VT a valve calls as soon as it is open at all, and below
+    5 % hardly any water passes. Set the power threshold above the power of the small rooms, and
+    below the power of any room that must be able to heat alone. A room under the threshold gets
+    heat only while others call, in frost too. The numbers are [below](#start-only-with-enough-valves-open).
 - Then pick that helper in the plugin's **Link with Versatile Thermostat**.
 - In the same item you may pick VT's two thresholds: the plugin suggests VT's own entities, and you
   keep them or pick others.
@@ -742,7 +748,7 @@ A trigger with more than half of the starts names the likely cause, with what to
 | The water warmer than the rooms take | the heating curve may be set too high |
 | The boiler's own restarts, the load not known | either of the two above; the house's heat loss, once known, tells which |
 | Right after hot water | nothing to change for heating |
-| The limit of open valves stops heating and lets go again | lengthen **Wait before the stop**, or lower **Start from a sum of**, in **Control mode**; with relays wait one cycle or more, and let VT call by the number of devices. With everything shut it stops after 3 minutes at the latest, even with a longer wait |
+| The limit of open valves stops heating and lets go again | lengthen **Wait before the stop**, or lower **Start from a sum of**, in **Control mode**; with relays wait one cycle or more, and see how VT should call ([step 6](#start-only-with-enough-valves-open)). With everything shut it stops after 3 minutes at the latest, even with a longer wait |
 | The boiler starts again as soon as the least pause is over | VT calls almost without a break: lengthen **How long the pause lasts**, and look at the thresholds and activation delay of VT's central boiler, or at Zone Boiler Demand's settings if you use it |
 | The boiler's interface restarts | nothing to change in VT or the boiler: look at the interface's power supply and connection |
 
@@ -761,7 +767,7 @@ it:
 | **Yes, hold heating and alarm** | the same alarm, and the boiler heats only while the valves of all rooms together are open enough. This guide calls that **the limit of open valves**, or the limit | rooms may wait longer for heat. A room that calls alone and opens too little, or whose valve cannot be read, gets no heat, in frost too |
 
 **How to choose.** Start with the alarm only. If it comes again and again, first put the cause right:
-a valve, a bypass, VT's threshold with relays: count devices, not power
+a valve, a bypass, or the way VT calls: by the number of devices or by power
 ([When heating goes on and off](#43-when-heating-goes-on-and-off)).
 Choose the hold where the boiler still burns against shut valves, no bypass can be fitted, and you
 can live with a room that waits. With a VT older than 14 there is no choice, and the alarm works
@@ -907,10 +913,21 @@ until it has cooled enough to ask for more. In a 5-minute cycle it needs 60 %.
    where every relay drives a motor that opens in seconds. VT's activation delay need not be set
    for it, but a longer one counts. VT's cycles should be 10 minutes or longer.
 
-   **Let VT call the boiler by the number of devices, not by their power.** By power VT goes on
-   calling through a relay's off part, with every valve shut. The alarm then comes often, and the
-   limit holds often. In our simulations the alarm came some 10 to 30 times a day by power, and 0 to
-   4 times by number. So set VT this way for the alarm alone, too.
+   **With every room on a relay, let VT call the boiler by the number of devices, not by their
+   power.** By power VT goes on calling through a relay's off part, with every valve shut. The alarm
+   then comes often, and the limit holds often. In our simulations the alarm came 6 to 20 times a
+   day on average by a power threshold of 350 to 1000 W, and less than once a day by number.
+
+   **With valves in percent in the house, let VT call by power,** also where some rooms are on
+   relays. By number the alarm came 1 to 6 times a day there on average, and 20 times in the worst
+   run. By power it depends on the threshold. At a very low one, 350 W, it came about once a day or
+   less in houses of five rooms or more, and 5 to 18 times in houses of three rooms. At 2000 W, about
+   15 % of all the rooms' power in those houses, it hardly came at all, and the rooms were as warm.
+   So set the power threshold above the power of the small rooms, and below the power of any room
+   that must be able to heat alone.
+
+   Set VT this way for the alarm alone, too. With Zone Boiler Demand deciding, VT's thresholds
+   matter less: in the simulations the alarm hardly came then.
 7. Save, and look at the result for a few days: the sensor **Heating held** ([below](#the-sensor-heating-held)),
    the journal, and whether a room waits for heat.
 
@@ -4559,7 +4576,7 @@ Alarms from the monitor. They inform; the plugin keeps heating.
 | Frequent starts | the alarm: more starts in the last hour than the limit — 12, or 60 ÷ (your boiler's anti-cycling time + 2 min) where you give that time, never above 12; a warning: more than 6 an hour over the last 3 hours. It names the trigger of the starts and the likely cause ([4.3](#43-when-heating-goes-on-and-off)) | check VT's cycle (10–15 min for gas, at least 20 for oil), VT's thresholds and activation delay, the curve and the limits — as its cause says |
 | Unstable ignition | 3 or more heating burns lost within a minute of ignition in one call for heat (within 15 minutes where the call is not known), hot-water draws not counted. The evidence for this rule is weak. Where you map the boiler's own counts of failed starts or of a flame signal too low (advanced, Boiler signals), the rule uses those counts instead. It then gives an alarm at a rise of 3 or more on either in a day — or of your boiler's ignition tries, where you give them. With those counts it also warns for a rise on 2 or more of the last 7 days | have it checked |
 | Heating hysteresis drifting | the boiler's on/off band drifts over time: by more than 3 °C from the last day to days 4–8 before (a fault). Or it drifts over weeks — the last week's daily medians against those of the 3 weeks ending 3 weeks before, by more than 3 °C or twice the usual day-to-day scatter. That is a slow drift: about 1 °C a week shows. Its attribute says which. It is measured on the burner's own pauses while heat is asked for; where the burns end with VT's call — as under the plugin's control — such pauses hardly ever come, and it shows "does not apply" instead of staying unknown. While it cannot be judged, it says how many pauses it has and needs | have it checked |
-| Low flow: valves closed, pump running | the pump runs and every room's way for the water is closed (5 % open or less): for 3 minutes with the burner burning, or for 5 minutes from the flame going out, 8 minutes at most in all. A flame that is not known counts as out. Once given, the warning stays to the end of its stretch. It stops nothing by itself. A valve held open for the pump counts as open; a room on a relay is closed while its relay is off. If a room cannot be read, another one that is open clears the warning, and so does the pump's stop; otherwise it keeps its last state for an hour, then is unknown. It is not judged while the boiler heats hot water. What else keeps it from coming: [4.3](#start-only-with-enough-valves-open) | check valves or bypass; where water has another way, tick **Bypass or low-loss header**. With rooms on relays let VT call by the number of devices, not their power. With VT 14: **Keep the last valves open until the pump stops**, or the choice **Yes, hold heating and alarm** |
+| Low flow: valves closed, pump running | the pump runs and every room's way for the water is closed (5 % open or less): for 3 minutes with the burner burning, or for 5 minutes from the flame going out, 8 minutes at most in all. A flame that is not known counts as out. Once given, the warning stays to the end of its stretch. It stops nothing by itself. A valve held open for the pump counts as open; a room on a relay is closed while its relay is off. If a room cannot be read, another one that is open clears the warning, and so does the pump's stop; otherwise it keeps its last state for an hour, then is unknown. It is not judged while the boiler heats hot water. What else keeps it from coming: [4.3](#start-only-with-enough-valves-open) | check valves or bypass; where water has another way, tick **Bypass or low-loss header**. How VT should call, by number or by power: [4.3](#start-only-with-enough-valves-open). With VT 14: **Keep the last valves open until the pump stops**, or the choice **Yes, hold heating and alarm** |
 | Circuit water too hot | flow above the circuit's alarm temperature for its time (a circuit fed straight from the boiler: not while hot water is heated). The alarm and its text name the circuit | check its maximum |
 | Long burn without warming | the burner on for 3 h — gaps of up to 30 min included, so a boiler that keeps stopping and starting counts too — and the rooms not warming. Told in full below the table. | water too cool: raise the curve; one room: that room; too hot: lower it — the curve, or on an on/off boiler its own water setting |
 | Rooms keep calling | a room calling for 6 h without the boiler resting — the same rooms below their setpoints by 0.5 °C or more — more than a room controller's normal swing — or at VT's full demand, all that time. Rooms taking turns do not count. The boiler rests when nothing asks for heat for longer than one room-control period: the longest of VT's longest cycle, 10 minutes (one cycle at 6 an hour, BRE 2017) and your boiler's anti-cycling time where you give it. A pause while heat is still asked for is the boiler cycling, not a rest. Its attributes name the rooms, and its journal entry shows each room and since when it called, and a room whose thermometer is quiet — VT's last measurement older than its thermostat's safety delay — with how long (**Why**) | the water too cool for them, or their own controllers; see the long burn's reason |
@@ -5954,9 +5971,9 @@ automation on the request whose action is `script.turn_on` with your script.
   **Least pause after heating** is on, look at **Heating held** and its attributes. `reason`,
   `openings_sum` and `start_above` say whether the pause is not over, the valves are not open
   enough, or one cannot be read ([4.3](#the-sensor-heating-held)).
-- **The low-flow alarm comes often.** The boiler burns, or its pump runs on, against shut valves. With
-  rooms on relays let VT call by the number of devices, not by their power
-  ([4.3](#43-when-heating-goes-on-and-off)). Where the alarm comes after the burner has stopped, the
+- **The low-flow alarm comes often.** The boiler burns, or its pump runs on, against shut valves. Look
+  at how VT calls: by the number of devices where every room is on a relay, else by power, with a
+  threshold above the small rooms' power ([4.3](#43-when-heating-goes-on-and-off)). Where the alarm comes after the burner has stopped, the
   pump runs on for long: a bypass helps, or with VT 14 the option **Keep the last valves open until
   the pump stops**.
 - **A radiator stays warm after its room stopped calling.** With **Keep the last valves open until the
