@@ -333,6 +333,7 @@ const HELD_VALVES: Record<ValveReason, string> = {
   valves_too_closed: "schematic.held_valves",
   valves_not_known: "schematic.held_locked",
   valves_opening: "schematic.held_opening",
+  least_pause: "schematic.held_pause", // W4: the least pause after heating, the plugin's other hold
 };
 
 /** R5: the boiler's words inside the drawing, by what the burner does and the call. W45: "burning ·
