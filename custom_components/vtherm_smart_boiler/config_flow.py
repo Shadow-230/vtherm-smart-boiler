@@ -46,7 +46,7 @@ from homeassistant.config_entries import (
     OptionsFlow,
 )
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import HomeAssistant, callback, valid_entity_id
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
@@ -222,6 +222,7 @@ from .control_config import (
     kind_contradicts_topology,
     lowest_above_max,
     mqtt_topic_valid,
+    names_room,
     off_too_close_to_lowest,
     offered_connections,
     own_room_controller_offered,
@@ -1185,10 +1186,8 @@ def small_room_placeholders(system: str) -> dict[str, str]:
 
 
 def _stored_small(options: Mapping[str, Any]) -> list[str]:
-    """The stored small rooms the form can show, each once: what is no entity ID the field would
-    refuse, so a form confirmed unchanged could not be saved."""
-    stored = stored_small_rooms(_mapping(options.get(CONTROL)))
-    return [room for room in stored if valid_entity_id(room)]
+    """The stored small rooms as control reads them, each once: what names no room is left out."""
+    return list(stored_small_rooms(_mapping(options.get(CONTROL))))
 
 
 def _small_offered(
@@ -1316,7 +1315,7 @@ def _apply_small(
     if VALVE_GUARD_SMALL_ROOMS not in user_input:
         return False
     changed = False
-    picked = [room for room in _small_picked(options, user_input) if valid_entity_id(room)]
+    picked = [room for room in _small_picked(options, user_input) if names_room(room)]
     if set(picked) != set(_stored_small(options)):
         control[VALVE_GUARD_SMALL_ROOMS] = picked
         changed = True
