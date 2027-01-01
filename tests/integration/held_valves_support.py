@@ -54,7 +54,7 @@ class StandInWriter:
         self.valves: dict[str, HeldValve] = {}
         self.shut_by_us: tuple[tuple[str, str], ...] = ()
         self.taking: set[str] = set()  # rooms with another valve open: none of ``held_rooms``
-        self.broken = False  # a test of a writer that fails
+        self.broken = self.hidden = False  # a test of a writer that fails: told, or shown
         self.stopped = False
 
     async def async_load(self) -> None:
@@ -79,7 +79,7 @@ class StandInWriter:
 
     @property
     def held_rooms(self) -> frozenset[str]:
-        held = {v.room_id for v in self.valves.values() if v.state != "left"}
+        held = {v.room_id for v in self.valves.values() if v.state != "left" and not v.stuck}
         return frozenset(held - self.taking)
 
     @property
@@ -88,6 +88,8 @@ class StandInWriter:
 
     @property
     def shown(self) -> HeldShown:
+        if self.hidden:
+            raise RuntimeError("nothing to show")
         return HeldShown(
             tuple(self.valves[valve] for valve in sorted(self.valves)), self.shut_by_us
         )

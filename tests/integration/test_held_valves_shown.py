@@ -15,7 +15,7 @@ may find a command, a hand-back or a latch that comes of it.
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -24,7 +24,7 @@ from homeassistant.helpers import issue_registry as ir
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.vtherm_smart_boiler import coordinator as coordinator_module
-from custom_components.vtherm_smart_boiler.const import DOMAIN
+from custom_components.vtherm_smart_boiler.const import DOMAIN, journal_store_key
 from custom_components.vtherm_smart_boiler.core.valve_hold import Cause
 from custom_components.vtherm_smart_boiler.valve_writer import HeldValve, HoldEvent
 from custom_components.vtherm_smart_boiler.websocket_api import journal_view
@@ -461,16 +461,59 @@ async def test_the_repairs_go_with_the_entry(rig: Rig, vt14: None) -> None:
 
 
 async def test_a_room_or_valve_that_is_gone_breaks_nothing(rig: Rig, vt14: None) -> None:
-    """The thermostat and the valve of a note are no longer known to Home Assistant: the sensor and
-    the alarm still tell of it, and control goes on."""
+    """The thermostat and the valve of a note are no longer known to Home Assistant: the sensor, and
+    after ten minutes the alarm, still tell of it, and control goes on."""
     house = await open_rooms(rig)
-    writer(rig).hold("climate.gone", "number.gone_valve", "closing", since=now(rig), stuck=True)
+    writer(rig).hold("climate.gone", "number.gone_valve", "closing", since=now(rig))
     await house.run(2 * STEP)
     assert sensor(rig).state == "on"
     assert sensor(rig).attributes["valves"] == ["number.gone_valve"]
+    writer(rig).hold("climate.gone", "number.gone_valve", "closing", since=now(rig), stuck=True)
+    await house.run(2 * STEP)
+    assert sensor(rig).state == "off"
     assert alarm(rig).state == "on"
     assert "number.gone_valve" in placeholders(house.issue(NOT_CLOSED_ISSUE))["valves"]
     assert house.heats()
+
+
+@both_paths
+async def test_a_valve_not_closed_in_ten_minutes_passes_from_the_sensor_to_the_alarm(
+    rig: Rig, relay: FakeRelay, vt14: None, path: str
+) -> None:
+    """The last valve is being closed and does not close. For ten minutes it counts as held: the
+    sensor is on and the boiler does not burn for it. Then it is the alarm's: the sensor, which a
+    room's regulation may use, is off, and VT's call stands again as in any house."""
+    house = await open_rooms(rig, path, relay)
+    hold(rig, state="closing", cause=Cause.PUMP_STOPPED)
+    steps = await house.run(10 * MINUTE)
+    assert not any(step.heats for step in steps[13:])
+    assert (sensor(rig).state, alarm(rig).state) == ("on", "off")
+    assert house.held().state == "on"
+    hold(rig, state="closing", cause=Cause.PUMP_STOPPED, stuck=True)
+    await house.run(2 * STEP)
+    assert (sensor(rig).state, alarm(rig).state) == ("off", "on")
+    assert sensor(rig).attributes["valves"] == []
+    assert house.heats()
+    assert house.held().state == "off"
+
+
+async def test_the_limit_leaves_a_valve_that_did_not_close_out_of_its_sum(
+    rig: Rig, vt14: None
+) -> None:
+    """With the limit of open valves on, a valve that should be shut and stands at 60 % is no open
+    valve to count on, in the ten minutes and after them: the boiler does not start on it."""
+    house = await open_rooms(rig, guard=True)
+    assert rig.entry is not None
+    control = rig.entry.runtime_data.control
+    before = control.status.guard.sum_pct
+    hold(rig, state="closing", cause=Cause.PUMP_STOPPED)
+    await house.run(5 * MINUTE)
+    assert not house.heats()
+    for stuck in (False, True):
+        hold(rig, state="closing", cause=Cause.PUMP_STOPPED, stuck=stuck)
+        steps = await house.run(5 * MINUTE)
+        assert control.status.guard.sum_pct == pytest.approx(before - 60.0)
+        assert not any(step.heats for step in steps)
 
 
 # --- the journal -------------------------------------------------------------------------------
@@ -537,6 +580,103 @@ async def test_two_rooms_holds_are_told_apart(rig: Rig, vt14: None) -> None:
     assert "bath" not in json.dumps(living)
 
 
+def tell(
+    rig: Rig, begun: bool, cause: Cause | None = None, room: str = "living", valve: str = "a"
+) -> list[dict[str, Any]]:
+    """The writer tells of one valve of a room, held or let go; the entries that makes."""
+    before = len(entries(rig))
+    writer(rig).note(HoldEvent(rig.zones.entities[room], f"number.{valve}", begun, cause, now(rig)))
+    return entries(rig)[before:]
+
+
+async def test_two_valves_of_one_room_are_one_pair_in_the_journal(rig: Rig, vt14: None) -> None:
+    """Two radiators of one room are held, the second two minutes after the first and let go the
+    other way round: one start with the first, one end with the last, with that one's cause. Another
+    room held meanwhile has a pair of its own."""
+    house = await open_rooms(rig)
+    [start] = tell(rig, True)
+    await house.run(2 * MINUTE, step=30)
+    assert tell(rig, True, valve="b") == []
+    [other] = tell(rig, True, room="bath", valve="c")
+    assert tell(rig, False, Cause.ROOM_OFF, valve="b") == []
+    await house.run(2 * MINUTE, step=30)
+    [end] = tell(rig, False, Cause.PUMP_STOPPED)
+    assert end["at"] - start["at"] == pytest.approx(4 * MINUTE, abs=1.0)
+    assert end["cause"] == Cause.PUMP_STOPPED.value
+    [other_end] = tell(rig, False, Cause.TIME_UP, "bath", "c")
+    assert other_end["cause"] == Cause.TIME_UP.value
+    assert (other["kind"], other_end["kind"]) == (start["kind"], end["kind"])
+    [again] = tell(rig, True, valve="b")  # the next hold of that room is told anew
+    assert again["kind"] == start["kind"]
+
+
+async def test_an_end_without_a_start_is_no_entry(rig: Rig, vt14: None) -> None:
+    """Contradictory news — an end nobody saw begin, the same end twice, an end after a restart of
+    the plugin — leaves no entry, and the next hold is told as ever."""
+    await open_rooms(rig)
+    assert tell(rig, False, Cause.TIME_UP) == []
+    assert len(tell(rig, True)) == 1
+    assert len(tell(rig, False, Cause.TIME_UP)) == 1
+    assert tell(rig, False, Cause.TIME_UP) == []
+    assert len(tell(rig, True)) == 1
+    await restart_entry(rig.hass, rig.entry)
+    assert tell(rig, False, Cause.TIME_UP) == []
+    assert len(tell(rig, True)) == 1
+    assert len(tell(rig, False, Cause.PUMP_STOPPED)) == 1
+
+
+async def test_at_most_24_holds_a_day_are_told_across_a_restart(rig: Rig, vt14: None) -> None:
+    """A house whose last valve is held every ten minutes: 24 pairs are told, all rooms together,
+    and no more that day, neither starts nor ends, also after a restart. The 24th, told before the
+    limit, gets its end; a day after the first ones holds are told again."""
+    await open_rooms(rig)
+    began = now(rig)
+    for number in range(23):
+        room = ("living", "bath")[number % 2]
+        assert len(tell(rig, True, room=room)) == 1, number
+        assert len(tell(rig, False, Cause.TIME_UP, room)) == 1, number
+        rig.freezer.tick(600)
+    assert len(tell(rig, True)) == 1  # the 24th
+    assert tell(rig, True, room="bath") == []
+    assert tell(rig, False, Cause.TIME_UP, "bath") == []
+    [end] = tell(rig, False, Cause.PUMP_STOPPED)
+    assert end["cause"] == Cause.PUMP_STOPPED.value
+    await restart_entry(rig.hass, rig.entry)
+    assert tell(rig, True) == []
+    rig.freezer.move_to(datetime.fromtimestamp(began + 86400 + 60, tz=UTC))
+    assert tell(rig, False, Cause.TIME_UP) == []  # its start was not told
+    assert len(tell(rig, True)) == 1
+    assert len(tell(rig, False, Cause.TIME_UP)) == 1
+
+
+@pytest.mark.parametrize(
+    ("stored", "told"), [("valves_held", True), ("valve_hold", False)], ids=["limits", "own"]
+)
+async def test_the_limits_own_holds_do_not_count_here(
+    rig: Rig, vt14: None, stored: str, told: bool
+) -> None:
+    """The limit of open valves told 24 holds of its own in the last hours, by a run before this
+    one: the valves held for the pump are still told. 24 of these stored: no more."""
+
+    def earlier(entry: MockConfigEntry) -> None:
+        key = journal_store_key(entry.entry_id)
+        more = {"cause": "too_closed", "value": 20.0} if stored == "valves_held" else {}
+        subject = {} if stored == "valves_held" else {"subject": rig.zones.entities["living"]}
+        each = {"kind": stored} | more | subject
+        kept = [{"at": now(rig) - 600 * k} | each for k in range(24, 0, -1)]
+        rig.storage[key] = {
+            "version": 1,
+            "minor_version": 1,
+            "key": key,
+            "data": {"entries": kept},
+        }
+
+    await open_rooms(rig, stored=earlier)
+    assert sum(entry["kind"] == stored for entry in entries(rig)) == 24
+    assert bool(tell(rig, True)) is told
+    assert bool(tell(rig, False, Cause.TIME_UP)) is told
+
+
 async def test_the_journal_of_a_house_with_no_hold_has_none(rig: Rig, vt14: None) -> None:
     """Half an hour with nothing held: no entry of a hold."""
     house = await open_rooms(rig)
@@ -599,13 +739,14 @@ def test_the_sensor_the_alarm_and_the_repairs_have_their_words(language: str) ->
     assert texts[f"{entity}.{VALVE_ALARM}.name"] == names[language][1]
     for attribute in ("rooms", "valves", "since"):
         assert texts[f"{entity}.{SENSOR}.state_attributes.{attribute}.name"]
-    for issue, named in (
-        (NOT_CLOSED_ISSUE, ("rooms", "valves")),
-        (SHUT_LATE_ISSUE, ("rooms", "valves")),
-        ("held_valve_left", ("room", "valve", "opening")),
+    for issue, place, named in (
+        (NOT_CLOSED_ISSUE, "", ("rooms", "valves")),
+        (SHUT_LATE_ISSUE, "", ("rooms", "valves")),
+        ("held_valve_left", ".fix_flow.step.confirm", ("room", "valve", "opening")),
     ):
         assert texts[f"translations.issues.{issue}.title"]
-        description = texts[f"translations.issues.{issue}.description"]
+        assert texts[f"translations.issues.{issue}{place}.title"]
+        description = texts[f"translations.issues.{issue}{place}.description"]
         for name in named:
             assert f"{{{name}}}" in description
 

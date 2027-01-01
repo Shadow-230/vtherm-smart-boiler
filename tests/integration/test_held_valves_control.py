@@ -32,11 +32,13 @@ from custom_components.vtherm_smart_boiler import control as control_module
 from custom_components.vtherm_smart_boiler.core.history import HoldKind
 from custom_components.vtherm_smart_boiler.core.signals import Signal
 from custom_components.vtherm_smart_boiler.diagnostics import async_get_config_entry_diagnostics
+from custom_components.vtherm_smart_boiler.valve_writer import HeldValve
 from custom_components.vtherm_smart_boiler.vtherm_link import VThermLink
 
 from .harness import BOILER_ENTITIES
 from .held_valves_support import (
     ONLY,
+    StandInWriter,
     head_room,
     hold,
     holding_house,
@@ -329,6 +331,72 @@ async def test_gives_no_heat_is_told_for_a_cold_room_not_for_a_held_one(
     assert house.told("reason") == "valves_too_closed"
 
 
+async def through_a_pause(
+    rig: Rig, path: str, relay: FakeRelay, room: dict[str, Any], opening: int, **settings: Any
+) -> list[Seen]:
+    """A burn, its end, and the least pause of five minutes after it while the room reads ``room``
+    and its valve ``opening``; what each step left. The entry is removed at the end."""
+    rig.freezer.move_to(START)
+    rig.flame = False
+    rig.gateway.calls.clear()
+    relay.calls.clear()
+    head_room(rig, "living")
+    rig.live()
+    rig.zones.set_helper("on")
+    house = await holding_house(
+        rig, path, relay, least_pause=True, least_pause_min=5, wait=2, **settings
+    )
+    await house.run(MINUTE)
+    assert house.heats()
+    quiet(rig, "living")
+    rig.zones.set_helper("off")
+    assert await house.off_within(10 * MINUTE) is not None
+    rig.zones.set_valve("living", opening)
+    rig.zones.set("living", **room)
+    steps = await house.run(4 * MINUTE)
+    assert not any(step.heats for step in steps)
+    assert rig.entry is not None
+    await rig.switch(False)
+    await rig.hass.config_entries.async_remove(rig.entry.entry_id)
+    await rig.hass.async_block_till_done()
+    return steps
+
+
+@both_paths
+@pytest.mark.parametrize("guard", [None, True], ids=["plain", "limit"])
+@pytest.mark.parametrize(
+    ("room", "opening", "plain"),
+    [
+        ({"on_percent": 0.04, "valve_open_percent": 4, "hvac_action": "idle"}, 0, "off"),
+        ({"on_percent": 0.6, "valve_open_percent": 60, "hvac_action": "heating"}, 60, "on"),
+        ({"on_percent": 0.0, "valve_open_percent": 0, "hvac_action": "idle"}, 0, "off"),
+    ],
+    ids=["a_small_share_and_shut", "calls", "warm"],
+)
+async def test_gives_no_heat_in_the_least_pause_is_the_same_with_the_option_on(
+    rig: Rig,
+    relay: FakeRelay,
+    vt14: None,
+    path: str,
+    guard: bool | None,
+    room: dict[str, Any],
+    opening: int,
+    plain: str,
+) -> None:
+    """The boiler rests for the least pause after heating and no valve is held: whether the room
+    misses heat is told as in a house without this option — a room with a share of 4 % whose valve
+    is shut misses none there; one that calls does."""
+    without = await through_a_pause(
+        rig, path, relay, room, opening, guard=guard, hold_last_valves=...
+    )
+    with_it = await through_a_pause(
+        rig, path, relay, room, opening, guard=guard, hold_last_valves=True
+    )
+    assert with_it == without
+    if guard is None:
+        assert {step.no_heat for step in with_it[2:]} == {plain}
+
+
 async def test_the_history_keeps_a_hold_of_valves_as_one_nobody_waits_for(
     rig: Rig, vt14: None
 ) -> None:
@@ -508,29 +576,38 @@ async def test_a_plain_house_is_told_as_it_is(rig: Rig, vt14: None) -> None:
     assert len(writer(rig).seen) >= steps + 5  # told after every step
 
 
+def told_nothing(rig: Rig) -> bool:
+    """Control told the writer at every step that it has nothing to go by."""
+    return bool(writer(rig).seen) and set(writer(rig).seen) == {None}
+
+
+def bypass(entry_options: dict[str, Any]) -> None:
+    """The house has a bypass or a low-loss header."""
+    entry_options["boiler"]["bypass"] = True
+
+
 @pytest.mark.parametrize("stored", [True, False, None, "true", 1, "on", [], {}])
 async def test_only_a_stored_true_turns_the_option_on(rig: Rig, vt14: None, stored: Any) -> None:
-    """What the settings hold is a word, a number or nothing: only a plain "yes" holds valves; the
-    boiler heats the same whatever it is."""
+    """What the settings hold is a word, a number or nothing: only a plain "yes" holds valves, and
+    for anything else the writer is told nothing of the house; the boiler heats the same."""
     house = await burning(rig, hold_last_valves=stored)
-    assert writer(rig).last.house.on is (stored is True)
+    if stored is True:
+        assert writer(rig).last.house.on is True
+    else:
+        assert told_nothing(rig)
     assert "control_error" not in house.control_state().attributes["blockers"]
 
 
 async def test_an_option_never_stored_is_off(rig: Rig, vt14: None) -> None:
     await burning(rig, hold_last_valves=...)
-    assert writer(rig).last.house.on is False
+    assert told_nothing(rig)
 
 
 async def test_with_a_bypass_ticked_no_valve_is_to_be_held(rig: Rig, vt14: None) -> None:
     """The house has a bypass or a low-loss header: its pump always has a way, so the option does
     nothing."""
-
-    def bypass(entry_options: dict[str, Any]) -> None:
-        entry_options["boiler"]["bypass"] = True
-
     await burning(rig, change=bypass)
-    assert writer(rig).last.house.on is False
+    assert told_nothing(rig)
 
 
 @pytest.mark.parametrize("new_enough", [True, False])
@@ -539,7 +616,38 @@ async def test_the_option_acts_only_with_a_vt_that_lets_valves_be_held(
 ) -> None:
     vt_holds(monkeypatch, new_enough)
     await burning(rig)
-    assert writer(rig).last.house.on is new_enough
+    if new_enough:
+        assert writer(rig).last.house.on is True
+    else:
+        assert told_nothing(rig)
+
+
+@pytest.mark.parametrize("state", ["left", "closing"])
+@pytest.mark.parametrize(
+    ("option", "new_enough", "change"),
+    [(False, True, None), (True, False, None), (True, True, bypass)],
+    ids=["off", "vt_13", "bypass"],
+)
+async def test_with_a_note_of_an_earlier_run_the_writer_is_told_of_the_house(
+    rig: Rig,
+    monkeypatch: pytest.MonkeyPatch,
+    option: bool,
+    new_enough: bool,
+    change: Callable[[dict[str, Any]], None] | None,
+    state: Any,
+) -> None:
+    """No valve may be held any more, but one of the run before is still to close: the writer hears
+    what the boiler does, and that nothing is to be held, until the note is gone; then nothing."""
+    vt_holds(monkeypatch, new_enough)
+    valve = head_room(rig, "bath", 30, asks=False)
+    left = HeldValve(rig.zones.entities["bath"], valve, state, 0.0)
+    monkeypatch.setattr(StandInWriter, "earlier", (left,))
+    house = await burning(rig, hold_last_valves=option, change=change)
+    seen = writer(rig).last
+    assert (seen.house.on, seen.house.controls, seen.run.heating) == (False, True, True)
+    writer(rig).let_go()
+    await house.run(2 * STEP)
+    assert writer(rig).seen[-1] is None
 
 
 def off_or_silent(rig: Rig) -> bool:
@@ -623,31 +731,67 @@ async def test_a_step_that_decides_nothing_is_told_as_nothing_known(
 
 
 @both_paths
-async def test_a_writer_that_fails_changes_nothing_in_control(
-    rig: Rig, relay: FakeRelay, vt14: None, path: str, caplog: pytest.LogCaptureFixture
+@pytest.mark.parametrize("what", ["the look at the house", "the writer", "what the writer shows"])
+async def test_an_error_around_the_writer_changes_nothing_in_control(
+    rig: Rig,
+    relay: FakeRelay,
+    vt14: None,
+    path: str,
+    what: str,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """An error of the part that writes the valves, at every step for ten minutes: heating goes on,
-    a room that stops still ends the burn, and the log has the error once, not at every step; once
-    more where it comes back after it had worked again."""
+    """Something fails at every step for ten minutes: working out what the writer is told, the
+    writer as it is told, or what it shows. Heating goes on, a room that stops still ends the burn
+    and one that calls begins the next, control hands nothing back; the log has the error once, not
+    at every step, and once more where it comes back after it had worked again."""
     house = await burning(rig, path, relay)
+    look, failing = control_module.ControlUnit._house_seen, False
+
+    def house_seen(self: Any, *args: Any) -> Any:
+        if failing:
+            raise RuntimeError("the house cannot be worked out")
+        return look(self, *args)
+
+    monkeypatch.setattr(control_module.ControlUnit, "_house_seen", house_seen)
+
+    def fails(on: bool) -> None:
+        nonlocal failing
+        if what == "the look at the house":
+            failing = on
+        elif what == "the writer":
+            writer(rig).broken = on
+        else:
+            writer(rig).hidden = on
 
     def logged() -> int:
-        return sum("the writer is broken" in (record.exc_text or "") for record in caplog.records)
+        errors = ("the house cannot be worked out", "the writer is broken", "nothing to show")
+        return sum(any(e in (r.exc_text or "") for e in errors) for r in caplog.records)
 
-    writer(rig).broken = True
-    told = len(writer(rig).seen)
+    fails(True)
+    told, sent = len(writer(rig).seen), house.mark()
     steps = await house.run(10 * MINUTE)
     assert all(step.heats for step in steps)
     assert len(writer(rig).seen) >= told + len(steps)  # still told, at every step
-    assert logged() == 1
-    assert house.control_state().attributes["blockers"] == []
+    if what == "the look at the house":
+        assert set(writer(rig).seen[told:]) == {None}
     quiet(rig, "living")
     rig.zones.set_helper("off")
     assert await house.off_within(OFF_HOLD_S + 2 * STEP) is not None
+    steps += await house.run(MINUTE)
+    asking(rig, "living")
+    rig.zones.set_helper("on")
+    assert await house.heats_within(MINUTE) is not None
+    steps += await house.run(MINUTE)
+    assert {step.mode for step in steps} == {"heating", "idle"}
+    assert house.control_state().attributes["blockers"] == []
+    assert ("setpoint", 0.0) not in house.record()[sent:]  # the gateway's override is never let go
     assert logged() == 1
-    writer(rig).broken = False
+    fails(False)
     await house.run(2 * STEP)
-    writer(rig).broken = True
+    assert writer(rig).last.house.controls is True
+    assert logged() == 1
+    fails(True)
     await house.run(2 * STEP)
     assert logged() == 2
 
