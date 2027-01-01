@@ -266,7 +266,10 @@ from .core.signals import SIGNAL_SPECS, Signal, SignalKind
 from .core.valve_guard import (
     GAP_PCT,
     OPENING_DEFAULT_MIN,
+    START_DEFAULT_PCT,
+    STOP_DEFAULT_PCT,
     VT_OPENING_MAX_S,
+    WAIT_DEFAULT_MIN,
     WAIT_DEFAULT_RELAY_MIN,
     GuardProblem,
     guard_problem,
@@ -1185,18 +1188,32 @@ def _guard_fields(
     return fields
 
 
+def _opening_usable(stored: object) -> bool:
+    """Whether a stored opening time can be used, by the rule control reads it with."""
+    found = guard_problem(START_DEFAULT_PCT, STOP_DEFAULT_PCT, stored, WAIT_DEFAULT_MIN)
+    return found is None
+
+
 def apply_guard(options: dict[str, Any], user_input: Mapping[str, Any]) -> None:
     """The guard's answers into the control section, where the form asked them: the switch, and
     the numbers only while it is on — switched off, or hidden, the stored ones stay as they are.
     The numbers are written when the guard is switched on, whatever their value: the wait's start
     value must not follow a relay room added later. A form confirmed unchanged leaves the options
-    as they were: an "off" where nothing is stored is not written."""
+    as they were: an "off" where nothing is stored is not written. Only the opening time can be
+    stored and not shown while the guard is on (no room has a relay): one that cannot be used would
+    keep the guard out of use, and its notice up, with nothing to mend in the form, so its default
+    takes its place; a usable one stays."""
     if not cutoff_shown(options, user_input) or VALVE_GUARD not in user_input:
         return
     control = dict(_mapping(options.get(CONTROL)))
     on = user_input[VALVE_GUARD] is True
     answers: dict[str, Any] = {VALVE_GUARD: on}
     if on:
+        hidden = None
+        if VALVE_GUARD_OPENING_MIN not in user_input:
+            hidden = control.get(VALVE_GUARD_OPENING_MIN)
+        if hidden is not None and not _opening_usable(hidden):
+            answers[VALVE_GUARD_OPENING_MIN] = GUARD_DEFAULTS[VALVE_GUARD_OPENING_MIN]
         for key in (
             VALVE_GUARD_START,
             VALVE_GUARD_STOP,
