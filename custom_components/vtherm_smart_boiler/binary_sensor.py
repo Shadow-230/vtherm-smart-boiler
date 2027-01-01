@@ -24,6 +24,7 @@ from .core.hot_water_request import until
 from .core.signal_check import OutdoorStatus, link_problems
 from .core.signals import Signal
 from .core.starts import StartsLook
+from .core.valve_guard import shown_sum
 from .core.why import WATER_OF
 from .entity import (
     DEMAND_ATTRIBUTES,
@@ -537,13 +538,12 @@ class HeatingHeldSensor(ControlEntity, BinarySensorEntity):
         guard = status.guard
         # With the limit off there is no sum, and nothing that could not be read.
         followed = guard is not None and guard.start is not None
-        total = guard.sum_pct if guard is not None else None
         return {
             "reason": None if status.held is None else status.held.value,
             "may_start": status.may_start,
             "start_above": None if guard is None else _finite(guard.start),
             "stop_below": None if guard is None else _finite(guard.stop),
-            "openings_sum": None if total is None or not math.isfinite(total) else round(total),
+            "openings_sum": None if guard is None else shown_sum(guard.sum_pct),
             "openings_not_known": len(guard.not_known) if guard is not None and followed else None,
         }
 

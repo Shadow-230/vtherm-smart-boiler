@@ -354,7 +354,7 @@ from .core.signal_check import (
     rejection_to_stored,
 )
 from .core.signals import Signal
-from .core.valve_guard import GuardRoom, GuardStatus
+from .core.valve_guard import GuardRoom, GuardStatus, shown_sum
 from .core.valve_guard import GuardState as ValveGuardState
 from .core.valve_watch import (
     LONG_HOLD_K,
@@ -1393,7 +1393,8 @@ def _never_told(
 
 
 def _whole(value: float | None) -> int | None:
-    """Percent as it is told: a whole number; none for a value that is not one."""
+    """The limit a start needs as it is told, whole percent; none for no finite number. The sum
+    beside it goes by ``core.valve_guard.shown_sum``."""
     return None if value is None or not math.isfinite(value) else round(value)
 
 
@@ -4718,7 +4719,7 @@ class ControlUnit:
             active=before is not None and before.frost,
         )
         if before is None or guard.status is GuardStatus.LOCKED:
-            total, limit = _whole(guard.sum_pct), _whole(guard.start)
+            total, limit = shown_sum(guard.sum_pct), _whole(guard.start)
         else:
             total, limit = before.sum_pct, before.limit_pct
         told = LockTold(
