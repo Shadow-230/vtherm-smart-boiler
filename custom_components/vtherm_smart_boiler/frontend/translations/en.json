@@ -1113,7 +1113,7 @@
     "advice_water_other": "The burner stops on its own water temperature, but most of these stops are not known to be on the main curve's water. Look first at the circuits with water of their own.",
     "advice_restarts": "Either the boiler's smallest flame is above the house's need, or the water is warmer than the rooms take. The house's heat loss, once known, tells which.",
     "advice_hot_water": "Nothing to change for heating.",
-    "advice_holds": "The limit of open valves stops heating and lets go again. Lengthen “Wait before the stop”, or lower “Start from a sum of”, in Control mode. With relays, wait one cycle or more.",
+    "advice_holds": "“Start only with enough valves open” stops heating and lets go again. Lengthen “Wait before the stop”, or lower “Start from a sum of”, in Control mode. With relays, wait one cycle or more.",
     "advice_unknown": "VT's call or hot water was not seen around most starts.",
     "advice_mixed": "See the starts below.",
     "window": "Starts counted over",
