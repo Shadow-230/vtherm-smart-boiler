@@ -43,7 +43,7 @@
           "valve_guard": "Kocioł rusza dopiero, gdy zawory pokoi są razem dość otwarte. Nie zastępuje obejścia. Pokój, który woła sam, a otwiera się za mało albo jego zaworu nie da się odczytać, nie dostanie ciepła, także w mróz.",
           "valve_guard_start": "Otwarcia wszystkich zaworów razem, w procentach. Otwarty przekaźnik to 100. Wybierz nie więcej, niż może się otworzyć pokój, który ma móc wołać sam.",
           "valve_guard_stop": "Poniżej tej sumy grzanie staje, gdy minie ustawiony tu czas czekania. Co najmniej 10 mniej niż pierwsza liczba; na początek mniej więcej połowa.",
-          "valve_guard_opening_min": "Przekaźnik to otwarty zawór dopiero po takim czasie od włączenia. Gdy opóźnienie włączenia kotła w Versatile Thermostat jest dłuższe, liczy się ono, najwyżej 5 minut. Siłowniki termiczne: 3 do 5 minut.",
+          "valve_guard_opening_min": "Przekaźnik to otwarty zawór dopiero po takim czasie od włączenia albo po opóźnieniu włączenia kotła w Versatile Thermostat (najwyżej 5 minut z niego), gdy jest dłuższe. Siłowniki termiczne: 3 do 5 minut.",
           "valve_guard_wait_min": "Jak długo suma może być poniżej drugiej liczby, zanim grzanie stanie. Przy przekaźnikach 10 minut: krócej to dużo więcej startów. Przy zaworach w procentach wystarczą 2 minuty.",
           "least_pause": "Po zatrzymaniu grzania kocioł czeka tyle minut. Dla kotłów, które często startują, przy przekaźnikach lub podłogówce. Pokoje czekają dłużej, także w mróz; klimakonwektory stygną w parę minut.",
           "least_pause_min": "Liczona od końca grzania. Wezwania w mróz i zasobnik sterowany inną automatyką też czekają; ciepła woda grzana przez sam kocioł nie. Dłużej to mniej startów, ale pokoje dłużej czekają. Od 3 do 10 minut; na początek 5."
@@ -652,7 +652,7 @@
           "valve_guard": "Kocioł rusza dopiero, gdy zawory pokoi są razem dość otwarte. Nie zastępuje obejścia. Pokój, który woła sam, a otwiera się za mało albo jego zaworu nie da się odczytać, nie dostanie ciepła, także w mróz.",
           "valve_guard_start": "Otwarcia wszystkich zaworów razem, w procentach. Otwarty przekaźnik to 100. Wybierz nie więcej, niż może się otworzyć pokój, który ma móc wołać sam.",
           "valve_guard_stop": "Poniżej tej sumy grzanie staje, gdy minie ustawiony tu czas czekania. Co najmniej 10 mniej niż pierwsza liczba; na początek mniej więcej połowa.",
-          "valve_guard_opening_min": "Przekaźnik to otwarty zawór dopiero po takim czasie od włączenia. Gdy opóźnienie włączenia kotła w Versatile Thermostat jest dłuższe, liczy się ono, najwyżej 5 minut. Siłowniki termiczne: 3 do 5 minut.",
+          "valve_guard_opening_min": "Przekaźnik to otwarty zawór dopiero po takim czasie od włączenia albo po opóźnieniu włączenia kotła w Versatile Thermostat (najwyżej 5 minut z niego), gdy jest dłuższe. Siłowniki termiczne: 3 do 5 minut.",
           "valve_guard_wait_min": "Jak długo suma może być poniżej drugiej liczby, zanim grzanie stanie. Przy przekaźnikach 10 minut: krócej to dużo więcej startów. Przy zaworach w procentach wystarczą 2 minuty.",
           "least_pause": "Po zatrzymaniu grzania kocioł czeka tyle minut. Dla kotłów, które często startują, przy przekaźnikach lub podłogówce. Pokoje czekają dłużej, także w mróz; klimakonwektory stygną w parę minut.",
           "least_pause_min": "Liczona od końca grzania. Wezwania w mróz i zasobnik sterowany inną automatyką też czekają; ciepła woda grzana przez sam kocioł nie. Dłużej to mniej startów, ale pokoje dłużej czekają. Od 3 do 10 minut; na początek 5."
@@ -1400,10 +1400,10 @@
         "guard_note_reach": "Pokoje, których zawory razem nie osiągną {start}, więc wołając same, nie dostaną ciepła: {rooms}.",
         "guard_note_reach_unread": "Pokoje, których największego otwarcia zaworu nie udało się odczytać, liczone jako w pełni otwarte: {rooms}.",
         "guard_note_time_vt": "Przekaźnik liczy się jako otwarty, gdy jest włączony przez {minutes} min: opóźnienie włączenia kotła w VT jest dłuższe niż czas ustawiony tutaj. Liczy się go najwyżej 5 min.",
-        "guard_note_time_own": "Przekaźnik liczy się jako otwarty, gdy jest włączony przez {minutes} min, jak ustawiono tutaj: opóźnienie włączenia kotła w VT nie jest dłuższe albo nie jest znane.",
+        "guard_note_time_own": "Przekaźnik liczy się jako otwarty, gdy jest włączony przez {minutes} min, jak ustawiono tutaj: opóźnienie włączenia kotła w VT, z którego liczy się najwyżej 5 min, nie jest dłuższe albo nie jest znane.",
         "guard_note_time_short": "Poniżej 2 minut to mało chroni przy przekaźnikach: siłowniki termiczne potrzebują 3 do 5.",
         "guard_note_short_cycle": "Pokoje, których cykl VT nie jest dłuższy niż czas otwierania ({minutes} min): ich przekaźnik liczy się tylko, gdy jest włączony przez cały cykl: {rooms}.",
-        "guard_note_wait_short": "Przy przekaźnikach czekanie krótsze niż {minutes} minut daje dużo więcej startów."
+        "guard_note_wait_short": "Przy przekaźnikach i tym czasie otwierania czekanie krótsze niż {minutes} minut daje dużo więcej startów."
       }
     },
     "menu_state": {

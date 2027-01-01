@@ -883,10 +883,14 @@ def _safe_minimum(raw: object) -> float:
 
 def _seconds(raw: object) -> float | None:
     """A number of seconds from a thermostat's settings; ``None`` where missing, not a finite
-    number or below 0."""
-    if isinstance(raw, int | float) and not isinstance(raw, bool) and math.isfinite(raw):
-        return float(raw) if raw >= 0 else None
-    return None
+    number or below 0. A whole number too large for a float is not known, never an error."""
+    if not isinstance(raw, int | float) or isinstance(raw, bool):
+        return None
+    try:
+        seconds = float(raw)
+    except OverflowError:
+        return None
+    return seconds if math.isfinite(seconds) and seconds >= 0 else None
 
 
 def vt_activation_delay(hass: HomeAssistant) -> float | None:

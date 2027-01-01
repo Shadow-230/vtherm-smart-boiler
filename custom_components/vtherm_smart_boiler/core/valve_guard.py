@@ -258,6 +258,20 @@ def opening_time_s(vt_delay_s: object, own_min: object) -> float:
     return max(from_vt, own * MINUTE)
 
 
+def advised_wait_min(opening_s: object) -> int:
+    """The wait before the stop the form advises with relays, whole minutes: the opening time that
+    counts (``opening_time_s``) and the margin the two start values leave between it and the wait
+    (10 and 3 minutes: 7), rounded up, at least ``WAIT_DEFAULT_RELAY_MIN`` and at most
+    ``WAIT_MAX_MIN``. A relay switched on again counts 0 for its opening time, so a wait not
+    clearly longer cuts burns while VT still calls. An opening time that is no finite number, or
+    negative, counts 0. Advice only: nothing is refused."""
+    opening = _finite(opening_s)
+    minutes = 0.0 if opening is None or opening < 0.0 else opening / MINUTE
+    margin = WAIT_DEFAULT_RELAY_MIN - OPENING_DEFAULT_MIN
+    wanted = math.ceil(minutes + margin - _EPSILON)
+    return max(WAIT_DEFAULT_RELAY_MIN, min(WAIT_MAX_MIN, wanted))
+
+
 def _readable(opening: Opening) -> bool:
     if opening.relay:
         return isinstance(opening.on, bool)

@@ -276,6 +276,7 @@ from .core.valve_guard import (
     WAIT_DEFAULT_MIN,
     WAIT_DEFAULT_RELAY_MIN,
     GuardProblem,
+    advised_wait_min,
     guard_problem,
     opening_time_s,
 )
@@ -1320,10 +1321,11 @@ def guard_notes(
                 {"rooms": named(cycling), "minutes": number_text(counting_s / 60)},
             )
         )
-    # A wait shorter than the opening time is under 10 minutes too (the time is 10 minutes at
-    # most), so one note says both.
-    if wait < WAIT_DEFAULT_RELAY_MIN:
-        notes.append(("guard_note_wait_short", {"minutes": number_text(WAIT_DEFAULT_RELAY_MIN)}))
+    # The wait advised with relays follows the time that counts (``advised_wait_min``: 10 minutes
+    # up to 3 minutes, more for a longer one); a shorter wait is named with that number.
+    advised = advised_wait_min(counting_s)
+    if wait < advised:
+        notes.append(("guard_note_wait_short", {"minutes": number_text(advised)}))
     return notes
 
 
