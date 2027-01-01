@@ -1150,6 +1150,18 @@ testowym Home Assistancie.
   pyta menedżera, zanim zapisze zawór, a testy utrwalają, co robi z odpowiedzią. Testy tego pytania
   idą też na przypiętym VT 13.0.2. Te, które potrzebują tego, co ma tylko VT 14, są tam pomijane, a
   uruchomiono je na 14.0.0-beta1.
+- **Zapis zaworu** (`tests/integration/test_valve_writer.py`, jego dom `valve_writer_house.py`, oraz
+  `tests/test_valve_writer_link.py`): notatka zapisana, zanim trzymanie się zacznie, zamknięcie i jego
+  powtórki, VT otwierający zawór, gdy wtyczka zapisuje, zawór bez łączności radiowej, awaria,
+  wyładowanie, usunięcie oraz krótkie losowe przebiegi, w których żaden zawór nie zostaje zapomniany
+  otwarty i żaden otwarty przez VT nie zostaje zamknięty. `test_valve_writer_vt.py` uruchamia zapis pod
+  własnym termostatem VT, tam gdzie jest VT 14.
+- **Strona sterowania** (`tests/core/test_controller_held_valves.py`, `test_held_valves_control.py`,
+  `test_held_valves_shown.py`): żadnego palenia dla samych trzymanych zaworów, trzymany zawór liczony
+  za nic w limicie, każde polecenie jak dotąd przy wyłączonej opcji; czujnik, alarm, jego naprawy i
+  dziennik.
+- **Ustawienie** (`test_valve_hold_settings.py`, `test_valve_hold_told.py`): gdzie jest oferowane, jego
+  uwagi, błędna zapisana wartość oraz to, co mówią narzędzia asystentów i diagnostyka.
 - **Co jest pokazywane:** odpowiedzi, które czyta strona (`tests/integration/test_zone_held_open.py`),
   oraz rysunek, widżety i dziennik strony (`frontend/src/held-valves*.test.ts`).
 - **Na testowym Home Assistancie:** żaden scenariusz nie jest zbudowany. Potrzebuje VT 14 i pokoi,

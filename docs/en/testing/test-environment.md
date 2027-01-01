@@ -1116,6 +1116,17 @@ Home Assistant.
   it writes its valve, and the tests pin what it does with the answer. The tests of that question run on the
   pinned VT 13.0.2 too. Those that need what only VT 14 has are skipped there, and were run on
   14.0.0-beta1.
+- **The writing of the valve** (`tests/integration/test_valve_writer.py`, its house
+  `valve_writer_house.py`, and `tests/test_valve_writer_link.py`): the note stored before a hold begins,
+  the closing and its repeats, VT opening while the plugin writes, a valve without radio, a crash, an
+  unload, a removal, and short random runs in which no valve is forgotten open and none VT opened is
+  shut. `test_valve_writer_vt.py` runs the writer under VT's own thermostat, where VT 14 is there.
+- **Control's side** (`tests/core/test_controller_held_valves.py`, `test_held_valves_control.py`,
+  `test_held_valves_shown.py`): no burn for held valves alone, a held valve counted for nothing in the
+  limit, every command as before with the option off; the sensor, the alarm, its repairs and the
+  journal.
+- **The setting** (`test_valve_hold_settings.py`, `test_valve_hold_told.py`): where it is offered, its
+  notes, a stored value that is wrong, and what the assistants' tools and the diagnostics say.
 - **What is shown:** the answers the page reads (`tests/integration/test_zone_held_open.py`), and the
   page's drawing, widgets and journal (`frontend/src/held-valves*.test.ts`).
 - **On the test Home Assistant:** no scenario is built. It needs VT 14 and rooms whose valve VT
