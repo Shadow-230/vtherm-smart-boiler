@@ -140,6 +140,9 @@ async def try_mode(rig: Rig, *, save: bool = True, **answered: Any) -> Tried:
         abort_open(rig)
         return Tried(True, result)
     done = await manager.async_configure(result["flow_id"], {"next_step_id": "save"})
+    if done["type"] is FlowResultType.FORM and set(fields_of(done)) == {"save_anyway"}:
+        # "Monitoring only" beside a stored control section: the form asks once more.
+        done = await manager.async_configure(done["flow_id"], {"save_anyway": True})
     assert done["type"] is FlowResultType.CREATE_ENTRY, done
     await rig.hass.async_block_till_done(wait_background_tasks=True)
     return Tried(True, done)

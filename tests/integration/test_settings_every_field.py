@@ -83,6 +83,18 @@ ROOM_TWICE = {
         ("circuit_2", "climate.fake_living"),
     )
 }
+# The same by a room's own valve: one of a room the circuit has whole, or another circuit has.
+VALVE_TWICE = {
+    (item, "devices", f"number.fake_{room}_valve_0", code)
+    for item, room, code in (
+        ("add_circuit", "bedroom", "zone_in_another_circuit"),
+        ("add_circuit", "living", "zone_in_another_circuit"),
+        ("circuit_1", "bedroom", "zone_in_another_circuit"),
+        ("circuit_2", "living", "zone_in_another_circuit"),
+        ("circuit_1", "living", "zone_whole_and_devices"),
+        ("circuit_2", "bedroom", "zone_whole_and_devices"),
+    )
+}
 REFUSED: dict[str, set[tuple[str, str, Any, str]]] = {
     "one circuit": CONTRADICTED,
     "a floor sharing it": CONTRADICTED
@@ -90,15 +102,17 @@ REFUSED: dict[str, set[tuple[str, str, Any, str]]] = {
         ("circuit_1", "convectors", "climate.fake_living", "emitter_twice"),
         ("faults", "circuit_1_alarm", 20.0, "max_flow_alarm_not_above_max"),
     },
-    "two circuits": CONTRADICTED | ROOM_TWICE | SECOND_UNSET,
+    "two circuits": CONTRADICTED | ROOM_TWICE | VALVE_TWICE | SECOND_UNSET,
     "a mixing valve": CONTRADICTED
     | ROOM_TWICE
+    | VALVE_TWICE
     | {
         ("circuit_2", "mixing_drive", "position", "mixing_entity_needed"),
         ("faults", "circuit_2_alarm", 20.0, "max_flow_alarm_not_above_max"),
     },
     "a need on a floor": CONTRADICTED
     | ROOM_TWICE
+    | VALVE_TWICE
     | SECOND_UNSET
     | {("circuit_2", "convectors", "climate.fake_bedroom", "emitter_twice")},
     "a relay": VALVE_UNSET,

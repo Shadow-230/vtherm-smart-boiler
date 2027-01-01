@@ -132,14 +132,25 @@ def test_an_entity_stored_with_no_tick_key_at_all_is_unused() -> None:
     assert config.circuit_way_entities == {}
 
 
-@pytest.mark.parametrize("entity", ["", None, 5, [], {}, ["binary_sensor.x"], True])
-def test_an_entity_that_is_no_entity_id_is_no_entity(entity: Any) -> None:
-    """Wrong input: empty, none, a number, a list: the tick stands, nothing names a way."""
+@pytest.mark.parametrize("entity", ["", None, [], {}])
+def test_an_entity_left_empty_is_no_entity(entity: Any) -> None:
+    """Missing input: the tick stands, and nothing names a way."""
     config = read(tank(**{OWN_WAY: True, OWN_WAY_ENTITY: entity}))
     found = other(config)
     assert found.own_way is True
     assert found.way_told is False
     assert config.circuit_way_entities == {}
+
+
+@pytest.mark.parametrize("entity", [5, ["binary_sensor.x"], True])
+def test_an_entity_that_is_no_entity_id_still_makes_the_request_wait(entity: Any) -> None:
+    """Wrong input, a hand edit: the way is to be checked and cannot be read, so the circuit does
+    not pass the guard unseen — the more cautious reading, as of an entity that is gone."""
+    config = read(tank(**{OWN_WAY: True, OWN_WAY_ENTITY: entity}))
+    found = other(config)
+    assert found.own_way is True
+    assert found.way_told is True
+    assert set(config.circuit_way_entities) == {found.circuit_id}
 
 
 # --- a tick that is no yes or no ------------------------------------------------------------------

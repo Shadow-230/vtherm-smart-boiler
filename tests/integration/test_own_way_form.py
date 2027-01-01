@@ -55,19 +55,18 @@ async def separate(hass: HomeAssistant, entry_id: str, **answers: Any) -> dict[s
     fields), then ``answers`` given — each as the form shows it, shown again as it reveals more."""
     result = await open_circuit(hass, entry_id)
     manager = hass.config_entries.options
-    result = await manager.async_configure(
-        result["flow_id"], control_chain.form_values(result) | {"control": "separate"}
-    )
-    for _ in range(3):
-        asked = fields(result)
-        if result["type"] is not FlowResultType.FORM or not (set(answers) & asked):
+    if control_chain.form_values(result).get("control") != "separate":
+        result = await manager.async_configure(
+            result["flow_id"], control_chain.form_values(result) | {"control": "separate"}
+        )
+    given: set[str] = set()
+    while result["type"] is FlowResultType.FORM and not result.get("errors"):
+        now = (set(answers) & fields(result)) - given
+        if not now:  # nothing more to answer: the form as it stands
             break
-        sent = control_chain.form_values(result) | {k: v for k, v in answers.items() if k in asked}
+        given |= now
+        sent = control_chain.form_values(result) | {key: answers[key] for key in now}
         result = await manager.async_configure(result["flow_id"], sent)
-        if result["type"] is not FlowResultType.FORM or result.get("errors"):
-            break
-        if fields(result) == asked:
-            break
     return result
 
 
@@ -203,7 +202,7 @@ async def test_unticked_the_entity_stored_stays_and_is_not_asked(
     circuit = circuits_of(hass, entry_id)[0]
     assert circuit[OWN_WAY] is False
     assert circuit[OWN_WAY_ENTITY] == WAY
-    result = await separate(hass, entry_id, request_entity=ASKS)
+    result = await open_circuit(hass, entry_id)
     assert OWN_WAY in fields(result)
     assert OWN_WAY_ENTITY not in fields(result)
     abort(hass)
@@ -249,12 +248,18 @@ async def test_a_circuit_of_another_type_keeps_the_tick_and_entity_hidden_and_st
     result = await open_circuit(hass, entry_id)
     manager = hass.config_entries.options
     result = await manager.async_configure(
-        result["flow_id"],
-        control_chain.form_values(result)
-        | {"control": "unmixed_shared", "unmixed_underfloor": "no"},
+        result["flow_id"], control_chain.form_values(result) | {"control": "unmixed_shared"}
     )
     assert not {OWN_WAY, OWN_WAY_ENTITY} & fields(result)
-    abort(hass)
+    result = await manager.async_configure(
+        result["flow_id"], control_chain.form_values(result) | {"unmixed_underfloor": "no"}
+    )
+    assert result["type"] is FlowResultType.MENU, result
+    await manager.async_configure(result["flow_id"], {"next_step_id": "save"})
+    await hass.async_block_till_done()
+    circuit = circuits_of(hass, entry_id)[0]
+    assert circuit["control"] == "unmixed_shared"
+    assert (circuit[OWN_WAY], circuit[OWN_WAY_ENTITY]) == (True, WAY)
 
 
 # --- every allowed kind, and what is not ----------------------------------------------------------
