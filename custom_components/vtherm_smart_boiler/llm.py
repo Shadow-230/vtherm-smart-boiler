@@ -106,6 +106,7 @@ from .core.journal import option_fields
 from .core.parameters import PARAMETER_DEFS, ParameterKey, Source
 from .core.signals import Signal
 from .core.signature import Comparison, SignatureFit
+from .core.valve_guard import shown_sum
 from .core.water import WaterChoice
 from .core.water_source import MAIN_GROUP, WaterSource
 from .entity import (
@@ -828,7 +829,7 @@ def _valve_guard_now(ask: Ask, control: Any) -> dict[str, Any]:
         "reason": reason,
         "reason_text": ask.text("binary_sensor", "heating_held", "reason", reason),
         "may_start": status.may_start if known else None,
-        "openings_sum": None if total is None or not math.isfinite(total) else round(total),
+        "openings_sum": shown_sum(total),
         "start_above": _percent(guard.start) if guard is not None and followed else None,
         "stop_below": _percent(guard.stop) if guard is not None and followed else None,
         "not_known_count": None if unread is None else len(unread),
@@ -2193,8 +2194,7 @@ def _worked_out(ask: Ask, options: Mapping[str, Any]) -> list[dict[str, Any]]:
             None,
             "control",
         )
-        shown = None if total is None or not math.isfinite(total) else round(total)
-        add("valve_guard_sum", shown, "%", "control")
+        add("valve_guard_sum", shown_sum(total), "%", "control")
     return told
 
 
