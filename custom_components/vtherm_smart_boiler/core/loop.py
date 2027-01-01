@@ -181,10 +181,11 @@ def new_session(state: LoopState, now: float, *, after_outside: float | None = N
     outdoor mean (I12.22), the weather's, not the session's — and the outdoor cut-off's state
     (W33, rule 8): it starts "not holding" only at a restart or a reload, so switching control
     on with the outdoor inside the band after it held keeps heating held off — and the guard of open
-    valves (W61): how long each relay has been on, what was read since the start, and who asked
-    last, all facts about the rooms — and the least pause after heating (W4): the rest of one that
-    runs is waited for. ``after_outside``: the setpoint another controller showed when the session
-    ending now stepped aside, for the setpoint's guard alone (W32)."""
+    valves (W61): how long each relay has been on, what was read since the start, who asked last,
+    and which marked room is near freezing (W66), all facts about the rooms — and the least pause
+    after heating (W4): the rest of one that runs is waited for. ``after_outside``:
+    the setpoint another controller showed when the session ending now stepped aside, for the
+    setpoint's guard alone (W32)."""
     control = state.control
     return LoopState(
         control=ControlState(
@@ -197,6 +198,7 @@ def new_session(state: LoopState, now: float, *, after_outside: float | None = N
             cutoff=control.cutoff,
             guard=control.guard,
             asked=control.asked,
+            small_frost=control.small_frost,
             pause=control.pause,
         ),
         setpoint=for_new_session(state.setpoint, now, after_outside=after_outside),

@@ -69,7 +69,8 @@ Order of precedence, checked on every tick:
    a circuit: that is an ordinary start, as VT's activation delay is. While the guard holds the
    comfort correction only steps back towards 0. In the recognition period a "heat" kept goes on
    until the guard is too closed or locked; then it is "off" to the period's end, but for a circuit
-   that passes, or may once its entities are read.
+   that passes, or may once its entities are read. A hold by the rooms marked as too small to heat
+   alone (W66, ``core.small_rooms``) is as "too closed" in all of this, with a reason of its own.
 8. The outdoor cut-off (W33, the owner's decisions of 2026-12-16 and 2026-12-18;
    ``core.outdoor_cutoff``, ``ControlConfig.outdoor_cutoff`` — off in ``core`` unless given):
    after the boiler's fault, the recognition period and decision 3, before VT's call. Its state is
@@ -282,6 +283,7 @@ from .off_hold import DEFAULT_HOLD_S as OFF_HOLD_DEFAULT_S
 from .off_hold import VT_DELAY_MAX_S, hold_in_force
 from .outdoor_cutoff import CutoffConfig, CutoffState, follow_cutoff
 from .readings import READING_TOLERANCE_K, ZONE_OPEN, ZoneState
+from .small_rooms import FrostWatch, follow_small_rooms
 from .valve_guard import (
     READ_ALL_S,
     GuardConfig,
@@ -447,8 +449,10 @@ class Reason(StrEnum):
     # circuits behind a mixing valve had any.
     MIXING_ONLY = "mixing_only"
     # W61: the guard of open valves holds heating off: too few valves open, an opening or a
-    # circuit's way that cannot be read (the lock), a relay's actuator still opening.
+    # circuit's way that cannot be read (the lock), a relay's actuator still opening; W66: only
+    # rooms marked as too small to heat alone keep it from a start.
     VALVES_TOO_CLOSED = "valves_too_closed"
+    SMALL_ROOMS_WAIT = "small_rooms_wait"
     VALVES_NOT_KNOWN = "valves_not_known"
     VALVES_OPENING = "valves_opening"
     # W33: the outdoor cut-off holds heating off. This and the guard's: only where VT would call
@@ -465,6 +469,7 @@ class HeldReason(StrEnum):
 
     LEAST_PAUSE = "least_pause"
     VALVES_TOO_CLOSED = "valves_too_closed"
+    SMALL_ROOMS_WAIT = "small_rooms_wait"
     VALVES_NOT_KNOWN = "valves_not_known"
     OUTDOOR_CUTOFF = "outdoor_cutoff"
     ONLY_HELD_VALVES = "only_held_valves"
@@ -486,6 +491,7 @@ _LIMIT_REASON = {
 }
 _GUARD_REASON = {
     GuardStatus.HELD: Reason.VALVES_TOO_CLOSED,
+    GuardStatus.SMALL_ROOMS: Reason.SMALL_ROOMS_WAIT,
     GuardStatus.LOCKED: Reason.VALVES_NOT_KNOWN,
     GuardStatus.OPENING: Reason.VALVES_OPENING,
 }
@@ -498,9 +504,10 @@ _HOLD_REASONS = frozenset(
         Reason.ONLY_HELD_VALVES,
     }
 )
-# W61: too closed or locked — what ends VT's holds and the rooms' claims on the water, and turns a
-# "heat" kept in the recognition period off. A relay still opening is no such hold (R12).
-GUARD_STOPS = frozenset({GuardStatus.HELD, GuardStatus.LOCKED})
+# W61: too closed or locked, or held by the marks of small rooms (W66) — what ends VT's holds and
+# the rooms' claims on the water, and turns a "heat" kept in the recognition period off. A relay
+# still opening is no such hold (R12).
+GUARD_STOPS = frozenset({GuardStatus.HELD, GuardStatus.LOCKED, GuardStatus.SMALL_ROOMS})
 # ... and the guard not at work: no option, switched off, or a stored value it cannot use.
 _GUARD_OFF = frozenset({GuardStatus.OFF, GuardStatus.INVALID})
 # The modes in which the plugin does not set the boiler's heating: nothing of its holds applies.
@@ -802,6 +809,9 @@ class ControlState:
     guard: GuardState = field(default_factory=GuardState)
     heats_rooms: bool = False
     asked: Mapping[str, tuple[float, bool]] = field(default_factory=dict)
+    # W66 (S4): whether each room marked as too small to heat alone is near freezing, followed with
+    # the guard. In memory only.
+    small_frost: Mapping[str, FrostWatch] = field(default_factory=dict)
     # W61 (R8): the "heat" the recognition period keeps was, before the restart, for a circuit that
     # passes the guard alone, and one passes or may once it is read; and whether one has passed.
     kept_for_circuit: bool = False
@@ -1133,6 +1143,7 @@ def decide(
     ways = _passing_now(inputs, config)
     guard_before, heated = state.guard, _heated_rooms(state, inputs, config)
     valves, asked = _rooms_valves(state, inputs, config, heating=heated)
+    valves, small_frost = _judge_marks(state, inputs, config, valves, ways.unread)
     guard = _follow_guard(state, inputs, config, valves, ways.unread, heating=heated)
     if guard.status in _GUARD_OFF:
         ways = CircuitsPassing()  # no guard at work: no circuit is told apart
@@ -1153,6 +1164,7 @@ def decide(
         state,
         guard=guard,
         asked=asked,
+        small_frost=small_frost,
         kept_for_circuit=kept,
         circuit_passed=kept and passed,
         pause=pause,
@@ -1200,6 +1212,8 @@ def decide(
         # step decided stands. A guard that held already stays: it is what ended the burn.
         before = replace(state, guard=guard_before)
         valves, _asked = _rooms_valves(before, inputs, config, heating=False)
+        # W66: the same moment again, so the watch stands as the first call left it.
+        valves, _small_frost = _judge_marks(before, inputs, config, valves, ways.unread)
         guard = _follow_guard(before, inputs, config, valves, ways.unread, heating=False)
         state, calls = replace(state, guard=guard), replace(calls, guard=guard.status)
     if asked_heat and state.controlling and not _heat_asked(state, inputs, config):
@@ -1447,6 +1461,28 @@ def _follow_guard(
     )
 
 
+def _judge_marks(
+    state: ControlState,
+    inputs: ControlInputs,
+    config: ControlConfig,
+    rooms: tuple[GuardRoom, ...],
+    unread_ways: Sequence[str],
+) -> tuple[tuple[GuardRoom, ...], dict[str, FrostWatch]]:
+    """W66: the rooms (``_rooms_valves``) with the marks that count now, and the marked rooms'
+    watch near freezing (``core.small_rooms.follow_small_rooms``). ``state``: with the guard as it
+    was before the step."""
+    return follow_small_rooms(
+        state.small_frost,
+        config.valve_guard,
+        rooms,
+        inputs.zones,
+        inputs.now,
+        unread_ways=unread_ways,
+        max_age_s=config.zone_max_age_s,
+        all_read=state.guard.all_read,
+    )
+
+
 def _rooms_valves(
     state: ControlState, inputs: ControlInputs, config: ControlConfig, *, heating: bool
 ) -> tuple[tuple[GuardRoom, ...], dict[str, tuple[float, bool]]]:
@@ -1464,7 +1500,8 @@ def _rooms_valves(
     rooms: list[GuardRoom] = []
     for room in inputs.openings:
         way = RoomWay.OPEN if room.circuit is None else ways.get(room.circuit, RoomWay.OPEN)
-        zone = None if room.room_id in config.outside_zones else zones.get(room.room_id)
+        outside = room.room_id in config.outside_zones
+        zone = None if outside else zones.get(room.room_id)
         asks, started = False, True  # outside the boiler: its valve counts, and it never asks
         if zone is not None:
             last = state.asked.get(room.room_id)
@@ -1481,7 +1518,7 @@ def _rooms_valves(
                 asked[room.room_id] = last
             else:
                 asks, started = room_asks(zone, settled=settled), False
-        rooms.append(replace(room, asks=asks, way=way, started=started))
+        rooms.append(replace(room, asks=asks, way=way, started=started, outside=outside))
     return tuple(rooms), asked
 
 

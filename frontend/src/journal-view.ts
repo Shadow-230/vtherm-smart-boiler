@@ -520,8 +520,9 @@ export class SmartBoilerJournal extends LitElement {
           typeof raw === "number" && Number.isFinite(raw) && raw >= 0 ? raw : null;
         const sum = percent(entry.value);
         const needed = percent(entry.threshold);
+        // W66: a hold by rooms too small to heat alone tells no figures.
         const figures =
-          sum == null
+          sum == null || entry.cause === "small_rooms"
             ? ""
             : needed == null
               ? this.t("journal.valves_held_sum", { value: formatNumber(sum, this.language, 0) })
@@ -530,7 +531,7 @@ export class SmartBoilerJournal extends LitElement {
                   threshold: formatNumber(needed, this.language, 0),
                 });
         const cause =
-          entry.cause === "too_closed" || entry.cause === "not_known"
+          entry.cause === "too_closed" || entry.cause === "small_rooms" || entry.cause === "not_known"
             ? this.known(`journal.valves_held_${entry.cause}`)
             : null;
         const duration = entry.kind === "valves_held_end" ? this.seconds(entry.duration) : null;

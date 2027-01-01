@@ -578,11 +578,14 @@ HOLD_BRIDGE_S = 60.0
 # about rooms that never tell an opening; also with a room near freezing.
 VALVES_NEVER_TOLD = "valves_never_told"
 VALVES_NEVER_TOLD_FROST = "valves_never_told_frost"
+# W66: the words of ``ROOMS_HELD_LONG_ISSUE`` where a room too small to heat alone is among them.
+ROOMS_HELD_LONG_SMALL = "rooms_held_long_small"
 # R20: what goes on with such a gap by itself: a hold, a relay still opening, VT's delay.
 _GAP_GOES_ON = frozenset(
     {
         Reason.LEAST_PAUSE,
         Reason.VALVES_TOO_CLOSED,
+        Reason.SMALL_ROOMS_WAIT,
         Reason.VALVES_NOT_KNOWN,
         Reason.VALVES_OPENING,
         Reason.OUTDOOR_CUTOFF,
@@ -4891,8 +4894,9 @@ class ControlUnit:
 
     def _show_held_long(self, rooms: Sequence[str], guard: ValveGuardState) -> None:
         """R11: the warning of rooms short of heat that the guard has held for an hour; gone once
-        none is."""
-        shown = None
+        none is. W66: where the mark of one of them counts now, in words that name those rooms; the
+        issue and its hour stay as they are when that changes."""
+        shown, text = None, ROOMS_HELD_LONG_ISSUE
         if rooms:
             limit = _whole(guard.start)
             shown = {
@@ -4900,13 +4904,17 @@ class ControlUnit:
                 "limit": "—" if limit is None else str(limit),
                 "short": format_difference(LONG_HOLD_K, self._system),
             }
+            small = [room for room in rooms if room in guard.small_rooms]
+            if small:
+                text = ROOMS_HELD_LONG_SMALL
+                shown["small"] = ", ".join(self._coordinator.link.zone_names(small))
             if ROOMS_HELD_LONG_ISSUE not in self._guard_issues:
                 _LOGGER.warning(
                     "The limit of open valves has kept heating off for an hour while still short "
                     "of their temperature: %s",
                     shown["rooms"],
                 )
-        self._show_guard_issue(ROOMS_HELD_LONG_ISSUE, shown)
+        self._show_guard_issue(ROOMS_HELD_LONG_ISSUE, shown, key=text)
 
     def _show_guard_issue(
         self,
