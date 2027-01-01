@@ -76,7 +76,10 @@ Paths are under `custom_components/vtherm_smart_boiler/`, as of `qas` 1904c7ea.
 - With no real reading what was known stays, for an hour at most since the last one (`UNKNOWN_HOLD_S`); then
   the room is not near freezing. So a thermometer that is gone never takes the limits away for long. One that hangs
   and still shows a value is believed for as long as VT believes it, as everywhere in the plugin; the guide says so.
-- Nothing known before, as after a start: not near. A time later than now counts as now.
+- Nothing known before, as after a start: not near. A kept time later than now counts as now; a measurement VT dates
+  later than now, by a clock set back since, tells nothing: a dead thermometer would count as read until then.
+- The assistants are told "not known" where no real reading is less than an hour old: the limits count, but the room
+  may be cold.
 
 **F2. What lifts the limits:** a room that is near freezing, asks (`GuardRoom.asks`), is not outside the boiler
 on purpose, is not on the list of rooms that keep the limits, and whose **own way is not surely shut**: its water
@@ -92,7 +95,9 @@ One room is enough. All rooms are followed, those on the list too, so the diagno
 
 - no mark counts (W66), and nothing locks;
 - before a start: free where such a room has a way or the sum is enough; else `opening`, an ordinary start;
-- in a burn: free; neither wait of rules 6 and 6b runs.
+- in a burn: free. A way ends the waits of rules 6 and 6b; one that is only opening does not: they run as
+  without the lift, and hold as it goes without having opened. Else a relay on for less than its opening time at every cycle would keep a burn
+  going for ever, with no water through its valve.
 
 So the state is `free` or `opening`, never another. Where no room lifts, every rule stands whole, rule 8's lock
 too: with the cold room's own valve surely shut nothing starts for it.

@@ -14,8 +14,9 @@ heating: Versatile Thermostat or Zone Boiler Demand must still call.
   is not near freezing. So a thermometer that is gone never takes the limits away for long. One
   that hangs and still shows a value is believed for as long as VT believes it.
 
-Followed for every room, those that keep the limits too, and kept in memory only. A time later than
-now — the wall clock set back — counts as now. Pure: no Home Assistant import.
+Followed for every room, those that keep the limits too, and kept in memory only. A kept time later
+than now — the wall clock set back — counts as now; a measurement VT dates later than now tells
+nothing, or a dead thermometer would count as read until that time. Pure: no Home Assistant import.
 """
 
 from __future__ import annotations
@@ -73,9 +74,9 @@ def _real_reading(
     if not zone.room_sensor_lost:
         return temperature, now
     measured = _finite(zone.temperature_at)
-    if measured is None or not _within_hour(measured, now):
+    if measured is None or measured > now or not _within_hour(measured, now):
         return None
-    return temperature, min(measured, now)
+    return temperature, measured
 
 
 def _follow(
@@ -119,6 +120,15 @@ def follow_near_freezing(
         if room_id in by_id or _within_hour(watch.read_at, now):
             watches[room_id] = watch
     return watches
+
+
+def told_near(watches: Mapping[str, FrostWatch], now: float) -> dict[str, bool | None]:
+    """Each room of ``watches`` as it is told: near freezing or not by a real reading less than an
+    hour ago; ``None``, not known, without one: the limits then count, but the room may be cold."""
+    return {
+        room_id: watch.near if _within_hour(watch.read_at, now) else None
+        for room_id, watch in watches.items()
+    }
 
 
 def lifting_rooms(
