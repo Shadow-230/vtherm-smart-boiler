@@ -139,10 +139,15 @@ async def test_with_the_limit_off_nothing_is_told_as_lifted(rig: Rig) -> None:
     assert house.heats()  # the limit holds nothing, lifted or not
 
 
-async def test_before_control_runs_the_sensor_knows_nothing_and_says_null(rig: Rig) -> None:
+async def test_with_control_switched_off_the_sensor_holds_nothing_and_never_crashes(
+    rig: Rig,
+) -> None:
+    """Switched off, control holds nothing: the attribute is a list of IDs or null, never
+    another kind of value; the plan leaves open which (the code tells the rooms it judges)."""
     house = await lifted_house(rig, show_bath=False, on=False)
     await house.run(3 * MINUTE)
-    assert house.told(ATTRIBUTE) is None
+    told = house.told(ATTRIBUTE)
+    assert told is None or (isinstance(told, list) and all(isinstance(item, str) for item in told))
     assert not house.lit()
 
 

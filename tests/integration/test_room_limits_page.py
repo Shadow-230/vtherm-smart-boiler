@@ -237,6 +237,72 @@ async def test_a_room_vt_takes_away_between_the_page_and_its_save_breaks_nothing
     assert bath not in limits_stored(rig).get(FROST_KEPT, [])
 
 
+async def test_a_room_handed_over_after_the_page_read_is_no_exception_after_a_refusal_either(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, hass_ws_client: Any
+) -> None:
+    """The page marks both rooms that tell their opening as too small, and VT hands over a third
+    (it tells none) after the page read: the first save stops on the refusal (every room that
+    tells is marked); the form shown again has the third ticked as the fresh form holds it, so the
+    page, saving it with one mark less, never makes it an exception."""
+    living, bath, client = await open_house(rig, monkeypatch, hass_ws_client)
+    form = await page_form(client)
+    garage = rig.zones.add("garage", hvac_action="idle")
+    first = await save(
+        client,
+        language="en",
+        sections=edit(form, **{SMALL_ROOMS: [living, bath]}),
+        offered=shown(form),
+    )
+    stop = first["stop"]
+    assert (stop["kind"], stop["item"]) == ("errors", STEP)
+    assert SMALL_ROOMS in stop["form"]["errors"]
+    assert limits_stored(rig) == {}
+    back = stop["form"]
+    assert garage in back["values"][FROST_ROOMS]  # ticked, as the fresh form holds it
+    assert {living, bath, garage} <= set(offered_by(back, FROST_ROOMS))
+    second = await save(
+        client,
+        language="en",
+        sections=edit(back, **{SMALL_ROOMS: [bath]}),
+        offered=shown(back),
+    )
+    assert second == {"saved": True}
+    await rig.hass.async_block_till_done()
+    assert limits_stored(rig) == {SMALL_ROOMS: [bath]}  # no exception of any room
+    assert nothing_open(rig.hass)
+
+
+async def test_a_room_gone_from_vt_stops_the_first_save_and_the_second_goes_through(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, hass_ws_client: Any
+) -> None:
+    """The page ticked a room VT has taken away since: the first save stops (an answer naming a
+    room that is not offered); the form shown again no longer has it among the answers, so the
+    page's second save, of that very form, is saved."""
+    living, bath, client = await open_house(rig, monkeypatch, hass_ws_client)
+    form = await page_form(client)
+    await remove_room(rig, "bath")
+    first = await save(
+        client,
+        language="en",
+        sections=edit(form, **{FROST_ROOMS: [living, bath]}),
+        offered=shown(form),
+    )
+    assert "stop" in first, first
+    assert limits_stored(rig) == {}
+    back = first["stop"]["form"]
+    assert bath not in back["values"].get(FROST_ROOMS, [])
+    second = await save(
+        client,
+        language="en",
+        sections=edit(back),
+        offered=shown(back),
+    )
+    assert second == {"saved": True}
+    await rig.hass.async_block_till_done()
+    assert bath not in limits_stored(rig).get(FROST_KEPT, [])
+    assert nothing_open(rig.hass)
+
+
 async def test_an_exception_vt_does_not_hand_over_now_is_kept_by_the_pages_save(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, hass_ws_client: Any
 ) -> None:

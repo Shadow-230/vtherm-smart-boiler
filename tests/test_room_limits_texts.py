@@ -119,7 +119,11 @@ def test_the_menu_item_and_the_step_are_named_rooms_and_limits(language: str, fl
     for menu in found:
         assert menu[STEP] == TITLE[language]
     assert step_of(language, flow)["title"] == TITLE[language]
-    assert step_of(language, flow)["description"] == DESCRIPTION[language]
+    # an options step's description begins with the placeholder {now} (what the step holds at the
+    # moment; the setup has none); the sentence for "no rooms now" is put in at its end, by the
+    # placeholder {no_rooms}
+    now = "{now}" if flow == "options" else ""
+    assert step_of(language, flow)["description"] == now + DESCRIPTION[language] + "{no_rooms}"
 
 
 @pytest.mark.parametrize("flow", FLOWS)
@@ -143,7 +147,8 @@ def test_only_the_frost_field_has_placeholders_the_two_temperatures(
     assert not PLACEHOLDER.findall(step["data_description"][SMALL_ROOMS])
     assert set(PLACEHOLDER.findall(step["data_description"][FROST_ROOMS])) == {"frost", "release"}
     assert set(PLACEHOLDER.findall(step["data"][FROST_ROOMS])) == {"frost"}
-    assert not PLACEHOLDER.findall(step["description"])
+    found = PLACEHOLDER.findall(step["description"])
+    assert found == (["now", "no_rooms"] if flow == "options" else ["no_rooms"])
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
@@ -160,8 +165,9 @@ def test_no_word_of_the_tab_promises_protection_from_freezing(language: str) -> 
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_the_sentence_for_no_rooms_is_in_the_tab_in_both_flows(language: str) -> None:
     for flow in FLOWS:
-        found = strings(step_of(language, flow))
-        assert any(NO_ROOMS[language] in text for text in found), (flow, found)
+        assert "{no_rooms}" in step_of(language, flow)["description"], flow
+    notes = texts(language)["selector"]["mode_note"]["options"]
+    assert notes["room_limits_no_rooms"] == NO_ROOMS[language]
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
@@ -190,7 +196,12 @@ def test_no_text_of_the_limit_says_any_more_that_frost_calls_are_held_too(langua
     """Near freezing the limits may be lifted, so a sentence that they always hold "in frost too"
     is no longer true: not in the settings, the repairs or the page."""
     old = {"en": ("in frost too", "frost calls are held"), "pl": ("też w mróz", "także w mróz")}
-    everything = strings(texts(language)["options"]) + strings(texts(language)["issues"])
+    # The least pause's own text says its rooms wait longer "in frost too": that is the pause
+    # (it stays, plan F5), not the limit of open valves.
+    options = texts(language)["options"]
+    for flow_step in options["step"].values():
+        flow_step.get("data_description", {}).pop("least_pause", None)
+    everything = strings(options) + strings(texts(language)["issues"])
     everything += strings(page(language))
     for text in everything:
         for phrase in old[language]:

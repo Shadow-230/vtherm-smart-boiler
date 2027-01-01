@@ -35,7 +35,7 @@ from .assistants_audit_support import (
     status_of,
 )
 from .guard_support import asks_decider
-from .held_valves_support import stand_in, vt14, writer  # noqa: F401
+from .held_valves_support import stand_in, vt14, vt_holds, writer  # noqa: F401
 from .room_limits_support import FROST_KEPT, SMALL_ROOMS
 from .test_control import Rig, rig  # noqa: F401
 from .test_held_valves_shown import open_rooms
@@ -122,6 +122,7 @@ async def test_a_bypass_is_among_what_keeps_the_low_flow_alarm_away(rig: Rig) ->
 # --- "Boiler status", hold_last_valves -----------------------------------------------------------
 
 
+@pytest.mark.usefixtures("stand_in")
 async def test_a_valve_a_late_command_may_have_shut_is_counted_and_named_only_where_exposed(
     rig: Rig, vt14: None
 ) -> None:
@@ -135,7 +136,9 @@ async def test_a_valve_a_late_command_may_have_shut_is_counted_and_named_only_wh
     await house.run(10)
     held = (await status_of(rig))["control"]["hold_last_valves"]
     assert held["shut_late_count"] == 1
-    assert held["shut_late"] == []  # neither the room nor the valve is exposed
+    # neither the room nor the valve is exposed: counted, with no name of either
+    assert all(set(item.values()) == {None} for item in held["shut_late"])
+    assert "bath" not in json.dumps(held["shut_late"]).lower()
     expose(rig.hass, valve)
     expose(rig.hass, rig.zones.entities["bath"])
     held = (await status_of(rig))["control"]["hold_last_valves"]
@@ -209,13 +212,29 @@ async def test_a_room_that_keeps_the_limits_says_its_tick_is_off(rig: Rig) -> No
     assert room["near_freezing"] is True  # it is cold whatever its setting says
 
 
-async def test_a_room_with_no_reading_is_not_told_near_freezing(rig: Rig) -> None:
-    """No reading is no frost: never "true", and never a crash."""
+async def test_a_room_with_no_reading_keeps_its_old_value_for_an_hour_and_then_none(
+    rig: Rig,
+) -> None:
+    """F: with no reading the old value stays for at most one hour; after it no reading is no
+    frost: never "true", and never a crash."""
     house = await lifted_house(rig, show_bath=True)
+    await house.run(5 * MINUTE)
+    assert (await room_of(rig))["near_freezing"] is True
     rig.hass.states.async_set("sensor.fake_bath_temperature", "unavailable")
     asking(rig, "bath", 1.0, current_temperature=None, temperature=20.0)
     await house.run(5 * MINUTE)
-    assert (await room_of(rig))["near_freezing"] is not True
+    assert (await room_of(rig))["near_freezing"] is True  # the old value, within the hour
+    await house.run(70 * MINUTE)
+    # no real reading for over an hour: it may be cold, the plugin does not say it is not
+    assert (await room_of(rig))["near_freezing"] is None
+
+
+async def test_a_room_never_read_since_the_start_is_told_null_not_warm(rig: Rig) -> None:
+    """A cold room whose thermometer has never given a reading since the plugin started: null
+    (not known), never false and never true."""
+    house = await lifted_house(rig, show_bath=True, cold=None)
+    await house.run(5 * MINUTE)
+    assert (await room_of(rig))["near_freezing"] is None
 
 
 async def test_with_the_limit_off_the_rooms_tell_nothing_of_the_settings_of_the_limit(
@@ -262,6 +281,20 @@ def raise_repair(
     return issue_id
 
 
+def clear_repairs(rig: Rig) -> None:
+    """The plugin's own repairs the house itself raised at its set-up are deleted, so a test
+    counts only those it raises."""
+    registry = ir.async_get(rig.hass)
+    for domain, issue_id in [key for key in registry.issues if key[0] == DOMAIN]:
+        ir.async_delete_issue(rig.hass, domain, issue_id)
+
+
+async def repairs_house(rig: Rig, **settings: Any) -> None:
+    """``lifted_house`` with no repair of its own left, for the tests of the repairs."""
+    await lifted_house(rig, **settings)
+    clear_repairs(rig)
+
+
 async def repairs_told(rig: Rig) -> list[dict[str, Any]]:
     found = await answer(rig.hass, "alarms")
     json.dumps(found, allow_nan=False)
@@ -273,7 +306,7 @@ async def repairs_told(rig: Rig) -> list[dict[str, Any]]:
 async def test_the_plugins_open_repairs_are_told_with_key_title_severity_and_since(
     rig: Rig,
 ) -> None:
-    await lifted_house(rig, show_bath=False)
+    await repairs_house(rig, show_bath=False)
     assert await repairs_told(rig) == []
     raise_repair(rig, "rooms_held_long", ir.IssueSeverity.WARNING)
     [told] = await repairs_told(rig)
@@ -301,7 +334,7 @@ async def test_the_plugins_open_repairs_are_told_with_key_title_severity_and_sin
 async def test_a_title_that_names_a_room_zone_circuit_or_entity_shows_no_name(
     rig: Rig, show_room: bool, key: str, placeholder: str, title: str
 ) -> None:
-    await lifted_house(rig, show_bath=show_room)
+    await repairs_house(rig, show_bath=show_room)
     raise_repair(rig, key, **{placeholder: "Fake bath"})
     [told] = await repairs_told(rig)
     assert told["title"] == title
@@ -310,7 +343,7 @@ async def test_a_title_that_names_a_room_zone_circuit_or_entity_shows_no_name(
 
 
 async def test_a_repair_the_user_dismissed_is_left_out(rig: Rig) -> None:
-    await lifted_house(rig, show_bath=False)
+    await repairs_house(rig, show_bath=False)
     shown = raise_repair(rig, "rooms_held_long")
     other = raise_repair(rig, "room_cannot_call", room="Fake bath")
     assert len(await repairs_told(rig)) == 2
@@ -323,7 +356,7 @@ async def test_a_repair_the_user_dismissed_is_left_out(rig: Rig) -> None:
 
 
 async def test_a_repair_of_another_integration_is_never_told(rig: Rig) -> None:
-    await lifted_house(rig, show_bath=False)
+    await repairs_house(rig, show_bath=False)
     ir.async_create_issue(
         rig.hass,
         "some_other_integration",
@@ -347,12 +380,13 @@ async def test_a_repair_of_another_integration_is_never_told(rig: Rig) -> None:
 async def test_a_repair_with_a_missing_placeholder_or_no_text_never_crashes_the_tool(
     rig: Rig, key: str, placeholders: dict[str, str]
 ) -> None:
-    await lifted_house(rig, show_bath=False)
+    await repairs_house(rig, show_bath=False)
     raise_repair(rig, key, **placeholders)
     [told] = await repairs_told(rig)
     assert told["key"] == key
-    assert isinstance(told["title"], str)
-    assert "{" not in told["title"]
+    # a key the plugin has no text for has no title (the plan leaves it open): never a crash
+    assert told["title"] is None or isinstance(told["title"], str)
+    assert "{" not in str(told["title"])
 
 
 async def test_the_alarms_tool_describes_the_repairs(rig: Rig) -> None:
@@ -364,7 +398,7 @@ async def test_the_alarms_tool_describes_the_repairs(rig: Rig) -> None:
     "severity", [ir.IssueSeverity.WARNING, ir.IssueSeverity.ERROR, ir.IssueSeverity.CRITICAL]
 )
 async def test_each_severity_is_told_as_its_word(rig: Rig, severity: ir.IssueSeverity) -> None:
-    await lifted_house(rig, show_bath=False)
+    await repairs_house(rig, show_bath=False)
     raise_repair(rig, "rooms_held_long", severity)
     [told] = await repairs_told(rig)
     assert told["severity"] == severity.value
@@ -405,7 +439,7 @@ async def test_the_limit_its_numbers_and_the_least_pause_are_left_out_where_vt_i
 ) -> None:
     """Not offered there, and nothing stored: nothing to tell. Stored, they are told."""
     asks_decider(monkeypatch, False)
-    monkeypatch.setattr(plugin_llm, "vt_asks_decider", lambda *_a, **_k: False, raising=False)
+    vt_holds(monkeypatch, False)
     await lifted_house(rig, show_bath=False, guard=None)
     rows = settings_of(await answer(rig.hass, "settings"))
     told = [field for field in rows if "valve_guard" in field or "least_pause" in field]
@@ -416,7 +450,7 @@ async def test_a_stored_limit_is_told_though_vt_is_older_than_14(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     asks_decider(monkeypatch, False)
-    monkeypatch.setattr(plugin_llm, "vt_asks_decider", lambda *_a, **_k: False, raising=False)
+    vt_holds(monkeypatch, False)
     await lifted_house(rig, show_bath=False)
     rows = settings_of(await answer(rig.hass, "settings"))
     assert "control.valve_guard" in rows
@@ -426,7 +460,7 @@ async def test_with_vt_14_the_limit_is_told_even_when_nothing_is_stored(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     asks_decider(monkeypatch, True)
-    monkeypatch.setattr(plugin_llm, "vt_asks_decider", lambda *_a, **_k: True, raising=False)
+    vt_holds(monkeypatch, True)
     await lifted_house(rig, show_bath=False, guard=None)
     rows = settings_of(await answer(rig.hass, "settings"))
     assert "control.valve_guard" in rows

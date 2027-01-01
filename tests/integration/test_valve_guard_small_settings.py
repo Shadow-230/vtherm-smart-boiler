@@ -138,7 +138,9 @@ async def test_unticking_a_room_brings_no_note_of_its_own_and_the_notes_hold_no_
     assert (await try_limits(rig, **{FROST_ROOMS: [living]})).saved
     form = await open_mode(rig)
     assert guard_text(form) == before
-    assert "°" not in guard_text(form)
+    # The guard's own notes (the placeholder that holds them) name no temperature; the other
+    # placeholders of the step, the cut-off's bounds, do.
+    assert "°" not in str(form["description_placeholders"].get("guard_notes", ""))
     abort_open(rig)
 
 

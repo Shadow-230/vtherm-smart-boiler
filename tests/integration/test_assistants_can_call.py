@@ -1,0 +1,163 @@
+"""W67 (``docs/en/development/plans/plan-w67-limits-near-freezing.md``, "The assistants' tools"):
+the Rooms tool tells whether a room can start Versatile Thermostat's central boiler by itself
+(``can_call_alone``, ``can_call_alone_from_percent``), as the thresholds tile does; and the status
+tool's ``alarm_cannot_come_because`` tells, each alone and none, what keeps the low-flow alarm
+from ever coming.
+
+Written from the plan and the tools' table, not from the code. Nothing is written to the boiler or
+to VT's thresholds by a tool: they only read. A room not exposed to the assistant is never named.
+"""
+
+# The control tests' ``rig`` fixture is imported by name: each test's parameter of that name is
+# the fixture pytest injects, not a redefinition.
+# ruff: noqa: F811
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from .assistants_audit_support import found_in, lifted_house
+from .guard_support import asks_decider
+from .test_control import Rig, rig, start  # noqa: F401
+from .test_llm import answer, expose, exposure
+from .test_rooms_cannot_call import PICKED, floor_loop
+
+pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
+
+
+async def rooms(rig: Rig, *, show: tuple[str, ...]) -> dict[str, dict[str, Any]]:
+    """The Rooms tool's answer by room's entity ID, with the rooms of ``show`` exposed."""
+    await exposure(rig.hass)
+    expose(rig.hass, rig.entity("sensor", "control_state"))
+    for zone in show:
+        expose(rig.hass, rig.zones.entities[zone])
+    found = await answer(rig.hass, "rooms")
+    return {room["entity_id"]: room for room in found["rooms"]}
+
+
+async def test_a_room_that_can_never_reach_vts_thresholds_says_it_cannot_call_alone(
+    rig: Rig,
+) -> None:
+    floor_loop(rig)
+    await start(rig, **PICKED)
+    await rig.advance(60)
+    told = await rooms(rig, show=("living", "floor"))
+    floor = told[rig.zones.entities["floor"]]
+    living = told[rig.zones.entities["living"]]
+    assert floor["can_call_alone"] == "never"
+    assert living["can_call_alone"] != "never"
+    assert isinstance(living["can_call_alone_from_percent"], int | float | None)
+
+
+async def test_with_the_thresholds_not_picked_the_answer_is_null_never_a_guess(rig: Rig) -> None:
+    floor_loop(rig)
+    await start(rig)
+    await rig.advance(60)
+    told = await rooms(rig, show=("living", "floor"))
+    for room in told.values():
+        # null, or "unknown" (the tile's word for a threshold not picked): never yes or never
+        assert room["can_call_alone"] in (None, "unknown")
+        assert room["can_call_alone_from_percent"] is None
+
+
+async def test_a_room_not_exposed_is_never_named_with_its_answer(rig: Rig) -> None:
+    floor_loop(rig)
+    await start(rig, **PICKED)
+    await rig.advance(60)
+    told = await rooms(rig, show=("living",))
+    assert rig.zones.entities["floor"] not in told
+    assert "floor" not in str(told)
+
+
+@pytest.mark.parametrize("value", ["unavailable", "unknown", "nan", "abc", ""])
+async def test_thresholds_that_cannot_be_read_never_crash_the_tool(rig: Rig, value: str) -> None:
+    """VT's threshold entity unavailable or with garbage: the tool answers, each room with one of
+    the tile's words or null, never another value (the plan leaves open whether "never" may be
+    told by the device threshold alone)."""
+    floor_loop(rig)
+    await start(rig, **PICKED)
+    rig.hass.states.async_set("number.vt_power", value)
+    await rig.advance(60)
+    told = await rooms(rig, show=("living", "floor"))
+    words = {None, "yes", "from", "above", "never", "only_with_others", "unknown"}
+    for room in told.values():
+        assert room["can_call_alone"] in words
+
+
+async def marked_loop(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, *, devices: str = "2", power: str = "800"
+) -> None:
+    """The floor loop's house with the floor marked as too small to heat alone, the limit on."""
+    asks_decider(monkeypatch, True)
+    floor_loop(rig)
+    rig.hass.states.async_set("number.vt_devices", devices)
+    rig.hass.states.async_set("number.vt_power", power, {"unit_of_measurement": "W"})
+    await start(
+        rig,
+        **PICKED,
+        valve_guard=True,
+        valve_guard_small_rooms=[rig.zones.entities["floor"]],
+    )
+    await rig.advance(60)
+
+
+async def test_a_marked_room_calls_only_with_others_whatever_the_thresholds_say(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With VT's device threshold at 1 the floor loop alone would call (answer "yes"), but the
+    user marked it as too small to heat alone: it answers "only with others", with no share of its
+    demand; the room not marked keeps VT's own answer."""
+    await marked_loop(rig, monkeypatch, devices="1", power="0")
+    told = await rooms(rig, show=("living", "floor"))
+    floor = told[rig.zones.entities["floor"]]
+    living = told[rig.zones.entities["living"]]
+    assert floor["can_call_alone"] == "only_with_others"
+    assert floor["can_call_alone_from_percent"] is None
+    assert living["can_call_alone"] != "only_with_others"
+
+
+async def test_a_marked_room_the_thresholds_cannot_judge_stays_unknown(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Thresholds that cannot be read: the mark does not turn "unknown" into an answer."""
+    await marked_loop(rig, monkeypatch)
+    rig.hass.states.async_set("number.vt_power", "unavailable")
+    rig.hass.states.async_set("number.vt_devices", "unavailable")
+    await rig.advance(60)
+    told = await rooms(rig, show=("floor",))
+    assert told[rig.zones.entities["floor"]]["can_call_alone"] == "unknown"
+
+
+# --- alarm_cannot_come_because -------------------------------------------------------------------
+
+
+async def because(rig: Rig) -> list[str]:
+    [found] = found_in(await answer_status(rig), "alarm_cannot_come_because")
+    assert isinstance(found, list)
+    return list(found)
+
+
+async def answer_status(rig: Rig) -> dict[str, Any]:
+    return await answer(rig.hass, "boiler_status")
+
+
+async def test_a_bypass_is_told_alone(rig: Rig) -> None:
+    await lifted_house(rig, show_bath=False, bypass=True)
+    assert await because(rig) == ["bypass"]
+
+
+async def test_the_codes_are_each_told_once_and_no_bypass_is_told_without_one(rig: Rig) -> None:
+    await lifted_house(rig, show_bath=False)
+    told = await because(rig)
+    assert "bypass" not in told
+    assert len(told) == len(set(told))
+    assert set(told) <= {"no_pump_signal", "rooms_never_tell", "no_hot_water_signal"}
+
+
+async def test_with_no_pump_signal_mapped_it_is_told(rig: Rig) -> None:
+    """The house of these tests maps no pump or central-heating-active signal: that is the
+    reason the low-flow alarm cannot come, and it is named."""
+    await lifted_house(rig, show_bath=False)
+    assert "no_pump_signal" in await because(rig)

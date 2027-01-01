@@ -127,11 +127,40 @@ describe("the card 'Open valves' while the limits are lifted near freezing (W67)
     expect(shown.facts).not.toMatch(/starts from|stops below/);
   });
 
-  it("stands in place of any hold's line: too few valves, a lock, the cut-off", async () => {
-    for (const reason of ["valves_too_closed", "valves_not_known", "outdoor_cutoff", "small_rooms_wait", null]) {
+  it("stands in place of the limit's own line: too few valves, a lock, the small rooms", async () => {
+    for (const reason of ["valves_too_closed", "valves_not_known", "small_rooms_wait", null]) {
       const shown = await card({ ...LIFTED, reason }, { state: reason === null ? "off" : "on" });
       expect(shown.sentence, String(reason)).toBe(words("valves_lifted", "en", { sum: "10", rooms: "Bathroom" }));
     }
+  });
+
+  it("leaves another hold of the plugin's its own sentence, the lifted line beside it", async () => {
+    const own: Record<string, string> = { outdoor_cutoff: "valves_cutoff", least_pause: "valves_pause", only_held_valves: "valves_only_held" };
+    for (const [reason, key] of Object.entries(own)) {
+      const shown = await card({ ...LIFTED, reason, may_start: false }, { state: "on" });
+      expect(shown.sentence, reason).toBe(words(key));
+      expect(shown.text, reason).toContain(words("valves_lifted", "en", { sum: "10", rooms: "Bathroom" }));
+      expect(shown.text, reason).not.toMatch(NEVER);
+    }
+  });
+
+  it("leaves out 'would not start now if VT called' while a cold room's relay is still opening", async () => {
+    const wouldNot = words("valves_would_not_start");
+    const opening = await card({ ...LIFTED, may_start: false });
+    expect(opening.present).toBe(true);
+    expect(opening.text).not.toContain(wouldNot);
+    expect(opening.sentence).toBe(words("valves_lifted", "en", { sum: "10", rooms: "Bathroom" }));
+    // Not lifted: the sentence is told as before.
+    const held = await card({ ...LIFTED, limits_lifted_by: [], reason: "valves_too_closed", may_start: false }, { state: "on", asked: "valves_too_closed" });
+    expect(held.text).toContain(wouldNot);
+    // Lifted and may start: the other sentence, as before.
+    const free = await card({ ...LIFTED, may_start: true });
+    expect(free.text).toContain(words("valves_would_start"));
+  });
+
+  it("with another hold beside it, still tells that the boiler would not start", async () => {
+    const shown = await card({ ...LIFTED, reason: "least_pause", may_start: false }, { state: "on" });
+    expect(shown.text).toContain(words("valves_would_not_start"));
   });
 
   it("names every room that lifts them", async () => {
@@ -171,9 +200,11 @@ describe("the card leaves the limits as they were where it cannot tell they are 
 
   it("where the sensor is unavailable or unknown, whatever it says of the rooms", async () => {
     for (const state of ["unavailable", "unknown", ""]) {
-      const shown = await card({ ...LIFTED }, { state });
-      expect(shown.present, state).toBe(true);
-      expect(shown.sentence, state).toBe(words("valves_unknown"));
+      // Home Assistant keeps no attributes of an entity that is unavailable or unknown.
+      const shown = await card({}, { state });
+      // No card at all, or one that says it is not known: never that the limits are lifted.
+      expect(shown.text, state).not.toContain("near freezing");
+      if (shown.present) expect(shown.sentence, state).toBe(words("valves_unknown"));
     }
   });
 

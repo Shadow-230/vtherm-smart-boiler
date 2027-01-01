@@ -50,6 +50,7 @@ from .valve_guard_house import (
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
 KEYS = {
+    "status",  # W67: the word of the limit's status (off, free, holding, invalid, ...)
     "on",
     "problem",
     "held",
@@ -77,12 +78,21 @@ VALVE = "number.fake_living_valve_0"
 NOT_VT = ("does not call", "no demand", "nobody calls", "no room calls", "not called")
 
 
-async def running(rig: Rig, opening: Any = 30, *, on: bool = True, **control: Any) -> None:
+async def running(
+    rig: Rig,
+    opening: Any = 30,
+    *,
+    on: bool = True,
+    reading: dict[str, float] | None = None,
+    **control: Any,
+) -> None:
     """One room on one valve at ``opening`` % that asks for heat, the limit on (X 50, Y 25), the
-    entry set up, control switched on, and its "Control state" exposed to the assistant."""
+    entry set up, control switched on, and its "Control state" exposed to the assistant.
+    ``reading``: the room's temperatures as its thermostat shows them (W67: a room near freezing
+    lifts the limits, so a test in °F says its room's degrees in °F)."""
     if opening is not None:
         rig.zones.give_valves("living", opening)
-    rig.zones.set("living", **ASKS)
+    rig.zones.set("living", **ASKS, **(reading or {}))
     await set_up(rig, add_current_entry(rig, options(rig.zones, **{**GUARD, **control})))
     await exposure(rig.hass)
     expose(rig.hass, rig.entity("sensor", "control_state"))
@@ -317,7 +327,8 @@ async def test_a_valve_whose_state_is_gone_is_counted_and_named_only_where_expos
 
 async def test_the_sums_stay_percent_in_fahrenheit(rig: Rig) -> None:
     rig.hass.config.units = US_CUSTOMARY_SYSTEM
-    await running(rig, 30)
+    # W67: 20 °F would be a frozen room, whose limits are lifted: the room reads 68 °F, as it would.
+    await running(rig, 30, reading={"current_temperature": 68.0, "temperature": 70.0})
     await rig.advance(200)
     told = await guard(rig)
     assert (told["openings_sum"], told["start_above"], told["stop_below"]) == (30, 50.0, 25.0)

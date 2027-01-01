@@ -37,7 +37,7 @@ async def lifted_house(
     show_bath: bool,
     guard: Any = True,
     bypass: bool = False,
-    cold: float = COLD,
+    cold: float | None = COLD,
     opening: int = 10,
     **settings: Any,
 ) -> House:

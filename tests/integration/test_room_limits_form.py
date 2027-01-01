@@ -16,7 +16,6 @@ stored. A room VT hands over between the form and its answer never becomes an ex
 from __future__ import annotations
 
 import copy
-import json
 import math
 from typing import Any
 
@@ -69,7 +68,7 @@ from .test_control import (  # the rig fixture comes with them
     set_up,
     without_control,
 )
-from .test_valve_guard_settings import TEXTS, plain_room, setup_mode_form
+from .test_valve_guard_settings import plain_room, setup_mode_form
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
@@ -429,29 +428,33 @@ async def test_while_vt_names_no_room_the_tab_has_no_field_and_saves_nothing(
 ) -> None:
     """As VT starts or reloads: the form says so in a sentence; confirming it changes nothing —
     also with lists stored."""
-    living, bath = house(rig, monkeypatch)
-    await running(rig, **HOLD, **{SMALL_ROOMS: [bath], FROST_KEPT: [living]})
+    living, _bath = house(rig, monkeypatch)
+    await running(rig, **HOLD, **{FROST_KEPT: [living]})
     rig.zones.withdraw()
     before = unchanged(rig)
     form = await open_limits(rig)
     assert fields_of(form) == []
+    # the sentence ("Versatile Thermostat names no rooms now ...") is put in by its placeholder
+    assert form["description_placeholders"]["no_rooms"].strip()
     abort_open(rig)
-    for language in ("en", "pl"):
-        texts = json.loads((TEXTS / f"{language}.json").read_text(encoding="utf-8"))
-        assert any(
-            isinstance(text, str) and "Versatile Thermostat" in text and "nie podaje" in text
-            for text in _strings(texts["options"]["step"][STEP])
-        ) == (language == "pl")
     assert (await try_limits(rig)).saved
     assert unchanged(rig) == before
 
 
-def _strings(node: Any) -> list[str]:
-    if isinstance(node, str):
-        return [node]
-    if isinstance(node, dict):
-        return [text for child in node.values() for text in _strings(child)]
-    return []
+async def test_a_stored_small_room_is_still_offered_while_vt_names_no_room(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The small list offers the rooms stored too (until unticked): a reload of VT never drops a
+    mark by itself; the frost list, with no room named, is not shown."""
+    _, bath = house(rig, monkeypatch)
+    await running(rig, **HOLD, **{SMALL_ROOMS: [bath]})
+    rig.zones.withdraw()
+    form = await open_limits(rig)
+    assert fields_of(form) == [SMALL_ROOMS]
+    abort_open(rig)
+    before = unchanged(rig)
+    assert (await try_limits(rig)).saved
+    assert unchanged(rig) == before
 
 
 # --- answers that are wrong, missing or mixed up --------------------------------------------------
