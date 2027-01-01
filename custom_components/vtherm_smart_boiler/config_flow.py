@@ -162,12 +162,16 @@ from .control_config import (
     HAND_BACK_TIMEOUT_MIN,
     HARD_MIN_FOR,
     INTERFACE_CONTROL_KEYS,
+    LEAST_PAUSE,
+    LEAST_PAUSE_MIN,
     MQTT_TOPIC_KEYS,
     NO_CONTROL_MODES,
     OUTDOOR_CUTOFF,
     OUTDOOR_CUTOFF_BAND,
     OUTDOOR_CUTOFF_TEMPERATURE,
     PATH_TOPOLOGIES,
+    PAUSE_BOUNDS,
+    PAUSE_DEFAULTS,
     READ_BACK_IN_ANOTHER_ROLE,
     READ_BACK_PATHS,
     RELAY_DEFAULTS,
@@ -256,6 +260,7 @@ from .core.installation import (
     MixingTarget,
     SecondDevice,
 )
+from .core.least_times import pause_problem
 from .core.limits import LOWEST_WATER_CONDENSING, FlowLimits
 from .core.metrics import ModulationScale
 from .core.mixing import excess_first as kind_excess_first
@@ -1313,6 +1318,98 @@ def guard_notes(
     return notes
 
 
+# --- W4: the least pause after heating, in "Control mode", right after the guard ------------------
+# Its tick and its length, at the advanced level where VT asks a decider. The one error is shown on
+# the length's field; the form names nothing beside it.
+PAUSE_ERROR = "least_pause_out_of_range"
+
+
+def _stored_pause_on(options: Mapping[str, Any]) -> bool:
+    """Whether the stored least pause is on."""
+    return _mapping(options.get(CONTROL)).get(LEAST_PAUSE) is True
+
+
+def pause_shown(
+    options: Mapping[str, Any], answers: Mapping[str, Any] | None, view: GuardView
+) -> bool:
+    """W4: the least pause in "Control mode", at the advanced level where the running VT asks a
+    decider — or where one is stored as anything but off, at either level: one stored must be
+    shown, to be switched off or mended, whatever VT is now (an older VT put back must not take
+    the boiler's protection away). Hidden, what is stored stays, and is neither read nor judged."""
+    stored = _mapping(options.get(CONTROL)).get(LEAST_PAUSE)
+    held_stored = stored is not None and stored is not False
+    return cutoff_shown(options, answers) and (held_stored or (_advanced(options) and view.offered))
+
+
+def _stored_pause_minutes(options: Mapping[str, Any]) -> float:
+    """The pause's length as the form starts from it: the one stored where it is a finite number —
+    out of range too, so the form shows what is stored and refuses it until it is fixed —, else
+    its start value."""
+    stored = _mapping(options.get(CONTROL)).get(LEAST_PAUSE_MIN)
+    if isinstance(stored, bool) or not isinstance(stored, int | float) or not math.isfinite(stored):
+        return float(PAUSE_DEFAULTS[LEAST_PAUSE_MIN])
+    return float(stored)
+
+
+def pause_placeholders() -> dict[str, str]:
+    """The numbers "Control mode"'s error names for the pause: its bounds."""
+    low, high = PAUSE_BOUNDS
+    return {"pause_min": f"{number_text(low)} min", "pause_max": f"{number_text(high)} min"}
+
+
+def pause_errors(
+    options: Mapping[str, Any], answers: Mapping[str, Any], view: GuardView
+) -> dict[str, str]:
+    """W4: the pause's length refused — outside its range, or no number — by ``pause_problem``
+    alone, shared with the reader of the stored value. Only where it is asked: the pause shown and
+    switched on; hidden, the stored one is kept and never refused."""
+    if not pause_shown(options, answers, view) or answers.get(LEAST_PAUSE) is not True:
+        return {}
+    if pause_problem(answers.get(LEAST_PAUSE_MIN)):
+        return {LEAST_PAUSE_MIN: PAUSE_ERROR}
+    return {}
+
+
+def _pause_fields(
+    options: Mapping[str, Any], given: Mapping[str, Any], view: GuardView
+) -> dict[Any, Any]:
+    """The pause's fields where they are shown (``pause_shown``): the tick, off at first, and —
+    while it is on — its length in minutes, from the answer so far, else the one stored, else its
+    start value."""
+    if not pause_shown(options, given, view):
+        return {}
+    on = given.get(LEAST_PAUSE, _stored_pause_on(options)) is True
+    fields: dict[Any, Any] = {vol.Required(LEAST_PAUSE, default=on): selector.BooleanSelector()}
+    if not on:
+        return fields
+    value = given.get(LEAST_PAUSE_MIN, _stored_pause_minutes(options))
+    fields[vol.Required(LEAST_PAUSE_MIN, default=value)] = _number(*PAUSE_BOUNDS, 1, "min")
+    return fields
+
+
+def apply_pause(options: dict[str, Any], user_input: Mapping[str, Any]) -> None:
+    """The pause's answers into the control section, where the form asked them: the tick, and the
+    length only while it is on — switched off, or hidden, the stored one stays as it is. The length
+    is written when the pause is switched on, whatever its value. A form confirmed unchanged leaves
+    the options as they were: an "off" where nothing is stored is not written."""
+    if not cutoff_shown(options, user_input) or LEAST_PAUSE not in user_input:
+        return
+    control = dict(_mapping(options.get(CONTROL)))
+    on = user_input[LEAST_PAUSE] is True
+    answers: dict[str, Any] = {LEAST_PAUSE: on}
+    if on and LEAST_PAUSE_MIN in user_input:
+        answers[LEAST_PAUSE_MIN] = float(user_input[LEAST_PAUSE_MIN])
+    changed = False
+    for key, value in answers.items():
+        stored = control.get(key)
+        if _same_answer(stored, value) or (key == LEAST_PAUSE and stored is None and not value):
+            continue
+        control[key] = value
+        changed = True
+    if changed:
+        options[CONTROL] = control
+
+
 def mode_schema(
     options: Mapping[str, Any],
     control_on: bool | None = None,
@@ -1342,7 +1439,9 @@ def mode_schema(
             *CONTROL_BOUNDS[OFF_SETPOINT], 0.5, "°C"
         )
     fields |= _cutoff_fields(options, given)
-    fields |= _guard_fields(options, given, GuardView() if view is None else view)
+    shown_view = GuardView() if view is None else view
+    fields |= _guard_fields(options, given, shown_view)
+    fields |= _pause_fields(options, given, shown_view)
     return vol.Schema(fields)
 
 
@@ -1719,6 +1818,7 @@ def apply_mode(options: dict[str, Any], user_input: dict[str, Any]) -> None:
         options[CONTROL] = {**control, OFF_SETPOINT: user_input[OFF_SETPOINT]}
     apply_cutoff(options, user_input)
     apply_guard(options, user_input)
+    apply_pause(options, user_input)
 
 
 def mqtt_entities(
@@ -5641,6 +5741,7 @@ class _Steps:
             errors = {
                 **cutoff_errors(self.options, user_input),
                 **guard_errors(self.options, user_input, view),
+                **pause_errors(self.options, user_input, view),
                 **self._off_setpoint_errors(user_input),
             }
             if not errors:
@@ -5715,6 +5816,7 @@ class _Steps:
                 GUARD_NOTES: await self._async_guard_notes(answers, view),
                 **cutoff_placeholders(self._system_unit()),
                 **guard_placeholders(self.options, answers, view),
+                **pause_placeholders(),
             },
         )
 
@@ -7515,6 +7617,9 @@ SETTINGS: tuple[Setting, ...] = (
         "min",
         GUARD_DEFAULTS[VALVE_GUARD_WAIT_MIN],
     ),
+    # W4: the least pause after heating, off by default.
+    Setting(f"{CONTROL}.{LEAST_PAUSE}", "mode", "mode", default=PAUSE_DEFAULTS[LEAST_PAUSE]),
+    Setting(f"{CONTROL}.{LEAST_PAUSE_MIN}", "mode", "mode", "min", PAUSE_DEFAULTS[LEAST_PAUSE_MIN]),
     Setting(f"{CONTROL}.write_path", "control", "control"),
     Setting(f"{CONTROL}.setpoint_entity", "control", "control_entity", entity=True),
     Setting(f"{CONTROL}.write_type", "control", "control_entity"),
