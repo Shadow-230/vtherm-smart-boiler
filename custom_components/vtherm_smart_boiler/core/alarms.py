@@ -1010,6 +1010,9 @@ def _steady(series: Series[float], start: float, end: float, max_range: float) -
 # 15 before: a pump that runs on longer — one boiler was seen to for 15 min (L3) — with every way
 # closed now gives the warning too; W61 looks at it again.
 LOW_FLOW_HOLD_S = 5 * 60.0
+# W61 (R14): with the flame known out the pump's overrun after a stop is no fault yet: twice the
+# makers' commonest overrun, the top of Raypak's range. The plugin's own, provisional (K4).
+LOW_FLOW_OVERRUN_S = 10 * 60.0
 
 
 def low_flow(
@@ -1021,9 +1024,15 @@ def low_flow(
     dhw: bool | None = None,
     bypass: bool = False,
     has_dhw: bool = True,
+    flame: bool | None = None,
 ) -> Alarm:
     """Warning while the pump runs and every zone's way for the water has been closed for a
     while: no path for the water.
+
+    The stretch is counted as ever; the warning comes at 5 minutes of it while the flame burns or
+    is not known (``flame``), at 10 (``LOW_FLOW_OVERRUN_S``) while it is known out: the pump's
+    ordinary overrun after a stop (W61, R14). Once given it stays to the end of its stretch,
+    whatever the flame does; a flame that comes back after 5 minutes gives it at once.
 
     A zone's way is ``ZoneState.water_path`` (W62): a valve's own opening or a relay's on or off,
     never VT's share (``valve_open``). Only fresh zones count. A way known to stand above
@@ -1072,9 +1081,12 @@ def low_flow(
     if not pump_running or widest is None or widest > ZONE_OPEN:
         return Alarm(kind, False, None, widest, ZONE_OPEN, known_at=now)
     since = now
+    given = False
     if previous is not None and previous.since is not None and previous.since <= now:
         since = previous.since
-    active = now - since >= LOW_FLOW_HOLD_S
+        given = previous.active is True
+    wait = LOW_FLOW_OVERRUN_S if flame is False else LOW_FLOW_HOLD_S
+    active = given or now - since >= wait
     level = Level.WARNING if active else None
     return Alarm(kind, active, level, widest, ZONE_OPEN, since=since, known_at=now)
 
