@@ -86,7 +86,9 @@ relay is still opening".
 reaches the start) → `SMALL_ROOMS`, new (some mark counts, and the sum with no mark and relays in full
 reaches the start) → `LOCKED` (W61's rule) → `HELD`. So the new state says: it is the marks alone. In a
 burn the start sum is asked too, not the stop sum: could heating start without the marks? The lock comes
-after it: it stands only where it would stand with no mark, so the marks bring no new lock.
+after it: it stands only where it would stand with no mark, so the marks bring no new lock. For that
+question alone a relay of a marked room that asks is taken in full whether it is on or off, if it can be
+read: VT may call through a relay's off part, and without the mark the burn would go on through it.
 
 **S3. When no mark counts at all.** The sum and the state are then today's:
 
@@ -302,7 +304,7 @@ each row at control's level checks it on both paths (relay and water), with VT's
 | valve 10 | valve 45 | 55, `FREE`: the cap does not touch a small mark |
 | relay on for 1 min | none | `SMALL_ROOMS` at once, not `OPENING` |
 | relay open | relay on for 1 min, then 3 | `OPENING`, then `FREE` |
-| relay open; a second marked room asks, its valve cannot be read | none open | 0, `SMALL_ROOMS`; the relay off: `LOCKED`, the second room named |
+| relay open; a second marked room asks, its valve cannot be read | none open | 0, `SMALL_ROOMS`; the relay off and its room quiet: `LOCKED`, the second room named |
 | one relay named by both rooms | the same | 100, `FREE`, in either order of the rooms |
 | relay open, or on for 1 min; a radiator outside the boiler at 100 | none open | 0, `SMALL_ROOMS` |
 | relay open; the same radiator | valve 20 | 20 + 20 + 100 = 140, `FREE` |
