@@ -65,9 +65,10 @@ CAUSES = {
 }
 
 
-def marked(config: ControlConfig, *rooms: str, tick: bool = True, **kw) -> ControlConfig:
-    """The config with the rooms marked (the bath, unless named) and the guard's numbers changed."""
-    return with_guard(config, small_rooms=rooms or ("bath",), small_frost_alone=tick, **kw)
+def marked(config: ControlConfig, *rooms: str, **kw) -> ControlConfig:
+    """The config with the rooms marked (the bath, unless named) and the guard's numbers changed;
+    ``frost_kept=("bath",)``: the bath keeps the limits near freezing (W67)."""
+    return with_guard(config, small_rooms=rooms or ("bath",), **kw)
 
 
 def plain(config: ControlConfig, **kw) -> ControlConfig:
@@ -357,26 +358,32 @@ def test_the_sum_shown_in_the_lock_changes_nothing_control_answers(config) -> No
         assert (theirs.guard.sum_pct, theirs.guard.told_pct) == (40.0, 40.0)
 
 
-# --- S4: near freezing ---------------------------------------------------------------------------
+# --- near freezing: the limits are lifted (W67), the mark counts no more -------------------------
+# W66's S4 and its tick went with W67: a room near freezing, asking, with its own way not surely
+# shut lifts the limits, and no mark counts then. A room on the list ("Ignore the limits below 7 °C"
+# unticked) keeps them, and its mark stays. What else near freezing does is in
+# ``test_controller_near_freezing.py``.
 
 
 @PATHS
 @pytest.mark.parametrize(("temperature", "near"), [(3.0, True), (6.9, True), (7.0, False)])
 def test_at_6_9_the_marked_room_heats_alone_and_at_7_it_waits(config, temperature, near) -> None:
-    """S4: VT calling, the room falling from 10 °C; the tick off, it waits at every temperature."""
+    """VT calling, the room falling from 10 °C; on the list of rooms that keep the limits, it waits
+    at every temperature, by its mark."""
     steps = [house(0.0, bath={"temperature": 10.0})]
     steps += seq(10.0, 600.0, lambda t: house(t, bath={"temperature": temperature}))
     found = by_time(steps, marked(config))
     assert waits(found[0.0])
     for t in range(180, 601, 10):
         assert (burns if near else waits)(found[float(t)]), t
-    _state, decisions = run(steps, marked(config, tick=False))
+    _state, decisions = run(steps, marked(config, frost_kept=("bath",)))
     assert all(waits(d) for d in decisions)
 
 
 @PATHS
 def test_near_ends_at_9_and_the_burn_after_the_wait(config) -> None:
-    """S4: at 8.9 °C the burn goes on, at 9.0 °C with nobody else it ends after the wait."""
+    """At 8.9 °C the burn goes on, at 9.0 °C with nobody else the mark counts again and the burn
+    ends after the wait."""
     steps = seq(0.0, 600.0, lambda t: house(t, bath={"temperature": 6.9}))
     steps += seq(610.0, 1200.0, lambda t: house(t, bath={"temperature": 8.9}))
     steps += seq(1210.0, 1800.0, lambda t: house(t, bath={"temperature": 9.0}))
@@ -386,12 +393,13 @@ def test_near_ends_at_9_and_the_burn_after_the_wait(config) -> None:
 
 
 @PATHS
-@pytest.mark.parametrize("tick", [True, False])
+@pytest.mark.parametrize("kept", [(), ("bath",)], ids=["lifting", "kept"])
 @pytest.mark.parametrize("temperature", [3.0, 6.9, -5.0, None])
-def test_nothing_heats_where_vt_does_not_call_near_freezing_too(config, tick, temperature) -> None:
+def test_nothing_heats_where_vt_does_not_call_near_freezing_too(config, kept, temperature) -> None:
     """The owner, 2027-01-01: no frost mechanism of the plugin's own. VT below its thresholds: off
     for two hours — at 3 °C, and past the hour without a temperature —, whatever the relay or the
-    tick says, with VT's own reason; the room's own call alone lights nothing either."""
+    list of rooms that keep the limits says, with VT's own reason; the room's own call alone
+    lights nothing either."""
     for bath_on in (True, False):
         steps = seq(
             0.0,
@@ -405,48 +413,63 @@ def test_nothing_heats_where_vt_does_not_call_near_freezing_too(config, tick, te
                 rooms_decide=True,
             ),
         )
-        _state, decisions = run(steps, marked(config, tick=tick))
+        _state, decisions = run(steps, marked(config, frost_kept=kept))
         assert all(off(d) for d in decisions)
         assert {ControlMode.IDLE} == {d.mode for d in decisions}
         assert all(Reason.NO_DEMAND in d.reasons for d in decisions)
         assert not any(Reason.SMALL_ROOMS_WAIT in d.reasons for d in decisions)
 
 
+LOST = {"temperature": None, "room_sensor_lost": True}
+
+
 @PATHS
-def test_a_temperature_lost_for_an_hour_lets_the_room_heat(config) -> None:
-    """S4: at 20 °C until its thermometer goes silent at 600 s: it waits for the hour more, and
-    heats at the step that ends it; the reason goes. The tick off, it goes on waiting."""
-    lost = {"temperature": None, "room_sensor_lost": True}
-    steps = [*seq(0.0, 590.0, house), *seq(600.0, 4800.0, lambda t: house(t, bath=lost))]
+def test_a_temperature_lost_for_an_hour_brings_the_mark_back(config) -> None:
+    """F1: read at 3 °C until 590 s, then its thermometer goes silent: it is near for the hour more
+    — the bath heats alone —, and at the step that ends it the mark counts again: the burn ends
+    after the wait and the bath waits."""
+    steps = [
+        *seq(0.0, 590.0, lambda t: house(t, bath={"temperature": 3.0})),
+        *seq(600.0, 4800.0, lambda t: house(t, bath=LOST)),
+    ]
     found = by_time(steps, marked(config))
-    assert all(waits(found[float(t)]) for t in range(0, 4200, 10))
-    assert all(burns(found[float(t)]) for t in range(4200, 4801, 10))
-    _state, decisions = run(steps, marked(config, tick=False))
+    assert all(burns(found[float(t)]) for t in range(180, 4310, 10))
+    assert all(waits(found[float(t)]) for t in range(4310, 4801, 10))
+
+
+@PATHS
+def test_a_room_never_known_near_is_not_made_near_by_silence(config) -> None:
+    """Nothing known before is not near: at 20 °C and then no temperature for hours, the mark
+    holds at every step."""
+    steps = [*seq(0.0, 590.0, house), *seq(600.0, 4800.0, lambda t: house(t, bath=LOST))]
+    _state, decisions = run(steps, marked(config))
     assert all(waits(d) for d in decisions)
 
 
 @PATHS
 def test_the_hour_runs_while_control_is_off_too(config) -> None:
-    lost = {"temperature": None, "room_sensor_lost": True}
-    steps = seq(0.0, HOUR, lambda t: house(t, bath=lost, enabled=False))
-    state, _ = run(steps, marked(config))
-    _state, [on] = run([house(HOUR + 10.0, bath=lost)], marked(config), state)
-    assert burns(on)
+    """Followed at every step: control off and on again just before the hour is over, the bath is
+    heated; just after it, it waits."""
+    first = house(0.0, bath={"temperature": 3.0}, enabled=False)
+    for stop, on_at, heated in ((3580.0, 3590.0, True), (3600.0, 3610.0, False)):
+        steps = [first, *seq(10.0, stop, lambda t: house(t, bath=LOST, enabled=False))]
+        state, _ = run(steps, marked(config))
+        _state, [on] = run([house(on_at, bath=LOST)], marked(config), state)
+        assert (burns if heated else waits)(on), on_at
 
 
 @PATHS
 def test_a_reading_that_is_not_fresh_shows_no_frost(config) -> None:
-    """S4: 3 °C read a quarter of an hour ago and more is no reading now: the bath waits, until an
-    hour of it is over; fresh it heats at once."""
+    """3 °C read a quarter of an hour ago and more is no reading now: nothing known before, so the
+    bath is not near and waits, for hours; fresh it heats at once."""
     cfg = replace(marked(config, opening_min=0), zone_max_age_s=900.0)
 
     def old(t: float) -> ControlInputs:
         bath, hall = house(t, bath={"temperature": 3.0}).zones
         return house(t, zones=(replace(bath, reported_at=t - 901.0), hall), vt_heat=True)
 
-    found = by_time([house(0.0), *seq(10.0, HOUR + 10.0, old)], cfg)
-    assert [t for t, decision in found.items() if not waits(decision)] == [HOUR + 10.0]
-    assert burns(found[HOUR + 10.0])
+    found = by_time([house(0.0), *seq(10.0, 2 * HOUR, old)], cfg)
+    assert all(waits(decision) for decision in found.values())
     _state, [fresh] = run([house(0.0, bath={"temperature": 3.0})], cfg)
     assert burns(fresh)
 
@@ -515,9 +538,12 @@ def test_the_last_other_room_disabled_in_vt_lets_the_marked_one_heat(config) -> 
 
 @PATHS
 @pytest.mark.parametrize(("percent", "starts"), [(30.0, False), (49.0, False), (50.0, True)])
-def test_w61_still_holds_for_a_room_near_freezing(config, percent, starts) -> None:
-    """S4: at 4 °C a valve that opens to 30 % at most does not reach the start alone: off, by the
-    limit's own reason, not the marks'."""
+def test_w61_still_holds_for_a_room_near_freezing_that_keeps_the_limits(
+    config, percent, starts
+) -> None:
+    """At 4 °C a valve that opens to 30 % at most does not reach the start alone: off, by the
+    limit's own reason, not the marks' — where the room is on the list. Not on it, the limits are
+    lifted (W67): it heats at any opening above 5 %."""
     one = house(
         0.0,
         openings=(
@@ -529,7 +555,11 @@ def test_w61_still_holds_for_a_room_near_freezing(config, percent, starts) -> No
             zone(0.0, False, "hall"),
         ),
     )
-    _state, [decision] = run([one], marked(config))
+    _state, [lifted] = run([one], marked(config))
+    assert burns(lifted)
+    assert lifted.guard.lifted_by == ("bath",)
+    _state, [decision] = run([one], marked(config, frost_kept=("bath",)))
+    assert decision.guard.lifted_by == ()
     if starts:
         assert burns(decision)
         return
@@ -544,20 +574,26 @@ def test_w61_still_holds_for_a_room_near_freezing(config, percent, starts) -> No
 
 @WITH_KEPT
 def test_a_restart_in_a_burn_for_a_room_near_freezing_goes_on(config, kept) -> None:
-    """S4: the room at 8 °C, its thermometer not trusted until VT measures again: nothing known
-    before, it is near, and the kept "heat" goes on through the start and after it; trusted again
-    too. With the tick off the burn ends after the wait."""
+    """F1: the room at 6 °C, VT measured it ten minutes before the start and not since, so its
+    thermometer is not trusted until VT measures again: the measurement counts, the room is near,
+    and the kept "heat" goes on through the start and after it. Measured two hours before, nothing
+    is known: the burn ends after the wait. On the list of rooms that keep the limits likewise."""
 
-    def after(t: float) -> ControlInputs:
-        bath = {"temperature": 8.0, "room_sensor_lost": t < 300.0}
+    def after(t: float, measured: float) -> ControlInputs:
+        bath = {"temperature": 6.0, "room_sensor_lost": True, "temperature_at": measured}
         extra = {"blockers": (HA_STARTING,)} if t < 120.0 else {}
         return house(t, bath=bath, restored_command=kept, restored_rooms=True, **extra)
 
-    steps = seq(0.0, 1800.0, after)
+    steps = seq(0.0, 1800.0, lambda t: after(t, -600.0))
     _state, decisions = run(steps, marked(config, wait_min=10))
     assert all(heats(d) for d in decisions)
     assert burns(decisions[-1])
-    found = by_time(steps, marked(config, tick=False, wait_min=10))
+    assert decisions[-1].guard.lifted_by == ("bath",)
+    old = seq(0.0, 1800.0, lambda t: after(t, -7200.0))
+    found = by_time(old, marked(config, wait_min=10))
+    assert heats(found[590.0])
+    assert all(waits(found[float(t)]) for t in range(600, 1801, 10))
+    found = by_time(steps, marked(config, frost_kept=("bath",), wait_min=10))
     assert heats(found[590.0])
     assert all(waits(found[float(t)]) for t in range(600, 1801, 10))
 
@@ -742,9 +778,10 @@ def random_house(rng: random.Random, t: float) -> ControlInputs:
 @PATHS
 @pytest.mark.parametrize("seed", range(10))
 def test_with_no_room_marked_every_decision_is_the_same(config, seed) -> None:
-    """Nothing changes for anybody who marks no room: the tick on or off, and a mark on a room that
-    is not there, give the very same commands, reasons and answers, step by step. The bath marked
-    does change them, so the run shows a difference where there is one."""
+    """Nothing changes for anybody who marks no room: a mark on a room that is not there, and a
+    room that is not there on the list of those that keep the limits near freezing, give the very
+    same commands, reasons and answers, step by step. The bath marked, or on that list, does change
+    them, so the run shows a difference where there is one."""
     rng = random.Random(seed)
     steps, t = [], 0.0
     while t < 3 * HOUR:
@@ -763,9 +800,11 @@ def test_with_no_room_marked_every_decision_is_the_same(config, seed) -> None:
         ]
 
     as_ever = told(plain(config))
-    assert told(with_guard(config, small_frost_alone=False)) == as_ever
+    assert told(with_guard(config, frost_kept=("gone",))) == as_ever
     assert told(marked(config, "gone")) == as_ever
+    assert told(marked(config, "gone", frost_kept=("gone",))) == as_ever
     assert told(marked(config)) != as_ever
+    assert told(with_guard(config, frost_kept=("bath",))) != as_ever
     assert any(
         command == BoilerCommand(True, command.setpoint) for command, *_ in as_ever if command
     )

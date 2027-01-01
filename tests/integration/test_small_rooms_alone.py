@@ -25,7 +25,7 @@ from pytest_homeassistant.common import MockConfigEntry
 from custom_components.vtherm_smart_boiler.diagnostics import async_get_config_entry_diagnostics
 from custom_components.vtherm_smart_boiler.websocket_api import installation_view
 
-from .small_rooms_support import SMALL_FROST, SMALL_ROOMS
+from .small_rooms_support import SMALL_ROOMS
 from .test_control import Rig, rig, start  # noqa: F401  (the rig fixture comes with them)
 from .test_llm import answer, expose, exposure
 from .test_rooms_cannot_call import (
@@ -76,12 +76,14 @@ async def test_it_is_not_told_of_a_marked_room_and_still_of_any_other(rig: Rig) 
     assert list(all_issues(rig)) == [issue_id(rig, "hall")]
 
 
-async def test_it_is_not_told_either_while_the_mark_is_ignored_near_freezing(rig: Rig) -> None:
+async def test_it_is_not_told_either_while_the_room_lifts_the_limits_near_freezing(
+    rig: Rig,
+) -> None:
     """The user's list counts, not only the marks that count now: the repair would come and go with
     the room's temperature."""
     floor_loop(rig)
     rig.zones.set("floor", hvac_action="heating", on_percent=1.0, current_temperature=5.0)
-    await start(rig, **MARKED, **{SMALL_FROST: True})
+    await start(rig, **MARKED)
     await rig.advance(3.5 * H, step=300)
     assert all_issues(rig) == {}
 

@@ -434,9 +434,10 @@ def test_the_new_state_is_a_hold() -> None:
     assert GuardState(status=SMALL).holding is True
 
 
-def test_the_marks_start_empty_and_the_tick_on() -> None:
+def test_the_marks_start_empty_and_keep_no_list_of_frost_rooms() -> None:
+    """W67: the tick is gone; the rooms that keep the limits near freezing start as none."""
     config = GuardConfig()
-    assert (config.small_rooms, config.small_frost_alone) == ((), True)
+    assert (config.small_rooms, config.frost_kept) == ((), ())
     state = GuardState()
     assert (state.small_rooms, state.all_pct) == ((), None)
 
@@ -464,21 +465,10 @@ MARKED = replace(CFG, small_rooms=("bath",))
 
 
 def with_marks(rooms: Sequence[GuardRoom], ways: Sequence[str] = ()) -> GuardState:
-    """The state at T0, the marks judged by ``follow_small_rooms``, the bath's temperature never
-    read but for less than an hour."""
-    watches: Any = {}
+    """The state at T0, the marks judged by ``follow_small_rooms`` (S3 alone since W67)."""
     state = GuardState()
     for now in (T0 - 10 * MIN, T0):
-        found, watches = follow_small_rooms(
-            watches,
-            MARKED,
-            rooms,
-            (),
-            now,
-            unread_ways=ways,
-            max_age_s=None,
-            settled=now == T0,
-        )
+        found = follow_small_rooms(MARKED, rooms, unread_ways=ways, settled=now == T0)
         state = step(state, found, now, config=MARKED, unread_ways=ways)
     return state
 

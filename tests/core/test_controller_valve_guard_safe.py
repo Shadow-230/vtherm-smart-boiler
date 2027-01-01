@@ -46,6 +46,7 @@ from .valve_guard_support import (
     seq,
     step,
     valve,
+    with_guard,
     zone,
 )
 
@@ -377,7 +378,10 @@ def test_a_lost_room_that_is_off_or_satisfied_locks_nothing(config) -> None:
 
 @PATHS
 def test_a_lock_in_frost_lasts_twelve_hours_and_ends_when_the_valve_is_back(config) -> None:
-    """R5: no time limit, in frost too; back, it starts at X."""
+    """R5: no time limit, in frost too, for a room that keeps the limits near freezing (W67: by
+    the user's list; with none, a cold room that cannot tell its opening has a way and is heated);
+    back, it starts at X."""
+    config = with_guard(config, frost_kept=("z",))
 
     def frosty(t: float, percent: float | None):
         cold = zone(t, True, temperature=5.0, target=7.0)
@@ -394,6 +398,28 @@ def test_a_lock_in_frost_lasts_twelve_hours_and_ends_when_the_valve_is_back(conf
     assert partly.guard.status is GuardStatus.HELD  # read again, but 40 is below X
     _state, [back] = run([frosty(12 * 3600.0 + 120.0, 50.0)], config, state)
     assert heats(back)
+
+
+@PATHS
+def test_a_cold_room_that_cannot_tell_its_opening_is_heated_and_one_surely_shut_is_not(
+    config,
+) -> None:
+    """W67, F2, F3: in frost a room that asks and whose valve cannot be read may have a way, and
+    gets its heat — no lock; with its valve read and shut nothing heats for it, the limit stands
+    (and where its valve cannot be read in another room, the lock)."""
+
+    def frosty(t: float, percent: float | None):
+        cold = zone(t, True, temperature=5.0, target=7.0)
+        return step(t, percent, zones=(cold,), outdoor_sensor=-10.0)
+
+    _state, decisions = run(seq(0.0, 3600.0, lambda t: frosty(t, None), every=60.0), config)
+    assert all(heats(d) for d in decisions)
+    assert {d.guard.status for d in decisions} == {GuardStatus.FREE}
+    assert {d.guard.lifted_by for d in decisions} == {("z",)}
+    _state, decisions = run(seq(0.0, 3600.0, lambda t: frosty(t, 0.0), every=60.0), config)
+    assert not any(heats(d) for d in decisions)
+    assert {d.guard.status for d in decisions} == {GuardStatus.HELD}
+    assert {d.guard.lifted_by for d in decisions} == {()}
 
 
 @PATHS

@@ -967,17 +967,38 @@ async def test_at_the_boilers_fault_nothing_is_told_as_held(
 
 
 @both_paths
-async def test_the_limit_holds_in_frost_too(rig: Rig, relay: FakeRelay, path: str) -> None:
-    """The owner's "the limit always holds, with no way round it": −15 °C outside, a room at
-    6 °C that opens 40 % calls alone for two hours: no heat; the owner sees why."""
+async def test_the_limit_holds_in_frost_for_a_room_on_the_list_that_keeps_the_limits(
+    rig: Rig, relay: FakeRelay, path: str
+) -> None:
+    """W67: the room is on the list of rooms that keep the limits near freezing (the owner's "the
+    limit always holds" stays for it): −15 °C outside, a room at 6 °C that opens 40 % calls alone
+    for two hours: no heat; the owner sees why."""
+    rig.outdoor = -15.0
+    rig.live()
+    valve_room(rig, "living", 40)
+    asking(rig, "living", 1.0, current_temperature=6.0, temperature=20.0)
+    house = await open_house(
+        rig, path, relay, valve_guard_frost_kept=[rig.zones.entities["living"]]
+    )
+    steps = await house.run(120 * MINUTE, step=60)
+    assert not house.lit()
+    assert all(step.held == "on" and TOO_CLOSED in step.reasons for step in steps)
+
+
+@both_paths
+async def test_a_cold_room_that_opens_its_valve_lifts_the_limits_in_frost(
+    rig: Rig, relay: FakeRelay, path: str
+) -> None:
+    """W67: the same room and house, nothing on the list: below 7 °C it lifts the limits, so the
+    boiler heats it at once; the hold is not shown as held by the limits."""
     rig.outdoor = -15.0
     rig.live()
     valve_room(rig, "living", 40)
     asking(rig, "living", 1.0, current_temperature=6.0, temperature=20.0)
     house = await open_house(rig, path, relay)
-    steps = await house.run(120 * MINUTE, step=60)
-    assert not house.lit()
-    assert all(step.held == "on" and TOO_CLOSED in step.reasons for step in steps)
+    steps = await house.run(10 * MINUTE, step=60)
+    assert house.lit()
+    assert not any(TOO_CLOSED in step.reasons for step in steps)
 
 
 @both_paths

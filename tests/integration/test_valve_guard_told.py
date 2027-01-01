@@ -284,9 +284,12 @@ async def test_a_lost_valve_of_a_room_that_does_not_ask_locks_nothing(
 async def test_near_freezing_the_repair_has_words_of_its_own(
     rig: Rig, relay: FakeRelay, path: str
 ) -> None:
-    """R11, R5: the lock holds in frost too: a room at 4 °C gets no heat over two hours, and the
-    repair's text says a room is near freezing. Warm again, the ordinary words; no second event."""
-    house = await locked_house(rig, path, relay)
+    """R11, R5, W67: the lock holds in frost for a room on the list that keeps the limits: at 4 °C
+    it gets no heat over two hours, and the repair's text says a room is near freezing. Warm
+    again, the ordinary words; no second event."""
+    house = await locked_house(
+        rig, path, relay, valve_guard_frost_kept=[rig.zones.entities["living"]]
+    )
     sent = house.mark()
     told = house.issue(LOCK_ISSUE)
     assert told is not None
