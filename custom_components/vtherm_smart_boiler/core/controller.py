@@ -1233,8 +1233,10 @@ def _follow_guard(
             elif last is not None:
                 last = (min(last[0], now), last[1])
                 if now - last[0] > READ_ALL_S + _EPSILON:
-                    last = None
-            if last is not None:  # told now, or not long ago: VT is only reloading the room
+                    # No reload any more: only a thermostat still there, set to heat, asks.
+                    last = (last[0], zone.heating_enabled is True and not zone.central_off)
+                    started = False
+            if last is not None:  # told in this run, now or while VT reloads the room
                 asks = last[1]
                 asked[room.room_id] = last
             else:
