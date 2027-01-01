@@ -10,19 +10,23 @@ are GitHub pre-releases.
 
 ### New
 
-- **Start only with enough valves open** (needs Versatile Thermostat 14, off by default): the
-  boiler starts only once the rooms' valves are together open enough, 50 % by default, and stops
-  below 25 %. A valve that cannot be read counts as closed and can lock heating with no time limit,
-  in frost too; a repair issue names it and can switch the option off. Read the user guide before
-  you switch it on.
+- **Start only with enough valves open** (needs Versatile Thermostat 14): a choice beside the
+  low-flow alarm. At first it is "No, alarm only", and nothing is held back. With "Yes, hold heating
+  and alarm" the boiler starts only once the rooms' valves are together open enough, 50 % by default,
+  and stops below 25 %. A valve that cannot be read then counts as closed and can lock heating with
+  no time limit, in frost too: read the user guide before you choose it.
+- **Keep the last valves open until the pump stops** (needs Versatile Thermostat 14, off by default,
+  advanced level): the last valves stay open until the boiler's pump stops, 20 minutes after heating
+  at most, and then the plugin closes them. Only valves VT regulates in percent can have it. If Home
+  Assistant crashes meanwhile, a valve stays open until the next start. It is no bypass.
 - **Least pause after heating** (needs Versatile Thermostat 14, off by default, advanced level):
   after heating stops, for any reason, nothing starts for 3 to 10 minutes, 5 when switched on. Rooms
   wait longer, in frost too, and a tank up to 10 minutes. It never stops a burn, and hot water is
   untouched. Many boilers already wait after a burn: check your boiler's own wait
   first.
 - **Heating held**: a sensor that is on while the plugin holds heat back, by the outdoor cut-off,
-  the limit of open valves or the least pause. It works on any VT version where control is set up
-  and one of the three is on.
+  the limit of open valves or the least pause, or while only valves held open for the pump would
+  call. It works on any VT version where control is set up and one of the four is on.
 
 ### Changed
 
@@ -32,8 +36,9 @@ are GitHub pre-releases.
 - **A room's call**: a room whose valve VT regulates in percent counts as calling only while the
   share VT gives it is above 0, as in VT 14, also with VT 13. Before, such a room at 0 could light
   the boiler through a circuit run by other automation and turn **Gives no heat** on.
-- **Low-flow warning**: once the flame is known to be out, it waits 10 minutes, not 5, so that the
-  pump's ordinary run-on after a stop does not warn. While the burner burns it keeps 5.
+- **Low-flow alarm**: with every valve closed and the pump running, it comes after 3 minutes while the
+  burner burns, or 5 minutes from the flame going out, 8 at most. Before, it came after 5 minutes in
+  every case, counted from the valves closing. It stops nothing by itself.
 - **Zone Boiler Demand on the Overview**: where that plugin decides, its answer, why, and what its
   zones ask for take the place of the **VT thresholds** tile, and the line at the top names it while
   it asks for no heat though rooms call. Shown only: control never reads it.

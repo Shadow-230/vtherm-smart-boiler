@@ -33,8 +33,9 @@ with the same room comfort, and without disturbing the zone algorithms' own room
 central boiler still decides when the boiler heats; the plugin adds control of the boiler's water
 temperature, and always knows how to hand the boiler back to its own control.
 
-It is **not** a room controller (rooms stay with VT and its algorithms), it does not drive the
-rooms' valves or heat pumps, and it sends no data outside your Home Assistant itself; only an AI
+It is **not** a room controller (rooms stay with VT and its algorithms), and it does not drive heat
+pumps. The rooms' valves are VT's too; only with an option you switch on does the plugin keep the last
+ones open until the boiler's pump stops. And it sends no data outside your Home Assistant itself; only an AI
 assistant you set up there can read the boiler's data, and it sends what it reads to the AI
 provider you chose.
 
@@ -55,11 +56,14 @@ signal says so.
   stop the burner. Frost protection stays with VT.
 - **Outdoor cut-off** (on by default once control is on): above 20 °C outdoors central heating stays
   off, whatever VT calls; hot water still heats. Without an outdoor reading it never holds.
-- **Start only with enough valves open** (off by default, needs Versatile Thermostat 14): the
-  boiler starts only once the rooms' valves are together open enough; a valve that cannot be read
-  counts as closed.
+- **Start only with enough valves open** (needs Versatile Thermostat 14): your choice, an alarm alone
+  (the default) or also a hold, where the boiler starts only once the rooms' valves are together open
+  enough; a valve that cannot be read then counts as closed.
 - **Least pause after heating** (off by default, needs Versatile Thermostat 14): after heating
   stops, nothing starts for a set time.
+- **Keep the last valves open until the pump stops** (off by default, needs Versatile Thermostat 14):
+  the pump does not push against shut valves after a burn; the plugin then closes them. Only for valves
+  VT regulates in percent, and never in place of a bypass the boiler's maker asks for.
 - **"Gives no heat" sensor:** tells the rooms' algorithms, such as SmartPI, that the boiler gives no
   heat. Counting the boiler's own pauses too is off by default.
 
@@ -236,7 +240,6 @@ Every release, with what it changes: the [releases page][releases] and
 
 | Release | Content |
 |---|---|
-| 0.4 Enough water flow | a valve held open until the pump stops; off by default; needs Versatile Thermostat 14; never in place of a bypass the boiler's maker asks for |
 | 0.5 The boiler's own data | every signal the boiler gives shown and judged; reads and shows only |
 | 0.6 Where the starts come from | every start and burner minute of a day with its cause, and what anti-cycling would have saved, counted; observes only |
 | Later, in an order set when planned | the rest of the circuit layouts (a second circuit through the boiler on other connections, a three-point mixing actuator and the circuit's pump), the water temperature, the thermostat-like mode, the boiler known better, suggestions and learning on the water side, then anticipation for slow emitters from recorded forecasts; more devices |
