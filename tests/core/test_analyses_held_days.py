@@ -153,13 +153,15 @@ def test_an_off_with_no_return_is_out_while_a_hold_began_within_the_window(
 
 
 def test_the_outdoor_cutoffs_holds_are_left_out_too() -> None:
-    """The cut-off's own series counts: its "no" turns the helper off as the guard's does — with
-    no ``held`` series at all."""
+    """The cut-off's "no" turns the helper off as the guard's does, so its hold is no sample. In a
+    history from before the holds were kept, the helper's "off" was VT's own word: as today."""
     called, moments = offs([150.0, 150.0])
     history = helper_history(called)
     history.outdoor_cutoff = Series(
         [(0.0, False), (moments[0] - 2.0, True), (moments[0] + 100.0, False)]
     )
+    assert evidence(history, OFF_DELAY, NOW).samples == 2
+    history.held = Series([(0.0, "none"), (moments[0] - 2.0, "held"), (moments[0] + 100.0, "none")])
     assert evidence(history, OFF_DELAY, NOW).samples == 1
 
 

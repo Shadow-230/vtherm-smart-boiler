@@ -144,9 +144,9 @@ def test_a_hold_with_a_break_is_not_one_hold() -> None:
     assert found is plain_trigger(history, burns, delay_s=120.0)
 
 
-def test_only_the_last_unbroken_stretch_up_to_the_end_counts() -> None:
-    """Held 200 s, a moment of none, held 100 s up to the end: the stretch that ends at the
-    hold's end is 100 s — short."""
+def test_a_long_stretch_still_tells_after_a_moment_of_none_and_a_short_one() -> None:
+    """Held 200 s, a moment of none, held 100 s more: the first stretch kept wanted heat back long
+    enough, and the flame came soon after it — the start stays the plugin's doing."""
     history, burns, ended = after_a_hold(hold_s=305.0)
     history.held = held_series(
         (HOLD_BEGAN, "held"),
@@ -154,7 +154,7 @@ def test_only_the_last_unbroken_stretch_up_to_the_end_counts() -> None:
         (HOLD_BEGAN + 205.0, "held"),
         (ended, "none"),
     )
-    assert last_start(history, burns, delay_s=120.0).trigger is not Trigger.HOLD
+    assert last_start(history, burns, delay_s=120.0).trigger is Trigger.HOLD
 
 
 @pytest.mark.parametrize(

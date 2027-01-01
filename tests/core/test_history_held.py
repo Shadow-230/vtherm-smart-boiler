@@ -450,7 +450,7 @@ def test_the_series_counts_in_the_histories_size() -> None:
 
 def test_a_history_without_the_series_copies_and_backfills_as_before() -> None:
     history = History(vt_called=Series([(0.0, True)]))
-    assert len(history.copy_window(0.0, 10.0).held) == 0
+    assert history.copy_window(0.0, 10.0).holds_told is False
     history.prepend(History())
     history.drop_before(5.0)
     assert len(history.held) == 0
@@ -597,5 +597,6 @@ def test_a_foreign_text_in_a_copy_reads_back_as_a_moment_not_known() -> None:
     read = history_from_stored(stored, _fingerprint(), NOW, NOW - 8 * DAY)
     assert read.reason is None
     history = history_from_named(read.series or {}, [])
+    history.outdoor_cutoff = Series()  # only what the foreign text itself says
     assert history.hold_at(NOW - 3 * DAY + 400) is None  # "held" was code 1: now "bogus"
     assert history.held_back(NOW - 3 * DAY + 400) is False

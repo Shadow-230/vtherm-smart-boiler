@@ -140,12 +140,10 @@ def look(history: History, rest_s: float = REST_MIN_S) -> StopLook:
     return since_last_stop(history.signal(Signal.FLAME), history_call(history), NOW, START, rest_s)
 
 
-@pytest.mark.parametrize(
-    "helper", [True, False, None], ids=["helper_on", "helper_off", "no_helper"]
-)
-def test_a_hold_while_heat_was_wanted_is_neither_a_rest_nor_a_call(helper: bool | None) -> None:
-    """The flame off 8 h while Smart Boiler held heat the room wanted — the helper on, off by our
-    own "no", or not kept. It is not the boiler cycling under a call and not the boiler resting:
+@pytest.mark.parametrize("helper", [True, False], ids=["helper_on", "helper_off"])
+def test_a_hold_while_heat_was_wanted_is_neither_a_rest_nor_a_call(helper: bool) -> None:
+    """The flame off 8 h while Smart Boiler held heat the room wanted — the helper on, or off by
+    our own "no". It is not the boiler cycling under a call and not the boiler resting:
     unknown. The run counts from the flame's return and is "at least" that long, never a stop
     guessed."""
     found = look(stops_house("held", calling=helper))
@@ -447,12 +445,12 @@ def bands_of(history: History) -> tuple[WaterBand, ...]:
     return found.main
 
 
-def test_a_short_burn_a_hold_stopped_is_left_out_of_the_bands() -> None:
+def test_a_short_burn_a_hold_stopped_is_no_short_one_of_the_bands() -> None:
     """Twelve short burns at 30 °C, five stopped by the guard: the seven the boiler ended on its
-    own temperature count; the five that would count as short today are left out — the band's
-    share short is not bent by what the guard did."""
+    own temperature count as short; the five are undecided, as burns VT's "off" ends are — the
+    band's share short is not bent by what the guard did."""
     history = plant_with_holds(3, 12, {1, 3, 6, 8, 10})
-    assert bands_of(history) == (WaterBand(30, 7, 7),)
+    assert bands_of(history) == (WaterBand(30, 12, 7, 5),)
     history.held = Series()
     assert bands_of(history) == (WaterBand(30, 12, 12),)  # today
 
@@ -583,8 +581,11 @@ def test_time_held_back_is_no_wait_and_no_known_time(kind: str) -> None:
 
 
 def test_the_outdoor_cutoffs_hours_are_left_out_too() -> None:
-    view = the_wait(waiting_house(cutoff=(8, 4)))
-    assert view.day == Wait(6 * H, 6 * H, 6 * H)
+    """The cut-off is told to VT as the limit of open valves is, so its hours are in ``held`` too.
+    In a history from before that, the helper's "off" was VT's own word: as today."""
+    history = waiting_house((8, 4, "held"), cutoff=(8, 4))
+    assert the_wait(history).day == Wait(6 * H, 6 * H, 6 * H)
+    assert the_wait(waiting_house(cutoff=(8, 4))).day == Wait(10 * H, 10 * H, 10 * H)
 
 
 def test_after_a_hold_a_wait_begins_anew_with_vts_delay_left_out_again() -> None:

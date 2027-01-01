@@ -15085,6 +15085,7 @@ async def test_the_diagnosis_reasons_come_with_their_text(
             "unknown": 5,
             "short_calls": 40,
             "interface_restart": 0,  # I22.19
+            "hold": 0,  # W61
         },
         "cause": "vt_setup",
     }
