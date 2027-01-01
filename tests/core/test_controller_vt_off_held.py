@@ -640,7 +640,10 @@ def test_what_ends_a_hold_says_its_own_reason_never_vt_off_held(
     assert writes_no_on(last)
 
 
-def test_the_outdoor_cutoff_holding_ends_the_hold_without_the_hold_reason() -> None:
+@pytest.mark.parametrize("decides", [False, True], ids=["vt_asks_nobody", "vt_asks_a_decider"])
+def test_the_outdoor_cutoff_holding_ends_the_hold_without_the_hold_reason(decides: bool) -> None:
+    """W61 (R18): where VT asks a decider, a room that calls stands for VT's call, so the cut-off is
+    what holds its heat back; a VT that asks nobody is off by itself, as before."""
     cut = replace(CONFIG, outdoor_cutoff=CutoffConfig(on=True, threshold=20.0, band=1.0))
     warm = {"outdoor_sensor": 25.0}
     state, _decisions = run(
@@ -648,11 +651,10 @@ def test_the_outdoor_cutoff_holding_ends_the_hold_without_the_hold_reason() -> N
     )
     state, [held] = run([lit(20.0, vt_heat=False, **warm)], CONFIG, state)
     assert HELD in said(held)  # no cut-off yet: the hold, as ever
-    state, [after] = run([lit(30.0, vt_heat=False, **warm)], cut, state)
+    state, [after] = run([lit(30.0, vt_heat=False, rooms_decide=decides, **warm)], cut, state)
     assert HELD not in said(after)
-    # W61 (R18): a room calls, so VT would: the cut-off is what holds its heat back.
-    assert NO_DEMAND not in said(after)
-    assert Reason.OUTDOOR_CUTOFF in after.reasons
+    assert (NO_DEMAND in said(after)) is not decides
+    assert (Reason.OUTDOOR_CUTOFF in after.reasons) is decides
     assert after.mode is ControlMode.IDLE
     assert writes_no_on(after)
     assert state.vt_off_held is False
