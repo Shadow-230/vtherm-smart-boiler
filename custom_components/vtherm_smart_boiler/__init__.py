@@ -98,6 +98,7 @@ CARRY_EXPIRY_KEY = f"{DOMAIN}_reload_carry_expiry"
 # Loaded through Home Assistant's import executor before first use: importing them in the event
 # loop would read them from disk there.
 _RUNTIME_MODULES = (
+    "boiler_decider",
     "config",
     "coordinator",
     "control",
@@ -127,6 +128,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
     from homeassistant.util import dt as dt_util
 
     from . import dashboard, feature_manager
+    from .boiler_decider import BoilerDecider
     from .config import ConfigError, EntryConfig
     from .control import ControlUnit
     from .coordinator import SmartBoilerCoordinator
@@ -202,6 +204,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
             control = ControlUnit(hass, coordinator, config.control, raw=raw)
             control.restore(coordinator.stored_control, carry)
             coordinator.control = control
+            # W61: what VT asks before its boiler's command; it registers at the setup's end.
+            coordinator.boiler_decider = BoilerDecider(
+                hass, wanted=_holds_heating_back(config), vt_heat=control._vt_heat
+            )
         else:
             coordinator.hand_back_unit = _hand_back_unit(
                 hass, coordinator, config, coordinator.stored_control, carry
@@ -289,6 +295,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
         else:
             if withdraw is not None:
                 entry.async_on_unload(withdraw)
+        if coordinator.boiler_decider is not None:
+            # W61 (R21): the very last, after everything that can fail or wait: VT decides anew
+            # at the registration, and again once it goes. It never raises.
+            entry.async_on_unload(coordinator.boiler_decider.start())
     except Exception as err:
         retried = isinstance(err, ConfigEntryNotReady)  # by Home Assistant itself, again and again
         await _async_setup_failed(hass, entry, coordinator, forwarded=forwarded, retried=retried)
@@ -454,6 +464,17 @@ async def _async_setup_failed(
     if hasattr(entry, "runtime_data"):
         # Not left for the options flow or a listener to take for a running entry.
         object.__delattr__(entry, "runtime_data")
+
+
+def _holds_heating_back(config: EntryConfig) -> bool:
+    """W61 (R21): whether control, as configured, can hold heating back from VT's call: the guard
+    of open valves or the outdoor cut-off on. One that cannot be used holds nothing, so there is
+    nothing to tell VT of it."""
+    options = config.control
+    guard, cutoff = options.loop.control.valve_guard, options.loop.control.outdoor_cutoff
+    return (guard is not None and guard.on and options.valve_guard_problem is None) or (
+        cutoff is not None and cutoff.on and options.outdoor_cutoff_problem is None
+    )
 
 
 def _units(coordinator: SmartBoilerCoordinator) -> list[ControlUnit]:
@@ -1335,9 +1356,16 @@ async def async_unload_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry)
     control = coordinator.control
     # I23.5 (R1.8): the reload a settings save asked for, and only that one, may carry control.
     carry = _carry_asked(hass, entry)
-    for unit in _units(coordinator):
-        # Hand back before anything else goes — unless the settings save carries control.
-        await unit.async_stop(carry=carry and unit is control)
+    try:
+        for unit in _units(coordinator):
+            # Hand back before anything else goes — unless the settings save carries control.
+            await unit.async_stop(carry=carry and unit is control)
+    finally:
+        if coordinator.boiler_decider is not None:
+            # W61: no step follows that would change what VT is told. Here, not by the entry's
+            # own list alone: Home Assistant skips that one where the rest of the unload fails,
+            # and VT would be told "no heat" until a restart.
+            coordinator.boiler_decider.stop()
     carried = None if control is None else control.carried
     unloaded = False
     try:
