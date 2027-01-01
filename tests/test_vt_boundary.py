@@ -189,7 +189,12 @@ READS: dict[tuple[str, str], str] = {
     ("control.py", "ControlUnit._vt_boiler_blockers"): _HELPER + ", whether it exists",
     ("control.py", "ControlUnit._vt_heat"): _HELPER,
     ("control.py", "ControlUnit._follow_vt_boiler"): (
-        _HELPER + "; VT's central boiler event (decision 1)"
+        _HELPER + "; VT's central boiler event (decision 1); the ways of the circuits other "
+        "automation runs, the user's own entities (W61, R8)"
+    ),
+    ("control.py", "ControlUnit._device_name"): (
+        "the name of a room's valve or relay VT names through entry_infos, for the words of the "
+        "lock's alarm and its warnings only (W61, R11)"
     ),
     ("control.py", "ControlUnit._relay_blockers"): _RELAY,
     ("control.py", "ControlUnit._integration_missing"): (
@@ -248,6 +253,7 @@ READS: dict[tuple[str, str], str] = {
     ("forecasts.py", "ForecastRecorder.async_take"): "the weather the user picks",
     ("journal.py", "Journal.async_follow"): "Home Assistant's stop event",
     ("repairs.py", "entry_busy"): _OWN_ENTRY,
+    ("repairs.py", "ValveGuardOffFlow._switch_off"): _OWN_ENTRY,
     ("repairs.py", "async_release"): _OWN_ENTRY,
     ("repairs.py", "_async_release_stored"): _OWN_ENTRY,
     # W32: the "Restore control" repair finds the control unit of its own entry by its ID.
@@ -270,6 +276,7 @@ READS: dict[tuple[str, str], str] = {
     ("transport/entities.py", "EntityTransport.reading"): "a boiler signal the user picks",
     ("transport/entities.py", "read_temperature"): "a water temperature the user picks",
     ("transport/entities.py", "read_on_off"): _USER,
+    ("transport/entities.py", "read_way_open"): _USER,
     ("transport/entities.py", "read_weather_temperature"): "the weather the user picks",
     ("transport/entities.py", "read_bounds"): _WRITE,
     ("transport/entities.py", "temperature_unit_of"): _USER,
