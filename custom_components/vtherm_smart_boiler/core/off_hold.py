@@ -12,11 +12,12 @@ How long it lasts is worked out here (I26.2), each value provisional (K4):
   configured (0 where VT has none), never below 0: when the rooms called again. A return within
   ``RETURN_WITHIN_S`` counts as one; a later one, or none, is a true stop. An "off" where the
   helper's state, the flame or hot water was not known — at the "off", or before the history
-  tells whether the rooms called again — is no sample, nor one too recent to tell. Nor is one at
-  which the plugin itself kept wanted heat back (W61, the cut-off's hold too), from
-  ``HOLD_BEFORE_S`` before it to its return or the end of the time one is looked for in. A hold of
-  nothing wanted does count as a sample: it follows nearly every true stop, and leaving those out
-  would leave the returns alone.
+  tells whether the rooms called again — is no sample, nor one too recent to tell.
+- **Beside the plugin's own holds** (W61, the cut-off's too). An "off" the plugin made — it kept
+  wanted heat back at it, or within ``HOLD_BEFORE_S`` before — is no sample. At any other, the
+  rooms called again also where the plugin began to keep wanted heat back after it, a relay's
+  opening waited for included, the helper staying off by the plugin's word: the earlier of the two
+  is the return, VT's delay not in it. A hold of nothing wanted is no return.
 - **The length** (``target``): ``DEFAULT_HOLD_S`` with fewer than ``MIN_SAMPLES`` samples, and
   wherever VT's delay is not known (the returns cannot then be told from VT's own wait);
   returns in at least ``RETURNS_SHARE`` of the samples (1 in 3): the ``PERCENTILE`` of the
@@ -183,12 +184,14 @@ def evidence(history: History, delay_s: object, now: float, *, has_dhw: bool = T
             continue
         if not start <= off.t < now or not _heat_flowed(history, off.t, has_dhw):
             continue
+        if history.kept_back_within(off.t - HOLD_BEFORE_S, math.nextafter(off.t, math.inf)):
+            continue  # the plugin's own word, not VT's
         back = _return(called, index, delay, now)
+        held = _held_again(history, called, index, now)
+        if held is not None:
+            back = held if back is None else min(back, held)
         if back is None:
             continue  # not told: unknown, or too recent
-        until = _looked_until(called, index, delay)
-        if history.kept_back_within(off.t - HOLD_BEFORE_S, until):
-            continue  # the plugin's own word, not VT's
         samples += 1
         if back <= RETURN_WITHIN_S:
             returns.append(back)
@@ -246,11 +249,16 @@ def _return(called: Sequence[Sample[Any]], index: int, delay: float, now: float)
     return _stop(now - off, delay)
 
 
-def _looked_until(called: Sequence[Sample[Any]], index: int, delay: float) -> float:
-    """Until when a hold spoils the "off" at ``called[index]``: the helper's next "on", at most
-    the end of the time a return is looked for in."""
-    last = called[index].t + delay + RETURN_WITHIN_S
-    return next((s.t for s in called[index + 1 :] if s.value is True and s.t < last), last)
+def _held_again(
+    history: History, called: Sequence[Sample[Any]], index: int, now: float
+) -> float | None:
+    """W61: how long after the "off" at ``called[index]`` the plugin first kept wanted heat back,
+    the helper known off until then; ``None`` where it did not within ``RETURN_WITHIN_S``."""
+    off = called[index].t
+    changed = next((s.t for s in called[index + 1 :] if s.value is not False), now)
+    last = math.nextafter(off + RETURN_WITHIN_S, math.inf)
+    wanted = history.wanted_held_from(off, min(changed, now, last))
+    return None if wanted is None else wanted - off
 
 
 def _stop(known_off_s: float, delay: float) -> float | None:

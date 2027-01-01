@@ -29,9 +29,11 @@ over elsewhere: ``History.zone_calling``) and each room's demand — each heatin
 - **after the plugin's hold** (``HOLD``, W61): the plugin kept wanted heat back for at least
   ``HOLD_TOLD_S`` without a break, let go after the burn before, and the flame came within
   ``link_s`` and VT's activation delay of that — VT waits its delay anew after the plugin's "no".
-  The call seen then is the plugin's own doing, not VT's setting. Kept: the pause. A shorter hold,
-  an idle one, or only a relay's opening tells nothing: the morning's first room, whose valve opens
-  past the limit within two minutes, stays VT's call. The cut-off's holds are not meant (below).
+  The call seen then is the plugin's own doing, not VT's setting. Kept: the pause. A relay's
+  opening right after such a hold belongs to it, however long: the hold lets go at its end. A
+  shorter hold, with an opening after it or not, an idle one, or only a relay's opening tells
+  nothing: the morning's first room, whose valve opens past the limit within two minutes, stays
+  VT's call. The cut-off's holds are not meant (below).
 
 Where the outdoor cut-off held heating off while VT called (W33-D14), no heat was asked: the call
 is ``History.zone_calling``'s, which reads VT's call through ``History.heat_asked``, so those
@@ -94,17 +96,19 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from enum import StrEnum
+from itertools import groupby
 from statistics import fmean
 from typing import Any
 
 from .alarms import HOUR, SUSTAINED_S, Level
 from .controller import VT_OFF_HOLD_S, ControlMode
 from .cycles import ClassifiedBurn
-from .history import History, HoldKind, holds_any
+from .history import KEPT_BACK, History, HoldKind, holds_any
 from .interface_restart import made_the_stop
 from .metrics import CH_KINDS, DEFAULT_SHORT_BURN_S, DHW_KINDS
-from .series import Series
+from .series import Segment, Series
 from .signals import Signal
+from .valve_guard import OPENING_MAX_MIN
 from .water_source import DEVICE_WATER, MAIN_GROUP, ONE_WATER, HouseWaters
 from .why import Fact, Row, Unit, Why, bounded
 from .zone_call import CallAnswer, VtThresholds, ZoneCall, ZoneLoad
@@ -218,6 +222,18 @@ def classify_starts(
     return tuple(context.start(index, b.burn.start) for index, b in picked)
 
 
+def _hold_ends(parts: Iterable[Segment[str]]) -> list[float]:
+    """W61: when each hold that tells the start after it let go: wanted heat kept back without a
+    break, ``HELD`` for ``HOLD_TOLD_S`` or more of it, a relay's opening after it its last part."""
+    ends = []
+    for kept, group in groupby(parts, lambda part: part.value in KEPT_BACK):
+        hold = list(group)
+        held_s = sum(part.duration for part in hold if part.value == HoldKind.HELD)
+        if kept and held_s >= HOLD_TOLD_S:
+            ends.append(hold[-1].end)
+    return ends
+
+
 class _Context:
     """What the triggers are read from, over ``[low, end)``: the call, hot water, the rooms."""
 
@@ -244,13 +260,10 @@ class _Context:
                 call, history.control_state, low, end, history.outdoor_cutoff, history.held
             )
         )
-        # From twice ``HOLD_TOLD_S`` before ``low``: a hold that ended there is seen whole.
-        reach = low - 2 * HOLD_TOLD_S
-        self.holds = [
-            (part.start, part.end)
-            for part in history.own_holds(reach, end).segments(reach, end)
-            if part.value == HoldKind.HELD and part.duration >= HOLD_TOLD_S
-        ]
+        # From twice ``HOLD_TOLD_S`` and a relay's longest opening before ``low``: of a hold that
+        # ended there enough is seen.
+        reach = low - 2 * HOLD_TOLD_S - OPENING_MAX_MIN * MIN
+        self.hold_ends = _hold_ends(history.own_holds(reach, end).segments(reach, end))
         self.dhw = history.signals.get(Signal.DHW_ACTIVE)
         self.flow = history.signals.get(Signal.FLOW)
         setpoint = history.signals.get(Signal.CH_SETPOINT)
@@ -304,7 +317,7 @@ class _Context:
         since = t - self.link_s - self.delay_s
         if pause_from is not None:
             since = max(since, pause_from)
-        return max((end for _start, end in self.holds if since <= end <= t), default=None)
+        return max((end for end in self.hold_ends if since <= end <= t), default=None)
 
     def _called(self, call: Series[bool], t: float, came: float) -> Start:
         ended = _off_at(call, t, self.end)
