@@ -27,8 +27,8 @@ when the boiler heats, through a helper the plugin follows; the plugin decides h
 is, writes that to the boiler and hands the boiler back on every exit, except a settings save
 where the setpoint lapses by itself and control stays on. Three things hold heating back against VT's
 call: the outdoor cut-off, the limit of open valves and the least pause after heating (the user
-switches the last two on). Where VT
-asks plugins about its boiler (VT 14), the plugin tells VT "no heat" while it holds heating back,
+switches the last two on). With the option that holds the last valves open for the pump (W9), a call
+from those valves alone gives no heat either. Where VT asks plugins about its boiler (VT 14), the plugin tells VT "no heat" while it holds heating back,
 so that VT does not learn from cycles that cannot heat (section 3, "The limit of open valves").
 
 - **Pure logic in `core/`.** Every control and learning law, the monitor's analysis and the
@@ -137,7 +137,8 @@ so that VT does not learn from cycles that cannot heat (section 3, "The limit of
   `core/water_path.py`. `valve_open` stays VT's share: control, the rooms' history and the
   analyses read it as before.
 - **The rooms' openings, for the limit of open valves** (W61, `VThermLink.openings`, which gives a
-  `RoomOpenings` for each room; control reads it only while the limit is on). Each device the
+  `RoomOpenings` for each room; control reads it only while the limit or the option W9, section 3, is
+  on). A valve held open carries `Opening.held`, its room `ZoneState.valve_held`. Each device the
   thermostat names as a way for the water (the same list as above: the valves of an `over_valve`
   or a regulated `over_climate`, the relays of an `over_switch`) is one `Opening`
   (`core/valve_guard.py`): a valve by its own entity, in percent of its maximum
@@ -154,8 +155,10 @@ so that VT does not learn from cycles that cannot heat (section 3, "The limit of
   from Home Assistant as the window sensor is; `tests/test_vt_boundary.py` lists each read.
 - **A feature manager registered with VT** (`feature_manager.py`, through `vtherm_api`'s
   `register_feature_manager`) is the channel VT hands each thermostat through. It keeps what VT
-  tells it — its `refresh_state` and its power hook `async_on_underlying_power` — and publishes
-  nothing on VT's thermostats: the water data it showed until I12.9 went, as nothing read it
+  tells it — its `refresh_state` and its power hook `async_on_underlying_power`. It passes VT's
+  question before it writes a valve it regulates (`async_before_valve_write`, VT 14) and its report
+  after (`async_after_valve_command`) on to `valve_writer.py` (W9, section 3); without an answer VT
+  writes as ever. It publishes nothing on VT's thermostats: the water data it showed until I12.9 went, as nothing read it
   (the user's decision of 2026-11-25). It is registered only once VT is loaded; a thermostat
   already running is handed over only after VT's next reload, which the plugin never triggers
   itself. At a first installation while VT runs, none comes: a fixable repair issue, "Reload
@@ -890,7 +893,7 @@ cut-off differs from its defaults, or the entry is monitoring only.
 
 **The limit of open valves (W61; `core/valve_guard.py`, `core/valve_watch.py`,
 `boiler_decider.py`).** Heating starts only once the rooms' valves are open enough together, and
-stops once they stay too shut; off by default. The rules, the numbers and what the user sees are
+stops once they stay too shut; off by default (the setting's answer "No, alarm only"). The rules, the numbers and what the user sees are
 in [the scope](../specification/scope.md#7-features-by-stage) and the user guide; this part says
 how it is built.
 
@@ -900,15 +903,18 @@ how it is built.
   adds the openings up in percent points and gives a `GuardState`: `off`, `invalid` (a stored value
   cannot be used: it holds nothing), `free`, `opening` (only a relay's opening time is waited for),
   `held` (valves too shut) or `locked` (a room that asks has an opening that cannot be read, or
-  never tells one). Beside it: `guard_problem` (the bounds, one check for the form and for the reader
+  never tells one). In a burn two clocks run: `below_since` against the set wait, and `shut_since`
+  against `SHUT_HOLD_S` (3 minutes), which runs only while every device is read, every room names one
+  and tells it, all are shut and no bypass is ticked; the first to end holds. Both are kept through
+  the step that ends the burn. Beside it: `guard_problem` (the bounds, one check for the form and for the reader
   of stored values), `opening_time_s` (the opening time of a relay: the longer of the plugin's own
   field and VT's activation delay, up to 5 minutes of it) and `shown_sum` (the sum rounded down, the one figure
   every place that shows it uses). `core/valve_watch.py` is pure too: the lock's alarm
   (`follow_lock`), a valve or relay lost for 10 minutes (`follow_lost`) and rooms held for an hour
   (`follow_long_hold`). `boiler_decider.py` is the decider, below. There is no module of its own
   for the openings: they are read in `vtherm_link.py`.
-- **Where it stands in a step.** `ControlUnit._inputs` reads the openings only while the limit is
-  on (else nothing more is read than without it) and, for each circuit run by other automation that
+- **Where it stands in a step.** `ControlUnit._inputs` reads the openings only while the limit, or the
+  option that holds valves open (W9), is on (else nothing more is read than without it) and, for each circuit run by other automation that
   has its own way for the water, the entity that says whether that way is open (`read_way_open`).
   In `decide` (`core/controller.py`) the guard is followed at every step, control on or off, after
   the outdoor cut-off and before `stopped`. "Heating" for it is `ControlState.heats_rooms` — heat
@@ -923,7 +929,8 @@ how it is built.
   automation that asks by its entity and passes the guard (on); the guard holding (off, every circuit, also the second circuit the boiler mixes
   itself, also in the recognition period); the outdoor cut-off (off; a circuit that asks still
   heats); VT's call, in its delay or the hold of its "off" (on); a circuit that asks through its
-  rooms (on); else off. While the guard holds, only circuits that pass it ask, for heat, for the
+  rooms (on); else off, with the reason `only_held_valves` where VT would call for held valves alone
+  (W9, below). While the guard holds, only circuits that pass it ask, for heat, for the
   water and by name. Hot water stays the boiler's own: the guard turns heating off and leaves it.
   The reason shown for a hold is the guard's only where VT would call or a circuit asks, and the
   lock is always named; otherwise VT's own ("nobody calls"). Whether VT would call comes from the
@@ -932,21 +939,28 @@ how it is built.
   Zone Boiler Demand or another plugin holds the place, also lastingly
   (`ControlInputs.rooms_decide`).
 - **What it gives out.** `ControlDecision.held` (`HeldReason`: `valves_too_closed`,
-  `valves_not_known`, `least_pause`, `outdoor_cutoff`), `may_start` and `heat_wanted`; in `ControlStatus` also
+  `valves_not_known`, `least_pause`, `outdoor_cutoff`, `only_held_valves`), `may_start` and `heat_wanted`; in `ControlStatus` also
   `guard`, `held_known` (false before the first step and after a failed one) and `lock`. The binary
   sensor `heating_held` ("Heating held"; `binary_sensor.py`) is on while `held` is set, off while
   nothing is held, and unavailable while `held_known` is false; only `reason` is recorded beside it,
   the attributes `may_start`, `start_above`, `stop_below`, `openings_sum` and `openings_not_known`
-  are not. It exists where control is set up and the limit, the cut-off or the least pause is on. The control alarm
+  are not. It exists where control is set up and the limit, the cut-off or the least pause is on, or a
+  valve may be held open (`ControlUnit.holds_valves`). The control alarm
   `VALVES_NOT_KNOWN` (`alarm_valves_not_known`, attributes `rooms`, `valves`, `circuits`; no
   reaction, no latch) is the lock's, and comes with one repair, `valves_not_known_<entry>`
-  (fixable: its button stores `valve_guard: False` in the options, which reloads the entry), whose
+  (fixable: its button stores `valve_guard: False`, "No, alarm only", in the options, which reloads
+  the entry), whose
   text is one of four: `valves_not_known`, `valves_never_told` (only rooms that never tell an
   opening are named), each also with `_frost` where a room is near freezing; and the event `vtherm_smart_boiler_valve_lock`. The warnings `valve_opening_lost` and
   `rooms_held_long` are repairs that cannot be fixed. The Heat call's and Control state's reasons
   add `valves_too_closed`, `valves_not_known` and `valves_opening`. The low-flow warning
-  (`core/alarms.low_flow`) reads the flame: with the flame known out its stretch must last 10
-  minutes, else 5.
+  (`core/alarms.low_flow`) has clocks of its own, apart from the limit's: 3 minutes of the flame on
+  without a break (`LOW_FLOW_BURNING_S`), 5 from its going out or with it never known
+  (`LOW_FLOW_HOLD_S`), 8 of the whole stretch whatever the flame does (`LOW_FLOW_LONGEST_S`). The
+  phase and its start are kept in the alarm (`burning`, `phase_since`); a flame not known leaves the
+  phase as it was. It is not judged, with the reason `circuit_own_way`, while a circuit of other
+  automation ticked as having its own way asks and its way is not read shut. Nothing in control
+  reads it.
 - **The decider** (`boiler_decider.py`, `BoilerDecider`; `DeciderState`: `off`, `smart_boiler`,
   `zone_boiler_demand`, `other`, `not_supported`, `waiting`). VT 14 asks it before its boiler's
   command (`decide_central_boiler`), and it answers from memory, never by reading or asking
@@ -955,7 +969,7 @@ how it is built.
   `None` also before the first step, with control off, blocked or handed back, and at a failed
   step. It keeps the `threshold_decision` of each question, which is what VT's thresholds say, for
   "would VT call". It registers last in the setup, after everything that can fail, where control is
-  set up and the limit, the cut-off or the least pause is on, and leaves with the entry's unload. At the
+  set up and the limit, the cut-off or the least pause is on or a valve may be held open, and leaves with the entry's unload. At the
   registration VT decides anew by itself; after that the plugin asks it
   (`request_central_boiler_decision`) whenever its own answer changes, never inside an answer;
   "not configured" and "not supported" are caught. With Zone Boiler
@@ -1048,6 +1062,61 @@ in [the scope](../specification/scope.md#7-features-by-stage); this part says ho
   status tool gives `control.least_pause` (`on`, `problem`, `minutes`, `waits`, `ends_at`) and the
   flat reading `least_pause_ends_at`; the diagnostics a section `least_pause` (`settings`, `problem`,
   `waits`, `ends_at`). `waits` is none while not known.
+
+**The last valves held open until the pump stops (W9; `core/valve_hold.py`, `valve_writer.py`).**
+The closing of the last open valves is put off until the boiler's pump has stopped, and the plugin
+then writes it; off by default. The rules, the risk and what the user sees are in
+[the scope](../specification/scope.md#7-features-by-stage); this part says how it is built.
+
+- **The modules.** `core/valve_hold.py` is pure: `follow_run` follows the burn and the pump after it
+  (`WaterRun`), `never` names what forbids a hold, `may_begin` judges a closing VT asks for, `ended`
+  says why a hold ends (`Cause`), `announced_s` how long VT is told to wait, and `judge`,
+  `write_due`, `written`, `read_back_due` and `stuck` follow the closing. `valve_writer.py`
+  (`ValveWriter`, one for each entry) is **the only module that writes a room's valve**. It writes the
+  closed value VT asked for to the opening entity, and 100 minus it to the closing entity where there
+  is one: never an opening, never wider than the valve stands.
+- **VT's question.** VT 14 asks a feature manager before it writes a valve it regulates and waits 10
+  seconds. `VThermLink.hold_room` gives the room as the rule sees it (`HoldTold`), `valve_entity` the
+  entity's position, range and step, and `thermostats_naming` which thermostats name it. Where
+  `may_begin` allows it, a note (`HoldNote`) is stored first, and only once it is on the disk, within
+  2 s (`STORE_S`), is VT answered: the plugin writes this valve, with the closed value and the time
+  (`settle_sec`). From then on VT takes the valve as closed. Any failure or doubt gives no answer, and
+  VT writes as ever.
+- **Races.** VT's word is the last one a valve gets. A question or a report that opens a valve takes
+  its note away at once; each writing looks for the note first, and a question waits for the writing in
+  flight (one lock for each valve, 8 s at most, `WRITE_S`). Of two questions about one valve the newer
+  rules. A writing that took longer is watched: where the valve then reads closed though VT had opened
+  it, `shut_by_us` names it.
+- **The clock.** The writer has a step of its own every 10 s (`TICK`), apart from control's. Control
+  tells it after each step what it saw (`HouseSeen`), and `None` after a step that failed. Control
+  silent for 60 s (`SILENT_S`) counts as knowing nothing, and every hold ends. The sum of the other
+  valves comes from `open_sum` in `core/valve_guard.py`, the guard's own.
+- **In control.** `core/controller.py` takes VT's call, and its activation delay, as VT's "off" where a
+  valve is held, every room is known and none calls but held ones (`_only_held`, `_without_held`),
+  outside the recognition period. `held` is then `only_held_valves`, below the cut-off in the order,
+  and the decider answers VT "no". The hold of VT's "off" (I26) runs from there. `core/demand.py`
+  leaves a room with `valve_held` out of the calls and of the claims on the water; the guard counts
+  its valve as open. The history records this time as `idle`, since no wanted heat is kept back.
+- **Start, stop and a crash.** The notes are in a store of their own ([6](#6-persistent-state)). At a
+  start they are loaded, and the repair of a valve left open goes. Each is worked off, with the option
+  off too: written closed unless VT wants the valve open, by the share VT applied or by what it last
+  asked (`last_asked`); with neither told, closed after `SHARE_WAIT_S` or the room's cycle and a minute,
+  whichever is longer. At an unload and at Home Assistant's stop every held valve is written once more
+  within 5 s (`STOP_S`), and the notes stay, so the next start reads each valve back.
+- **What it gives out.** The binary sensor `valve_held` ("Valve held open"; attributes `rooms`,
+  `valves`, `zones`, `since`, of which `zones` is not recorded), there where the option is on and VT
+  lets a valve be held, or a note is left; the control alarm `VALVE_NOT_CLOSED` (`alarm_valve_not_closed`, attributes `rooms`,
+  `valves`; no reaction, no latch), judged with control off too; the repairs `valve_not_closed`,
+  `valve_shut_late` and `held_valve_left` (section 6); the journal's kinds `valve_hold` and
+  `valve_hold_end`, the second with its cause. The page names the room "held open for the pump". The
+  assistants' status tool gives `control.hold_last_valves` (`on`, `can_act`, `cannot_act_because`,
+  `held_count`, `held`), the diagnostics a section `valve_hold` (`on`, `vt_lets`, `valves`,
+  `shut_by_us`).
+- **The setting.** `hold_last_valves` in the control section, a flag; anything but `true` reads as off.
+  The form shows it at the advanced level, and in the simple one where it is on, only where VT lets a
+  valve be held (`vt_holds_valves`, from VT 14), no bypass is ticked and a room has a fitting valve
+  (`holding_rooms` in `control.py` by the circuits). What is stored stays while hidden. Switching it on
+  before VT has handed over any room is refused (`hold_last_valves_no_rooms_yet`).
 
 **Zone watch (`core/zone_watch.py`, `follow_zones`).** The recognition period after a start
 (at most 10 minutes), each zone's grace period, and the case where every zone is unknown. Since
@@ -1151,14 +1220,17 @@ Also in the configuration:
   without raising: off or missing gives no guard; a missing number takes its default; a value that
   `guard_problem` refuses keeps the guard on and invalid, so it holds nothing, and the repair issue
   `valve_guard_invalid` (a warning) names it until it can be used. All are off or empty by default,
-  so no migration and no notice. The switch is shown where the outdoor cut-off is and the running
+  so no migration and no notice. In the form `valve_guard` is a list of two answers, `alarm_only` and
+  `hold_and_alarm` (`GUARD_CHOICES`), stored as off and on. It is shown where the outdoor cut-off is and the running
   VT asks a decider (`boiler_decider.vt_asks_decider`, by `vtherm_api`'s public interface), or a
   guard is stored as on; what is stored stays while it is hidden. The form refuses, each on its
-  field, what `guard_problem` names, and the switch itself where no room can tell its opening (with
+  field, what `guard_problem` names, and the answer `hold_and_alarm` itself where no room can tell its opening (with
   a text of its own before VT has handed over any room); it names, without refusing, the rooms that
   cannot reach the start sum, rooms that never tell an opening, a VT cycle not longer than the
   opening time, which opening time counts, circuits that ask by an entity and are not ticked, and
-  a wait too short for the opening time (`advised_wait_min`: that time and 7 minutes, 10 to 15).
+  a wait too short for the opening time (`advised_wait_min`: that time and 7 minutes, 10 to 15). It
+  also says where the low-flow alarm cannot come: no signal of the pump or of active heating, rooms
+  that never tell an opening, hot water without a signal; and where neither is needed: a bypass.
 
 **The comfort correction is not offered** (the owner's decision of 2026-12-08): principle 13's
 bounded learning above the curve, with its trim below it. Its code is inert behind
@@ -1435,6 +1507,9 @@ flowchart TD
   reasons are under "The limit of open valves" in section 3. After the step the unit tells the
   decider whether heating is held (`decider.follow`), and the step that failed tells it "not
   known".
+- **The last valves held open** (W9): before VT's call is read, one for held valves alone is taken as
+  VT's "off"; after the step the unit tells the valve writer what it saw (`_tell_valve_writer`). The
+  writer holds and closes by its own clock (section 3).
 - **Mixing valves** (I28.4) follow the boiler's command in the same step
   (`ControlUnit._async_follow_mixing`, after the boiler's writes): each mixed water read and its
   safety followed; while control holds the boiler, each drive writes what its law decides —
@@ -1571,16 +1646,21 @@ yet (`hand_back_unconfirmed`), never as made. The coordinator's own shutdown job
 writes the last-run record, the rooms' history and the history's copy, side by side with it and
 with the hot-water request's end; the copy's text and JSON are built off the event loop, and its write is
 cut off at 5 s (`STOP_COPY_TIMEOUT_S`), so it never reaches the limit — cut off, the copy left is
-still valid and the next start reads the recorder from its end.
+still valid and the next start reads the recorder from its end. The rooms' valves held open (W9) are
+closed in a shutdown job of their own, within 5 s, so neither waits for the hand-back.
 
-**Unload.** `async_unload_entry` stops the control unit first (it hands back), detaches the
+**Unload.** `async_unload_entry` stops the control unit first (it hands back), then closes the rooms'
+valves held open (W9) while VT's questions are still heard, detaches the
 feature manager, unloads the platforms and stops the coordinator last. The coordinator's stop
 deletes the issues of the live state it raised and keeps the advice issues, writing their store
-(I24.1; [6](#6-persistent-state)).
+(I24.1; [6](#6-persistent-state)). Where the entry is disabled, or its setup failed for good, each
+valve held open that does not read closed is told by the repair `held_valve_left`
+(`valve_writer.async_tell_left`), as nobody closes it any more.
 
 **Removal.** If a hand-back is still owed when the entry is removed, it can no longer be retried:
 a repair issue that outlives the entry tells the user to hand back by hand. Every advice issue of
-the entry goes, whatever its store says, with the store (`advice.delete_entry_advice`).
+the entry goes, whatever its store says, with the store (`advice.delete_entry_advice`). A valve held
+open (W9) is told by the same `held_valve_left`, before its store goes.
 
 ## 6. Persistent state
 
@@ -1701,6 +1781,15 @@ off) and the last one's end (`last`: `asked_at`, `ended_at`, `outcome`, `charge_
 be read is nothing: never a request on from a damaged store, never an outcome no version names; a
 charge time beside another outcome is dropped. It goes with the entry's other stores when the
 entry is removed.
+
+**The valves held open** (`HeldValvesStore` in `valve_writer.py`, W9),
+`<domain>.<entry_id>.held_valves`, version 1, holds one note for each valve held or still being closed:
+the room, the valve and its closing entity, the closed value VT asked for, and where the valve stood.
+It is written at once and atomically, before VT is answered, and what did reach the disk is checked
+(`on_disk`). A note goes once the valve reads closed, VT or somebody else opens it, or the valve has
+been gone from Home Assistant for 10 minutes. A note that cannot be read is left out; a store that
+cannot be read is logged, and VT moves those valves at its next need. It goes with the entry's other
+stores when the entry is removed.
 
 **The old "heat now" store**, `<domain>.<entry_id>.heat_now`, is only read: once, at the first
 start of a version without the built-in run, for the setpoint it still owes (its `pending`
@@ -1834,7 +1923,10 @@ control or of a signal keeps its own rule, as before.
 | `outdoor_cutoff_invalid` | live state | the stored outdoor cut-off cannot be used, so it is off and control runs; raised or deleted at each setup from the stored value |
 | `least_pause_invalid_<entry>` | live state | the stored least pause after heating cannot be used, so it holds nothing and control runs; raised or deleted at each setup from the stored values (a warning, not fixable) |
 | `valve_guard_invalid` | live state | the stored limit of open valves cannot be used, so it holds nothing and control runs; raised or deleted at each setup from the stored values |
-| `valves_not_known_<entry>` | live state | heating locked as an opening cannot be read (W61); one issue, its text one of four (`valves_not_known`, `valves_never_told`, each also `_frost` near freezing); fixable: its button switches the limit off; goes with the lock's alarm |
+| `valves_not_known_<entry>` | live state | heating locked as an opening cannot be read (W61); one issue, its text one of four (`valves_not_known`, `valves_never_told`, each also `_frost` near freezing); fixable: its button sets the choice back to the alarm only; goes with the lock's alarm |
+| `valve_not_closed_<entry>` | live state | a valve held open for the pump (W9) not read closed 10 minutes after the plugin first wrote it closed; a warning, not fixable; goes once it closes or VT moves it |
+| `valve_shut_late_<entry>` | live state | a writing of the plugin's that came late may have shut a valve VT had opened (W9); a warning, not fixable; goes once the valve moves |
+| `held_valve_left_<valve>` | persistent | the plugin was disabled, removed or not set up for good while it held this valve open, and the valve did not read closed (W9); one for each valve, a warning, not fixable; outlives the entry, and goes once the plugin has the valve's note again |
 | `valve_opening_lost`, `rooms_held_long` | live state | a valve or relay not readable for 10 minutes; rooms held for an hour by the limit while they asked and stayed 1 K or more below their setpoint; not fixable, gone when over and at the unload |
 | `reactions_removed`, `vt_settings_moved`, `frost_moved_to_vt` | update notice | told once at an update, persistent already, kept until the entry goes; neither rule changes them |
 
