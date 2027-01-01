@@ -574,6 +574,7 @@ The second pull request, the least pause, 2027-01-01.
 19. **At the first setup** the option is not offered: the level of detail is chosen after the step it stands in. It is found in the settings afterwards.
 20. **The limit and the pause at once:** the step that ends the burn names the limit also on "Heating held", and time in which both hold is the limit's in the history, as without the pause. Read back from the recorder it is the pause's.
 21. **A tank in a pause:** its request is no return of VT's call, and "Outdoor cut-off" is off while it waits: it would be heated on a warm day too.
+22. **One pull request for both parts.** They are related and were finished together (the owner's rule of 2026-12-26), so they go into `qas` as one.
 
 ## Steps
 
@@ -610,8 +611,8 @@ One agent a step, core first. Sizes are our estimates in changed lines, code / t
 
 **Second pull request: the least pause**
 
-- **W4.1 The pause** (R13, R15, R16): the last stop's moment in `LastCommand`, its place in the controller, the sensor, VT told one delay early. 150 / 300.
-- **W4.2 Settings, texts, page, tools, documents, critique.** 150 / 250.
+- **W4.1 ✅ The pause** (R13, R15, R16): the last stop's moment in `LastCommand`, its place in the controller, the sensor, VT told one delay early. 150 / 300.
+- **W4.2 ✅ Settings, texts, page, tools, documents, critique.** 150 / 250.
 
 **Third pull request: VT 14 itself**
 
