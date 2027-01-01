@@ -563,7 +563,7 @@ The first pull request, 2027-01-01. Where a rule above says otherwise, this hold
 12. **The one run on the real rules** (W61.12): no rule broken in 534 runs; with the guard off every command as before. Five houses of 244 pass the limit named under "Tests", all with relays: three with a 5-minute cycle in cold weather (1 to 2 starts a day → 8 to 13.5), ten rooms on 15 minutes (17 → 21, cured by a wait
     of 15 minutes) and one with VT's delay at 5 minutes (6.5 → 10.5). The guide advises cycles of 10 minutes or longer.
 13. **VT's delay and the guard run together** (R12), so together they cost less, and give less, than fact 36 says: with VT's delay at 1 or 2 minutes the guard changes nothing in houses with relays on 10 or 15 minutes. Put to the owner on 2027-01-01, who chose **"1b"** the same day: **T is the longer
-    of VT's delay, at most 5 minutes of it, and SB's own field** (R2 and the settings table say VT's first). The field at 0 leaves VT's delay alone. In the trial's twelve houses with a delay of 1 or 2 minutes no house starts more often, the pump's time against shut valves
+    of VT's delay, at most 5 minutes of it, and SB's own field** (the summary, the list of what the yes covers, R2, the settings table and the field's help above say VT's first). With a longer T the form advises a longer wait: T + 7 minutes, 10 to 15. The field at 0 leaves VT's delay alone. In the trial's twelve houses with a delay of 1 or 2 minutes no house starts more often, the pump's time against shut valves
     falls by a quarter to three quarters, and the worst room is 0.01 to 0.07 K colder.
 
 The second pull request, the least pause, 2027-01-01.

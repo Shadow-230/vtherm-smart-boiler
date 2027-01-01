@@ -1198,7 +1198,8 @@ Także w konfiguracji:
   podać otwarcia (własnym tekstem, zanim VT przekazał jakikolwiek pokój); nazywa, bez odrzucania,
   pokoje, które nie sięgną sumy startu, pokoje, które nigdy nie podają otwarcia, cykl VT nie dłuższy
   niż czas otwierania, który czas otwierania obowiązuje, obiegi, które proszą przez encję i nie mają
-  zaznaczonego pola, oraz czekanie krótsze niż czas otwierania.
+  zaznaczonego pola, oraz czekanie za krótkie dla czasu otwierania
+  (`advised_wait_min`: ten czas i 7 minut, od 10 do 15).
 
 **Korekta komfortu jest niedostępna** (decyzja właściciela z 2026-12-08): ograniczona nauka ponad
 krzywą z zasady 13, z obniżeniem pod krzywą. Jej kod jest nieaktywny za przełącznikiem

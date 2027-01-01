@@ -824,8 +824,9 @@ zaworach**. Pokażą się wtedy jej pola:
 | **Czekanie przed zatrzymaniem** | 10 min, gdy pokój ma przekaźnik, inaczej 2 min | 1 do 15 min, co 1 | Za krótkie przy przekaźnikach: dużo więcej startów. Za długie: kocioł pracuje jeszcze chwilę przy zamkniętych zaworach. |
 
 Formularz odmawia sumy startu spoza zakresu, sumy stopu mniej niż 10 poniżej niej i czasu spoza
-zakresu. Ostrzega, bez odmowy, przed czekaniem krótszym niż 10 minut przy przekaźnikach i przed
-liczącym się czasem otwierania krótszym niż 2 minuty przy przekaźnikach. Wymienia też, bez odmowy:
+zakresu. Ostrzega, bez odmowy, przed czekaniem za krótkim dla przekaźników — poniżej 10 minut albo
+poniżej czasu otwierania i 7 minut więcej, do 15 — oraz przed liczącym się czasem otwierania
+krótszym niż 2 minuty. Wymienia też, bez odmowy:
 
 - pokoje, których zawory razem nie osiągną sumy startu, i pokoje, których największego otwarcia
   nie udało się odczytać: liczą się jako w pełni otwarte;
@@ -867,12 +868,15 @@ potrzebuje 60 %.
    zostaw opcję wyłączoną.
 4. **Sumę stopu** ustaw na mniej więcej połowę sumy startu, zaokrągloną do 5 i co najmniej 10
    poniżej niej.
-5. Wybierz **czekanie**: 2 minuty przy zaworach w procentach, 10 minut przy przekaźnikach.
+5. Wybierz **czekanie**: 2 minuty przy zaworach w procentach, 10 minut przy przekaźnikach. Gdy czas
+   otwierania przekaźnika jest dłuższy niż 3 minuty, dodaj tyle samo do czekania: przekaźnik włączony
+   ponownie liczy się przez ten czas jako zamknięty, a za krótkie czekanie zatrzymuje kocioł, choć
+   pokoje jeszcze wołają.
 6. Przy samych przekaźnikach suma startu nie ma znaczenia: jeden otwarty przekaźnik to 100, więc
    jeden przekaźnik spełnia każdą sumę startu od 20 do 100 %. Liczy się czas. Ustaw **czas
-   otwierania** na tyle, ile potrzebują siłowniki, 3 do 5 minut; napędom, które otwierają w kilka
-   sekund, wystarczy 0 albo 1. Opóźnienia włączenia w VT nie trzeba do tego ustawiać, ale dłuższe
-   się liczy. Cykle VT powinny mieć 10 minut lub więcej.
+   otwierania** na tyle, ile potrzebuje najwolniejszy siłownik w domu: termiczne 3 do 5 minut. 0
+   albo 1 wystarcza tylko tam, gdzie każdy przekaźnik steruje napędem, który otwiera w kilka sekund.
+   Opóźnienia włączenia w VT nie trzeba do tego ustawiać, ale dłuższe się liczy. Cykle VT powinny mieć 10 minut lub więcej.
 7. Zapisz i przez kilka dni patrz na wynik: czujnik **Grzanie wstrzymane**
    ([niżej](#czujnik-grzanie-wstrzymane)), dziennik i to, czy jakiś pokój czeka na ciepło.
 
@@ -1540,10 +1544,13 @@ dni, gdy pokój woła tylko na chwilę.
 
 Opóźnienie włączenia ustawia się w kotle centralnym VT (od 0 do 600 sekund). Jest dla wolnych
 zaworów (na przykład głowic termoelektrycznych w ogrzewaniu podłogowym), żeby otworzyły się
-przed startem kotła i jego pompy. Wtyczka nie ma własnego opóźnienia.
+przed startem kotła i jego pompy. Wtyczka nie ma własnego opóźnienia, poza limitem otwartych
+zaworów, który czeka [czas otwierania](#start-dopiero-przy-otwartych-zaworach) przekaźnika.
 
 - Gdy VT odlicza opóźnienie, a kocioł nie grzeje, wtyczka pokazuje „wyłączone” z powodem
-  `activation_delay` i to, kiedy opóźnienie się kończy. Kocioł startuje, gdy VT włączy pomocnika.
+  `activation_delay` i to, kiedy opóźnienie się kończy. Kocioł startuje, gdy VT włączy pomocnika. Przy
+  włączonym limicie otwartych zaworów może ruszyć później: pomocnik jest włączony, a wtyczka pokazuje
+  „wyłączone” z powodem `valves_opening`, aż minie czas otwierania przekaźnika.
 - **Nie daje ciepła** zostaje wtedy wyłączony: opóźnienie jest częścią każdego startu. Zaraz po
   tym, gdy odcięcie zewnętrzne, limit otwartych zaworów albo najkrótsza przerwa wstrzymały ciepło,
   zostaje włączony przez opóźnienie VT, aż ciepło przyjdzie ([Nie daje ciepła](#nie-daje-ciepła)).
@@ -5222,8 +5229,8 @@ Przekaźnik ([5.4](#54-przekaźnik-kocioł-włwył)):
   ([Start dopiero przy otwartych zaworach](#start-dopiero-przy-otwartych-zaworach)).
 - **Start od sumy**, **Stop poniżej sumy**, **Czas otwierania siłownika przekaźnika** i
   **Czekanie przed zatrzymaniem** — ich wartości domyślne, zakresy i ryzyka są w tabeli w 4.3. Czas
-  otwierania pokazuje się, gdy pokój ma przekaźnik. Gdy opóźnienie włączenia kotła w VT jest
-  dłuższe, liczy się ono, najwyżej 5 minut z niego.
+  otwierania pokazuje się, gdy pokój ma przekaźnik. Gdy opóźnienie włączenia kotła w VT, najwyżej
+  5 minut z niego, jest dłuższe, liczy się ono.
 - **Najkrótsza przerwa po grzaniu** — domyślnie wyłączona, poziom zaawansowany, oferowana z VT 14
   lub nowszym. Po zatrzymaniu grzania nic nie rusza, dopóki przerwa się nie skończy, także
   zasobnik i wezwania w mróz. Ryzyko: pokoje dłużej czekają na ciepło. Z nią **Długość przerwy** —

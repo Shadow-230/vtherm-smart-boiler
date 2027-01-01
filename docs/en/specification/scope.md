@@ -1412,8 +1412,8 @@ How control decides (principle 12):
   through the wait for VT's delay and 30 s at most (above). While VT waits — its event said so
   and the helper is still off — "off" carries the reason `activation_delay` and when the delay
   ends. The delay the plugin carried over from VT (decision 5) went at I12.8. Two things follow from
-  W61: the delay, where it is longer than the plugin's own field, is also the opening time by which
-  the limit of open valves counts a relay (at most 5 minutes of it); and after a hold VT was told of, VT waits it anew.
+  W61: the delay, at most 5 minutes of it, where that is longer than the plugin's own field, is also
+  the opening time by which the limit of open valves counts a relay; and after a hold VT was told of, VT waits it anew.
 - The water temperature follows the curve on the effective outdoor temperature, within the
   limits, and changes at the ramp's rate, in K per minute, at every step. The ramp is skipped
   for installation limits — the highest water temperature, a circuit, the boiler — where the
@@ -2006,7 +2006,7 @@ in K, as stored; shown in Home Assistant's unit, I14.13):
   switched on).
 - The limit of open valves, "Start only with enough valves open" (off by default), with the sum a
   start needs, the sum heating stops below, the opening time of a relay's actuator (asked only where
-  a room has a relay; VT's activation delay counts where it is longer) and the wait before the
+  a room has a relay; VT's activation delay, at most 5 minutes of it, where that is longer) and the wait before the
   stop; and, at a circuit run by other automation that asks by an entity, "Has its own way for the
   water" and "Its way is open" (risks: above, and principle 12, exception 8).
 - Low-flow warning when every way for the water has been closed while the pump runs: after 5 minutes
@@ -2144,7 +2144,7 @@ own, not found in any publication: the claim's hold (30 minutes then, 15 minutes
 | Heat available: the flow 2 K above the return, or 3 K above the room without a return; 1 K hysteresis | `core/heat.py` | provisional (I8, decision C1) |
 | Plausible room reading −30 to 45 °C, one rule for every room reading | `core/limits.py` | a narrower range would hide a cold room from the alarm "handed back in frost" and the critical zone (S-06; provisional) |
 | Low-flow warning after 5 min while the burner burns or its flame is not known, after 10 min of the same stretch with the flame known out; once given, it stays to the end of the stretch | `core/alarms.py`, `core/water_path.py` | 5 min decided (the owner, 2026-12-28; 15 min before); 10 min (W61, 2027-01-01): twice the makers' commonest pump overrun, mostly 5 min (Vaillant, Worcester, Buderus), and the top of Raypak's 3 to 10, provisional; reads each valve's own opening and each relay's state |
-| The limit of open valves: a valve at or below 5 % counts shut; at most 5 min of VT's activation delay count as an actuator's opening time; after a start the wait before the stop begins once every device was read, at the latest after 10 min | `core/valve_guard.py` | W61, the plugin's own, provisional: 5 %, the low-flow warning's limit — no source gives one, and users saw valves that pass no water up to 11–22 %; 5 min, about the longest opening time found; 10 min, the recognition period's |
+| The limit of open valves: a valve at or below 5 % counts shut; at most 5 min of VT's activation delay count as an actuator's opening time; the form advises a wait of at least that time + 7 min with relays, 10 to 15 min; after a start the wait before the stop begins once every device was read, at the latest after 10 min | `core/valve_guard.py` | W61, the plugin's own, provisional: 5 %, the low-flow warning's limit — no source gives one, and users saw valves that pass no water up to 11–22 %; 5 min, about the longest opening time found; 7 min, what the start values leave between the two (10 and 3); 10 min, the recognition period's |
 | The lock's alarm after 2 min of the lock, not before 10 min after a start; cleared after 2 min with everything it names readable, or 10 min without the lock; the warning for an opening lost after 10 min; the one for rooms held after 1 h without heat, 1 K or more short or the temperature not trusted | `core/valve_watch.py` | W61, the plugin's own, provisional: a head or a relay that comes and goes with each cycle gives one alarm, not one a cycle |
 | VT's activation delay counts as the same gap in heat where it begins within 60 s of the end of a hold | `control.py` (`HOLD_BRIDGE_S`) | W61, the plugin's own, provisional |
 | A hold in the analyses: a day on which wanted heat was held for over 6 h in all is left out of the heat-loss fit; a burn counts as ended by a hold that began in it at most 2 min before the flame went out, or 10 s after; a start belongs to a hold of 2 min or more; the journal tells a hold after 2 min, at most 24 a day | `core/building.py`, `core/history.py`, `core/starts.py`, `core/journal.py` | W61, the plugin's own, provisional: leaving out each day with a short hold would leave no fit |

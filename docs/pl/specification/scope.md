@@ -1477,8 +1477,8 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   czekanie, najwyżej przez opóźnienie VT i 30 s (wyżej). Gdy VT czeka — jego zdarzenie tak
   mówi, a pomocnik jest jeszcze wyłączony — „wyłączone” ma powód `activation_delay` i czas końca
   opóźnienia. Opóźnienie, które wtyczka przenosiła z VT (decyzja 5), zniknęło w I12.8. Z W61 wynikają
-  dwie rzeczy: to opóźnienie, gdy jest dłuższe niż własne pole wtyczki, jest też czasem otwierania,
-  według którego limit otwartych zaworów liczy przekaźnik (najwyżej 5 minut z niego); a po wstrzymaniu, o którym VT się
+  dwie rzeczy: to opóźnienie, najwyżej 5 minut z niego, gdy jest dłuższe niż własne pole wtyczki, jest
+  też czasem otwierania, według którego limit otwartych zaworów liczy przekaźnik; a po wstrzymaniu, o którym VT się
   dowiedział, VT odczekuje je od nowa.
 - Temperatura wody idzie za krzywą według efektywnej temperatury zewnętrznej, w granicach limitów,
   i zmienia się w tempie rampy, w K na minutę, przy każdym kroku. Rampa jest pomijana dla
@@ -2122,8 +2122,8 @@ jak zapisane; pokazywane w jednostce Home Assistanta, I14.13):
   włączeniu).
 - Limit otwartych zaworów, „Start dopiero przy otwartych zaworach” (domyślnie wyłączony), z sumą
   potrzebną do startu, sumą, poniżej której grzanie staje, czasem otwierania siłownika przekaźnika
-  (pytanie tylko tam, gdzie pokój ma przekaźnik; opóźnienie włączenia w VT liczy się, gdy jest
-  dłuższe) i czekaniem przed zatrzymaniem; oraz, przy obiegu prowadzonym przez inną
+  (pytanie tylko tam, gdzie pokój ma przekaźnik; opóźnienie włączenia w VT, najwyżej 5 minut
+  z niego, gdy jest dłuższe) i czekaniem przed zatrzymaniem; oraz, przy obiegu prowadzonym przez inną
   automatykę, który prosi przez encję, „Ma własną drogę dla wody” i „Jego droga jest otwarta”
   (ryzyko: wyżej oraz zasada 12, wyjątek 8).
 - Ostrzeżenie o małym przepływie, gdy wszystkie drogi dla wody są zamknięte, a pompa pracuje: po
@@ -2266,7 +2266,7 @@ trzymanie roszczenia (wtedy 30 minut, od W32 15 minut albo jeden cykl), granice 
 | Wiarygodny odczyt pokoju od −30 do 45 °C, jedna reguła dla każdego odczytu pokoju | `core/limits.py` | węższy zakres ukryłby zimny pokój przed alarmem „oddane przy mrozie” i strefą krytyczną (S-06; tymczasowe) |
 | Ostrzeżenie o małym przepływie po 5 min, gdy palnik pali albo jego płomień nie jest znany, po 10 min tego samego odcinka, gdy wiadomo, że płomień zgasł; raz dane, trwa do końca odcinka | `core/alarms.py`, `core/water_path.py` | 5 min postanowione (właściciel, 2026-12-28; wcześniej 15 min); 10 min (W61, 2027-01-01): dwa razy najczęstszy wybieg pompy u producentów, zwykle 5 min (Vaillant, Worcester, Buderus), i górna granica 3–10 min u Raypak, tymczasowe; czyta własne otwarcie każdego zaworu i stan każdego przekaźnika |
 | Najkrótsza przerwa po grzaniu: 3 do 10 minut, 5 po włączeniu; domyślnie wyłączona | `core/least_times.py` | wybór wtyczki, tymczasowy: własne czekanie większości producentów po paleniu to fabrycznie 2,5 do 5 minut ([literatura](literature.md)); góra pozwala klimakonwektorom, które stygną w parę minut, pozostać znośnymi; żadna liczba zaoszczędzonych startów nie jest obiecywana |
-| Limit otwartych zaworów: zawór otwarty na 5 % lub mniej liczy się jako zamknięty; z opóźnienia włączenia w VT jako czas otwierania siłownika liczy się najwyżej 5 min; po starcie czekanie przed zatrzymaniem zaczyna się, gdy odczytano każde urządzenie, najpóźniej po 10 min | `core/valve_guard.py` | W61, własne wtyczki, tymczasowe: 5 % to granica ostrzeżenia o małym przepływie — żadne źródło jej nie podaje, a użytkownicy widzieli zawory, które nie przepuszczają wody aż do 11–22 %; 5 min to mniej więcej najdłuższy znaleziony czas otwierania; 10 min jak w okresie rozpoznania |
+| Limit otwartych zaworów: zawór otwarty na 5 % lub mniej liczy się jako zamknięty; z opóźnienia włączenia w VT jako czas otwierania siłownika liczy się najwyżej 5 min; formularz doradza przy przekaźnikach czekanie co najmniej tego czasu + 7 min, od 10 do 15 min; po starcie czekanie przed zatrzymaniem zaczyna się, gdy odczytano każde urządzenie, najpóźniej po 10 min | `core/valve_guard.py` | W61, własne wtyczki, tymczasowe: 5 % to granica ostrzeżenia o małym przepływie — żadne źródło jej nie podaje, a użytkownicy widzieli zawory, które nie przepuszczają wody aż do 11–22 %; 5 min to mniej więcej najdłuższy znaleziony czas otwierania; 7 min to tyle, ile zostawiają między nimi wartości początkowe (10 i 3); 10 min jak w okresie rozpoznania |
 | Alarm o zablokowaniu po 2 min zablokowania, nie wcześniej niż 10 min po starcie; kasowany po 2 min, w których da się odczytać wszystko, co wymienia, albo po 10 min bez zablokowania; ostrzeżenie o utraconym odczycie otwarcia po 10 min; to o wstrzymanych pokojach po 1 h bez ciepła, gdy brakuje 1 K lub więcej albo temperatura jest niewiarygodna | `core/valve_watch.py` | W61, własne wtyczki, tymczasowe: głowica lub przekaźnik, które znikają i wracają w każdym cyklu, dają jeden alarm, a nie jeden na cykl |
 | Opóźnienie włączenia VT należy do tej samej przerwy w cieple, gdy zaczyna się do 60 s po końcu wstrzymania | `control.py` (`HOLD_BRIDGE_S`) | W61, własne wtyczki, tymczasowe |
 | Wstrzymanie w analizach: dzień, w którym chciane ciepło było wstrzymane łącznie ponad 6 h, nie wchodzi do dopasowania strat ciepła; palenie liczy się jako zakończone przez wstrzymanie, które zaczęło się w jego trakcie najwyżej 2 min przed zgaśnięciem płomienia albo do 10 s po nim; start należy do wstrzymania trwającego 2 min lub dłużej; dziennik podaje wstrzymanie po 2 min, najwyżej 24 na dobę | `core/building.py`, `core/history.py`, `core/starts.py`, `core/journal.py` | W61, własne wtyczki, tymczasowe: pominięcie każdego dnia z krótkim wstrzymaniem nie zostawiłoby żadnego dopasowania |

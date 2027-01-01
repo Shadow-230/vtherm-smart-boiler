@@ -1149,7 +1149,7 @@ Also in the configuration:
   a text of its own before VT has handed over any room); it names, without refusing, the rooms that
   cannot reach the start sum, rooms that never tell an opening, a VT cycle not longer than the
   opening time, which opening time counts, circuits that ask by an entity and are not ticked, and
-  a wait shorter than the opening time.
+  a wait too short for the opening time (`advised_wait_min`: that time and 7 minutes, 10 to 15).
 
 **The comfort correction is not offered** (the owner's decision of 2026-12-08): principle 13's
 bounded learning above the curve, with its trim below it. Its code is inert behind

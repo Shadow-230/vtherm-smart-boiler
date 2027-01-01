@@ -783,8 +783,8 @@ open**. Its fields then show:
 | **Wait before the stop** | 10 min where a room has a relay, else 2 min | 1 to 15 min, in steps of 1 | Too short with relays: many more starts. Too long: the boiler goes on a while against shut valves. |
 
 The form refuses a start sum outside its range, a stop sum less than 10 below it, and a time outside
-its range. It warns, without refusing, of a wait under 10 minutes with relays, and of an opening
-time that counts under 2 minutes with relays. It also names, and does not refuse:
+its range. It warns, without refusing, of a wait too short for relays — under 10 minutes, or under
+the opening time and 7 minutes more, up to 15 — and of an opening time that counts under 2 minutes. It also names, and does not refuse:
 
 - rooms whose valves together cannot reach the start sum, and rooms whose largest opening could
   not be read, which count as fully open;
@@ -823,11 +823,14 @@ until it has cooled enough to ask for more. In a 5-minute cycle it needs 60 %.
    Where a room that must call alone opens less than 30 %, take the lower number. Under 20 %, the
    least start sum, give the room a larger opening in VT, or leave the option off.
 4. Pick the **stop sum** at about half of the start sum, rounded to 5 and at least 10 below it.
-5. Pick the **wait**: 2 minutes with valves in percent, 10 minutes with relays.
+5. Pick the **wait**: 2 minutes with valves in percent, 10 minutes with relays. Where a relay's
+   opening time is longer than 3 minutes, add as much to the wait: a relay switched on again counts
+   as shut for that time, and a wait too short for it stops the boiler while rooms still call.
 6. With relays only, the start sum makes no difference: one open relay is 100, so any start sum
    from 20 to 100 % is met by one relay. What matters is the time. Set the **opening time** to
-   what the actuators need, 3 to 5 minutes; motors that open in seconds need 0 or 1. VT's
-   activation delay need not be set for it, but a longer one counts. VT's cycles should be 10 minutes or longer.
+   what the slowest actuator of the house needs: thermal ones 3 to 5 minutes. 0 or 1 is enough only
+   where every relay drives a motor that opens in seconds. VT's activation delay need not be set
+   for it, but a longer one counts. VT's cycles should be 10 minutes or longer.
 7. Save, and look at the result for a few days: the sensor **Heating held** ([below](#the-sensor-heating-held)),
    the journal, and whether a room waits for heat.
 
@@ -1478,10 +1481,13 @@ calls does so only for a moment.
 
 VT's activation delay is set in VT's central boiler (0 to 600 seconds). It is for slow valves
 (for example thermoelectric heads on underfloor heating), so they open before the boiler and its
-pump start. The plugin has no delay of its own.
+pump start. The plugin has no delay of its own, but for the limit of open valves, which waits for a
+relay's [opening time](#start-only-with-enough-valves-open).
 
 - While VT waits it out and the boiler is not heating, the plugin shows "off" with the reason
-  `activation_delay` and when the delay ends. The boiler starts when VT turns the helper on.
+  `activation_delay` and when the delay ends. The boiler starts when VT turns the helper on. With
+  the limit of open valves on, it may start later: the helper is on, and the plugin shows "off" with
+  the reason `valves_opening` until a relay's opening time is over.
 - **Gives no heat** stays off meanwhile: the delay is part of every start. It stays on through
   the delay right after the outdoor cut-off, the limit of open valves or the least pause held heat
   back, until heat comes ([Gives no heat](#gives-no-heat)).
@@ -5054,8 +5060,8 @@ The relay ([5.4](#54-the-relay-onoff-boiler)):
   ticked ([Start only with enough valves open](#start-only-with-enough-valves-open)).
 - **Start from a sum of**, **Stop below a sum of**, **Opening time of a relay's actuator** and
   **Wait before the stop** — their defaults, ranges and risks are in the table in 4.3. The
-  opening time shows where a room has a relay. Where VT's activation delay for the boiler is
-  longer, that delay counts, up to 5 minutes of it.
+  opening time shows where a room has a relay. Where VT's activation delay for the boiler, at most
+  5 minutes of it, is longer, that counts instead.
 - **Least pause after heating** — off by default, advanced level, offered with VT 14 or later.
   After heating stops, nothing starts until the pause is over, a tank and frost calls included.
   Risk: rooms wait longer for heat. With it, **How long the pause lasts** — 3 to 10 minutes, 5
