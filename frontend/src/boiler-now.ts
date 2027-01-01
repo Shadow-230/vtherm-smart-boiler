@@ -223,14 +223,15 @@ function readCutoff(inputs: LiveInputs, call: Reading): CutoffHeld | null {
 
 /** W61: the call is off because the limit of open valves holds heating off (R17's reasons). Said
  * only where the call reads off; the figures come from "Heating held" and the lock's alarm where
- * they hold them (`valvesHeld`), never guessed. */
-function readValves(inputs: LiveInputs, call: Reading): ValvesHeld | null {
+ * they hold them (`valvesHeld`), never guessed. Those two are not in the timeline, so a past
+ * moment would show today's figures and names: there the reason alone is told. */
+function readValves(inputs: LiveInputs, call: Reading, live: boolean): ValvesHeld | null {
   if (call !== "off") return null;
   const entities = inputs.installation.entities;
   return valvesHeld(
     callReason(inputs),
-    entityOf(inputs, idOf(entities, "heating_held")),
-    entityOf(inputs, idOf(entities, "alarm_valves_not_known")),
+    live ? entityOf(inputs, idOf(entities, "heating_held")) : undefined,
+    live ? entityOf(inputs, idOf(entities, "alarm_valves_not_known")) : undefined,
   );
 }
 
@@ -533,7 +534,7 @@ export function boilerNow(inputs: LiveInputs, live: boolean): BoilerNow {
     pumpOffered: installation.pump_offered !== false,
     noHotWater,
     cutoff: readCutoff(inputs, call),
-    valves: readValves(inputs, call),
+    valves: readValves(inputs, call, live),
     burner,
     valve,
     heatingHeated,
