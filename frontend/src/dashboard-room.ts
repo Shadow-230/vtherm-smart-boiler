@@ -48,6 +48,9 @@ export interface ZoneAnswer {
   role: Role;
   entity_id: string | null;
   calling: boolean | null;
+  /** W9: a valve of the room is held open for the boiler's pump, or being closed by the plugin;
+   * absent from an older plugin. */
+  held_open?: unknown;
   circuits: ZoneCircuit[];
   critical: boolean | null;
   /** Its setpoint minus its temperature, in kelvin: below 0 above its setpoint. */
@@ -327,7 +330,11 @@ export class RoomWidget extends LitElement {
     const title = (circuit: ZoneCircuit) => circuitTitle(circuit.name, circuit.control, t);
     const circuits = zone.circuits.map(title).join(", ");
     return html`<dl>
-      ${this.line(this.t("calling"), this.yesNo(zone.calling))}
+      ${this.line(
+        this.t("calling"),
+        // W9: a valve held open for the pump is no call; a room that calls all the same, calls.
+        zone.held_open === true && zone.calling !== true ? this.t("held_open") : this.yesNo(zone.calling),
+      )}
       ${this.line(this.t("counted"), this.t("yes"))}
       ${this.line(this.t("circuit"), circuits || this.missing())}
       ${this.water(zone, title)}

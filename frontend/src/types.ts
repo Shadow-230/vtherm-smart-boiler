@@ -44,6 +44,9 @@ export interface PanelInfo {
 export interface ZoneInfo {
   entity_id: string;
   emitter: "radiator" | "underfloor" | "convector";
+  /** W9: a valve of the room is held open for the boiler's pump, or being closed by the plugin, as
+   * the plugin answered; missing from an older one. Read through `valves.ts`'s `roomsHeldOpen`. */
+  held_open?: boolean;
 }
 
 export interface CircuitInfo {
