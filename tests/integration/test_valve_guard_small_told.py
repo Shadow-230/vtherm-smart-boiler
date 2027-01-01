@@ -74,6 +74,16 @@ def short(rig: Rig, room: str, degrees: float = 3.0) -> None:
     asking(rig, room, current_temperature=21.0 - degrees, temperature=21.0)
 
 
+def long_told(caplog: pytest.LogCaptureFixture) -> list[str]:
+    """The plugin's own lines that the limit has kept heating off for long."""
+    return [
+        record.getMessage()
+        for record in caplog.records
+        if "vtherm_smart_boiler" in record.name
+        and "limit of open valves has kept heating off" in record.getMessage()
+    ]
+
+
 def held_for_it(house: House) -> None:
     """Held for the marked room alone: the boiler off, and every sensor gives the one code."""
     assert not house.heats()
@@ -296,28 +306,31 @@ async def test_near_freezing_vt_must_still_call(rig: Rig) -> None:
 # --- the long hold's repair -----------------------------------------------------------------------
 
 
-@both_paths
-async def test_with_the_other_rooms_off_the_repair_names_the_bathroom_after_an_hour(
-    rig: Rig, relay: FakeRelay, path: str
+async def test_with_the_other_rooms_off_the_repair_names_the_bathroom_after_twelve_hours(
+    rig: Rig, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """As in summer: the living room off, its valve shut: the bathroom waits with no end, and after
-    an hour a warning says why and what to do. Heat ends it."""
-    house = await small_house(rig, path, relay)
+    """As in summer: the living room off, its valve shut: the bathroom waits with no end. A wait of
+    hours is what its mark means; after twelve a warning says why and what to do. Heat ends it."""
+    house = await small_house(rig)
     rig.zones.set("living", "off", hvac_action="off", on_percent=0.0, valve_open_percent=0)
     short(rig, "bath")
-    await house.run(59 * MINUTE, step=20)
+    await house.run(12 * HOUR - 2 * MINUTE, step=120)
     assert house.issue(LONG_ISSUE) is None
-    await house.run(2 * MINUTE)
+    assert long_told(caplog) == []
+    await house.run(4 * MINUTE)
     told = house.issue(LONG_ISSUE)
     assert told is not None
     assert told.translation_key == LONG_SMALL
     assert (told.severity, told.is_fixable) == (ir.IssueSeverity.WARNING, False)
     shown = told.translation_placeholders or {}
-    assert set(shown) == {"rooms", "limit", "short", "small"}
+    assert set(shown) == {"rooms", "limit", "short", "small", "small_wait"}
     assert "bath" in shown["rooms"]
     assert shown["small"] == shown["rooms"]
     assert shown["limit"] == "50"
-    await house.run(3 * HOUR, step=30)
+    assert shown["small_wait"] == "12 h"
+    [line] = long_told(caplog)
+    assert "for an hour" not in line  # it was twelve
+    await house.run(HOUR, step=120)
     assert not house.lit()
     assert house.issue(LONG_ISSUE) is not None
     rig.zones.set_valve("living", 60)
@@ -327,11 +340,23 @@ async def test_with_the_other_rooms_off_the_repair_names_the_bathroom_after_an_h
 
 
 async def test_the_repair_names_each_room_and_among_them_the_small_one(rig: Rig) -> None:
-    """Both rooms wait an hour: both are named, and only the marked one as too small."""
+    """Both rooms wait: after an hour the living room alone is named, in today's words, though the
+    bathroom's mark is what holds; after twelve both are, and only the marked one as too small."""
     house = await small_house(rig, opening=10)
     short(rig, "living")
     short(rig, "bath")
-    await house.run(62 * MINUTE, step=20)
+    await house.run(59 * MINUTE, step=20)
+    assert house.issue(LONG_ISSUE) is None
+    await house.run(3 * MINUTE)
+    told = house.issue(LONG_ISSUE)
+    assert told is not None
+    assert house.told("reason") == WAIT_REASON
+    assert told.translation_key == LONG_ISSUE
+    shown = told.translation_placeholders or {}
+    assert set(shown) == {"rooms", "limit", "short"}
+    assert "living" in shown["rooms"]
+    assert "bath" not in shown["rooms"]
+    await house.run(11 * HOUR, step=120)
     told = house.issue(LONG_ISSUE)
     assert told is not None
     assert told.translation_key == LONG_SMALL
@@ -356,29 +381,93 @@ async def test_the_repair_of_an_unmarked_room_keeps_todays_words(rig: Rig) -> No
     assert "bath" not in shown["rooms"]
 
 
-async def test_the_repairs_words_follow_the_mark_while_it_stands(rig: Rig) -> None:
-    """The bathroom on a valve at 40 %, held either way. Below 7 °C its mark does not count: today's
-    words; warm again: the small room's. One repair all along, never gone in between."""
-    valve_room(rig, "bath", 40)
+async def test_the_repairs_words_follow_the_hold_while_it_stands(rig: Rig) -> None:
+    """The bathroom on a valve. At 60 % it is its mark that holds: the small room's words; at 40 %
+    it would not do with no mark either: today's; at 60 % again the small room's. One repair all
+    along, never gone in between."""
+    valve_room(rig, "bath", 60)
     house = await small_house(rig)
     short(rig, "bath")
-    await house.run(62 * MINUTE, step=20)
+    await house.run(12 * HOUR + 4 * MINUTE, step=120)
 
     def key() -> str | None:
         told = house.issue(LONG_ISSUE)
         assert told is not None
-        small = "small" in (told.translation_placeholders or {})
-        assert small is (told.translation_key == LONG_SMALL)
+        small = {"small", "small_wait"} & set(told.translation_placeholders or {})
+        assert len(small) == (2 if told.translation_key == LONG_SMALL else 0)
         return told.translation_key
 
-    assert key() == LONG_SMALL
+    for opening, reason, words in (
+        (60, WAIT_REASON, LONG_SMALL),
+        (40, TOO_CLOSED, LONG_ISSUE),
+        (60, WAIT_REASON, LONG_SMALL),
+    ):
+        rig.zones.set_valve("bath", opening)
+        for _ in range(6):
+            await house.run(10)
+            key()  # there all the time
+        assert house.told("reason") == reason
+        assert key() == words
+    assert not house.lit()
+
+
+async def test_a_marked_room_is_told_after_an_hour_once_its_mark_counts_no_more(rig: Rig) -> None:
+    """Its valve at 40 %, held either way: two hours are no warning while the mark counts; below
+    7 °C it does not, so the room has waited longer than any other may: told at once, in today's
+    words."""
+    valve_room(rig, "bath", 40)
+    house = await small_house(rig)
+    short(rig, "bath")
+    await house.run(2 * HOUR, step=30)
+    assert house.issue(LONG_ISSUE) is None
     asking(rig, "bath", current_temperature=5.0, temperature=21.0)
     await house.run(MINUTE)
-    assert key() == LONG_ISSUE
-    asking(rig, "bath", current_temperature=FROST_OVER + 1, temperature=21.0)
-    await house.run(MINUTE)
-    assert key() == LONG_SMALL
+    told = house.issue(LONG_ISSUE)
+    assert told is not None
+    assert told.translation_key == LONG_ISSUE
+    assert "bath" in (told.translation_placeholders or {})["rooms"]
     assert not house.lit()
+
+
+# --- the sum a user is shown ----------------------------------------------------------------------
+
+
+@both_paths
+@pytest.mark.parametrize(
+    ("living", "bath", "reason", "shown"),
+    [
+        (0, 40, TOO_CLOSED, 40),  # 0 beside an open valve would puzzle
+        (20, 20, TOO_CLOSED, 40),
+        (10, 30, TOO_CLOSED, 40),  # 10 and a cap of 10 count
+        (0, 60, WAIT_REASON, 0),  # the mark alone holds: what counts
+        (10, 60, WAIT_REASON, 20),
+        (24, 100, WAIT_REASON, 48),
+    ],
+)
+async def test_the_sum_shown_is_the_one_that_explains_the_hold(
+    rig: Rig, relay: FakeRelay, path: str, living: int, bath: int, reason: str, shown: int
+) -> None:
+    """Too few valves open whatever the marks: the marked room's valve is in it in full. Held by
+    the marks alone: the sum that counts. Nothing is lit either way, whatever is shown."""
+    valve_room(rig, "bath", bath)
+    house = await small_house(rig, path, relay, opening=living)
+    await house.run(5 * MINUTE)
+    assert house.told("reason") == reason
+    assert house.told("openings_sum") == shown
+    assert house.told("may_start") is False
+    assert not house.lit()
+
+
+async def test_a_shown_sum_never_starts_the_boiler(rig: Rig) -> None:
+    """15 beside a marked 34: 49 is shown, 30 counts. The living room at 26 is the start (52)."""
+    valve_room(rig, "bath", 34)
+    house = await small_house(rig, opening=15)
+    await house.run(5 * MINUTE)
+    assert house.told("openings_sum") == 49
+    assert not house.lit()
+    rig.zones.set_valve("living", 26)
+    assert await house.heats_within(MINUTE) is not None
+    assert house.told("openings_sum") == 52
 
 
 # --- a restart ------------------------------------------------------------------------------------
