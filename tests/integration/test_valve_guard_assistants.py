@@ -67,6 +67,10 @@ KEYS = {
     "small_rooms",
     "small_rooms_count",
     "heat_wanted",
+    # W67: who lifts the limits near freezing, and what keeps the low-flow alarm from ever coming.
+    "limits_lifted_by",
+    "limits_lifted_by_count",
+    "alarm_cannot_come_because",
 }
 VALVE = "number.fake_living_valve_0"
 # What the tool must never say of a hold the plugin makes itself.

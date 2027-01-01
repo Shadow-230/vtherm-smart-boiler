@@ -33,7 +33,7 @@ describe("the journal's list of the options flow's steps", () => {
         expect(typeof data[key], key).toBe("string");
         expect(data[key], key).not.toBe("");
       }
-      for (const step of OPTION_STEPS) {
+      for (const step of OPTION_STEPS as readonly string[]) {
         if (step === STEP) continue;
         for (const key of [FIELDS[1], FIELDS[2]]) expect(tree.options.step[step].data?.[key], `${step}.${key}`).toBeUndefined();
       }
