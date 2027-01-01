@@ -452,12 +452,15 @@ def _zones_call(coordinator: SmartBoilerCoordinator, entry: ConfigEntry) -> dict
     if picked is None:
         return None
     thresholds, views = coordinator.zones_call(picked, dt_util.utcnow().timestamp())
+    marked = coordinator.small_rooms
     return {
         "thresholds": asdict(thresholds),
         "activation_delay_s": coordinator.link.activation_delay(),  # left out of each wait
         "zones": {
             view.zone_id: {
                 "call": asdict(view.call),
+                # W66: the user's mark "too small to heat alone" holds; ``call`` stays VT's own.
+                "marked": view.zone_id in marked,
                 "day": None if view.day is None else asdict(view.day),
                 "week": None if view.week is None else asdict(view.week),
             }

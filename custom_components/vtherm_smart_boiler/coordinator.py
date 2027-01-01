@@ -2913,7 +2913,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             short_s=options.short_burn_s,
             cause=look.cause,
         )
-        return _answers_marked(why, self._small_rooms())
+        return _answers_marked(why, self.small_rooms)
 
     def _follow_windows(self, zones: Mapping[str, ZoneState], now: float) -> set[str]:
         """I12.10: each room's readings kept and its window followed at every look (the critical
@@ -3954,7 +3954,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 return
             picked = picked_vt_thresholds(self.config_entry.options) or {}
             thresholds, views = self.zones_call(picked, now)
-            marked = self._small_rooms()
+            marked = self.small_rooms
             loads = [load for load in self.link.zone_loads() if load.zone_id not in marked]
             for subject in self.advice.raised(ROOM_CANNOT_CALL):
                 if subject is not None and room_of_key(self.hass, subject) in marked:
@@ -3983,7 +3983,8 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             return
         self._job_works(CANNOT_CALL_JOB)
 
-    def _small_rooms(self) -> frozenset[str]:
+    @property
+    def small_rooms(self) -> frozenset[str]:
         """W66: the rooms the user marked as too small to heat alone, while the limit of open
         valves holds heating (``ControlUnit.small_rooms``); none without control."""
         return frozenset() if self.control is None else self.control.small_rooms

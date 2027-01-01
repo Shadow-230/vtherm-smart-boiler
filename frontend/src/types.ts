@@ -200,7 +200,8 @@ export interface ZoneWait {
 /** One room's answer: can it call the boiler by itself (I16.3). `from_percent`: the share of
  * its demand it calls from ("from": that share included, VT's `>=`; "above": only above it, as
  * for switches VT spreads over its cycle); `partial`: one threshold is not known and the other
- * does not let it call. */
+ * does not let it call; `marked` (W66): the user marked it as too small to heat alone and the mark
+ * holds, whatever `answer`, VT's own, says; an older plugin gives none. */
 export interface ZoneCallInfo {
   entity_id: string;
   name: string;
@@ -208,6 +209,7 @@ export interface ZoneCallInfo {
   from_percent: number | null;
   decided_by: "devices" | "power" | null;
   partial: boolean;
+  marked?: boolean;
   day: ZoneWait | null;
   week: ZoneWait | null;
 }
