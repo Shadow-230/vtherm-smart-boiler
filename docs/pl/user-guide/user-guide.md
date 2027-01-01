@@ -840,7 +840,7 @@ też palnik. Żaden nie zatrzymuje pompy: kocioł sam prowadzi jej wybieg. Na to
   - **Aby stanąć**, suma musi pozostać poniżej **Stop poniżej sumy** przez czas ustawiony w
     **Czekanie przed zatrzymaniem**. Grzanie się wtedy wyłącza. Spadek krótszy niż ten czas
     niczego nie zmienia.
-  - **Gdy wszystko jest zamknięte**, staje po 3 minutach, także wtedy, gdy to czekanie jest dłuższe,
+  - **Gdy wszystko jest zamknięte**, staje najpóźniej po 3 minutach, także przy dłuższym czekaniu,
     więc blokada nigdy nie przychodzi później niż alarm. Każdy zawór i przekaźnik musi być przez
     cały ten czas odczytany i zamknięty. Gdy któregoś nie da się odczytać, pokój nigdy nie podaje
     otwarcia albo zaznaczono **Bypass lub sprzęgło hydrauliczne**, liczy się samo czekanie.
@@ -1111,9 +1111,10 @@ dały ciepła. W najkrótszej przerwie mówi „nie”, aż do chwili o jedno op
 
 - **Jedno miejsce.** VT ma jedno takie miejsce. Wtyczka je zajmuje, gdy sterowanie jest ustawione,
   włączony jest limit, odcięcie zewnętrzne, najkrótsza przerwa albo **Trzymaj ostatnie zawory
-  otwarte do zatrzymania pompy**, a Zone Boiler Demand nie jest ustawiony i włączony. Trzecia
-  wtyczka, która chce to miejsce, jest przez VT odrzucana. Odcięcie zewnętrzne jest domyślnie
-  włączone, więc w większości domów z VT 14 to Smart Boiler ma to miejsce.
+  otwarte do zatrzymania pompy**, a Zone Boiler Demand nie jest ustawiony i włączony. Ostatnia opcja
+  nie liczy się obok obejścia, bo nic tam nie robi. Trzecia wtyczka, która chce to miejsce, jest przez
+  VT odrzucana. Odcięcie zewnętrzne jest domyślnie włączone, więc w większości domów z VT 14 to Smart
+  Boiler ma to miejsce.
 - **Z Zone Boiler Demand** to ta wtyczka mówi VT, a Smart Boiler zwalnia miejsce, gdy Zone Boiler
   Demand się pojawia albo jest włączany. Wskaż czujnik **Grzanie wstrzymane** w jego ustawieniach,
   jeśli to oferuje. Bez tego kocioł jest mimo wszystko wstrzymywany, ale pomocnik VT może zostać
@@ -1217,11 +1218,17 @@ Formularz wymienia pokoje, które pomija.
 - Przy **Tak, blokada i alarm** trzyma otwarte tyle zaworów, ile trzeba, żeby otwarcia razem nie spadły
   poniżej **Stop poniżej sumy**.
 - Przy **Nie, tylko alarm** działa rzadko: trzyma zawór tylko wtedy, gdy wszystkie inne zawory są
-  zamknięte i żaden inny pokój nie woła.
+  zamknięte i żaden inny pokój nie woła. Obok pokoju, którego stan nie jest znany, nie trzyma żadnego.
+
+**Co to daje w symulacji.** Tam, gdzie VT reguluje wszystkie zawory w procentach, praca pompy przy
+zamkniętych zaworach spadła z najwyżej 17 minut dziennie do zera. Kocioł startował najwyżej raz
+dziennie więcej i zużywał tyle samo ciepła. W domach, które mają też przekaźniki, pomogło to tylko
+częściowo.
 
 **Dla trzymanego zaworu kocioł nie pali.** Pokój, którego zawór jest tylko trzymany, nie woła. Gdy
 nie woła żaden inny, grzanie staje jak przy „wyłączone” z VT. **Grzanie wstrzymane** pokazuje wtedy
-powód `only_held_valves`, a VT słyszy „nie”.
+powód `only_held_valves`, a VT słyszy „nie”. Zawór, który nie zamknie się w 10 minut, przestaje się
+liczyć jako trzymany: od tej chwili zajmuje się nim alarm, a grzanie nie jest przez niego wstrzymywane.
 
 **Czym to grozi.** Dopóki zawór jest trzymany, jego zamknięcie należy do Smart Boilera: VT uważa go
 już za zamknięty.
@@ -1233,30 +1240,37 @@ już za zamknięty.
   zamknie. Zgłoszenie naprawy podaje jego nazwę.
 - Do tego czasu grzejnik jest ciepły, gdy tylko kocioł grzeje, a w pokoju robi się trochę cieplej.
   Przy zwykłym trzymaniu pokój też dostaje trochę ostatniego ciepła.
-- Zaworu, który zniknął z Home Assistanta na 10 minut, wtyczka już nie pilnuje. Mówi o tym tylko log.
+- **Wtyczka przestaje pilnować zaworu**, którego od 10 minut nie ma w Home Assistancie, bo zmieniono mu
+  nazwę albo usunięto jego urządzenie. Tak samo, gdy w tym czasie zmienisz termostat tak, że VT już tego
+  zaworu nie reguluje: na przekaźnik, na własną regulację głowicy albo na inny zawór. Gdy odczyt nie mówi
+  wtedy, że zawór jest zamknięty, wymienia go zgłoszenie naprawy **Zawór mógł pozostać otwarty**.
 
 **To nie jest obejście.** Obejście albo sprzęgło hydrauliczne to nadal pewny sposób. Gdy zaznaczono
-**Bypass lub sprzęgło hydrauliczne**, opcja nie jest pokazywana, bo woda zawsze ma drogę.
+**Bypass lub sprzęgło hydrauliczne**, opcja nic nie robi, bo woda zawsze ma drogę.
 
 **Jak to włączyć.** W ustawieniach, **Tryb sterowania**, na poziomie zaawansowanym, zaznacz **Trzymaj
 ostatnie zawory otwarte do zatrzymania pompy**. Opcja pokazuje się tylko, gdy może działać w co
-najmniej jednym pokoju. Przy pierwszej konfiguracji VT nie przekazał jeszcze swoich pokoi, więc włącz
-ją później. Włączona jest widoczna na obu poziomach, żeby dało się ją wyłączyć. Potem przez kilka dni
-patrz na czujnik i dziennik.
+najmniej jednym pokoju. Przy pierwszej konfiguracji i podczas przeładowania VT pokoje nie są jeszcze
+przekazane: formularz odmawia wtedy zaznaczenia, więc włącz opcję później. Włączona jest z VT 14 zawsze
+widoczna, żeby dało się ją wyłączyć. Gdy nie może nic zrobić, bo jest obejście albo żaden pokój nie ma
+pasującego zaworu, uwaga mówi dlaczego. Potem przez kilka dni patrz na czujnik i dziennik.
 
 **Co widać:**
 
 - Czujnik binarny **Zawór trzymany otwarty** (`binary_sensor.boiler_valve_held_open` dla wpisu o
-  nazwie „Boiler”): włączony, gdy zawór jest trzymany, i do chwili, gdy odczyt mówi, że jest zamknięty.
-  Jego atrybuty: `rooms`, `valves`, `zones` (termostaty) i `since`.
+  nazwie „Boiler”): włączony, gdy zawór jest trzymany, i do chwili, gdy odczyt mówi, że jest zamknięty,
+  najwyżej 10 minut od pierwszego polecenia zamknięcia. Potem zajmuje się nim alarm niżej. Jego
+  atrybuty: `rooms`, `valves`, `zones` (termostaty) i `since`.
 - Alarm **Trzymany zawór się nie zamknął**: włączony, gdy 10 minut po pierwszym poleceniu zamknięcia
   odczyt nadal nie mówi, że zawór jest zamknięty, albo gdy spóźnione polecenie mogło zamknąć zawór,
   który VT otworzył. Niczego w sterowaniu nie zmienia.
 - Trzy zgłoszenia naprawy ([7.2](#72-sterowanie)): **Zawór trzymany otwarty dla pompy kotła się nie
   zamknął**, **Spóźnione polecenie mogło zamknąć zawór** i **Zawór mógł pozostać otwarty**.
 - Dziennik: **Zawór trzymany otwarty dla pompy kotła** z nazwą pokoju i **Zawór nie jest już trzymany
-  otwarty dla pompy kotła** z powodem, np. „Pompa się zatrzymała.”, „Inne zawory są wystarczająco
-  otwarte.” albo „Minęło 20 minut od końca grzania.”
+  otwarty dla pompy kotła** z powodem. To na przykład „Pompa się zatrzymała.”, „Inne zawory są
+  wystarczająco otwarte.” albo „Minęło 20 minut od końca grzania”. Pokój z kilkoma trzymanymi zaworami
+  ma jedną taką parę wpisów, od pierwszego trzymanego zaworu do ostatniego puszczonego. Dziennik
+  zachowuje najwyżej 24 pary na dobę.
 - Na stronie Smart Boiler obieg mówi **otwarty dla pompy** zamiast tego, że bierze ciepło, a w VTherm
   Dashboard mówi to też pokój.
 
@@ -3739,7 +3753,7 @@ Wtyczka nie ma własnego kodu MCP: jej narzędzia udostępnia Home Assistant.
 | Boiler burner | starty na godzinę, mediana spalania, krótkie spalania, godziny pracy palnika oraz diagnoza kotła z powodami, dniami, które obejmuje każda liczba, metodą i powodem, dla którego jest wstępna. Gdy łagodne dni nie są jeszcze sprawdzone: czego brakuje i jak daleko jest pomiar |
 | Boiler analyses | to, co pokazuje zakładka **Analizy**: starty palnika z ostatnich 28 dni, dzień po dniu i według godzin, oraz ten tydzień wobec poprzedniego. Także gaz wobec pogody ze wszystkich przechowywanych dni, najwyżej z roku, bez sterowania i pod sterowaniem |
 | Heating curve | nachylenie i przesunięcie krzywej, woda, którą daje teraz, najniższa i najwyższa woda oraz proponowana minimalna temperatura zasilania na łagodne dni |
-| Rooms and the boiler | każdy termostat VT tak, jak widzi go kocioł: czy grzeje teraz, jego obieg, czy najbardziej potrzebuje tam ciepła, ile brakuje mu do nastawy, jego okno |
+| Rooms and the boiler | każdy termostat VT tak, jak widzi go kocioł: czy grzeje teraz, jego obieg, czy najbardziej potrzebuje tam ciepła, ile brakuje mu do nastawy, jego okno oraz czy wtyczka trzyma któryś jego zawór otwarty dla pompy |
 | Hot water | ciepła woda teraz, ostatnie ładowania i prośba **Grzej wodę teraz**: czy jest włączona, dlaczego naciśnięcie byłoby teraz odrzucone i jak skończyła się ostatnia |
 | Boiler settings | obowiązujące ustawienia, pogrupowane jak menu ustawień: każda wartość z jednostką, wartością domyślną i tym, czy się od niej różni. Może podać tylko jedną grupę |
 
@@ -3777,12 +3791,13 @@ Narzędzie Boiler status podaje też **Trzymaj ostatnie zawory otwarte do zatrzy
 (`hold_last_valves`): czy opcja jest włączona i może tu działać. Jeśli nie może, `cannot_act_because`
 mówi dlaczego: VT starszy niż 14, bypass, brak sygnału płomienia albo brak pasującego zaworu. Mówi,
 ile zaworów jest teraz trzymanych, od kiedy i czy któryś jest właśnie zamykany albo się nie zamknął.
-Pokój i jego zawór nazywa tylko tam, gdzie są udostępnione asystentowi. Opcję podaje też narzędzie Boiler settings.
+Pokój i jego zawór nazywa tylko tam, gdzie są udostępnione asystentowi. Narzędzie Rooms and the boiler
+mówi to przy każdym pokoju (`held_open`). Opcję podaje też narzędzie Boiler settings.
 
 Narzędzie Boiler journal wymienia też początki i końce wstrzymywania przez limit, początki i końce
-wstrzymywania przez odcięcie zewnętrzne oraz każdy zawór trzymany otwarty z powodem, dla którego się to
-skończyło. Wymienia też każdy zapis ustawień z każdym zmienionym polem, przed i po, z temperaturą w
-jednostce Home Assistanta.
+wstrzymywania przez odcięcie zewnętrzne oraz każdy pokój z trzymanym otwartym zaworem i powód, dla
+którego się to skończyło. Wymienia też każdy zapis ustawień z każdym zmienionym polem, przed i po,
+z temperaturą w jednostce Home Assistanta.
 
 Dla każdego obiegu za zaworem mieszającym narzędzie Heating curve podaje, czy jego woda jest stała,
 czy według własnej krzywej, oraz stałą wodę albo nachylenie i przesunięcie. Dla każdego takiego
@@ -4691,8 +4706,8 @@ Zgłoszenia w Naprawach dotyczące sterowania:
 | Nie da się odczytać zaworu | zaworu albo przekaźnika nie da się odczytać od 10 minut, niezależnie od tego, czy jego pokój prosi o ciepło. Limit liczy go jako zamknięty, więc grzanie może ruszyć później, a gdy taki pokój woła sam, wcale. Gaśnie, gdy da się go odczytać |
 | Pokoje od godziny czekają na ciepło: za mało otwartych zaworów | od godziny limit wstrzymuje grzanie, a wymienione pokoje są o 1 K lub więcej poniżej wartości zadanej albo ich termometru nie można ufać. Najpierw zajmij się zaworem, którego nie da się odczytać; potem obniż sumę startu, daj pokojowi większe otwarcie w VT albo wybierz **Nie, tylko alarm** |
 | Zawór trzymany otwarty dla pompy kotła się nie zamknął | 10 minut po tym, jak wtyczka kazała zaworowi się zamknąć, odczyt nadal nie mówi, że jest zamknięty. Wtyczka próbuje dalej. Sprawdź zasilanie zaworu i jego łącze radiowe albo zamknij go ręcznie. Znika, gdy zawór się zamknie albo poruszy go VT ([4.3](#trzymaj-ostatnie-zawory-otwarte-do-zatrzymania-pompy)) |
-| Spóźnione polecenie mogło zamknąć zawór | polecenie zamknięcia od wtyczki mogło dotrzeć do zaworu już po tym, jak VT znów go otworzył. Pokój może zostać zimny. Zmień temperaturę pokoju o stopień i z powrotem, żeby VT ustawił zawór od nowa. Znika, gdy zawór się poruszy |
-| Zawór mógł pozostać otwarty | wtyczkę wyłączono albo usunięto, gdy trzymała otwarty zawór, a odczyt nie mówił, że się zamknął. Zamknij go ręcznie albo zmień temperaturę pokoju o stopień i z powrotem. Każdy zawór ma własne zgłoszenie. Zostaje ono także po usunięciu wtyczki, a znika samo, gdy wtyczka znów działa i pilnuje zaworu |
+| Spóźnione polecenie mogło zamknąć zawór | polecenie zamknięcia od wtyczki mogło dotrzeć do zaworu już po tym, jak VT znów go otworzył. Pokój może zostać zimny, dopóki VT znów nie ruszy zaworu. Podnieś temperaturę zadaną w pokoju, aż zawór się otworzy, a potem ustaw ją z powrotem. Znika, gdy zawór się poruszy |
+| Zawór mógł pozostać otwarty | wtyczka trzymała zawór otwarty, potem odczyt nie mówił, że się zamknął, a wtyczka nie ma już jak tego dopilnować. W tym czasie ją wyłączono albo usunięto, zawór zniknął z Home Assistanta, VT już go nie reguluje albo sterowanie nie działa. Grzejnik może zostać ciepły. Zamknij zawór ręcznie. Gdy nadal reguluje go VT, możesz też podnieść temperaturę zadaną w pokoju, aż zawór się ruszy, a potem ustawić ją z powrotem: VT wtedy go zamknie. Przycisk potwierdzenia tylko zamyka zgłoszenie, niczego nie rusza. Każdy zawór ma własne zgłoszenie. Zostaje ono także po usunięciu wtyczki. Znika samo, gdy 2 minuty później odczyt mówi, że zawór jest zamknięty, albo gdy wtyczka znów działa i zobaczy, że zawór się zamknął lub poruszył |
 | Ustawień najkrótszej przerwy nie da się użyć | zapisany przełącznik albo liczba minut nie nadaje się do użycia: przerwa jest wyłączona, a sterowanie działa jak dotąd. Ustaw **Najkrótszą przerwę po grzaniu** jeszcze raz w **Trybie sterowania**; zapis to czyści |
 | Limitu otwartych zaworów nie da się użyć | zapisany przełącznik, suma, czas albo czekanie nie nadaje się do użycia: limit jest wyłączony, a sterowanie działa jak dotąd. Ustaw **Start dopiero przy otwartych zaworach** jeszcze raz w **Trybie sterowania**; zapis to czyści |
 | Nie udało się jeszcze oddać kotła | encja nastawy, przełącznik grzania albo bramka nie przyjmuje oddania. Wtyczka ponawia co minutę; w tym czasie kocioł może trzymać ostatnią temperaturę wody. Sprawdź, czy urządzenie jest dostępne. Opis w całości pod tabelą. |
@@ -5011,7 +5026,7 @@ domyślnie wyłączone.
 | Wezwanie do grzania | włączone, gdy wtyczka wzywa kocioł do grzania, wyłączone z powodem, gdy nie; przy zmianie wysyłane jest zdarzenie |
 | Odcięcie zewnętrzne | tylko przy włączonym sterowaniu i opcji: włączony, gdy sterowanie wstrzymuje centralne ogrzewanie, bo na zewnątrz jest cieplej niż próg. Atrybuty podają status, od kiedy, próg, pasmo, odczytaną temperaturę zewnętrzną i jej źródło ([Odcięcie zewnętrzne](#odcięcie-zewnętrzne)) |
 | Grzanie wstrzymane | tylko przy ustawionym sterowaniu i włączonym limicie otwartych zaworów, odcięciu zewnętrznym, najkrótszej przerwie albo **Trzymaj ostatnie zawory otwarte do zatrzymania pompy**. Włączone, gdy wtyczka sama wstrzymuje ciepło, niezależnie od tego, czy VT woła: najkrótsza przerwa, za mało otwartych zaworów, zawór, którego nie da się odczytać, odcięcie zewnętrzne albo wołałyby już tylko zawory trzymane otwarte dla pompy. Wyłączone, gdy niczego nie wstrzymuje; niedostępne, gdy nie wie. Atrybuty: `reason`, `may_start`, `start_above`, `stop_below`, `openings_sum` i `openings_not_known` ([4.3](#czujnik-grzanie-wstrzymane)) |
-| Zawór trzymany otwarty | tylko przy ustawionym sterowaniu, włączonym **Trzymaj ostatnie zawory otwarte do zatrzymania pompy** i VT 14 lub nowszym. Włączony, gdy zawór pokoju jest trzymany otwarty dla pompy kotła, do chwili, gdy odczyt mówi, że jest zamknięty. Atrybuty: `rooms`, `valves`, `zones` i `since`. Do **Disturbance entity (optional)** w SmartPI ([4.3](#trzymaj-ostatnie-zawory-otwarte-do-zatrzymania-pompy)) |
+| Zawór trzymany otwarty | tylko przy ustawionym sterowaniu, włączonym **Trzymaj ostatnie zawory otwarte do zatrzymania pompy** i VT 14 lub nowszym. Włączony, gdy zawór pokoju jest trzymany otwarty dla pompy kotła, do chwili, gdy odczyt mówi, że jest zamknięty; wyłączony, odkąd zajmuje się nim alarm **Trzymany zawór się nie zamknął**. Atrybuty: `rooms`, `valves`, `zones` i `since`. Do **Disturbance entity (optional)** w SmartPI ([4.3](#trzymaj-ostatnie-zawory-otwarte-do-zatrzymania-pompy)) |
 | Nie daje ciepła | włączone, gdy pokój woła o ciepło, a kocioł go nie daje, z powodem, także w przerwach, które kocioł robi sam, przy ustawieniu **Licz przerwy, które kocioł robi sam**; niedostępne, gdy sterowanie jest wyłączone — dla algorytmów stref ([Nie daje ciepła](#nie-daje-ciepła)) |
 | Wołające o ciepło | pokoje wołające teraz, które to są i na jakich obiegach |
 | Sterowanie: … (czujniki binarne) | alarmy sterowania: zapis nieudany lub zignorowany, inny sterownik, oddanie nieudane, utrata łączności z kotłem, oddane, a w pomieszczeniu grozi mróz, i pozostałe. Alarmy zaworu mieszającego i obiegu mieszanego przez kocioł są tylko wtedy, gdy taki obieg jest ustawiony |
@@ -5487,10 +5502,10 @@ Przekaźnik ([5.4](#54-przekaźnik-kocioł-włwył)):
   od 3 do 10 minut, 5 po włączeniu ([Najkrótsza przerwa po grzaniu](#najkrótsza-przerwa-po-grzaniu)).
 - **Trzymaj ostatnie zawory otwarte do zatrzymania pompy** — domyślnie wyłączone, poziom
   zaawansowany, oferowane z VT 14 lub nowszym tam, gdzie może działać w co najmniej jednym pokoju, a
-  nie przy zaznaczonym **Bypass lub sprzęgło hydrauliczne**. Ostatnie zawory zostają otwarte do
-  zatrzymania pompy, najwyżej 20 minut po grzaniu, a potem wtyczka je zamyka. Ryzyko: gdy Home Assistant
-  w tym czasie nagle padnie, zawór zostaje otwarty do następnego startu, a grzejnik jest ciepły, gdy
-  kocioł grzeje
+  nie przy zaznaczonym **Bypass lub sprzęgło hydrauliczne**. Włączone zostaje widoczne, z uwagą, gdy
+  nie może nic zrobić. Ostatnie zawory zostają otwarte do zatrzymania pompy, najwyżej 20 minut po
+  grzaniu, a potem wtyczka je zamyka. Ryzyko: gdy Home Assistant w tym czasie nagle padnie, zawór
+  zostaje otwarty do następnego startu, a grzejnik jest ciepły, gdy kocioł grzeje
   ([Trzymaj ostatnie zawory otwarte do zatrzymania pompy](#trzymaj-ostatnie-zawory-otwarte-do-zatrzymania-pompy)).
 
 ### 12.12 Temperatura wody z kotła
