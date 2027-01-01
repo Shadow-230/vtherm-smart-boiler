@@ -595,6 +595,7 @@ The third pull request: the sooner alarm and W9, 2027-01-01.
 34. **A valve Home Assistant no longer has** for 10 minutes loses its note, with a line in the log: nobody could close it any more.
 35. **R40 acts only where every room is known** and none calls or wants heat; not in the recognition period, nor while VT's helper is unknown.
 36. **The sensor and the alarm exist** where the option is on with a VT that lets valves be held, and where an earlier run left a note; also with a bypass ticked, though nothing is held there.
+37. **While VT reloads** neither the guard nor W9 can be switched on in the settings: the form says to try again in a moment.
 
 ## Steps
 
@@ -643,11 +644,11 @@ One agent a step, core first. Sizes are our estimates in changed lines, code / t
 
 - **W9.1 ✅ Facts 19 to 22 tried with the real VT 14,** as tests that stay: a held valve is not closed by VT, a room off writes nothing, a small share calls, `written_by_plugin` in both cases, the first writing after a start, a room whose valve is dead since the restart. What differs goes to the owner before the next step. 0 / 250.
 - **W9.2 ✅ The rule** in core (R32 to R35, R37, R40), pure. 200 / 450.
-- **W9.3 The hook, the note, the writes** (R36, R38 and the table after R41): start, unload, shutdown, VT's reload, recalibration. Opus. 350 / 600.
-- **W9.4 In the controller and the decider** (R10, R40), the sensor, the alarm and its repair (R39, R41). Opus. 180 / 350.
-- **W9.5 Settings, texts, page, tools, journal, diagnostics.** 200 / 250.
+- **W9.3 ✅ The hook, the note, the writes** (R36, R38 and the table after R41): start, unload, shutdown, VT's reload, recalibration. Opus. 350 / 600.
+- **W9.4 ✅ In the controller and the decider** (R10, R40), the sensor, the alarm and its repair (R39, R41). Opus. 180 / 350.
+- **W9.5 ✅ Settings, texts, page, tools, journal, diagnostics.** 200 / 250.
 - **W9.6 The bench with valves in percent and its scenarios** (below), the main session's. 350.
-- **W9.7 The critique, the fixes, the documents** in both languages, scope §9 first.
+- **W9.7 ✅ The critique, the fixes, the documents** in both languages, scope §9 first.
 
 **Then 🔒 the J4 run** on the deployed `qas`, started by the owner.
 
