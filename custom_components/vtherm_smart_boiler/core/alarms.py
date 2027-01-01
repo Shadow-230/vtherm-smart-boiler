@@ -108,6 +108,10 @@ class Alarm:
     basis: str | None = None
     # I31.10: a trend that cannot be judged for too few samples — which window and how many.
     shortfall: Shortfall | None = None
+    # The low-flow warning's second clock alone: whether the burner burns in the phase that runs
+    # (``None``: not known), and since when that phase lasts.
+    burning: bool | None = None
+    phase_since: float | None = None
 
 
 def settle(alarm: Alarm, previous: Alarm | None, now: float) -> Alarm:
@@ -1013,14 +1017,32 @@ def _steady(series: Series[float], start: float, end: float, max_range: float) -
     return len(known) == len(values) and max(known) - min(known) <= max_range
 
 
-# A pump runs on after the burner, and rooms close their valves as they warm: only a closed
-# circuit that lasts this long is a warning (S28). 5 minutes by the owner's word of 2026-12-28,
-# 15 before: a pump that runs on longer — one boiler was seen to for 15 min (L3) — with every way
-# closed now gives the warning too; W61 looks at it again.
+# Rooms close their valves as they warm, and a pump runs on after the burner: only a closed circuit
+# that lasts is a warning (S28). Two waits, the owner's of 2027-01-01 (R14; 5 minutes before, 10
+# with the flame out). While the burner burns 3 minutes: control's own hold of VT's "off" lasts 3
+# at most, and a thermal actuator takes about 3 to shut.
+LOW_FLOW_BURNING_S = 3 * 60.0
+# With the flame out, counted from its end, or never known: the makers' commonest pump run-on. One
+# that runs on longer (one boiler was seen to for 15 minutes, L3) gives the warning too.
 LOW_FLOW_HOLD_S = 5 * 60.0
-# W61 (R14): with the flame known out the pump's overrun after a stop is no fault yet: twice the
-# makers' commonest overrun, the top of Raypak's range. The plugin's own, provisional (K4).
-LOW_FLOW_OVERRUN_S = 10 * 60.0
+# The whole stretch, whatever the flame does: no burn with its run-on reaches it unwarned, and a
+# flame that goes on and off cannot put the warning off for ever.
+LOW_FLOW_LONGEST_S = LOW_FLOW_BURNING_S + LOW_FLOW_HOLD_S
+
+
+def _low_flow_phase(
+    previous: Alarm | None, since: float, flame: bool | None, now: float
+) -> tuple[bool | None, float]:
+    """The phase of a low-flow stretch that began at ``since``: whether it burns (``None``: not
+    known) and since when. ``previous``: the alarm of the same stretch, ``None`` as it begins. A
+    flame known for the first time names the phase that runs and keeps its start; one that changes
+    begins a new one; one not known changes nothing."""
+    if previous is None:
+        return flame, since
+    began = since if previous.phase_since is None else max(since, min(previous.phase_since, now))
+    if flame is None or flame is previous.burning:
+        return previous.burning, began
+    return flame, began if previous.burning is None else now
 
 
 def low_flow(
@@ -1037,10 +1059,11 @@ def low_flow(
     """Warning while the pump runs and every zone's way for the water has been closed for a
     while: no path for the water.
 
-    The stretch is counted as ever; the warning comes at 5 minutes of it while the flame burns or
-    is not known (``flame``), at 10 (``LOW_FLOW_OVERRUN_S``) while it is known out: the pump's
-    ordinary overrun after a stop (W61, R14). Once given it stays to the end of its stretch,
-    whatever the flame does; a flame that comes back after 5 minutes gives it at once.
+    The warning comes once the flame (``flame``) has burned for ``LOW_FLOW_BURNING_S`` of the
+    stretch without a break, or been out, or never known, for ``LOW_FLOW_HOLD_S``
+    (``_low_flow_phase``), or the stretch has lasted ``LOW_FLOW_LONGEST_S`` whatever the flame did
+    (W61, R14). Once given it stays to the end of its stretch, whatever the flame does. A burn that
+    long is told also where it is found over only at this step, as when control's hold ended it.
 
     A zone's way is ``ZoneState.water_path`` (W62): a valve's own opening or a relay's on or off,
     never VT's share (``valve_open``). Only fresh zones count. A way known to stand above
@@ -1090,13 +1113,32 @@ def low_flow(
         return Alarm(kind, False, None, widest, ZONE_OPEN, known_at=now)
     since = now
     given = False
+    same: Alarm | None = None  # the alarm so far, where its stretch goes on
     if previous is not None and previous.since is not None and previous.since <= now:
         since = previous.since
         given = previous.active is True
-    wait = LOW_FLOW_OVERRUN_S if flame is False else LOW_FLOW_HOLD_S
-    active = given or now - since >= wait
+        same = previous
+    burned, burned_since = _low_flow_phase(same, since, None, now)  # the phase up to this step
+    burning, phase_since = _low_flow_phase(same, since, flame, now)
+    wait = LOW_FLOW_BURNING_S if burning else LOW_FLOW_HOLD_S
+    active = (
+        given
+        or (burned is True and now - burned_since >= LOW_FLOW_BURNING_S)
+        or now - phase_since >= wait
+        or now - since >= LOW_FLOW_LONGEST_S
+    )
     level = Level.WARNING if active else None
-    return Alarm(kind, active, level, widest, ZONE_OPEN, since=since, known_at=now)
+    return Alarm(
+        kind,
+        active,
+        level,
+        widest,
+        ZONE_OPEN,
+        since=since,
+        known_at=now,
+        burning=burning,
+        phase_since=phase_since,
+    )
 
 
 # --- decision 10: a circuit's water too hot for its maximum -------------------------------------

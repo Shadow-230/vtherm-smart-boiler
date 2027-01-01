@@ -1028,10 +1028,13 @@ def _same_answer(stored: object, answer: object) -> bool:
 
 
 # --- W61: the guard of open valves, in "Control mode" --------------------------------------------
-# The switch and its four numbers follow the cut-off's; the rooms' valves and VT's activation delay
+# The choice and its four numbers follow the cut-off's; the rooms' valves and VT's activation delay
 # are read as VT gives them (``GuardView``). ``GUARD_NOTES`` is the description's placeholder: what
 # applies now, each in the user's language (the ``mode_note`` texts).
 GUARD_NOTES = "guard_notes"
+# The form asks one of two words (the owner, 2027-01-01): the low-flow alarm alone, or heating held
+# too. Stored, and everywhere but in the field itself, it is a yes or no: whether heating is held.
+GUARD_CHOICES: Mapping[str, bool] = MappingProxyType({"alarm_only": False, "hold_and_alarm": True})
 # An opening time under this — the longer of VT's activation delay and the field — protects little
 # with relays: thermal actuators need 3 to 5 minutes
 # (``docs/en/development/plans/plan-w61-enough-flow.md``, R2; the plugin's own, K4).
@@ -1120,8 +1123,17 @@ def _guard_value(
     return float(given.get(key, _stored_guard_number(options, key, view)))
 
 
+def guard_answered(user_input: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The form's answers with the guard's word as the yes or no it stands for
+    (``GUARD_CHOICES``); the field's own selector refuses any other word."""
+    word = None if user_input is None else user_input.get(VALVE_GUARD)
+    if user_input is None or not isinstance(word, str) or word not in GUARD_CHOICES:
+        return user_input
+    return {**user_input, VALVE_GUARD: GUARD_CHOICES[word]}
+
+
 def _guard_on(options: Mapping[str, Any], given: Mapping[str, Any]) -> bool:
-    """The switch as answered so far, else as stored (off where none)."""
+    """Whether heating is held as answered so far, else as stored (not held where none)."""
     return given.get(VALVE_GUARD, _stored_guard_on(options)) is True
 
 
@@ -1159,9 +1171,9 @@ def guard_errors(
 ) -> dict[str, str]:
     """W61 (R9): the guard's answers refused, each on its own field by ``guard_problem`` alone —
     the start or the stop outside its range or the stop too close to the start, the opening time,
-    the wait — and the switch itself, newly switched on where no room can tell its opening: none
+    the wait — and the choice itself, the hold newly picked where no room can tell its opening: none
     does, or VT holds no room handed over, as in a first setup or while it reloads, which is told
-    apart. Only where the numbers are asked: the guard shown and switched on; hidden, the stored
+    apart. Only where the numbers are asked: the guard shown and heating held; hidden, the stored
     ones are kept and never refused. The opening time is asked only where a room has a relay:
     without one it is taken as its default."""
     if not guard_shown(options, answers, view) or answers.get(VALVE_GUARD) is not True:
@@ -1185,14 +1197,23 @@ def guard_errors(
 def _guard_fields(
     options: Mapping[str, Any], given: Mapping[str, Any], view: GuardView
 ) -> dict[Any, Any]:
-    """The guard's fields where they are shown (``guard_shown``): the switch, off at first, and —
-    while it is on — the start sum (%), the stop sum (%), the actuators' opening time (min; only
-    where a room has a relay) and the wait before the stop (min), each from the answer so far,
-    else the one stored, else its start value."""
+    """The guard's fields where they are shown (``guard_shown``): the choice, the alarm only at
+    first, and — while heating is held too — the start sum (%), the stop sum (%), the actuators'
+    opening time (min; only where a room has a relay) and the wait before the stop (min), each from
+    the answer so far, else the one stored, else its start value."""
     if not guard_shown(options, given, view):
         return {}
     on = _guard_on(options, given)
-    fields: dict[Any, Any] = {vol.Required(VALVE_GUARD, default=on): selector.BooleanSelector()}
+    word = next(word for word, holds in GUARD_CHOICES.items() if holds is on)
+    fields: dict[Any, Any] = {
+        vol.Required(VALVE_GUARD, default=word): selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=list(GUARD_CHOICES),
+                translation_key=VALVE_GUARD,
+                mode=selector.SelectSelectorMode.LIST,  # both words at once
+            )
+        )
+    }
     if not on:
         return fields
     asked = [(VALVE_GUARD_START, 5, "%"), (VALVE_GUARD_STOP, 5, "%")]
@@ -1212,8 +1233,8 @@ def _opening_usable(stored: object) -> bool:
 
 
 def apply_guard(options: dict[str, Any], user_input: Mapping[str, Any]) -> None:
-    """The guard's answers into the control section, where the form asked them: the switch, and
-    the numbers only while it is on — switched off, or hidden, the stored ones stay as they are.
+    """The guard's answers into the control section, where the form asked them: the choice, stored
+    as a yes or no, and the numbers only while it is on — off, or hidden, the stored ones stay.
     The numbers are written when the guard is switched on, whatever their value: the wait's start
     value must not follow a relay room added later. A form confirmed unchanged leaves the options
     as they were: an "off" where nothing is stored is not written. Only the opening time can be
@@ -1254,15 +1275,24 @@ def guard_notes(
     options: Mapping[str, Any], answers: Mapping[str, Any] | None, view: GuardView
 ) -> list[tuple[str, dict[str, str]]]:
     """W61: what the guard's form names without refusing — each a ``mode_note`` text's key with the
-    words put in it — only what applies now, and nothing with the guard off or hidden: a house
-    with a bypass or a low-loss header; circuits that ask by an entity and are not ticked; rooms
-    that never tell their opening, and rooms whose valves together cannot reach the start sum (or
-    whose largest opening could not be read) — only rooms that can call, not those outside the
-    boiler on purpose —; with a relay, which opening time counts now and the rooms whose VT cycle
-    is not longer than it, and a wait under 10 minutes."""
+    words put in it — only what applies now, and nothing with the guard hidden. With either choice:
+    neither signal of a running pump mapped, so the low-flow alarm cannot come (not said with a
+    bypass or a low-loss header, which needs no alarm). With heating held: a house with a bypass
+    or a low-loss header; circuits that ask by an entity and are not ticked; rooms that never tell
+    their opening, and rooms whose valves together cannot reach the start sum (or whose largest
+    opening could not be read) — only rooms that can call, not those outside the boiler on
+    purpose —; with a relay, which opening time counts now and the rooms whose VT cycle is not
+    longer than it, and a wait under 10 minutes."""
     given = answers or {}
-    if not guard_shown(options, given, view) or not _guard_on(options, given):
+    if not guard_shown(options, given, view):
         return []
+    notes: list[tuple[str, dict[str, str]]] = []
+    bypass = _stored_boiler(options).get("bypass") is True
+    signals = _stored_signals(options)
+    if not bypass and not any(signals.get(s) for s in (Signal.PUMP_RUNNING, Signal.CH_ACTIVE)):
+        notes.append(("guard_note_no_alarm", {}))
+    if not _guard_on(options, given):
+        return notes
     start = _guard_value(options, given, VALVE_GUARD_START, view)
     wait = _guard_value(options, given, VALVE_GUARD_WAIT_MIN, view)
     own = _guard_value(options, given, VALVE_GUARD_OPENING_MIN, view)
@@ -1271,8 +1301,7 @@ def guard_notes(
         return ", ".join(view.names.get(room.room_id, room.room_id) for room in rooms_)
 
     callers = [room for room in view.rooms if room.room_id not in view.outside]
-    notes: list[tuple[str, dict[str, str]]] = []
-    if _stored_boiler(options).get("bypass") is True:
+    if bypass:
         notes.append(("guard_note_bypass", {}))
     labels = [
         circuit_label(item, index)
@@ -5738,6 +5767,7 @@ class _Steps:
         can do and — I15.4 — the "off" setpoint where it applies, shown again where a mode
         revealed it (A2) and checked as "Control behaviour" checked it."""
         user_input = self._own_units(user_input)  # I14.13
+        user_input = guard_answered(user_input)  # W61: its word as the yes or no stored
         errors: dict[str, str] = {}
         view = self._guard_view()  # W61: read once for this step
         if user_input is not None:
