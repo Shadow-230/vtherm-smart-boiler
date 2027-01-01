@@ -15,9 +15,10 @@ are GitHub pre-releases.
   and alarm" the boiler starts only once the rooms' valves are together open enough, 50 % by default,
   and stops below 25 %, or after 3 minutes at the latest with every valve shut. A valve that cannot
   be read then counts as closed and can lock heating with no time limit, in frost too: read the user
-  guide before you choose it. You may mark rooms too small to heat alone, such as a bathroom: they wait
-  until other rooms are open, and get no heat while those are off. Near freezing VT's call for such a
-  room gets through, unless you switch that off; frost protection stays with VT.
+  guide before you choose it. You may mark rooms too small to heat alone, none at first: they wait
+  for other rooms, on mild days for hours, and get no heat while those are off. Near freezing, from
+  below 7 °C until 9 °C, VT's call for such a room gets through, unless you switch that off; frost
+  protection stays with VT.
 - **Keep the last valves open until the pump stops** (needs Versatile Thermostat 14, off by default,
   advanced level): the last valves stay open until the boiler's pump stops, 20 minutes after heating
   at most, and then the plugin closes them. Only valves VT regulates in percent can have it. If Home
