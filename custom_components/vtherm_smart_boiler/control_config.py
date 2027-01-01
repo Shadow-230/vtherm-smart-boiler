@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import logging
 import math
+import re
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
@@ -316,7 +317,9 @@ GUARD_SWITCH_PROBLEM = "switch"
 # (S5), and no repair issue names it.
 VALVE_GUARD_SMALL_ROOMS = "valve_guard_small_rooms"
 VALVE_GUARD_SMALL_FROST = "valve_guard_small_frost"
-GUARD_SMALL_KEYS = (VALVE_GUARD_SMALL_ROOMS, VALVE_GUARD_SMALL_FROST)
+# An entity ID as Home Assistant accepts it (``homeassistant.core.valid_entity_id``): small
+# letters, digits and "_", no "_" first or last in either part, nor two together in the domain.
+_ENTITY_ID = re.compile(r"[a-z0-9]+(?:_[a-z0-9]+)*\.[a-z0-9](?:[a-z0-9_]*[a-z0-9])?")
 # W4 (the owner's yes of 2027-01-01, R15, R16): the least pause after heating — after the plugin
 # turns heating off, nothing starts for this many minutes — in the control section, beside the
 # guard: its switch and its length. Off by default, so no migration and no notice. The bounds and
@@ -1756,7 +1759,7 @@ def map_control_entities(
     with") — rebuilt with ``visit(key, entity)`` for every entity it names (``ENTITY_KEYS``, and
     W66: each room of the list of those too small to heat alone, while the guard of open valves is
     on; kept hidden with it off, the list names nothing: not followed, not missed); everything
-    else as it is, an entry of that list that is no text too."""
+    else as it is, an entry of that list that is no entity ID too."""
     result = dict(section)
     for key in ENTITY_KEYS:
         entity = section.get(key)
@@ -1765,7 +1768,7 @@ def map_control_entities(
     small = section.get(VALVE_GUARD_SMALL_ROOMS)
     if section.get(VALVE_GUARD) is True and isinstance(small, list):
         result[VALVE_GUARD_SMALL_ROOMS] = [
-            visit(VALVE_GUARD_SMALL_ROOMS, room) if _names_room(room) else room for room in small
+            visit(VALVE_GUARD_SMALL_ROOMS, room) if names_room(room) else room for room in small
         ]
     return result
 
@@ -1864,9 +1867,10 @@ def parse_outdoor_cutoff(data: Mapping[str, Any]) -> tuple[CutoffConfig, str | N
     return config, None if problem is None else problem.value
 
 
-def _names_room(entry: object) -> bool:
-    """W66 (S5): an entry of the list of small rooms that can name one: a text, not blank."""
-    return isinstance(entry, str) and bool(entry.strip())
+def names_room(entry: object) -> bool:
+    """W66 (S5): an entry of the list of small rooms that can name one: an entity ID Home Assistant
+    accepts. The form's check too: what its field would refuse could not be saved unchanged."""
+    return isinstance(entry, str) and _ENTITY_ID.fullmatch(entry) is not None
 
 
 def stored_small_rooms(data: Mapping[str, Any]) -> tuple[str, ...]:
@@ -1875,7 +1879,7 @@ def stored_small_rooms(data: Mapping[str, Any]) -> tuple[str, ...]:
     stored = data.get(VALVE_GUARD_SMALL_ROOMS)
     if not isinstance(stored, list):
         return ()
-    return tuple(sorted({entry for entry in stored if _names_room(entry)}))
+    return tuple(sorted({entry for entry in stored if names_room(entry)}))
 
 
 def unusable_small_rooms(data: Mapping[str, Any]) -> bool:
@@ -1884,7 +1888,7 @@ def unusable_small_rooms(data: Mapping[str, Any]) -> bool:
     stored = data.get(VALVE_GUARD_SMALL_ROOMS)
     if data.get(VALVE_GUARD) is not True or stored is None:
         return False
-    return not isinstance(stored, list) or not all(_names_room(entry) for entry in stored)
+    return not isinstance(stored, list) or not all(names_room(entry) for entry in stored)
 
 
 def parse_valve_guard(data: Mapping[str, Any]) -> tuple[ValveGuardConfig | None, str | None]:
