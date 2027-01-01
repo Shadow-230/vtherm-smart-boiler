@@ -144,7 +144,7 @@ where it stands, the date, and the plan or report named beside it.
 | `T1` to `T12` | (1) a step of the device templates; (2) a test of the plugin's look in the VTherm Dashboard (`T1` to `T4`); (3) a J4 scenario (`T1` to `T5`) | (1) [plan-t-device-templates-2.md](../development/plans/plan-t-device-templates-2.md); (2) [plan-u-dashboard-ui.md](../development/plans/plan-u-dashboard-ui.md); (3) `devenv/j4/` and the test reports. Only (1) goes above `T5` |
 | `U1` and the like | (1) a step of the Home Assistant integration phase of plan 0.2.1; (2) a step of the dashboard's look; (3) a J4 scenario | the plan named beside the code; J4 scenarios are in the test reports |
 | `B1` to `B7` | (1) a J4 scenario; (2) a step of the bench plan | (2) [plan-b0-bench.md](../development/plans/plan-b0-bench.md); (1) the test reports |
-| `R1` to `R41` | (1) a rule of plan W61 (the limit of open valves, and what goes with it); (2) a J4 scenario (`R1`, `R4`, `R14`, `R18`, `R19`, `R20` and more) | (1) [plan-w61-enough-flow.md](../development/plans/plan-w61-enough-flow.md), "The rules", named in the code's comments as `R8` and the like; (2) the test reports and `devenv/j4/` |
+| `R1` to `R41` | (1) a rule of plan W61 (the limit of open valves, and what goes with it); (2) a J4 scenario (`R1`, `R4`, `R14`, `R18`, `R19`, `R20` and more); (3) a rule of plan W32 (`R1`, written "W32, R1") | (1) [plan-w61-enough-flow.md](../development/plans/plan-w61-enough-flow.md), "The rules", named in the code's comments as `R8` and the like; (2) the test reports and `devenv/j4/`; (3) [plan-w32-water-by-callers.md](../development/plans/plan-w32-water-by-callers.md) |
 
 ## Codes whose subject is gone
 

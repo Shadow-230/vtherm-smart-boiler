@@ -843,7 +843,8 @@ source is on its line; where no source gives a number, the scope's table of fixe
   Buderus. *GB162*, above, 5 minutes (0 to 60, "do not set less than 5", 24 hours where radiators
   may freeze); Wolf. *COB* (search extract), 4 minutes; Raypak. *CPW* (search extract), 7 minutes
   (3 to 10), "adequate if the outlet does not rise more than 5 °F after the pump stops". An ATAG
-  user saw about 15 minutes (a report, not a maker). The low-flow warning comes after 10 minutes
+  user saw about 15 minutes (a report, not a maker: issue 74 of `diyless/opentherm-thermostat` on
+  GitHub); a VT user saw about 3 minutes (VT's issue 2345 and discussions 2368 and 2369). The low-flow warning comes after 10 minutes
   with the flame known out: twice the commonest overrun and the top of Raypak's range.
 - Lost input: Honeywell. *HC60NG / CM900* and *Lyric T4M* (search extract), the parameter "LC
   fail-safe": boiler off, or 20 % on with the radio lost; Heatmiser RF receivers (search extract):
@@ -852,3 +853,8 @@ source is on its line; where no source gives a number, the scope's table of fixe
   locks, the alarm says so, and the user can switch it off (scope §3, principle 12, exception 8).
 - Bennett, Elwell, Oreszczyn (2019), above: a boiler that meets too little flow stops by itself,
   its pump running, and waits its anti-cycling time. What the limit keeps the boiler from.
+- Users of VT (issue 2345 and discussion 2369 in VT's repository, December 2026): the opening up
+  to which a radiator head stays cold was 11, 12, 20, 20 and 22 % for five radiators of one house,
+  and one user's own automation started the boiler at a sum of 50 % counting only valves at 18 % or
+  more. Reports, not makers; one house, no measurement given. The reason for a valve counting only
+  above 5 % and for a limit in the first place.

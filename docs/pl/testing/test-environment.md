@@ -1109,12 +1109,13 @@ planu i z umowy pakietu, nie z kodu VT 14.
 
 **Co pokaże dopiero prawdziwy VT 14.** Że VT 14 pyta decydenta wtedy, kiedy mówi plan, po „nie”
 czeka swoje opóźnienie od nowa, słucha go też w „Stopped” i czego jego Auto-TPI się wtedy uczy.
+VT 14 słucha „prawdy” (`True`) nawet w „Stopped”, dlatego wtyczka nigdy jej nie podaje.
 Atrapa zgadza się z planem; nie pokaże, że plan ma rację. Przypięcia (`VT_TESTED`, CI, `vendor/`)
 przechodzą na VT 14 dopiero, gdy jest zwykłym wydaniem, został sprawdzony i właściciel powie tak.
 
 **Scenariusze dla testowego Home Assistanta, niezbudowane.** VG1 do VG6 czekają na VT 14 i na dwie
 rzeczy, których stanowisku brakuje: VT, który pyta decydenta (V14.1), i sposób, by przekaźnik
-stał się nieczytelny (V14.2). Pokoje stanowiska to wszystkie przekaźniki, które otwierają się od
+stał się nieczytelny (V14.2). Wszystkie pokoje stanowiska są na przekaźnikach, które otwierają się od
 razu, więc J4 pokazałby, że wtyczka wstrzymuje, zatrzymuje i puszcza, a nie to, do czego limit
 służy. Pokoje pod termostatem VT, który reguluje zawór w procentach — symulowana głowica z liczbą
 otwarcia i zamknięcia, której wartości idą za zapisem i którą można uczynić niedostępną albo głuchą

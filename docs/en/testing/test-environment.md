@@ -1076,6 +1076,7 @@ VT 14's code.
 
 **What only the real VT 14 will show.** That VT 14 asks the decider when the plan says it does,
 waits its delay anew after a "no", obeys it also in "Stopped", and what its Auto-TPI then learns.
+VT 14 obeys a `True` even in "Stopped", which is why the plugin never gives one.
 The stand-in agrees with the plan; it cannot show that the plan is right. The pins
 (`VT_TESTED`, CI, `vendor/`) move to VT 14 only once it is a regular release, has been checked and
 the owner says yes.

@@ -873,8 +873,10 @@ tabela stałych wartości w zakresie.
 - Wybieg pompy: Vaillant. *ecoTEC plus*, wyżej, d.01, 5 minut (1 do 60); Worcester Bosch i Buderus.
   *GB162*, wyżej, 5 minut (0 do 60, „nie ustawiać mniej niż 5”, 24 godziny tam, gdzie grzejniki mogą
   zamarznąć); Wolf. *COB* (wyciąg z wyszukiwarki), 4 minuty; Raypak. *CPW* (wyciąg z wyszukiwarki),
-  7 minut (3 do 10), „wystarczy, jeśli wylot nie rośnie o więcej niż 5 °F po zatrzymaniu pompy”.
-  Jeden użytkownik ATAG widział około 15 minut (relacja, nie producent). Ostrzeżenie o małym
+  7 minut (3 do 10), „wystarczy, jeśli temperatura na wylocie nie rośnie o więcej niż 5 °F po zatrzymaniu pompy”.
+  Jeden użytkownik ATAG widział około 15 minut (relacja, nie producent: zgłoszenie 74 w
+  `diyless/opentherm-thermostat` na GitHubie); użytkownik VT widział około 3 minut (zgłoszenie 2345
+  i dyskusje 2368 i 2369 w repozytorium VT). Ostrzeżenie o małym
   przepływie przychodzi po 10 minutach, gdy wiadomo, że płomień zgasł: dwa razy najczęstszy wybieg i
   górna granica zakresu Raypak.
 - Utracone wejście: Honeywell. *HC60NG / CM900* i *Lyric T4M* (wyciąg z wyszukiwarki), parametr „LC
@@ -884,4 +886,9 @@ tabela stałych wartości w zakresie.
   którego nie może odczytać, jako 0 i blokuje, alarm o tym mówi, a użytkownik może go wyłączyć
   (zakres §3, zasada 12, wyjątek 8).
 - Bennett, Elwell, Oreszczyn (2019), wyżej: kocioł, który dostaje za mało przepływu, sam staje, z
-  pracującą pompą, i czeka swój czas antycyklingu. Przed tym limit chroni kocioł.
+  pracującą pompą, i czeka swoją przerwę między startami (czas antycyklingu). Przed tym limit chroni kocioł.
+- Użytkownicy VT (zgłoszenie 2345 i dyskusja 2369 w repozytorium VT, grudzień 2026): otwarcie, do
+  którego głowica grzejnika zostaje zimna, wynosiło 11, 12, 20, 20 i 22 % dla pięciu grzejników jednego
+  domu, a automatyka jednego użytkownika włączała kocioł przy sumie 50 %, licząc tylko zawory od 18 %.
+  Relacje, nie producenci; jeden dom, bez pomiaru. Powód, dla którego zawór liczy się dopiero powyżej
+  5 % i w ogóle dla limitu.
