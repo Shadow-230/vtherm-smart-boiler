@@ -217,10 +217,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
             control = ControlUnit(hass, coordinator, config.control, raw=raw)
             control.restore(coordinator.stored_control, carry)
             coordinator.control = control
-            # W61: what VT asks before its boiler's command; it registers at the setup's end.
+            # W61: what VT asks before its boiler's command; it registers at the setup's end, and
+            # only with something to answer: VT has one place, which another plugin may need.
             coordinator.boiler_decider = BoilerDecider(
                 hass,
-                wanted=_holds_heating_back(config) or control.holds_valves,
+                wanted=_holds_heating_back(config) or control.may_hold_valves,
                 vt_heat=control._vt_heat,
             )
         else:

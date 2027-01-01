@@ -4951,7 +4951,7 @@ class ControlUnit:
         return self.options.loop.control.hold_last_valves and vt_holds_valves(self._hass)
 
     @property
-    def _may_hold(self) -> bool:
+    def may_hold_valves(self) -> bool:
         """... and the heating water has no way of its own: no bypass or low-loss header."""
         return self.holds_valves and not self._coordinator.config.installation.boiler.bypass
 
@@ -5008,7 +5008,7 @@ class ControlUnit:
         pump = snapshot.flag(Signal.PUMP_RUNNING, max_age.get(Signal.PUMP_RUNNING))
         return HouseSeen(
             house=HoldHouse(
-                on=self._may_hold,
+                on=self.may_hold_valves,
                 controls=controls,
                 fault=decision.mode is ControlMode.BOILER_FAULT,
                 stopped=stopped_by_central_mode(zones),
@@ -5731,7 +5731,7 @@ class ControlUnit:
         # open — read only for the guard.
         openings: tuple[GuardRoom, ...] = ()
         circuit_ways: dict[str, bool | None] = {}
-        if self._guard_on or self._may_hold:  # W9: or for the valves held open
+        if self._guard_on or self.may_hold_valves:  # W9: or for the valves held open
             openings = self._rooms_valves()
         if self._guard_on:
             circuit_ways = {
