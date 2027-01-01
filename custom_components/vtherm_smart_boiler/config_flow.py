@@ -273,7 +273,6 @@ from .core.valve_guard import (
     OPENING_DEFAULT_MIN,
     START_DEFAULT_PCT,
     STOP_DEFAULT_PCT,
-    VT_OPENING_MAX_S,
     WAIT_DEFAULT_MIN,
     WAIT_DEFAULT_RELAY_MIN,
     GuardProblem,
@@ -1032,8 +1031,9 @@ def _same_answer(stored: object, answer: object) -> bool:
 # are read as VT gives them (``GuardView``). ``GUARD_NOTES`` is the description's placeholder: what
 # applies now, each in the user's language (the ``mode_note`` texts).
 GUARD_NOTES = "guard_notes"
-# A VT activation delay under this protects little with relays: thermal actuators need 3 to 5
-# minutes (``docs/en/development/plans/plan-w61-enough-flow.md``, R2; the plugin's own, K4).
+# An opening time under this — the longer of VT's activation delay and the field — protects little
+# with relays: thermal actuators need 3 to 5 minutes
+# (``docs/en/development/plans/plan-w61-enough-flow.md``, R2; the plugin's own, K4).
 GUARD_SHORT_DELAY_S = 120.0
 # W61's refusals in "Control mode", by ``GuardProblem``: the field each is shown on, and its error.
 GUARD_ERRORS: Mapping[GuardProblem, tuple[str, str]] = MappingProxyType(
@@ -1297,15 +1297,15 @@ def guard_notes(
     if not view.relay:
         return notes
     delay = view.vt_delay_s
-    if delay is not None and delay > 0:
-        notes.append(
-            ("guard_note_time_vt", {"minutes": number_text(min(delay, VT_OPENING_MAX_S) / 60)})
-        )
-        if delay < GUARD_SHORT_DELAY_S:
-            notes.append(("guard_note_time_vt_short", {}))
-    else:
-        notes.append(("guard_note_time_own", {"minutes": number_text(own)}))
     counting_s = opening_time_s(delay, own)
+    # The time that counts is the longer of VT's delay (capped) and the field (R2): the note says
+    # which of the two it is now, and one warns where it is short, whichever it is.
+    if counting_s > opening_time_s(None, own):
+        notes.append(("guard_note_time_vt", {"minutes": number_text(counting_s / 60)}))
+    else:
+        notes.append(("guard_note_time_own", {"minutes": number_text(counting_s / 60)}))
+    if counting_s < GUARD_SHORT_DELAY_S:
+        notes.append(("guard_note_time_short", {}))
     cycling = [
         room
         for room in view.rooms

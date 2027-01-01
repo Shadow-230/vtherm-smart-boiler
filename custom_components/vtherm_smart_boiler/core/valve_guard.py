@@ -13,7 +13,8 @@ rules, by ``docs/en/development/plans/plan-w61-enough-flow.md`` (the owner's yes
    the lower of the two readings. At or below ``SHUT_PCT``, or at or below VT's own closed
    position, a valve is shut and counts 0. One the plugin itself holds open counts 0 (R10).
 3. A relay (R2) counts 100 once it has been on for the opening time of its actuator
-   (``opening_time_s``), before a start and in a burn alike, and 0 at once when it is off. A relay
+   (``opening_time_s``: the longer of VT's activation delay, at most 5 minutes of it, and the
+   plugin's own field), before a start and in a burn alike, and 0 at once when it is off. A relay
    found on counts from the step that first saw it, or from its last change where that is later.
 4. An opening that cannot be read counts 0, at once (R4).
 5. While the plugin does not heat for the rooms, it starts only with the sum at X or above
@@ -66,8 +67,9 @@ OPENING_MIN_MIN, OPENING_MAX_MIN, OPENING_DEFAULT_MIN = 0, 10, 3
 # relay — in the trials a shorter wait added starts there, up to 93 a day (fact 36). The bounds
 # are the plugin's own, provisional (K4).
 WAIT_MIN_MIN, WAIT_MAX_MIN, WAIT_DEFAULT_MIN, WAIT_DEFAULT_RELAY_MIN = 1, 15, 2, 10
-# At most this much of VT's activation delay counts as the opening time (R2). The plugin's own,
-# provisional (K4): about the longest opening time found (fact 27).
+# At most this much of VT's activation delay counts as the opening time, where it is longer than
+# the plugin's own field (R2). The plugin's own, provisional (K4): about the longest opening time
+# found (fact 27).
 VT_OPENING_MAX_S = 300.0
 # At or below this a valve is shut: the low-flow warning's limit (``core.readings.ZONE_OPEN``).
 # The plugin's own, provisional (K4): no source gives one, and some valves let no water through up
@@ -110,9 +112,9 @@ class RoomWay(StrEnum):
 @dataclass(frozen=True, slots=True)
 class GuardConfig:
     """The option as control reads it: the sum a start needs (X) and the one heating stops below
-    (Y), percent points; the actuators' opening time, used where VT has none (``opening_time_s``),
-    and the wait before the stop, minutes. Never raises: a value that cannot be used is kept as it
-    is, and ``guard_problem`` names it."""
+    (Y), percent points; the actuators' opening time, which counts where VT's activation delay is
+    not longer (``opening_time_s``), and the wait before the stop, minutes. Never raises: a value
+    that cannot be used is kept as it is, and ``guard_problem`` names it."""
 
     on: bool = True
     start: float | None = START_DEFAULT_PCT
@@ -243,16 +245,17 @@ def guard_problem(
 
 
 def opening_time_s(vt_delay_s: object, own_min: object) -> float:
-    """R2: the opening time of a relay's actuator, seconds: VT's activation delay for the boiler
-    where it is above 0, at most ``VT_OPENING_MAX_S`` of it; else the plugin's own field, and its
-    default where that cannot be used."""
+    """R2: the opening time of a relay's actuator, seconds: the longer of VT's activation delay
+    for the boiler, at most ``VT_OPENING_MAX_S`` of it, and the plugin's own field (the owner's
+    choice of 2027-01-01). VT's delay not known, 0, negative or no finite number counts 0, so the
+    field stands alone; the field missing or unusable is its default; the field at 0 leaves VT's
+    delay alone. The field above ``VT_OPENING_MAX_S`` counts whole: the cap is VT's delay's only."""
     vt_delay = _finite(vt_delay_s)
-    if vt_delay is not None and vt_delay > 0.0:
-        return min(vt_delay, VT_OPENING_MAX_S)
+    from_vt = min(vt_delay, VT_OPENING_MAX_S) if vt_delay is not None and vt_delay > 0.0 else 0.0
     own = _finite(own_min)
     if own is None or not _within(own, OPENING_MIN_MIN, OPENING_MAX_MIN):
         own = float(OPENING_DEFAULT_MIN)
-    return own * MINUTE
+    return max(from_vt, own * MINUTE)
 
 
 def _readable(opening: Opening) -> bool:
