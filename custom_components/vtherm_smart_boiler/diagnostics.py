@@ -119,14 +119,14 @@ def _valve_guard(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:
     """W61: the limit of open valves — the settings as control reads them and what makes a stored
     value unusable (``None``: nothing), the guard's state at the last step (its status and since
     when, the sum of the openings, the sums a start needs and heating stops below, since when the
-    sum is below the stop in a burn, the valves and relays it counts as closed because they cannot
-    be read, the rooms it cannot serve, the relays on with since when), what the plugin holds back
-    and whether that is known, whether VT's call would heat the rooms, whether anyone wants the
-    heat a hold keeps back, the lock's alarm (what it names, by entity ID, and the figures it
-    told; never a name) and who tells VT whether its boiler may heat (``boiler_decider``) with
-    what VT's thresholds would say. Valves, relays and rooms by entity ID, for the redaction to
-    replace. ``None`` without control. A part that cannot be read fails the section, never the
-    file: it says ``failed`` (the decider's part, on its own)."""
+    sum is below the stop in a burn and since when everything is shut in it, the valves and relays
+    it counts as closed because they cannot be read, the rooms it cannot serve, the relays on with
+    since when), what the plugin holds back and whether that is known, whether VT's call would
+    heat the rooms, whether anyone wants the heat a hold keeps back, the lock's alarm (what it
+    names, by entity ID, and the figures it told; never a name) and who tells VT whether its boiler
+    may heat (``boiler_decider``) with what VT's thresholds would say. Valves, relays and rooms by
+    entity ID, for the redaction to replace. ``None`` without control. A part that cannot be read
+    fails the section, never the file: it says ``failed`` (the decider's part, on its own)."""
     try:
         return _read_valve_guard(coordinator)
     except Exception:  # the diagnostics still answer, with what could be read
@@ -181,6 +181,7 @@ def _read_valve_guard(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | N
             "start_above": guard.start,
             "stop_below": guard.stop,
             "below_since": _moment(guard.below_since),
+            "shut_since": _moment(guard.shut_since),
             "started_at": _moment(guard.started_at),
             "all_read": guard.all_read,
             "not_known": list(guard.not_known),
