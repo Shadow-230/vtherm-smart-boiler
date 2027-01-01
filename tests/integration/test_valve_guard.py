@@ -401,11 +401,12 @@ async def test_a_largest_opening_that_is_no_number_counts_as_100(rig: Rig, maxim
 
 
 async def test_a_valve_counts_over_its_own_maximum(rig: Rig) -> None:
-    """ "Which openings count": an entity from 0 to 255 at 127 is 50 %, not 127."""
+    """ "Which openings count": an entity from 0 to 255 at 127 is 49.8 %, not 127 — and it is shown
+    rounded down, so it never reads as if it had reached the 50 % it waits for."""
     valve_room(rig, "living", 127, maximum=255)
     house = await open_house(rig)
     await house.run(MINUTE)
-    assert house.told("openings_sum") == 50
+    assert house.told("openings_sum") == 49
     assert not house.lit()  # 49.8: below X
     rig.zones.set_valve("living", 128)
     await house.run(20)
