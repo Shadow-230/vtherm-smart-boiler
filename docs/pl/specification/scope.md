@@ -24,7 +24,7 @@ i sygnałów dla nich.
 Jej przewaga nad samym kotłem: wie z VT, czego naprawdę potrzebują pokoje.
 
 **Czym nie jest:** regulatorem pokojów (pokoje należą do VT i jego algorytmów stref), sterowaniem zaworami
-(jeden wąski wyjątek, budowany później: §9),
+(jeden wąski wyjątek, domyślnie wyłączony: §9),
 sterownikiem pompy ciepła (wykluczona) ani niczym, co wysyła dane na zewnątrz. Asystent AI, którego
 użytkownik ustawi w Home Assistancie, może czytać dane wtyczki przez jej narzędzia tylko do odczytu
 (§7, „We wszystkich etapach”) i wysyła to, co przeczyta, do wybranego przez użytkownika dostawcy AI.
@@ -85,8 +85,8 @@ użytkownik ustawi w Home Assistancie, może czytać dane wtyczki przez jej narz
     użytkownika, **domyślnie włączonym** przy 20 °C z pasmem 1 K — to jedyna opcja, która jest
     włączona od początku, z jednorazowym powiadomieniem po aktualizacji, bo wyłączenie przy
     ciepłej pogodzie to to, co sterowniki producentów robią fabrycznie. Limit otwartych zaworów
-    (W61) i najkrótsza przerwa po grzaniu (W4) też są wyborem użytkownika, **domyślnie
-    wyłączonym** (zasada 12, wyjątki 8 i 9).
+    (W61), najkrótsza przerwa po grzaniu (W4) i ostatnie zawory trzymane otwarte dla pompy (W9) też
+    są wyborem użytkownika, **domyślnie wyłączonym** (zasada 12, wyjątki od 8 do 10).
     Każdy wybór ma ostrożną wartość domyślną i opis tego, co robi i czym grozi — w config flow
     i w dokumentacji.
     Stałe zabezpieczenia, nie opcje, przy każdym zapisie (nastawa zasilania, włączanie i wyłączanie c.o.,
@@ -139,7 +139,7 @@ użytkownik ustawi w Home Assistancie, może czytać dane wtyczki przez jej narz
     wtyczka liczy lub odmierza, nie wstrzymuje ani nie utrzymuje grzania wbrew VT: stary kocioł z wysoką minimalną mocą sam często się włącza i wyłącza,
     a jego blokowanie zostawiłoby dom zimny. Częste starty to informacja — alarm z progiem i diagnoza.
     (Decyzja użytkownika z 2026-09-25.) Wymienione wyjątki, każdy ze swoim powodem (§7; decyzje
-    użytkownika z 2026-09-26/27, szósty z 2026-12-18, ósmy i dziewiąty z 2027-01-01):
+    użytkownika z 2026-09-26/27, szósty z 2026-12-18, od ósmego do dziesiątego z 2027-01-01):
     1. Okres rozpoznania, najwyżej 10 min po starcie Home Assistanta lub przeładowaniu VT: żadnej nowej
        decyzji, ostatnie polecenie zostaje. Powód: strefy zgłaszają się jedna po drugiej. Dwie rzeczy
        i tak wyłączają zachowane „grzej”: własna usterka kotła (wyjątek 4) i, gdy jest włączony,
@@ -176,10 +176,12 @@ użytkownik ustawi w Home Assistancie, może czytać dane wtyczki przez jej narz
        otwartych zaworów (wyjątek 8) czeka na zawory pokoi, chyba że użytkownik zaznaczył, że ten
        obieg ma własną drogę dla wody.
     8. Limit otwartych zaworów (W61), **wybór użytkownika, domyślnie wyłączony**: „Start dopiero przy
-       otwartych zaworach”. Otwarcia zaworów w pokojach są sumowane w procentach; włączony przekaźnik
+       otwartych zaworach” daje dwie odpowiedzi: „Nie, tylko alarm”, ustawioną na początku, i „Tak,
+       blokada i alarm”, czyli ten limit. Otwarcia zaworów w pokojach są sumowane w procentach; włączony przekaźnik
        liczy się jako 100, gdy jego siłownik miał czas się otworzyć. Grzanie rusza dopiero, gdy suma
        osiągnie jedną liczbę (domyślnie 50 %), a staje, gdy przez ustawiony czas czekania jest
-       poniżej drugiej, niższej (domyślnie 25 %). Gdy limit wstrzymuje, wezwanie VT, także
+       poniżej drugiej, niższej (domyślnie 25 %), albo przez 3 minuty, gdy każdy zawór jest odczytany
+       i zamknięty. Gdy limit wstrzymuje, wezwanie VT, także
        przeciwmrozowe, nie daje ciepła i nie dostaje go żaden inny obieg. Dalej działają tylko ciepła
        woda i obieg z własną drogą dla wody (wyjątek 7). Powód: kocioł, który pali na prawie zamknięte
        zawory, dostaje za mało wody, przegrzewa się, staje i startuje wciąż od nowa. Limit nie
@@ -199,8 +201,9 @@ użytkownik ustawi w Home Assistancie, może czytać dane wtyczki przez jej narz
        jest bliski zamarznięcia, mówi to osobnymi słowami. Zablokowanie kończy się samo, gdy zawór znów da
        się odczytać, a suma wystarcza, gdy inne zawory są dość otwarte albo gdy żaden taki pokój już
        nie prosi. Wtyczka nigdy nie puszcza sama dlatego, że minął jakiś czas: wyjście należy do
-       użytkownika, to przycisk w tym zgłoszeniu, który wyłącza limit. Limit zostaje potem wyłączony,
-       dopóki użytkownik nie włączy go znowu. Zapisane liczby, których nie da się użyć, wyłączają
+       użytkownika, to przycisk w tym zgłoszeniu, który ustawia opcję z powrotem na „Nie, tylko
+       alarm”. Limit zostaje potem wyłączony, dopóki użytkownik nie wybierze znowu „Tak, blokada
+       i alarm”. Zapisane liczby, których nie da się użyć, wyłączają
        limit, ze zgłoszeniem naprawy.
     9. Najkrótsza przerwa po grzaniu (W4), **wybór użytkownika, domyślnie wyłączona**: „Najkrótsza
        przerwa po grzaniu”, 3 do 10 minut, 5 po włączeniu. Liczy się od kroku, w którym wtyczka
@@ -217,6 +220,14 @@ użytkownik ustawi w Home Assistancie, może czytać dane wtyczki przez jej narz
        żadnego domu. Trwa po restarcie, tylko w swojej reszcie. Czujnik binarny „Grzanie
        wstrzymane” to mówi, z powodem. Zapisana wartość, której nie da się użyć, wyłącza przerwę,
        ze zgłoszeniem naprawy, a sterowanie działa.
+    10. Wołają już tylko trzymane zawory (W9), **tylko przy wyborze użytkownika** „Trzymaj ostatnie
+        zawory otwarte do zatrzymania pompy”, domyślnie wyłączonym: gdy wtyczka trzyma zawór otwarty
+        dla pompy, każdy pokój jest znany i żaden inny nie woła, wezwanie VT liczy się jako jego
+        „wyłącz”, ze zwykłym przytrzymaniem tego „wyłącz” od tej chwili. Powód: VT nadal liczy
+        trzymany zawór jako otwarty i kazałby kotłowi palić dla pokoju, który nie chce już ciepła.
+        Sam trzymany pokój nigdy nie woła. Obieg prowadzony przez inną automatykę, który prosi, nadal
+        grzeje. Trwa to tyle, co trzymanie, a w okresie rozpoznania nie działa. Czujnik binarny
+        „Grzanie wstrzymane” to mówi, z powodem.
 
     Ochrona przed mrozem i opóźnienie włączenia też były wyjątkami do I12; teraz oba należą do VT:
     preset ochrony przed mrozem albo tryb centralny VT sprawia, że zimny pokój woła, a kocioł
@@ -286,8 +297,9 @@ użytkownik ustawi w Home Assistancie, może czytać dane wtyczki przez jej narz
 | Alarmy | rozsądne reakcje domyślne | progi dla każdego alarmu; reakcja tylko tam, gdzie pozwala na nią decyzja 7 (§7) |
 | Przerwy, które kocioł robi sam | **Nie daje ciepła** jest w nich wyłączony, jak dotąd | przełącznik **Licz przerwy, które kocioł robi sam** (**Ogrzewanie**, domyślnie wyłączony), pokazany, gdy sterowanie jest ustawione, wskazane są płomień i **Pompa pracuje**, a ciepła woda jest wiadomo wyłączona; z nim powód `boiler_pause` i atrybut `boiler_pauses` |
 | Diagnostyka | ukryta | parametry modelu, pewność, powody odrzucenia próbek |
-| Limit otwartych zaworów | **Start dopiero przy otwartych zaworach** w **Trybie sterowania**, domyślnie wyłączony; po włączeniu pokazuje swoje liczby, każdą z wartością na początek; widoczny tylko tam, gdzie VT pyta wtyczki o swój kocioł (od VT 14) | to samo |
+| Limit otwartych zaworów | **Start dopiero przy otwartych zaworach** w **Trybie sterowania**, wybór: **Nie, tylko alarm** (na początku) albo **Tak, blokada i alarm**; przy drugim pokazuje swoje liczby, każdą z wartością na początek; widoczny tylko tam, gdzie VT pyta wtyczki o swój kocioł (od VT 14) | to samo |
 | Najkrótsza przerwa po grzaniu | ukryta | **Najkrótsza przerwa po grzaniu** w **Trybie sterowania**, domyślnie wyłączona, z **Długość przerwy** (3 do 10 minut, 5 po włączeniu); widoczna tam, gdzie VT pyta wtyczki o swój kocioł (od VT 14) albo gdzie jedna jest zapisana |
+| Ostatnie zawory trzymane otwarte dla pompy | ukryte, ale widoczne, gdy opcja jest włączona | **Trzymaj ostatnie zawory otwarte do zatrzymania pompy** w **Trybie sterowania**, domyślnie wyłączone; widoczne tylko tam, gdzie może działać: VT 14 lub nowszy, niezaznaczone obejście ani sprzęgło hydrauliczne i pokój z zaworem, który VT reguluje w procentach |
 | Strona „Smart Boiler” i karty | strona w menu bocznym (domyślnie włączona, ukrywa ją ustawienie) i pięć kart — stan, schemat, krzywa, ostatnie 24 h, modulacja palnika; widzi je każdy, zmienia coś tylko administrator, po potwierdzeniu, przez sprawdzenia samych ustawień (I10, decyzje użytkownika z 2026-11-18) | to samo; rampę i odstęp decyzji zmienia się ze strony tylko na poziomie zaawansowanym (I14.12) |
 | Nauka | sterowanie używa jednej wyuczonej wartości, przytrzymania „wyłącz” VT (zasada 13); późniejsza nauka włączana w bezpiecznych granicach | wstrzymanie i wznowienie, pasmo strojenia (zasada 13), okna nauki |
 
@@ -596,7 +608,8 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
   nic nie podaje, nie liczy się; po 10 minutach nazywa go zgłoszenie. Niedostępna głowica nie
   wzywa. Pokój zostawiony na zewnątrz kotła celowo nigdy nie wzywa; jego zawór i tak liczy się do
   limitu otwartych zaworów (§7), bo woda tam płynie. Pokój na dwóch obiegach wzywa
-  dla obu.
+  dla obu. Pokój, którego zawór wtyczka tylko trzyma otwarty dla pompy (W9, §7), nie wzywa i nie prosi
+  o wodę; otwarty zawór i tak liczy się do limitu.
 - **Trzymanie wody** (W32, R5): grupa zachowuje roszczenie przez 15 minut po ostatnim wezwaniu
   albo przez jeden cykl VT swojego najwolniejszego pokoju, gdy to dłużej (właściciel, 2026-12-24,
   po symulatorze; zastępuje 30 minut albo dwa cykle). Woda opada dopiero, gdy wyższe roszczenie
@@ -896,9 +909,10 @@ oraz przyjmuje typy odbiorników ciepła swoich stref (S-33); palnik jest wspól
   podaje hak mocy VT, temperatury pokojowej względem celu i tego, czy urządzenie działa. Jeden
   wyjątek: zawory i przekaźniki pokoi to własne urządzenia użytkownika, które VT wskazuje
   w `entry_infos`; ich stan jest czytany z Home Assistanta, dla ostrzeżenia o małym przepływie i,
-  gdy użytkownik go włączył, dla limitu otwartych zaworów (W61, §7). Tam jest czytany dla
-  sterowania: od otwarć zależy, czy grzanie może ruszyć. Wtyczka tylko czyta te urządzenia i do
-  żadnego nic nie zapisuje. Czujnik zewnętrzny, który wskazuje VT, jest czytany tak samo,
+  gdy użytkownik je wybrał, dla limitu otwartych zaworów (W61, §7) i dla ostatnich zaworów trzymanych
+  otwartych (W9, §7). Tam jest czytany dla sterowania: od otwarć zależy, czy grzanie może ruszyć
+  i który zawór jest trzymany. Wtyczka nic do tych urządzeń nie zapisuje, z jednym wyjątkiem: do
+  zaworu, który trzyma otwarty dla pompy, zapisuje zamknięcie, o które prosił VT (§9). Czujnik zewnętrzny, który wskazuje VT, jest czytany tak samo,
   tylko dla ostrzeżenia, że VT nic nowego z niego nie dostaje, nigdy dla sterowania.
 - Wtyczka nie czyta niczego ze SmartPI ani z Auto-TPI i nie wstrzymuje nauki żadnej strefy (I12.9,
   decyzja użytkownika z 2026-11-25: wstrzymywanie algorytmu strefy należy do użytkownika). Przy
@@ -909,7 +923,8 @@ oraz przyjmuje typy odbiorników ciepła swoich stref (S-33); palnik jest wspól
   zablokowaniu `valves_not_known`), najkrótsza przerwa po grzaniu (W4; `least_pause`, także w jej
   ostatnich chwilach i przez opóźnienie VT zaraz po niej), albo wtyczka nie może ręczyć za ciepło (oddała kocioł, sterowanie zablokowane, inny sterownik, decyzja VT
   nieznana) — z powodem; jest wyłączony tylko wtedy, gdy wtyczka wie, że żaden pokój nie woła,
-  cokolwiek robi kocioł, a niedostępny, gdy sterowanie jest wyłączone; gdy sterowanie czeka na
+  cokolwiek robi kocioł (pokój, którego zawór jest tylko trzymany otwarty dla pompy, W9, nie woła),
+  a niedostępny, gdy sterowanie jest wyłączone; gdy sterowanie czeka na
   dane albo przy samych blokadach startu, zachowuje ostatnią wartość. Jeszcze jeden powód,
   `boiler_pause` (W64, decyzje właściciela z 2026-12-30): sterowanie grzeje, pokój woła, a kocioł
   sam robi przerwę w wezwaniu do grzania, ze stojącą pompą — palnik i pompa wiadomo wyłączone przez
@@ -1349,9 +1364,13 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   użytkownika.
 - **Limit otwartych zaworów** (W61, zgoda właściciela z 2027-01-01; zasada 12, wyjątek 8). Opcja
   „Start dopiero przy otwartych zaworach” jest w „Trybie sterowania” na obu poziomach szczegółowości,
-  domyślnie wyłączona, ukryta przy samym monitorowaniu. Jest pokazana tylko tam, gdzie VT pyta wtyczki
-  o swój kocioł (od VT 14); już zapisana zostaje pokazana i działa dalej, więc powrót do starszego VT
-  nie zabiera ochrony. Nie da się jej włączyć, gdy żaden pokój nie umie podać otwarcia ani gdy VT nie
+  ukryta przy samym monitorowaniu. To wybór jednej z dwóch odpowiedzi: „Nie, tylko alarm”, ustawiona
+  na początku, nie rusza grzania i tylko ostrzeżenie o małym przepływie mówi o wodzie bez drogi;
+  „Tak, blokada i alarm” włącza obok niego ten limit. Ostrzeżenie przychodzi przy obu odpowiedziach,
+  tam, gdzie pozwalają na to jego sygnały, a formularz mówi, gdzie przyjść nie może. Wybór jest
+  pokazany tylko tam, gdzie VT pyta wtyczki o swój kocioł (od VT 14); przy starszym VT ostrzeżenie
+  działa samo. Już zapisany limit zostaje pokazany i działa dalej, więc powrót do starszego VT
+  nie zabiera ochrony. Nie da się go wybrać, gdy żaden pokój nie umie podać otwarcia ani gdy VT nie
   przekazał jeszcze pokoi, jak przy pierwszej konfiguracji. Działa tak samo na ścieżce wody i na
   przekaźniku, i tylko wtedy, gdy wtyczka steruje kotłem.
   - *Suma.* Każdy zawór liczy się według własnego otwarcia, w procentach: dwa zawory po 20 % to 40.
@@ -1366,6 +1385,12 @@ Jak sterowanie podejmuje decyzje (zasada 12):
     zatrzymaniu z sumą pomiędzy obiema liczbami. Gdy już działa, trwa aż do liczby stopu, razem
     z ponownymi zapłonami samego kotła; poniżej niej przez cały czas czekania grzanie się wyłącza.
     Liczba startu musi być co najmniej o 10 wyższa od liczby stopu.
+  - *Każdy zawór zamknięty.* Gdy każde urządzenie jest odczytane i każde jest zamknięte przez 3 minuty
+    bez przerwy, grzanie wyłącza się wtedy, także gdy ustawiony czas czekania jest dłuższy: blokada
+    nigdy więc nie przychodzi później niż ostrzeżenie. Włączony przekaźnik i zawór trzymany otwarty
+    dla pompy to droga dla wody. Gdy jakiegoś urządzenia nie da się odczytać, gdy pokój żadnego nie
+    wskazuje albo nigdy nie mówi o swoim otwarciu oraz przy zaznaczonym obejściu lub sprzęgle
+    hydraulicznym, liczy się tylko ustawiony czas czekania.
   - *Przekaźnik, który jeszcze się otwiera.* Gdy brakuje tylko czasu otwierania siłownika, to zwykły
     start, a nie wstrzymanie: powód to `valves_opening`, a ten czas biegnie razem z opóźnieniem VT.
   - *Obieg prowadzony przez inną automatykę*, który prosi przez encję, może mieć zaznaczone „Ma własną
@@ -1384,7 +1409,8 @@ Jak sterowanie podejmuje decyzje (zasada 12):
     żadnego z pokoi obiegu, droga obiegu liczy się jako otwarta tylko przez 10 minut, potem jako
     zamknięta: pokój z martwym urządzeniem nigdy nie zostaje uruchomiony i trzymałby kocioł bez końca.
   - *Kolejność.* Najpierw własna usterka kotła, potem najkrótsza przerwa (niżej), obieg z własną
-    drogą, limit, odcięcie zewnętrzne, a decyzja VT na końcu. Gdy wstrzymują dwa naraz, pokazany jest powód wyższego, a grzanie wraca,
+    drogą, limit, odcięcie zewnętrzne, a decyzja VT na końcu; liczy się ona jako „wyłącz”, gdy wołają
+    już tylko trzymane zawory (W9, niżej). Gdy wstrzymują dwa naraz, pokazany jest powód wyższego, a grzanie wraca,
     gdy nie wstrzymuje żaden. Wstrzymanie jest pokazanym powodem tylko wtedy, gdy ktoś chce ciepła;
     zablokowanie jest wymieniane zawsze.
   - *Co o tym mówi.* **Stan sterowania** i **Wezwanie do grzania** z powodami `valves_too_closed`,
@@ -1399,13 +1425,15 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   - *Pokoje, których głowice nigdy nie podają otwarcia* (zwykła głowica termostatyczna): taki pokój,
     gdy woła sam, jest zawsze zablokowany. Formularz wymienia te pokoje, a zgłoszenie ma dla nich
     osobne słowa.
-  - *Gdzie wyłączenie limitu nie pomaga:* przy zaworze, który reguluje sam VT. VT nie wzywa dla niego
+  - *Gdzie powrót do samego alarmu nie pomaga:* przy zaworze, który reguluje sam VT. VT nie wzywa dla niego
     ciepła, dopóki nie może go odczytać, cokolwiek robi wtyczka. Zgłoszenie to mówi.
 - **„Grzanie wstrzymane”** (W61): czujnik binarny dla automatyzacji użytkownika i dla innych wtyczek,
-  obecny, gdy włączony jest limit otwartych zaworów, odcięcie zewnętrzne albo najkrótsza przerwa.
+  obecny, gdy włączony jest limit otwartych zaworów, odcięcie zewnętrzne albo najkrótsza przerwa, albo
+  tam, gdzie wtyczka może trzymać zawór otwarty dla pompy (W9, niżej).
   Jest włączony, gdy sama wtyczka nie dałaby pokojom ciepła, gdyby VT wezwał, bez względu na to, czy VT
   teraz woła; w ciepłym domu z zamkniętymi zaworami jest więc zwykle włączony. `reason` to
-  `valves_too_closed`, `valves_not_known`, `least_pause` albo `outdoor_cutoff`; `may_start` mówi, czy wezwanie VT dałoby teraz ciepło; przy
+  `valves_too_closed`, `valves_not_known`, `least_pause`, `outdoor_cutoff` albo `only_held_valves`
+  (wołają już tylko trzymane pokoje); `may_start` mówi, czy wezwanie VT dałoby teraz ciepło; przy
   włączonym limicie jego liczby podają `start_above`, `stop_below`, `openings_sum` i
   `openings_not_known` (ilu zaworów nie da się odczytać). Jest wyłączony, gdy nic nie jest wstrzymane,
   także przy wyłączonym albo oddanym sterowaniu; a niedostępny, nigdy wyłączony, gdy wtyczka nie wie:
@@ -1413,7 +1441,7 @@ Jak sterowanie podejmuje decyzje (zasada 12):
 - **VT dowiaduje się, gdy wtyczka wstrzymuje grzanie** (W61). Od wersji 14 VT pyta jedną wtyczkę, czy
   jego kocioł centralny może grzać. Wtyczka zajmuje to miejsce, gdy sterowanie jest ustawione, limit
   otwartych zaworów, odcięcie zewnętrzne albo najkrótsza przerwa jest włączone (odcięcie jest
-  domyślnie), a Zone Boiler Demand nie jest skonfigurowany. Odpowiada „nie”, gdy „Grzanie
+  domyślnie) lub wtyczka może trzymać zawór otwarty dla pompy (W9), a Zone Boiler Demand nie jest skonfigurowany. Odpowiada „nie”, gdy „Grzanie
   wstrzymane” jest włączone; w innym razie zostawia decyzję własnym progom VT. W najkrótszej
   przerwie odpowiada „nie” aż do chwili o jedno opóźnienie włączenia VT przed jej końcem, żeby
   czekanie VT i przerwa skończyły się razem; „Grzanie wstrzymane” się wtedy wyłącza, a ciepło dalej
@@ -1436,7 +1464,8 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   palenie zakończył limit otwartych zaworów albo limit trwał dalej po przerwie: wtedy start należy do
   limitu (z podpowiedzią, gdy to większość startów: ciepło jest znów chciane, gdy tylko przerwa
   minie, więc warto spojrzeć na progi i opóźnienie VT). Dziennik nie opisuje przerw: może ich być
-  kilkadziesiąt na dobę.
+  kilkadziesiąt na dobę. Czas, w którym wołają już tylko trzymane zawory (W9), nie wstrzymuje żadnego
+  chcianego ciepła, więc liczy się jako postój kotła: nikt wtedy nie czeka na ciepło.
 - **Najkrótsza przerwa po grzaniu** (W4, zgoda właściciela z 2027-01-01; zasada 12, wyjątek 9).
   Opcja jest w „Trybie sterowania” na poziomie zaawansowanym, domyślnie wyłączona, po polach
   limitu; z nią długość, 3 do 10 minut co 1, 5 po włączeniu. Widoczna tam, gdzie VT pyta decydenta
@@ -1461,6 +1490,65 @@ Jak sterowanie podejmuje decyzje (zasada 12):
     i narzędziach asystentów AI to samo: `on`, `problem`, `minutes`, `waits`, `ends_at`. Zapisana
     wartość, której nie da się użyć, daje zgłoszenie „Ustawienia najkrótszej przerwy nie nadają się
     do użytku”.
+- **Ostatnie zawory trzymane otwarte dla pompy** (W9, zgoda właściciela z 2027-01-01; §9 i zasada 12,
+  wyjątek 10). Po paleniu większość kotłów zostawia pompę włączoną jeszcze przez kilka minut. Gdy VT
+  zamknął do tego czasu wszystkie zawory, pompa tłoczy na zamknięte zawory. Opcja „Trzymaj ostatnie
+  zawory otwarte do zatrzymania pompy” odkłada zamknięcie ostatnich otwartych zaworów do chwili, gdy
+  pompa stanie. Jest w „Trybie sterowania” na poziomie zaawansowanym, domyślnie wyłączona. Pewnym
+  rozwiązaniem nadal jest obejście albo sprzęgło hydrauliczne.
+  - *Gdzie jest oferowana.* Tylko tam, gdzie może działać: VT 14 lub nowszy, niezaznaczone obejście ani
+    sprzęgło hydrauliczne i pokój z odpowiednim zaworem. Gdy jest ukryta, zapisana wartość zostaje
+    i nic nie robi. Nie da się jej włączyć, dopóki VT nie przekazał żadnego pokoju. Formularz mówi,
+    gdzie nie działa nigdy lub działa rzadko: brak sygnału płomienia, wybór „Nie, tylko alarm” i pokoje,
+    które pomija.
+  - *Które zawory.* Zawór, który VT sam reguluje w procentach (termostat „over climate” z bezpośrednim
+    sterowaniem zaworu), w pokoju, którego każdy obieg jest zasilany prosto z kotła albo za zaworem
+    o jednym stałym ustawieniu. Nie: przekaźniki, termostaty „over valve”, głowice, które regulują się
+    same, pokój za zaworem mieszającym prowadzonym przez wtyczkę, na drugim obiegu mieszanym przez
+    kocioł albo na obiegu prowadzonym przez inną automatykę, pokój zostawiony na zewnątrz kotła celowo
+    i zawór, który wskazują dwa termostaty.
+  - *Kiedy się zaczyna.* VT prosi o zamknięcie zaworu z powodu regulacji, a nie z innego; wtyczka
+    widziała, że od ostatniego startu VT ten zawór otworzył; zawór jest otwarty; wtyczka steruje;
+    i trwa palenie dla pokoi albo wybieg pompy po nim. Przy „Nie, tylko alarm” każdy inny zawór musi
+    być zamknięty i żaden inny pokój nie może wołać: to ostatni zawór. Przy włączonym limicie
+    otwartych zaworów zawór jest trzymany, gdy pozostałe, razem z już trzymanymi, nie sięgają bez
+    niego sumy stopu.
+  - *Co robi.* Zawór zostaje dokładnie tak, jak stoi. Wtyczka najpierw zapisuje notatkę o tym, o co
+    prosił VT, a potem odpowiada mu, że przejmuje zamknięcie; gdy notatki nie da się zapisać
+    w 2 sekundy, VT zamyka jak zwykle.
+  - *Kiedy nigdy nie trzyma i kończy od razu.* Sterowanie wyłączone, oddane albo zablokowane; usterka
+    kotła; „Stopped” w VT; ciepła woda; trzymające odcięcie zewnętrzne; nieznane i pompa, i płomień,
+    i przekaźnik; pokój nie w trybie grzania, z otwartym oknem albo wyłączony przez zrzut mocy w VT;
+    jego temperatura niewiarygodna albo nastawa nieznana; pokój cieplejszy o ponad 1 K od swojej
+    najwyższej nastawy z ostatnich 30 minut; kocioł grzejący dla innych.
+  - *Kiedy się kończy.* Przy pierwszym z tych: pompa odczytana jako wyłączona przez 60 sekund po końcu
+    grzania; bez sygnału pompy, któremu można wierzyć, 5 minut od późniejszego z dwóch: zatrzymania
+    przez wtyczkę i zgaśnięcia płomienia; inne zawory są dość otwarte; najpóźniej 20 minut po końcu
+    grzania. Gdy VT znów otwiera zawór, trzymanie kończy się od razu: zawór należy do VT.
+  - *Zamknięcie.* Wtyczka zapisuje położenie zamknięte, o które prosił VT, a do encji zamykania zaworu,
+    gdy ją ma, wartość odwrotną. Odczytuje zawór po minucie i zapisuje jeszcze raz 1, 2, 5 i 10 minut
+    po pierwszym zapisie, a potem co 30 minut, aż zawór da się odczytać jako zamknięty albo VT go
+    ruszy. Notatka przetrwa restart: następny start zamyka to, co zostało, chyba że VT chce już tego
+    zaworu otwartego. Przy zatrzymaniu lub wyładowaniu wtyczka jeszcze raz zapisuje zamknięcie każdego
+    trzymanego zaworu.
+  - *Kocioł nie pali dla trzymanych zaworów.* Trzymany pokój o nic nie woła i nie prosi o wodę. Gdy
+    żaden inny pokój nie woła, wezwanie VT liczy się jako jego „wyłącz” (zasada 12, wyjątek 10).
+  - *Cena.* Trzymany pokój dostaje trochę więcej ciepła, niż prosił: w symulatorze najwyżej 0,37 K,
+    a w najwyższej temperaturze dnia 0,07 K.
+  - *Co to daje*, w tym samym symulatorze, w minutach na dobę pracy pompy na zamknięte zawory: przy
+    włączonym limicie i wszystkich zaworach w procentach 5 do 15 minut spadło do 0; w domu mieszanym
+    z przekaźnikami średnio z 11,6 do 8,4, a w najgorszym przypadku z 49 do 36; przy „Nie, tylko
+    alarm” średnio z 5,0 do 0,7, ale w najgorszym przypadku 15 zostało 15. To symulacja, nie obietnica
+    dla żadnego domu.
+  - *Co o tym mówi.* Czujnik binarny „Zawór trzymany otwarty”, z pokojami, zaworami i chwilą początku;
+    wybrany jako encja „disturbance” w SmartPI sprawia, że SmartPI nie uczy się z tego ciepła. Powód
+    `only_held_valves` w **Stanie sterowania**, **Wezwaniu do grzania** i „Grzaniu wstrzymanym”; alarm
+    „Trzymany zawór się nie zamknął”, 10 minut po pierwszym zapisie, ze zgłoszeniem naprawy;
+    zgłoszenie o poleceniu, które przyszło późno i mogło zamknąć zawór otwarty już przez VT, oraz
+    takie, które zostaje także po usunięciu wtyczki, o zaworze, który mógł zostać otwarty; strona,
+    dziennik (początek trzymania i koniec z przyczyną), diagnostyka i narzędzia asystentów AI.
+  - *Co dotąd sprawdzono:* w symulatorze i na kodzie VT 14.0.0-beta1, wydania wstępnego, nie na
+    prawdziwych zaworach.
 - **Ochrona przed mrozem należy do VT** (I12, decyzja 4): preset ochrony przed mrozem VT na
   termostacie albo tryb centralny VT „Frost protection” sprawia, że zimny pokój woła; kocioł
   centralny VT włącza pomocnika, a wtyczka grzeje jak przy każdym wezwaniu. Własna ochrona przed
@@ -2027,7 +2115,8 @@ Jak sterowanie wznawia się po zatrzymaniu:
 | Awaria własnego monitora wtyczki | samo, gdy znów działa, z notatką informacyjną (odpowiedź I) |
 | Limit otwartych zaworów wstrzymuje grzanie | samo, gdy zawory są razem dość otwarte |
 | Najkrótsza przerwa po grzaniu | sama, gdy minie; od razu, gdy użytkownik ją wyłączy |
-| Zablokowanie przez ten limit: nie da się odczytać zaworu | samo, gdy da się go odczytać, a suma wystarcza, gdy inne zawory są dość otwarte albo gdy żaden taki pokój nie prosi; albo gdy użytkownik wyłączy limit w zgłoszeniu; nigdy dlatego, że minął czas |
+| Zablokowanie przez ten limit: nie da się odczytać zaworu | samo, gdy da się go odczytać, a suma wystarcza, gdy inne zawory są dość otwarte albo gdy żaden taki pokój nie prosi; albo gdy użytkownik wróci w zgłoszeniu do samego alarmu; nigdy dlatego, że minął czas |
+| Wołają już tylko zawory trzymane otwarte dla pompy (W9) | samo, gdy zawoła inny pokój albo gdy trzymanie się skończy, a VT wzywa |
 | Alarm z reakcją oddania sterowania, już aktywny w chwili włączenia sterowania | blokuje sterowanie od razu; mówi o tym tekst odmowy |
 | Blokada — brakujące ustawienie, kocioł centralny VT nieustawiony albo przełączający coś innego niż pomocnika, uruchamianie się Home Assistanta | samo, gdy blokada zniknie |
 
@@ -2049,7 +2138,8 @@ Które alarmy mogą oddać sterowanie (decyzja 7):
 - Każdy inny alarm informuje. Zatrzymanie grzania przy usterce kotła podlega własnej logice kotła
   (ochrona kotła, wyżej); wysokie ciśnienie i gorące spaliny dają powiadomienie z informacją, co
   zrobić. Alarm „Grzanie zablokowane: nie da się odczytać zaworu” też informuje: grzanie wstrzymuje
-  limit otwartych zaworów, który włączył użytkownik, bez oddania sterowania.
+  limit otwartych zaworów, który wybrał użytkownik, bez oddania sterowania. Tak samo ostrzeżenie
+  o małym przepływie i „Trzymany zawór się nie zamknął” (W9): żadne nie rusza grzania.
 - Liczy się tylko znany odczyt na poziomie alarmu, utrzymany przez 5 min; wartości nieznane nigdy.
   Alarm, którego wejście jest nieznane lub nie da się go ocenić, trzyma swój stan przez 60 min,
   potem pokazuje „nieznane”. Powiadomienie zamyka się po 60 min z powrotem w normalnym zakresie
@@ -2120,20 +2210,26 @@ jak zapisane; pokazywane w jednostce Home Assistanta, I14.13):
   dowód, że kocioł grzeje.
 - Najkrótsza przerwa po grzaniu (domyślnie wyłączona) i jej długość, 3 do 10 minut (5 po
   włączeniu).
-- Limit otwartych zaworów, „Start dopiero przy otwartych zaworach” (domyślnie wyłączony), z sumą
+- Ostatnie zawory trzymane otwarte, „Trzymaj ostatnie zawory otwarte do zatrzymania pompy” (domyślnie
+  wyłączone; ryzyko: §9).
+- Limit otwartych zaworów, „Start dopiero przy otwartych zaworach”: „Nie, tylko alarm” (na początku)
+  albo „Tak, blokada i alarm”, z sumą
   potrzebną do startu, sumą, poniżej której grzanie staje, czasem otwierania siłownika przekaźnika
   (pytanie tylko tam, gdzie pokój ma przekaźnik; opóźnienie włączenia w VT, najwyżej 5 minut
   z niego, gdy jest dłuższe) i czekaniem przed zatrzymaniem; oraz, przy obiegu prowadzonym przez inną
   automatykę, który prosi przez encję, „Ma własną drogę dla wody” i „Jego droga jest otwarta”
   (ryzyko: wyżej oraz zasada 12, wyjątek 8).
 - Ostrzeżenie o małym przepływie, gdy wszystkie drogi dla wody są zamknięte, a pompa pracuje: po
-  5 minutach, gdy palnik pali albo płomień nie jest znany, po 10, gdy wiadomo, że płomień zgasł, więc
-  zwykły wybieg pompy nie ostrzega (dłuższy może) — wymaga sygnału
-  pracy pompy lub aktywnego c.o.; wyłączone podczas c.w.u. i gdy zadeklarowano obejście lub sprzęgło
-  hydrauliczne. Zawór liczy się według własnego otwarcia, pokój na przekaźniku według przekaźnika.
+  3 minutach palenia bez przerwy, po 5 minutach od zgaśnięcia płomienia albo gdy płomień nigdy nie był
+  znany, a najpóźniej po 8 minutach całego odcinka. Palenie trwające 3 minuty lub dłużej, które
+  właśnie się skończyło, jest zgłaszane od razu. Zwykły wybieg pompy do 5 minut nie ostrzega, dłuższy
+  ostrzega. Wymaga sygnału pracy pompy lub aktywnego c.o.; wyłączone podczas c.w.u., przy kotle, który
+  grzeje ciepłą wodę, a nie ma jej sygnału, gdy zadeklarowano obejście lub sprzęgło hydrauliczne, oraz
+  gdy prosi obieg innej automatyki zaznaczony jako mający własną drogę dla wody, a jego droga nie jest
+  odczytana jako zamknięta. Zawór liczy się według własnego otwarcia, pokój na przekaźniku według przekaźnika.
   Pokój, którego nie da się odczytać, nie rozstrzyga: ostrzeżenie kasuje inny, otwarty pokój, a gdy
   żaden nie jest otwarty, trzyma ono swój stan przez godzinę. Głowica, która nie podaje otwarcia,
-  zostawia ostrzeżenie nieaktywne. Tylko informuje.
+  zostawia ostrzeżenie nieaktywne. Tylko informuje; wstrzymanie także grzania to wybór limitu, wyżej.
 
 Wartości domyślne opcji bezpieczeństwa i dlaczego (każdą sprawdzamy ponownie na danych
 prawdziwych kotłów):
@@ -2152,10 +2248,11 @@ prawdziwych kotłów):
 | Limit czasu urządzenia przy oddaniu sterowania przez limit czasu | 1 min (1–60), własny limit urządzenia wpisuje użytkownik | zwolnienie jest oceniane dopiero po jego wykonaniu, a „oddanie sterowania nie powiodło się” po 3 min od niego; dłuższy rzeczywisty limit czasu daje fałszywy alarm, który znika, gdy zwolnienie się pokaże (decyzja 5 z `docs/en/development/plans/plan-0.2.3.md`; tymczasowe) |
 | Nastawa awaryjna | bez żadnego odczytu ostatnia efektywna temperatura zewnętrzna przez 1 h, potem średnia z zapisanych odczytów ostatniej doby (przy pominiętym czujniku — tylko encji pogody), trzymana; przy mniej niż 6 h zapisu woda z krzywej przy −15 °C (decyzja właściciela z 2026-11-30, I14.11; bez pola) | nigdy zero ciepła; zawory chronią pokoje przed przegrzaniem. Godzina: żaden producent nie trzyma odczytu przez godziny — uszkodzenie przewodowe przełącza od razu (Viessmann, Danfoss ECL, tekmar, Siemens RVL470), wartość z magistrali jest tracona po 5–60 min (Theben EU 1 KNX); średnia z doby: Stiebel Eltron EAC 5; −15 °C: punkt projektowy, jak przyjmują go Buderus Logamatic 4321 i Remeha Tzerra, gdy większość producentów przyjmuje 0 °C ([literatura](literature.md)) |
 | Pomocnik VT | żaden — użytkownik wybiera pomocnika przełączanego przez kocioł centralny VT; sterowanie na niego czeka | wtyczka idzie za decyzją VT i nigdy jej nie zgaduje (I12.8) |
-| Start dopiero przy otwartych zaworach | wyłączone | zablokowanie grzania może zostawić dom zimny, także w mróz, więc włącza to tylko użytkownik, który o tym wie (zasada 12, wyjątek 8); dom z obejściem albo sprzęgłem hydraulicznym go nie potrzebuje, i formularz to mówi |
+| Trzymaj ostatnie zawory otwarte do zatrzymania pompy | wyłączone | wtyczka sama zamyka wtedy zawór pokoju, a awaria w trakcie trzymania może zostawić go otwartym (§9); dom z obejściem albo sprzęgłem hydraulicznym tego nie potrzebuje |
+| Start dopiero przy otwartych zaworach | Nie, tylko alarm | zablokowanie grzania może zostawić dom zimny, także w mróz, więc blokadę wybiera tylko użytkownik, który o tym wie (zasada 12, wyjątek 8); dom z obejściem albo sprzęgłem hydraulicznym go nie potrzebuje, i formularz to mówi |
 | Start od sumy / Stop poniżej sumy | 50 % (20–100 %) / 25 % (od 5 % do liczby startu minus 10); krok 5 | w symulatorze ta para zakończyła prawie całe palenie na prawie zamknięte zawory; żaden producent ani publikacja nie podaje takiej liczby, bo żadne źródło nie przelicza procentów na litry; powyżej 100 % pokój wołający sam nigdy nie uruchomiłby kotła. Za wysoko: pokój wołający sam czeka długo albo bez końca; za nisko: mała ochrona. Tymczasowe |
 | Czas otwierania siłownika przekaźnika | 3 min (0–10 min) | siłowniki termiczne otwierają się w 3–4 minuty, a sterowniki podłogówki czekają zwykle 3 (Danfoss TWA-A, Salus PL07, Rehau). Za krótko: kocioł startuje na zawory jeszcze zamknięte; za długo: krótkie wezwania nigdy się nie liczą. Tymczasowe |
-| Czekanie przed zatrzymaniem | 10 min, gdy w chwili włączania limitu jakiś pokój ma przekaźnik, w innym razie 2 min (1–15 min) | przy przekaźnikach krótsze czekanie dawało w symulatorze znacznie więcej startów; długie pozwala kotłowi grzać jeszcze tyle czasu po zamknięciu ostatniego zaworu. Tymczasowe |
+| Czekanie przed zatrzymaniem | 10 min, gdy w chwili włączania limitu jakiś pokój ma przekaźnik, w innym razie 2 min (1–15 min); najwyżej 3 min, gdy każdy zawór jest odczytany i zamknięty | przy przekaźnikach krótsze czekanie dawało w symulatorze znacznie więcej startów; długie pozwala kotłowi grzać jeszcze tyle czasu po zamknięciu ostatniego zaworu. Tymczasowe |
 | Ma własną drogę dla wody | niezaznaczone | wtyczka nie widzi zaworu takiego obiegu; błędne zaznaczenie grzeje na zamknięty zawór |
 | Korekta komfortu — niedostępna (nieaktywna) | wyłączona, cokolwiek zapisano, bez pola; domyślny limit 3 K (0,5–10 K), zachowany tak, jak zapisany | niedostępna (decyzja właściciela z 2026-12-08, §7) |
 | Reakcja alarmu | informacja; oddania sterowania z decyzji 7 zawsze | inny sterownik zapisuje wartości — nigdy z nim nie walczymy; wtyczka zatrzymuje grzanie tylko tam, gdzie sam kocioł się zatrzymuje |
@@ -2264,12 +2361,16 @@ trzymanie roszczenia (wtedy 30 minut, od W32 15 minut albo jeden cykl), granice 
 | Strefa pobiera ciepło przy otwarciu powyżej 5 %, nasycona przy 95 % — dla nauki, alarmów i historii; to, czy strefa woła, wynika zamiast tego z reguły VT (powyżej 0, 2026-10-14) | `core/readings.py` | istniejące |
 | Ciepło dostępne: zasilanie 2 K powyżej powrotu albo 3 K powyżej temperatury pokoju, gdy nie ma powrotu; histereza 1 K | `core/heat.py` | tymczasowe (I8, decyzja C1) |
 | Wiarygodny odczyt pokoju od −30 do 45 °C, jedna reguła dla każdego odczytu pokoju | `core/limits.py` | węższy zakres ukryłby zimny pokój przed alarmem „oddane przy mrozie” i strefą krytyczną (S-06; tymczasowe) |
-| Ostrzeżenie o małym przepływie po 5 min, gdy palnik pali albo jego płomień nie jest znany, po 10 min tego samego odcinka, gdy wiadomo, że płomień zgasł; raz dane, trwa do końca odcinka | `core/alarms.py`, `core/water_path.py` | 5 min postanowione (właściciel, 2026-12-28; wcześniej 15 min); 10 min (W61, 2027-01-01): dwa razy najczęstszy wybieg pompy u producentów, zwykle 5 min (Vaillant, Worcester, Buderus), i górna granica 3–10 min u Raypak, tymczasowe; czyta własne otwarcie każdego zaworu i stan każdego przekaźnika |
+| Ostrzeżenie o małym przepływie po 3 min palenia bez przerwy (`LOW_FLOW_BURNING_S`), 5 min od zgaśnięcia płomienia albo gdy płomień nigdy nie był znany (`LOW_FLOW_HOLD_S`), najpóźniej po 8 min całego odcinka (`LOW_FLOW_LONGEST_S`); raz dane, trwa do końca odcinka | `core/alarms.py`, `core/water_path.py` | postanowione (właściciel, 2027-01-01; wcześniej 5 min, a 10 przy zgaszonym płomieniu): 3 min, bo własne przytrzymanie „wyłącz” VT trwa we wtyczce najwyżej 3 min, a siłownik termiczny zamyka się około 3; 5 min, najczęstszy wybieg pompy u producentów (Vaillant, Worcester, Buderus); 8 min, jedno i drugie razem, żeby płomień, który gaśnie i wraca, nie odkładał ostrzeżenia bez końca. W próbie na 24 symulowanych domach 0,1 ostrzeżenia na dobę podczas palenia i 0,6 przy zgaszonym płomieniu; czyta własne otwarcie każdego zaworu i stan każdego przekaźnika |
 | Najkrótsza przerwa po grzaniu: 3 do 10 minut, 5 po włączeniu; domyślnie wyłączona | `core/least_times.py` | wybór wtyczki, tymczasowy: własne czekanie większości producentów po paleniu to fabrycznie 2,5 do 5 minut ([literatura](literature.md)); góra pozwala klimakonwektorom, które stygną w parę minut, pozostać znośnymi; żadna liczba zaoszczędzonych startów nie jest obiecywana |
-| Limit otwartych zaworów: zawór otwarty na 5 % lub mniej liczy się jako zamknięty; z opóźnienia włączenia w VT jako czas otwierania siłownika liczy się najwyżej 5 min; formularz doradza przy przekaźnikach czekanie co najmniej tego czasu + 7 min, od 10 do 15 min; po starcie czekanie przed zatrzymaniem zaczyna się, gdy odczytano każde urządzenie, najpóźniej po 10 min | `core/valve_guard.py` | W61, własne wtyczki, tymczasowe: 5 % to granica ostrzeżenia o małym przepływie — żadne źródło jej nie podaje, a użytkownicy widzieli zawory, które nie przepuszczają wody aż do 11–22 %; 5 min to mniej więcej najdłuższy znaleziony czas otwierania; 7 min to tyle, ile zostawiają między nimi wartości początkowe (10 i 3); 10 min jak w okresie rozpoznania |
+| Limit otwartych zaworów: zawór otwarty na 5 % lub mniej liczy się jako zamknięty; z opóźnienia włączenia w VT jako czas otwierania siłownika liczy się najwyżej 5 min; formularz doradza przy przekaźnikach czekanie co najmniej tego czasu + 7 min, od 10 do 15 min; po starcie czekanie przed zatrzymaniem zaczyna się, gdy odczytano każde urządzenie, najpóźniej po 10 min; gdy każde urządzenie jest odczytane i zamknięte bez przerwy, wstrzymuje po 3 min, jeśli ustawiony czas czekania jest dłuższy (`SHUT_HOLD_S`) | `core/valve_guard.py` | W61, własne wtyczki, tymczasowe: 3 min jak w ostrzeżeniu o małym przepływie, żeby blokada nigdy nie przychodziła później niż ono; 5 % to granica ostrzeżenia o małym przepływie — żadne źródło jej nie podaje, a użytkownicy widzieli zawory, które nie przepuszczają wody aż do 11–22 %; 5 min to mniej więcej najdłuższy znaleziony czas otwierania; 7 min to tyle, ile zostawiają między nimi wartości początkowe (10 i 3); 10 min jak w okresie rozpoznania |
 | Alarm o zablokowaniu po 2 min zablokowania, nie wcześniej niż 10 min po starcie; kasowany po 2 min, w których da się odczytać wszystko, co wymienia, albo po 10 min bez zablokowania; ostrzeżenie o utraconym odczycie otwarcia po 10 min; to o wstrzymanych pokojach po 1 h bez ciepła, gdy brakuje 1 K lub więcej albo temperatura jest niewiarygodna | `core/valve_watch.py` | W61, własne wtyczki, tymczasowe: głowica lub przekaźnik, które znikają i wracają w każdym cyklu, dają jeden alarm, a nie jeden na cykl |
 | Opóźnienie włączenia VT należy do tej samej przerwy w cieple, gdy zaczyna się do 60 s po końcu wstrzymania | `control.py` (`HOLD_BRIDGE_S`) | W61, własne wtyczki, tymczasowe |
 | Wstrzymanie w analizach: dzień, w którym chciane ciepło było wstrzymane łącznie ponad 6 h, nie wchodzi do dopasowania strat ciepła; palenie liczy się jako zakończone przez wstrzymanie, które zaczęło się w jego trakcie najwyżej 2 min przed zgaśnięciem płomienia albo do 10 s po nim; start należy do wstrzymania trwającego 2 min lub dłużej; dziennik podaje wstrzymanie po 2 min, najwyżej 24 na dobę | `core/building.py`, `core/history.py`, `core/starts.py`, `core/journal.py` | W61, własne wtyczki, tymczasowe: pominięcie każdego dnia z krótkim wstrzymaniem nie zostawiłoby żadnego dopasowania |
+| Zawór trzymany otwarty dla pompy (W9), koniec: pompa odczytana jako wyłączona przez 60 s (`PUMP_OFF_S`); bez wiarygodnego sygnału pompy 5 min (`OVERRUN_UNKNOWN_S`) od późniejszego z dwóch: zatrzymania przez wtyczkę i zgaśnięcia płomienia; najpóźniej 20 min po końcu grzania (`AFTER_HEATING_S`); pokój cieplejszy o ponad 1 K (`WARM_K`) od swojej najwyższej nastawy z ostatnich 30 min (`SETPOINT_KEPT_S`); sterowanie milczące przez 60 s (`SILENT_S`) | `core/valve_hold.py`, `valve_writer.py` | własne wtyczki, tymczasowe (K4): 5 min to najczęstszy wybieg pompy u producentów; 20 min to więcej niż najdłuższy znaleziony wybieg, około 15 min (ATAG, relacja użytkownika; [literatura](literature.md)) |
+| Zamknięcie trzymanego zaworu: VT dostaje czas o 2 min dłuższy niż trzymanie (`CLOSE_S`); odczyt po 60 s (`READ_BACK_S`); ponowny zapis 1, 2, 5 i 10 min po pierwszym (`CLOSE_AGAIN_S`), potem co 30 min (`CLOSE_EVERY_S`); zamknięty w granicach kroku zaworu albo 2 punktów (`TOLERANCE_PCT`); alarm 10 min po pierwszym zapisie (`STUCK_S`); zawór, którego nie ma już w Home Assistancie, przestaje być pilnowany po 10 min (`GONE_S`) | `core/valve_hold.py`, `valve_writer.py` | własne wtyczki, tymczasowe (K4): zawór radiowy może nie odebrać polecenia, a do zaworu, który nigdy nie odpowiada, nie pisze się bez przerwy |
+| Trzymany zawór po awarii: brak udziału z VT liczy się jako „chce go zamkniętego” po dłuższym z dwóch: 5 min (`SHARE_WAIT_S`) i cyklu pokoju, najwyżej 4 h (`CYCLE_MAX_S`), plus minuta (`CYCLE_MARGIN_S`) | `core/valve_hold.py` | własne wtyczki, tymczasowe (K4): VT podaje udział na początku każdego cyklu |
+| Własne czasy modułu, który zapisuje zawory: krok co 10 s (`TICK`); notatka zapisana w 2 s, inaczej zamyka VT (`STORE_S`); jeden zapis najwyżej 8 s (`WRITE_S`), mniej niż 10 s, które czeka VT; wszystkie zamknięcia przy zatrzymaniu w 5 s (`STOP_S`); magazyn zapisywany 1 s po zmianie (`SAVE_S`) | `valve_writer.py` | własne wtyczki, tymczasowe (K4) |
 | Okres rozpoznania najwyżej 10 min; karencja 10 min | `core/zone_watch.py` | postanowione (decyzja 3) |
 | Przekaźnik poza zasięgiem 5 min | sterowanie | postanowione |
 | Okno cofnięcia bez śladu 60 min; wysłanie wyjaśnia cofnięcie w ciągu 120 s od nowej wartości, jedyny ponowny zapis nigdy | strażnik zapisu | postanowione (odpowiedź E; ponowny zapis, 2026-10-13) |
@@ -2468,17 +2569,30 @@ zasila, propozycja dla autorów SmartPI i adaptacyjnego TPI, pole okablowania dl
 **Wyłączone:** pompy ciepła, regulacja pokojowa, sterowanie zaworami (zaworami pomieszczeń; zawór
 mieszający obiegu jest prowadzony od I28, §5), wysyłanie danych na zewnątrz.
 
-**Jeden wąski wyjątek, budowany później (właściciel, 2026-12-15):** trzymanie zaworów pomieszczeń
-otwartych przez wybieg pompy kotła po grzaniu, żeby pompa nie pracowała na zamknięte zawory. Jego
-warunki ustala się przy jego planowaniu (`plan-0.3.md`, W9). Jest do włączenia przez użytkownika i
-domyślnie wyłączony. Trzyma tylko ostatni otwarty zawór: od chwili, gdy VT chciałby go zamknąć,
-a palnik jeszcze pali na ogrzewanie, do końca wybiegu po tym paleniu (właściciel, 2026-12-28). Gdy
-włączona jest najmniejsza suma otwarć (W61, zasada 12, wyjątek 8), trzyma tyle otwartych
-zaworów, ile ta suma potrzebuje. Przy każdej awarii
-— zawór nie odpowiada, utrata sygnału, zatrzymanie, oddanie sterowania — zawory znów idą za VT.
-Wszystko inne o zaworach pomieszczeń zostaje wykluczone: wtyczka nigdy nie otwiera ich ani nie
-zamyka dla ogrzewania, nie decyduje o cieple w pokoju i nie trzyma zaworu wbrew VT poza tym
-czasem. Nie jest jeszcze zbudowany.
+**Jeden wąski wyjątek: wtyczka zapisuje zawór pokoju** (W9, właściciel, 2026-12-15 i 2027-01-01).
+Opcja „Trzymaj ostatnie zawory otwarte do zatrzymania pompy” trzyma ostatnie otwarte zawory przez
+wybieg pompy kotła po grzaniu, żeby pompa nie pracowała na zamknięte zawory. Jest domyślnie
+wyłączona (§7). Wtyczka zapisuje tylko to i nic więcej: **zamknięcie, o które prosił VT, a które
+wtyczka odłożyła.** VT prosi o zamknięcie zaworu, wtyczka odpowiada, że się tym zajmie, zostawia
+zawór tak, jak stoi, a później zapisuje dokładnie tę wartość, o którą prosił VT. Nie zapisuje
+żadnego zaworu, którego nie trzyma, nigdy żadnego nie otwiera i nigdy nie otwiera szerzej. Trzyma
+tylko ostatni otwarty zawór, a przy włączonym limicie otwartych zaworów (zasada 12, wyjątek 8)
+tyle, ile potrzebuje jego suma stopu.
+
+**Ryzyko.** VT sam nie zamyka trzymanego zaworu, więc zamknięcie należy do wtyczki:
+
+- Gdy Home Assistant ulegnie awarii albo wtyczka zostanie wyłączona lub usunięta, kiedy zawór jest
+  trzymany, zawór może zostać otwarty do następnego startu wtyczki albo do chwili, gdy VT znów go
+  ruszy lub ktoś zamknie go ręcznie. Pokój grzeje się wtedy bardziej, niż miał.
+- Zawór, do którego polecenie nie dotarło, zostaje otwarty. Wtyczka odczytuje go, zapisuje jeszcze
+  raz, a po 10 minutach wskazuje go alarm.
+- Polecenie, które dotarło z opóźnieniem, może zamknąć zawór już po tym, jak VT znów go otworzył.
+  Pokój zostaje wtedy zimny, dopóki VT znów nie ruszy zaworu; mówi o tym zgłoszenie naprawy.
+
+Przy każdej awarii — utrata sygnału, zatrzymanie, oddanie sterowania, usterka kotła — trzymanie się
+kończy, a zawór jest zamykany tak, jak prosił VT. Wszystko inne o zaworach pomieszczeń zostaje
+wykluczone: wtyczka nigdy nie otwiera ich ani nie zamyka dla ogrzewania, nie decyduje o cieple
+w pokoju i nie trzyma zaworu wbrew VT poza tym czasem. Opcja nie zastępuje obejścia.
 
 ## 10. Ocena obok sterowania
 
@@ -2647,10 +2761,15 @@ było ogrzewanie.
   zaznaczenie dla obiegu z własną drogą dla wody. **Bez najkrótszego czasu palenia:** oznaczałby
   wymuszanie grzania, wezwania VT i otwartych zaworów, a do tego dochodzi własna automatyka kotła.
   Najkrótsza przerwa po grzaniu zostaje: domyślnie wyłączona, 3 do 10 minut od kroku, który
-  zatrzymuje grzanie, nigdy nie przerywa palenia.
+  zatrzymuje grzanie, nigdy nie przerywa palenia. Ostrzeżenie o małym przepływie po 3 minutach palenia
+  i 5 od zgaśnięcia płomienia (wcześniej 10), z jednym ustawieniem: „tylko alarm” albo „blokada
+  i alarm”. Ostatnie zawory trzymane otwarte do zatrzymania pompy (W9), domyślnie wyłączone, zbudowane
+  na VT 14, gdy był on jeszcze wydaniem wstępnym; wtyczka zapisuje wtedy zawór pokoju, tylko po to, by
+  zamknąć go tak, jak prosił VT (§9).
 - Decyzje użytkownika z 2026-09-25: VT decyduje, czy grzać, nic, co wtyczka liczy lub odmierza w
-  czasie, nie powstrzymuje grzania wbrew VT (2027-01-01: poza limitem otwartych zaworów i najkrótszą
-  przerwą, wyborem użytkownika, ósmym i dziewiątym wyjątkiem zasady 12), a to, czego wtyczka się uczy, mieści się w twardych
+  czasie, nie powstrzymuje grzania wbrew VT (2027-01-01: poza limitem otwartych zaworów, najkrótszą
+  przerwą i wezwaniem samych trzymanych zaworów, wyborem użytkownika, wyjątkami od ósmego do
+  dziesiątego zasady 12), a to, czego wtyczka się uczy, mieści się w twardych
   granicach (zasady 12 i 13); ochrona przed mrozem jako wyjątek, dla wszystkich stref albo jednej
   wybranej (2026-09-26/27: jeden z wymienionych wyjątków zasady 12, grzanie tylko stref, które mogą
   przyjąć ciepło; usunięte w I12.10: ochrona przed mrozem należy do VT); lato i zimę wyznacza
@@ -2781,7 +2900,7 @@ wydanie wstępne. Jak powstaje wydanie: `CONTRIBUTING.md`.
 
 Wtyczka wymaga Home Assistanta 2026.11.0 lub nowszego (wymaga go najnowszy VT, 13.0.2,
 a wtyczka jest na nim testowana), Versatile Thermostat 10.6.5 lub nowszego oraz
-`vtherm_api` 0.9.0 lub nowszego, instalowanego razem z VT i wtyczką. Limit otwartych zaworów
-i najkrótsza przerwa wymagają Versatile Thermostat 14 (§7). Licencja to
+`vtherm_api` 0.9.0 lub nowszego, instalowanego razem z VT i wtyczką. Limit otwartych zaworów,
+najkrótsza przerwa i ostatnie zawory trzymane otwarte wymagają Versatile Thermostat 14 (§7). Licencja to
 AGPL-3.0-only.
 Wtyczka jest na domyślnej liście Marketplace od 2026-12-28.
