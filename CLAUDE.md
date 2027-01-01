@@ -620,7 +620,7 @@ Each topic lives only in its file; do not copy it here.
   or a wrong answer leaves it to the thresholds. Neither VT's event nor its binary sensor says that
   a plugin decided. Auto-TPI skips a cycle only where VT's boiler was on at no moment of the
   room's heating phase. In 14.0.0-beta1 a room whose valve VT regulates calls for the boiler only
-  with the mode heat, its head not off, the valve really open and a share above 0; up to 13.1.1
+  with the mode heat or cool, its head not off, the valve really open and a share above 0; up to 13.1.1
   every active device counted. The same pre-releases ask a feature manager before each write of
   such a valve (`async_before_valve_write`), which W9 is planned on
   (`research/2026-12-31-plan-w61/vt14-facts.md`).
