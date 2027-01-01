@@ -1406,10 +1406,10 @@
       "options": {
         "waits_for_device_file": "Sterowanie czeka na plik urządzenia: żaden sprawdzony plik urządzenia wtyczki nie opisuje Twojego połączenia, więc sterowanie nie działa. Twój tryb zostaje zapisany: gdy aktualizacja wtyczki naprawi plik, sterowanie wróci tak, jak je zostawiono.",
         "outdoor_cutoff_hint": "Podpowiedź: monitor zmierzył, z dość wielu dni grzania, by wtyczka mogła z tego korzystać, że dom potrzebuje grzania poniżej około {measured}. Próg odcięcia bliżej tej wartości wyłącza grzanie w większej liczbie łagodnych dni; próg poniżej niej może zostawić chłodne dni bez grzania. Wtyczka nigdy nie ustawia go za Ciebie.",
-        "guard_note_no_alarm": "Alarm potrzebuje sygnału „Pompa pracuje” albo „C.o. aktywne”: dopóki żadnego nie ustawiono w „Ogrzewaniu”, nie przyjdzie.",
-        "guard_note_alarm_rooms": "Te pokoje nigdy nie mówią, jak bardzo są otwarte ich zawory. Dopóki są na liście, alarm nie może ocenić przepływu, więc nie przyjdzie: {rooms}.",
-        "guard_note_alarm_hot_water": "Kocioł grzeje też ciepłą wodę, więc alarm potrzebuje sygnału „Ciepła woda użytkowa (c.w.u.) aktywna”: dopóki nie ustawiono go w „Ciepła woda”, nie przyjdzie.",
-        "guard_note_bypass": "W „Ogrzewaniu” zaznaczono „Bypass lub sprzęgło hydrauliczne”: taki dom nie potrzebuje ani tego limitu, ani alarmu, który tam nie przyjdzie.",
+        "guard_note_no_alarm": "Alarm „Brak przepływu: zawory zamknięte, pompa pracuje” potrzebuje sygnału „Pompa pracuje” albo „C.o. aktywne”: dopóki żadnego nie ustawiono w „Ogrzewaniu”, nie przyjdzie.",
+        "guard_note_alarm_rooms": "Te pokoje nigdy nie mówią, jak bardzo są otwarte ich zawory, więc alarm „Brak przepływu: zawory zamknięte, pompa pracuje” nie może nic ocenić i nie przyjdzie: {rooms}.",
+        "guard_note_alarm_hot_water": "Kocioł grzeje też ciepłą wodę, więc alarm „Brak przepływu: zawory zamknięte, pompa pracuje” potrzebuje sygnału „Ciepła woda użytkowa (c.w.u.) aktywna”: dopóki nie ustawiono tego sygnału w „Ciepła woda”, alarm nie przyjdzie.",
+        "guard_note_bypass": "W „Ogrzewaniu” zaznaczono „Bypass lub sprzęgło hydrauliczne”: taki dom nie potrzebuje ani opcji „Start dopiero przy otwartych zaworach”, ani alarmu „Brak przepływu: zawory zamknięte, pompa pracuje”, który tam nie przyjdzie.",
         "guard_note_circuits": "Obiegi, które proszą przez encję i nie mają zaznaczonego „Ma własną drogę dla wody”, też czekają na otwarte zawory: {circuits}.",
         "guard_note_never_tells": "Pokoje, które nigdy nie mówią, jak bardzo są otwarte ich zawory; wołając same, nie dostaną ciepła: {rooms}.",
         "guard_note_reach": "Pokoje, których zawory razem nie osiągną {start}, więc wołając same, nie dostaną ciepła: {rooms}.",
@@ -1421,7 +1421,9 @@
         "guard_note_wait_short": "Przy przekaźnikach i tym czasie otwierania czekanie krótsze niż {minutes} minut daje dużo więcej startów.",
         "hold_note_no_flame": "„Trzymaj ostatnie zawory otwarte do zatrzymania pompy” nie trzyma żadnego zaworu, dopóki w „Ogrzewaniu” nie ustawiono sygnału „Płomień”: bez niego Smart Boiler nie wie, że kocioł grzał.",
         "hold_note_seldom": "„Trzymaj ostatnie zawory otwarte do zatrzymania pompy” rzadko działa, gdy w „Start dopiero przy otwartych zaworach” wybrano „Nie, tylko alarm”: wtedy trzyma zawór tylko, gdy wszystkie inne są zamknięte.",
-        "hold_note_left_out": "Pokoje, w których żaden zawór nie jest trzymany otwarty dla pompy: {rooms}. Mają przekaźnik albo zawór, którego VT sam nie reguluje (musi to być „over climate” z bezpośrednim sterowaniem zaworu), albo ich obieg ma zawór mieszający lub steruje nim inna automatyka."
+        "hold_note_bypass": "„Trzymaj ostatnie zawory otwarte do zatrzymania pompy” nic teraz nie robi: w „Ogrzewaniu” zaznaczono „Bypass lub sprzęgło hydrauliczne”, więc woda ma własną drogę. Można to wyłączyć.",
+        "hold_note_no_room": "„Trzymaj ostatnie zawory otwarte do zatrzymania pompy” nic teraz nie robi: żaden pokój nie ma zaworu, który można trzymać otwarty. Można to wyłączyć.",
+        "hold_note_left_out": "Pokoje, w których żaden zawór nie jest trzymany otwarty dla pompy: {rooms}. Każdy z jednego z tych powodów: przekaźnik albo głowica, która reguluje się sama; termostat VT innego rodzaju niż „over climate” z bezpośrednim sterowaniem zaworem; obieg z zaworem mieszającym, który prowadzi Smart Boiler, obieg, który miesza sam kocioł, albo prowadzony przez inną automatykę; brak obiegu."
       }
     },
     "menu_state": {
@@ -3159,7 +3161,7 @@
               "unknown": "Nie wiadomo: przy większości startów nie było widać wezwania VT ani ciepłej wody",
               "mixed": "Brak jednej przyczyny: starty dzielą się między wezwania VT, samodzielne starty kotła i ciepłą wodę",
               "interface_restarts": "Interfejs kotła się restartuje: starty przychodzą zaraz po jego restarcie (wskaźnik restartu). W VT ani w kotle nie ma czego zmieniać; sprawdź zasilanie i połączenie interfejsu",
-              "holds": "Limit otwartych zaworów wstrzymuje grzanie i znów je zwalnia, a kocioł startuje zaraz potem. Wydłuż „Czekanie przed zatrzymaniem” albo obniż „Start od sumy” w Trybie sterowania, pod „Start dopiero przy otwartych zaworach”; przy przekaźnikach czekaj co najmniej jeden cykl. Gdy wszystko zamknięte, grzanie staje po 3 minutach bez względu na to czekanie",
+              "holds": "Limit otwartych zaworów wstrzymuje grzanie i znów je zwalnia, a kocioł startuje zaraz potem. Wydłuż „Czekanie przed zatrzymaniem” albo obniż „Start od sumy” w Trybie sterowania, pod „Start dopiero przy otwartych zaworach”; przy przekaźnikach czekaj co najmniej jeden cykl. Gdy wszystko zamknięte, grzanie staje najpóźniej po 3 minutach, także przy dłuższym czekaniu",
               "pauses": "Kocioł rusza znów, gdy tylko skończy się najkrótsza przerwa po grzaniu: VT wzywa prawie bez przerwy. Dłuższa, „Długość przerwy” w Trybie sterowania, oszczędza więcej startów; spójrz też na progi i opóźnienie włączenia kotła centralnego VT albo, jeśli używasz Zone Boiler Demand, na jej ustawienia"
             }
           }

@@ -1173,7 +1173,7 @@
     "advice_water_other": "Palnik gaśnie sam, na temperaturze wody, ale nie wiadomo, czy większość tych zgaśnięć była na wodzie krzywej głównej. Najpierw sprawdź obiegi z własną wodą.",
     "advice_restarts": "Albo najmniejszy płomień kotła przewyższa potrzeby domu, albo woda jest cieplejsza, niż pomieszczenia odbierają. Rozstrzygną to straty ciepła domu, gdy będą znane.",
     "advice_hot_water": "Dla ogrzewania nie ma czego zmieniać.",
-    "advice_holds": "„Start dopiero przy otwartych zaworach” wstrzymuje grzanie i znów je zwalnia. Wydłuż „Czekanie przed zatrzymaniem” albo obniż „Start od sumy” w Trybie sterowania. Przy przekaźnikach czekaj co najmniej jeden cykl. Gdy wszystko zamknięte, grzanie staje po 3 minutach bez względu na to czekanie.",
+    "advice_holds": "„Start dopiero przy otwartych zaworach” wstrzymuje grzanie i znów je zwalnia. Wydłuż „Czekanie przed zatrzymaniem” albo obniż „Start od sumy” w Trybie sterowania. Przy przekaźnikach czekaj co najmniej jeden cykl. Gdy wszystko zamknięte, grzanie staje najpóźniej po 3 minutach, także przy dłuższym czekaniu.",
     "advice_pauses": "Kocioł rusza znów, gdy tylko skończy się najkrótsza przerwa, więc VT wzywa prawie bez przerwy. Dłuższa przerwa oszczędza więcej startów. Spójrz też na progi i opóźnienie załączenia kotła centralnego VT albo, jeśli używasz Zone Boiler Demand, na jej ustawienia.",
     "advice_unknown": "Przy większości startów nie było widać wezwania VT ani ciepłej wody.",
     "advice_mixed": "Zobacz starty poniżej.",

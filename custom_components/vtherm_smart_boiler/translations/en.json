@@ -1406,10 +1406,10 @@
       "options": {
         "waits_for_device_file": "Control waits for the device file: no checked device file of the plugin describes your connection, so control does not run. Your mode stays saved: once a plugin update fixes the file, control comes back as you left it.",
         "outdoor_cutoff_hint": "Hint: the monitor measured, from enough heating days to count, that your house needs heating below about {measured}. A cut-off threshold closer to it holds heating off on more mild days; one below it may leave cool days unheated. The plugin never sets it for you.",
-        "guard_note_no_alarm": "The alarm needs the signal “Pump running” or “Heating active”: as long as neither is set under “Heating”, it cannot come.",
-        "guard_note_alarm_rooms": "These rooms never tell how far their valves are open. As long as they are in the list, the alarm cannot judge, so it does not come: {rooms}.",
-        "guard_note_alarm_hot_water": "Your boiler heats hot water too, so the alarm needs the signal “Hot water (DHW) active”: as long as it is not set under “Hot water”, it does not come.",
-        "guard_note_bypass": "“Bypass or low-loss header” is ticked under “Heating”: such a house needs neither this limit nor the alarm, which does not come there.",
+        "guard_note_no_alarm": "The alarm “Low flow: valves closed, pump running” needs the signal “Pump running” or “Heating active”: as long as neither is set under “Heating”, it cannot come.",
+        "guard_note_alarm_rooms": "These rooms never tell how far their valves are open, so the alarm “Low flow: valves closed, pump running” cannot judge and does not come: {rooms}.",
+        "guard_note_alarm_hot_water": "Your boiler heats hot water too, so the alarm “Low flow: valves closed, pump running” needs the signal “Hot water (DHW) active”: as long as that is not set under “Hot water”, the alarm does not come.",
+        "guard_note_bypass": "“Bypass or low-loss header” is ticked under “Heating”: such a house needs neither “Start only with enough valves open” nor the alarm “Low flow: valves closed, pump running”, which does not come there.",
         "guard_note_circuits": "Circuits that ask by an entity and are not ticked “Has its own way for the water” wait for the open valves too: {circuits}.",
         "guard_note_never_tells": "Rooms that never tell how far their valves are open; calling alone they never get heat: {rooms}.",
         "guard_note_reach": "Rooms whose valves together cannot reach {start}, so calling alone they never get heat: {rooms}.",
@@ -1421,7 +1421,9 @@
         "guard_note_wait_short": "With relays and this opening time a wait under {minutes} minutes brings many more starts.",
         "hold_note_no_flame": "“Keep the last valves open until the pump stops” holds no valve as long as the signal “Flame” is not set under “Heating”: without it Smart Boiler cannot tell that the boiler heated.",
         "hold_note_seldom": "“Keep the last valves open until the pump stops” seldom acts with “No, alarm only” under “Start only with enough valves open”: it then holds a valve only where all the others are shut.",
-        "hold_note_left_out": "Rooms where no valve is ever held open for the pump: {rooms}. They have a relay or a valve VT does not regulate itself (it must be “over climate” with direct valve control), or their circuit has a mixing valve or is run by other automation."
+        "hold_note_bypass": "“Keep the last valves open until the pump stops” does nothing now: “Bypass or low-loss header” is ticked under “Heating”, so the water has a way of its own. You can switch it off.",
+        "hold_note_no_room": "“Keep the last valves open until the pump stops” does nothing now: no room has a valve that may be held open. You can switch it off.",
+        "hold_note_left_out": "Rooms where no valve is ever held open for the pump: {rooms}. Each has one of these reasons: a relay or a head that regulates itself; a VT thermostat of another kind than “over climate” with direct valve control; a circuit with a mixing valve Smart Boiler runs, one the boiler mixes itself or one run by other automation; no circuit at all."
       }
     },
     "menu_state": {
@@ -3159,7 +3161,7 @@
               "unknown": "Not told: VT's call or hot water was not seen around most starts",
               "mixed": "No one cause: VT's calls, the boiler's own restarts and hot water share the starts",
               "interface_restarts": "The boiler's interface restarts: the starts come right after it restarted (its restart indicator). Nothing to change in VT or the boiler; look at the interface's power supply and connection",
-              "holds": "The limit of open valves stops heating and lets go again, and the boiler starts right after. Lengthen “Wait before the stop”, or lower “Start from a sum of”, in Control mode under “Start only with enough valves open”; with relays wait one cycle or more. With everything shut it stops after 3 minutes, whatever that wait",
+              "holds": "The limit of open valves stops heating and lets go again, and the boiler starts right after. Lengthen “Wait before the stop”, or lower “Start from a sum of”, in Control mode under “Start only with enough valves open”; with relays wait one cycle or more. With everything shut it stops after 3 minutes at the latest, even with a longer wait",
               "pauses": "The boiler starts again as soon as the least pause after heating is over: VT calls almost without a break. A longer pause, “How long the pause lasts” in Control mode, saves more starts; look also at the thresholds and the activation delay of VT's central boiler, or at Zone Boiler Demand's settings if you use it"
             }
           }

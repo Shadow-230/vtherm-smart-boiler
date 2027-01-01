@@ -1288,7 +1288,9 @@ def guard_notes(
     an entity and are not ticked; rooms that never tell their opening, and rooms whose valves
     together cannot reach the start sum (or whose largest opening could not be read) — only rooms
     that can call, not those outside the boiler on purpose —; with a relay, which opening time
-    counts now and the rooms whose VT cycle is not longer than it, and a wait under 10 minutes."""
+    counts now and the rooms whose VT cycle is not longer than it, and a wait under 10 minutes.
+    The signals are judged only once the options hold any: a first setup asks for them later. The
+    rooms' silence only while VT holds its rooms: before, none of them has told anything yet."""
     given = answers or {}
     if not guard_shown(options, given, view):
         return []
@@ -1298,16 +1300,19 @@ def guard_notes(
         return ", ".join(view.names.get(room.room_id, room.room_id) for room in rooms_)
 
     boiler, signals = _stored_boiler(options), _stored_signals(options)
+    signals_asked = SIGNALS in options
+    silent = [room for room in view.rooms if not room.tells] if view.handed_over else []
     if boiler.get("bypass") is True:
         notes.append(("guard_note_bypass", {}))
     else:
-        if not any(signals.get(s) for s in (Signal.PUMP_RUNNING, Signal.CH_ACTIVE)):
+        pump = any(signals.get(s) for s in (Signal.PUMP_RUNNING, Signal.CH_ACTIVE))
+        if signals_asked and not pump:
             notes.append(("guard_note_no_alarm", {}))
-        silent = [room for room in view.rooms if not room.tells]
         if silent:
             notes.append(("guard_note_alarm_rooms", {"rooms": named(silent)}))
         # Hot water as the monitor takes it: a boiler not declared without it has it.
-        if boiler.get("dhw") != DhwType.NONE and not signals.get(Signal.DHW_ACTIVE):
+        hot_water = boiler.get("dhw") != DhwType.NONE
+        if signals_asked and hot_water and not signals.get(Signal.DHW_ACTIVE):
             notes.append(("guard_note_alarm_hot_water", {}))
     if not _guard_on(options, given):
         return notes
@@ -1325,7 +1330,7 @@ def guard_notes(
     ]
     if labels:
         notes.append(("guard_note_circuits", {"circuits": ", ".join(labels)}))
-    never = [room for room in callers if not room.tells]
+    never = [room for room in silent if room.room_id not in view.outside]
     if never:
         notes.append(("guard_note_never_tells", {"rooms": named(never)}))
     short = [room for room in callers if room.reach is not None and room.reach < start]
@@ -1497,16 +1502,16 @@ def _rooms_to_hold(options: Mapping[str, Any], view: GuardView) -> frozenset[str
 def hold_shown(
     options: Mapping[str, Any], answers: Mapping[str, Any] | None, view: GuardView
 ) -> bool:
-    """W9 (R32): the tick in "Control mode" only where it can act: the running VT lets a valve be
-    held, the heating water has no way of its own (a bypass or a low-loss header), and a room has
-    a valve that may be held — or VT holds no room now. At the advanced level; one switched on
-    earlier is shown at either, to be switched off. Hidden, what is stored stays and does
-    nothing."""
+    """W9 (R32): the tick in "Control mode", only with a VT that lets a valve be held. One stored on
+    is always shown there, to be switched off, also where it does nothing now (``hold_notes`` says
+    why). Otherwise at the advanced level and only where it can act: the heating water has no way
+    of its own (a bypass or a low-loss header), and a room has a valve that may be held — or VT
+    holds no room now. Hidden, what is stored stays and does nothing."""
     if not cutoff_shown(options, answers) or not view.holds_valves:
         return False
-    if not _advanced(options) and not _stored_hold_on(options):
-        return False
-    if _stored_boiler(options).get("bypass") is True:
+    if _stored_hold_on(options):
+        return True
+    if not _advanced(options) or _stored_boiler(options).get("bypass") is True:
         return False
     return not view.handed_over or bool(_rooms_to_hold(options, view))
 
@@ -1551,19 +1556,24 @@ def hold_notes(
     options: Mapping[str, Any], answers: Mapping[str, Any] | None, view: GuardView
 ) -> list[tuple[str, dict[str, str]]]:
     """W9: what the form names of the tick, as ``guard_notes`` does for the guard — wherever the
-    tick is shown, off too: setting it shows the form no second time. Neither the flame's signal
-    nor a boiler relay the plugin switches: nothing tells that the boiler heated, so no valve is
-    ever held. The limit of open valves not holding heating: a hold is seldom. The rooms whose
-    valves are never held."""
+    tick is shown, off too: setting it shows the form no second time. With a bypass or a low-loss
+    header, only that it does nothing. Neither the flame's signal nor a boiler relay the plugin
+    switches: nothing tells that the boiler heated, so no valve is ever held. No room with a valve
+    that may be held: it does nothing; else, the limit of open valves not holding heating: a hold
+    is seldom. The rooms whose valves are never held."""
     given = answers or {}
     if not hold_shown(options, given, view):
         return []
+    if _stored_boiler(options).get("bypass") is True:
+        return [("hold_note_bypass", {})]
     notes: list[tuple[str, dict[str, str]]] = []
     if control_path(options) != WritePath.RELAY and not _stored_signals(options).get(Signal.FLAME):
         notes.append(("hold_note_no_flame", {}))
-    if not _guard_on(options, given):
-        notes.append(("hold_note_seldom", {}))
     held = _rooms_to_hold(options, view)
+    if view.handed_over and not held:
+        notes.append(("hold_note_no_room", {}))
+    elif not _guard_on(options, given):
+        notes.append(("hold_note_seldom", {}))
     left_out = [
         view.names.get(room.room_id, room.room_id)
         for room in view.rooms
