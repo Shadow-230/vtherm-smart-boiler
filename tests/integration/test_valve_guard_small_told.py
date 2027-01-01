@@ -44,6 +44,7 @@ from .test_control import (  # the fixtures come with them
     relay,  # noqa: F401
     rig,  # noqa: F401
 )
+from .test_valve_guard_diagnostics import dumped, guard_of
 from .test_valve_guard_told import burn_left
 from .valve_guard_house import (
     LOCK_ISSUE,
@@ -429,7 +430,78 @@ async def test_a_marked_room_is_told_after_an_hour_once_its_mark_counts_no_more(
     assert not house.lit()
 
 
+async def test_a_mark_that_counts_not_for_a_moment_keeps_its_twelve_hours(
+    rig: Rig, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The bathroom on a valve at 40 % has waited five hours; the living room's valve cannot be read
+    for half a minute while it asks, so no mark counts then. The list says whose twelve hours they
+    are: no repair flashes up, and the log has no warning."""
+    valve_room(rig, "bath", 40)
+    house = await small_house(rig)
+    short(rig, "bath")
+    await house.run(5 * HOUR, step=120)
+    asking(rig, "living")
+    lose(rig, "living")
+    for _ in range(3):
+        await house.run(10)
+        assert list(guard_of(await dumped(rig))["state"]["small_rooms"]) == []  # it is that moment
+        assert house.issue(LONG_ISSUE) is None
+    rig.zones.set_valve("living", 0)
+    quiet(rig, "living")
+    await house.run(10 * MINUTE)
+    assert len(guard_of(await dumped(rig))["state"]["small_rooms"]) == 1
+    assert house.issue(LONG_ISSUE) is None
+    assert long_told(caplog) == []
+    assert not house.lit()
+
+
+@pytest.mark.parametrize("tick", [True, False])
+async def test_a_marked_room_near_freezing_is_told_after_one_hour_as_any_other(
+    rig: Rig, tick: bool
+) -> None:
+    """Cold all along, its valve at 40 %: with the tick on its mark is ignored, so it is named after
+    the hour, in today's words; with the tick off the mark holds, and two hours are no warning."""
+    valve_room(rig, "bath", 40)
+    house = await small_house(rig, **{SMALL_FROST: tick})
+    asking(rig, "bath", current_temperature=5.0, temperature=21.0)
+    await house.run(58 * MINUTE, step=20)
+    assert house.issue(LONG_ISSUE) is None
+    await house.run(4 * MINUTE)
+    told = house.issue(LONG_ISSUE)
+    if tick:
+        assert told is not None
+        assert told.translation_key == LONG_ISSUE
+        assert "bath" in (told.translation_placeholders or {})["rooms"]
+    else:
+        assert told is None
+        await house.run(HOUR, step=120)
+        assert house.issue(LONG_ISSUE) is None
+    assert not house.lit()
+
+
 # --- the sum a user is shown ----------------------------------------------------------------------
+
+
+@both_paths
+async def test_a_lock_shows_the_sum_with_no_mark(rig: Rig, relay: FakeRelay, path: str) -> None:
+    """A second marked room asks and its valve cannot be read: a lock, the marks counting still. The
+    bathroom's valve at 30 % is in the sum the sensor, the repair and the event give, though none
+    of it counts; and nothing is lit."""
+    valve_room(rig, "bath", 30)
+    valve_room(rig, "wc", "unavailable")
+    house = await small_house(rig, path, relay, marked=("bath", "wc"), settle=True)
+    await house.run(3 * MINUTE)
+    state = guard_of(await dumped(rig))["state"]
+    assert (state["status"], state["sum"], state["all_pct"]) == ("locked", 0, 30)
+    assert len(state["small_rooms"]) == 2
+    assert house.told("reason") == "valves_not_known"
+    assert house.told("openings_sum") == 30
+    found = house.issue(LOCK_ISSUE)
+    assert found is not None
+    assert (found.translation_placeholders or {})["sum"] == "30"
+    [begun] = [event for event in house.events if event["type"] == "start"]
+    assert begun["sum"] == 30
+    assert not house.lit()
 
 
 @both_paths
