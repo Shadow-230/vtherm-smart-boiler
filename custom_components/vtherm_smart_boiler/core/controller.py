@@ -85,8 +85,8 @@ order, for both paths). Of two that hold, the upper one's reason is shown, and o
 call (R18: ``ControlInputs.vt_would_call``, else VT's helper on or a room that calls) or, at the
 guard, a circuit it holds asks; else VT's own reason, as without them, ``activation_delay``
 included. The guard's lock is always named. Beside that each decision says what holds the rooms'
-heat back, whoever calls (``ControlDecision.held``), and whether VT's call would heat now
-(``may_start``).
+heat back, whoever calls (``ControlDecision.held``), whether VT's call would heat now
+(``may_start``) and whether anyone wants heat such a hold would keep back (``heat_wanted``).
 
 VT's activation delay is VT's own (I12): while VT's central boiler waits it out — its event said
 so and the helper is still off (``ControlInputs.vt_delay``) — "off" carries the reason
@@ -846,6 +846,9 @@ class ControlDecision:
     # now. Both ``None`` while the plugin does not set the boiler's heating.
     held: HeldReason | None = None
     may_start: bool | None = None
+    # W61: whether anyone wants heat that a hold of the plugin's keeps back, or would, at every
+    # step and whatever the reason shown (``_heat_wanted``): for the history, never for control.
+    heat_wanted: bool = False
 
 
 def clock_start(since: float | None, now: float) -> float:
@@ -1099,6 +1102,7 @@ def decide(
         unread_ways=ways.unread,
         held=held,
         may_start=may_start,
+        heat_wanted=_heat_wanted(calls),
     )
 
 
@@ -1405,7 +1409,7 @@ def _keep_under_guard(
     valves are too closed or locked — one that was for a circuit that passes alone, until the guard
     holds at all —, and beyond only for a circuit that passes, while it asks. Then it is "off", as
     for a fault, and stays off to the period's end. The guard is named where it turned a "heat"
-    off, and else as in the heating decision (``_guard_named``)."""
+    off, and else as in the heating decision (``_heat_wanted``)."""
     passing_only = (
         held is not None and held.ch_enable and state.controlling and not state.heats_rooms
     )
@@ -1419,7 +1423,7 @@ def _keep_under_guard(
         held.ch_enable
         or state.heats_rooms
         or not _HOLD_REASONS.isdisjoint(state.reasons)
-        or _guard_named(calls)
+        or _heat_wanted(calls)
     )
     return _keep(
         state, now, replace(held, ch_enable=False), because=because if turned_off else None
@@ -1843,7 +1847,7 @@ def _want_heat(calls: _Calls, fault: bool = False) -> tuple[bool, Reason]:
         return True, Reason.CIRCUIT_ASKS
     guard_reason = _GUARD_REASON.get(calls.guard)
     if guard_reason is not None:  # 8
-        return False, guard_reason if _guard_named(calls) else _nobody_calls(demand)
+        return False, guard_reason if _heat_wanted(calls) else _nobody_calls(demand)
     if calls.cutoff and not calls.circuits:  # 9
         return False, Reason.OUTDOOR_CUTOFF if calls.vt_would_call else _nobody_calls(demand)
     if demand.wanted and not calls.cutoff:  # 10 to 12
@@ -1862,10 +1866,14 @@ def _heats_rooms(calls: _Calls, fault: bool) -> bool:
     return heats
 
 
-def _guard_named(calls: _Calls) -> bool:
-    """R18: whether the guard's reason is shown while it holds: always where it is locked, else
-    where it holds back VT's call or a circuit that asks."""
-    return calls.guard is GuardStatus.LOCKED or calls.vt_would_call or calls.circuits
+def _heat_wanted(calls: _Calls) -> bool:
+    """R18: whether anyone wants heat that a hold of the plugin's keeps back, or would: always
+    where the guard is locked, else VT's call or a circuit that asks. The guard's reason is shown
+    only then. A circuit beside the outdoor cut-off alone does not count: it heats on top of it."""
+    on_top = calls.cutoff and calls.guard not in _GUARD_REASON
+    return (
+        calls.guard is GuardStatus.LOCKED or calls.vt_would_call or (calls.circuits and not on_top)
+    )
 
 
 def _nobody_calls(demand: Demand) -> Reason:

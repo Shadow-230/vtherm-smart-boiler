@@ -29,9 +29,11 @@ format 1 (whole seconds) is not used: its numbers would read as milliseconds. A 
 or ``0``, a number exactly as kept, a text as its index in ``codes``, nothing where unknown.
 
 The series by name (``named_series``): ``signal.<signal>``, ``weather``, ``vt_called``,
-``circuit.<request entity>``, ``setpoint_read_back``, ``control_state`` and ``outdoor_cutoff``
+``circuit.<request entity>``, ``setpoint_read_back``, ``control_state``, ``outdoor_cutoff``
 (W33-D14: a flag series like ``vt_called``, true while the outdoor cut-off held; named only where
-the history keeps one, and a copy without it reads as no cut-off) — what the recorder feeds; never
+the history keeps one, and a copy without it reads as no cut-off) and ``held`` (W61: what the
+plugin held back, a text series of ``core.history.HoldKind``; named only where one is kept too, and
+a copy without it reads as before W61) — what the recorder feeds; never
 the rooms, which are kept in a store of their own (I12.7b). No Home Assistant
 imports.
 """
@@ -56,6 +58,7 @@ VT_CALLED = "vt_called"
 READ_BACK = "setpoint_read_back"
 CONTROL_STATE = "control_state"
 OUTDOOR_CUTOFF = "outdoor_cutoff"
+HELD = "held"
 
 
 class Kind(StrEnum):
@@ -88,6 +91,8 @@ def named_series(history: History) -> dict[str, Series[Any]]:
     found[CONTROL_STATE] = history.control_state
     if len(history.outdoor_cutoff):  # named only where one is kept, as a copy without it reads
         found[OUTDOOR_CUTOFF] = history.outdoor_cutoff
+    if len(history.held):  # likewise
+        found[HELD] = history.held
     return found
 
 
@@ -115,6 +120,8 @@ def history_from_named(named: Mapping[str, Series[Any]], signals: Iterable[Signa
             history.control_state = series
         elif name == OUTDOOR_CUTOFF:
             history.outdoor_cutoff = series
+        elif name == HELD:
+            history.held = series
     return history
 
 
@@ -287,7 +294,7 @@ def _value_text(value: object, kind: Kind, codes: list[str]) -> str | None:
     if not isinstance(value, str):
         return None
     if value not in codes:
-        codes.append(value)
+        codes.append(str(value))  # a plain text, also for an enum's member
     return str(codes.index(value))
 
 

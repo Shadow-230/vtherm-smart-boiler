@@ -25,7 +25,9 @@ the Boiler page's own windows find their burns the same way (``summarize_window`
 more: the hours of the day in which the flame was not known for most of the hour
 (``unseen_hours``), so the page tells an hour with no starts from an hour with no data, and the
 key of the gas source the day was measured with (``DaySummary.gas_key``), so the energy signature
-never draws two sources in one line.
+never draws two sources in one line. W61 adds whether the plugin kept wanted heat back for long that
+day (``held_long``): the building's fit leaves such a day out; and a burn its hold ended gives no
+hysteresis sample.
 """
 
 from __future__ import annotations
@@ -40,7 +42,14 @@ from typing import Any
 
 from .alarms import day_median, hysteresis_samples
 from .breaks import BreakBands
-from .building import DayPoint, EarlyValue, LoadFit, early_building, fit_daily_load
+from .building import (
+    HELD_LONG_S,
+    DayPoint,
+    EarlyValue,
+    LoadFit,
+    early_building,
+    fit_daily_load,
+)
 from .controller import ControlMode
 from .cycles import ClassifiedBurn, find_burns
 from .diagnosis import (
@@ -183,6 +192,10 @@ class DaySummary:
     # ``""`` where not known. Apart from ``settings``, which also covers entities that have
     # nothing to do with the gas. A stored value that is no text reads as ``""``.
     gas_key: str = ""
+    # W61: wanted heat was held back for over ``HELD_LONG_S`` in all that day
+    # (``History.held_wanted_s``), the cut-off's own time left out: the building's fit leaves the
+    # day out (``DayPoint.held_long``). ``False`` where stored before it was kept.
+    held_long: bool = False
 
     @classmethod
     def empty(cls, start: float, end: float) -> DaySummary:
@@ -203,6 +216,7 @@ class DaySummary:
             self.heat_kwh * DAY / (self.end - self.start),
             self.start,
             cutoff_held=self.cutoff_held,
+            held_long=self.held_long,
         )
 
     @property
@@ -321,6 +335,7 @@ class DaySummary:
                 water_bands=water(),
                 unseen_hours=unseen(),
                 gas_key=gas_source_key(),
+                held_long=data.get("held_long") is True,  # W61: read as ``cutoff_held`` is
             )
         except OverflowError as err:  # a count of infinity, or a number beyond a float (I19.9)
             raise ValueError(str(err)) from err
@@ -345,6 +360,7 @@ _APART = frozenset(
         "bands",
         "start_split",
         "cutoff_held",
+        "held_long",
         "water_bands",  # judged where it is read: bands that cannot be true are none (W53)
         "unseen_hours",  # judged where it is read: anything but a list of hours is none (W63)
         "gas_key",  # a text, judged where it is read (W63)
@@ -508,6 +524,7 @@ def summarize_day(
             opts.short_burn_s,
         ),
         cutoff_held=history.cutoff_held_while_called(start, end),
+        held_long=history.held_wanted_s(start, end) > HELD_LONG_S,
         water_bands=count_water_bands(
             history, parameters, start, end, opts, waters, known_until=known_until
         ),
@@ -584,7 +601,11 @@ def _hysteresis_median(
     if flow is None or demand is None:
         return None
     setpoint = history.signals.get(Signal.CH_SETPOINT)
-    return day_median(hysteresis_samples(flow, burns, setpoint, demand=demand))
+    return day_median(
+        hysteresis_samples(
+            flow, burns, setpoint, demand=demand, ended_by_hold=history.tells_ended()
+        )
+    )
 
 
 def _hours_of(start: float, end: float) -> int:
@@ -674,9 +695,12 @@ def keep_known_control(day: DaySummary, before: DaySummary | None) -> DaySummary
     summary found: a past day's control does not change, and the recorder may no longer tell it
     — control since removed, its sensor gone (P-96). So does a day the outdoor cut-off held
     while VT called (W33-D14): its series is kept only in the plugin's history and that
-    history's copy, which a new plugin version or a full read of the recorder no longer has."""
+    history's copy, which a new plugin version or a full read of the recorder no longer has. And so
+    does one on which wanted heat was held back for long (W61)."""
     if before is not None and before.cutoff_held and not day.cutoff_held:
         day = replace(day, cutoff_held=True)
+    if before is not None and before.held_long and not day.held_long:
+        day = replace(day, held_long=True)
     if before is None or before.controlled_s is None:
         return day
     if day.controlled_s is not None and day.controlled_s >= before.controlled_s:
