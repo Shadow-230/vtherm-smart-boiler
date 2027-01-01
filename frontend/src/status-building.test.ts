@@ -1033,10 +1033,10 @@ describe("what the check of the mild days waits for", () => {
   it("tells how far the measuring has got and what is missing, in English and Polish", async () => {
     const entities = [unchecked("house_not_measured"), ...building({ ...WAITING, heating_days: 13, outdoor_spread: 7.4 })];
     expect(await loadSentence(entities)).toBe(
-      `Waiting for the house to be measured: 13 of 21 heating days, outdoors 7.4 of 8 °C apart. ${DETAIL("en", "house_not_measured")}`,
+      `Waiting for the house to be measured: 13 of 21 heating days, outdoors 7.4 of 8 °C apart. ${DETAIL("en", "house_not_measured")}.`,
     );
     expect(await loadSentence(entities, { language: "pl" })).toBe(
-      `Czekam na pomiar domu: 13 z 21 dni grzania, na zewnątrz 7,4 z 8 °C różnicy. ${DETAIL("pl", "house_not_measured")}`,
+      `Czekam na pomiar domu: 13 z 21 dni grzania, na zewnątrz 7,4 z 8 °C różnicy. ${DETAIL("pl", "house_not_measured")}.`,
     );
   });
 
@@ -1085,7 +1085,7 @@ describe("what the check of the mild days waits for", () => {
 
   it("says nothing of a reset where no progress is told", async () => {
     const text = await loadSentence([unchecked("house_not_measured"), ...building({ reset_at: "2026-12-15T10:00:00+00:00" })]);
-    expect(text).toBe(DETAIL("en", "house_not_measured"));
+    expect(text).toBe(`${DETAIL("en", "house_not_measured")}.`);
   });
 
   it("with one value counting already tells the other's days", async () => {
@@ -1113,8 +1113,8 @@ describe("what the check of the mild days waits for", () => {
   it("waits for no measuring where something else is missing first", async () => {
     for (const detail of ["min_power_missing", "outdoor_missing", "heat_not_known"]) {
       const text = await loadSentence([unchecked(detail), ...building({ ...WAITING, heating_days: 13 })]);
-      expect(text, detail).toBe(DETAIL("en", detail));
-      expect(text, detail).not.toBe("");
+      expect(text, detail).toBe(`${DETAIL("en", detail)}.`);
+      expect(DETAIL("en", detail), detail).not.toBe("");
     }
   });
 
@@ -1130,10 +1130,10 @@ describe("what the check of the mild days waits for", () => {
     ];
     for (const attributes of wrong) {
       const text = await loadSentence([unchecked("house_not_measured"), ...building(attributes)]);
-      expect(text, JSON.stringify(attributes)).toBe(DETAIL("en", "house_not_measured"));
+      expect(text, JSON.stringify(attributes)).toBe(`${DETAIL("en", "house_not_measured")}.`);
     }
     // Neither of the two values' entities is there at all.
-    expect(await loadSentence([unchecked("house_not_measured")])).toBe(DETAIL("en", "house_not_measured"));
+    expect(await loadSentence([unchecked("house_not_measured")])).toBe(`${DETAIL("en", "house_not_measured")}.`);
   });
 
   it("falls back to the plain text for a detail that is not known, missing or of a wrong type", async () => {

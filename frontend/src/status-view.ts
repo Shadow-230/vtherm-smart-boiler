@@ -210,7 +210,7 @@ export class SmartBoilerStatus extends LitElement {
               const context = { window: windowDays(reason, reasons), method: basis?.startsMethod ?? null, day };
               const waits = this.waitText(houseWait(reason.detail, (key) => buildingValue(this.entity(key))));
               const sentence = detail
-                ? [waits, detail].filter(Boolean).join(" ")
+                ? [waits, `${detail}.`].filter(Boolean).join(" ")
                 : reasonSentence(reason, sizing, format, context);
               const figures = reasonFigures(reason, format, context).join(" · ");
               const cause = reasonCause(reason, format);

@@ -15499,7 +15499,7 @@ var Zp = "vtherm-smart-boiler-status", Qp = [[
 				window: Yo(e, i),
 				method: a?.startsMethod ?? null,
 				day: c
-			}, r = this.waitText(Cs(e.detail, (e) => Es(this.entity(e)))), l = t ? [r, t].filter(Boolean).join(" ") : ts(e, o, s, n), u = ns(e, s, n).join(" · "), d = rs(e, s);
+			}, r = this.waitText(Cs(e.detail, (e) => Es(this.entity(e)))), l = t ? [r, `${t}.`].filter(Boolean).join(" ") : ts(e, o, s, n), u = ns(e, s, n).join(" · "), d = rs(e, s);
 			return A`<li class="row">
                 <span class="mark ${e.kind}" aria-hidden="true">${em[e.kind]}</span>
                 <span class="what">
