@@ -8,6 +8,8 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+## [0.3.3] — 2027-01-01
+
 ### New
 
 - **The boiler's own pauses**: with the advanced setting "Count the boiler's own pauses", **Gives no
