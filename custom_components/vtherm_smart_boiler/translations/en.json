@@ -1391,7 +1391,7 @@
         "guard_note_reach_unread": "Rooms whose largest valve opening could not be read, counted as fully open: {rooms}.",
         "guard_note_time_vt": "A relay counts as open once on for VT's activation delay for the boiler: {minutes} min, at most 5 counted.",
         "guard_note_time_vt_short": "Under 2 minutes that delay protects little with relays: thermal actuators need 3 to 5.",
-        "guard_note_time_own": "VT's activation delay for the boiler is 0, so a relay counts as open once on for {minutes} min, as set here.",
+        "guard_note_time_own": "VT's activation delay for the boiler is 0 or not known, so a relay counts as open once on for {minutes} min, as set here.",
         "guard_note_short_cycle": "Rooms whose VT cycle is not longer than the opening time ({minutes} min): their relay counts only when on through the whole cycle: {rooms}.",
         "guard_note_wait_short": "With relays a wait under {minutes} minutes brings many more starts."
       }

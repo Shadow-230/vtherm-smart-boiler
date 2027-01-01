@@ -1391,7 +1391,7 @@
         "guard_note_reach_unread": "Pokoje, których największego otwarcia zaworu nie udało się odczytać, liczone jako w pełni otwarte: {rooms}.",
         "guard_note_time_vt": "Przekaźnik liczy się jako otwarty, gdy jest włączony tak długo, jak opóźnienie załączenia kotła w VT: {minutes} min, liczone najwyżej 5.",
         "guard_note_time_vt_short": "Poniżej 2 minut to opóźnienie mało chroni przy przekaźnikach: siłowniki termiczne potrzebują 3 do 5.",
-        "guard_note_time_own": "Opóźnienie załączenia kotła w VT to 0, więc przekaźnik liczy się jako otwarty po {minutes} min od włączenia, jak ustawiono tutaj.",
+        "guard_note_time_own": "Opóźnienie załączenia kotła w VT to 0 albo nie jest znane, więc przekaźnik liczy się jako otwarty po {minutes} min od włączenia, jak ustawiono tutaj.",
         "guard_note_short_cycle": "Pokoje, których cykl VT nie jest dłuższy niż czas otwierania ({minutes} min): ich przekaźnik liczy się tylko, gdy jest włączony przez cały cykl: {rooms}.",
         "guard_note_wait_short": "Przy przekaźnikach czekanie krótsze niż {minutes} minut daje dużo więcej startów."
       }
