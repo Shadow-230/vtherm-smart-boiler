@@ -975,8 +975,12 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
         "control": {"write_path": "opentherm_gw", "topology": "gateway_standalone"},
     }
     relay_room = RoomOpenings("climate.a", True, (Opening("switch.x", relay=True, on=True),), 100.0)
+    # W4: and, at the advanced level, the least pause after heating switched on (its length).
     guarded = flow.mode_schema(
-        full, None, {"valve_guard": True}, flow.GuardView(offered=True, rooms=(relay_room,))
+        {**full, "level": "advanced"},
+        None,
+        {"valve_guard": True, "least_pause": True},
+        flow.GuardView(offered=True, rooms=(relay_room,)),
     )
     fields["mode"] |= {str(m) for m in guarded.schema}
     # I28.1: a mixing valve the plugin runs — a fixed water through a controller's target, a
