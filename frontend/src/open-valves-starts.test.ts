@@ -36,20 +36,20 @@ describe("the split by trigger: the entity's `hold`", () => {
     diagnosisReasons(entity("sensor.verdict", "worth_a_look", { reasons: [{ code: "frequent_starts", kind: "problem", value: 4, limit: 3, triggers: split }] }))[0];
 
   it("keeps the starts after the limit of open valves let go", () => {
-    expect(read({ ...SPLIT, hold: 6 })?.triggers).toEqual({ ...SPLIT, hold: 6 });
+    expect(read({ ...SPLIT, hold: 6 })?.triggers).toEqual({ ...SPLIT, hold: 6, pause: 0 });
     expect(read({ ...SPLIT, hold: 0 })?.triggers?.hold).toBe(0);
   });
 
   it("reads an older plugin's split, with no `hold`, as none counted and keeps the rest", () => {
     const { hold: _hold, ...older } = SPLIT;
     const triggers = read(older)?.triggers;
-    expect(triggers).toEqual({ ...older, hold: 0 });
+    expect(triggers).toEqual({ ...older, hold: 0, pause: 0 });
   });
 
   it("reads a `hold` of the wrong type or below 0 as none counted, and keeps the rest of the split", () => {
     for (const wrong of [null, "3", "abc", "", Number.NaN, Number.POSITIVE_INFINITY, -1, true, false, [3], { n: 3 }]) {
       const triggers = read({ ...SPLIT, hold: wrong })?.triggers;
-      expect(triggers, JSON.stringify(wrong)).toEqual({ ...SPLIT, hold: 0 });
+      expect(triggers, JSON.stringify(wrong)).toEqual({ ...SPLIT, hold: 0, pause: 0 });
     }
   });
 

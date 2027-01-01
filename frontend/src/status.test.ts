@@ -148,7 +148,7 @@ describe("the boiler diagnosis's reasons", () => {
         value: 2.4,
         limit: 1.5,
         upper: 3,
-        triggers: { ...split, interface_restart: 0, hold: 0 }, // an older plugin's split: none counted
+        triggers: { ...split, interface_restart: 0, hold: 0, pause: 0 }, // an older plugin's split: none counted
         cause: "vt_setup",
       },
       { code: "few_starts", kind: "fine", value: 1, limit: 1.5 },

@@ -38,7 +38,7 @@ OWN_WAY = "own_way"
 OWN_WAY_ENTITY = "own_way_entity"
 
 # The placeholders "Control mode"'s description has without the guard: what the notes are not.
-OTHER_PLACEHOLDERS = {"waits", "cutoff_hint", "guide"}
+OTHER_PLACEHOLDERS = {"waits", "cutoff_hint", "guide", "pause_min", "pause_max"}
 
 
 def asks_decider(monkeypatch: pytest.MonkeyPatch, answer: bool) -> None:
