@@ -1046,10 +1046,8 @@ other rooms near freezing too.
   with no figures.
 - The journal tells it only after 30 minutes. Such a room calls and stops with each cycle of VT, and
   would fill the journal. Shorter waits are in the history of **Heating held**.
-- After 12 hours of waiting, where the marked room is 1 K or more too cold, a repair issue comes: **Rooms
-  have waited long for heat: one too small to heat alone waits for others**. It names the rooms, and says
-  which of them are marked. Any other room is named after one hour, and so is a marked one
-  while the tick ignores its mark near freezing.
+- No repair issue comes, however long the room waits: waiting is what the mark is for. Only while the
+  tick ignores its mark near freezing is the room named after an hour, as any other.
 
 **What to do then.** Nothing, if the room can wait: heat comes once other rooms open. If it waits too
 often or too long, take it off the list. It may then start the boiler alone again.
@@ -1104,9 +1102,8 @@ lock: a relay is still opening, and the start only waits.
   stays 1 K or more below its setpoint. The repair issue **Rooms have waited an hour for heat: too
   few valves open** then names the rooms. It says what helps: see to an unreadable valve first,
   or lower the start sum, or give the room a larger opening in VT, or choose **No, alarm only**.
-  A room marked as too small to heat alone is named only after 12 hours (near freezing,
-  after one). While it waits for others, the
-  issue has a title and words of its own ([Rooms too small to heat alone](#rooms-too-small-to-heat-alone)).
+  A room marked as too small to heat alone is not named, except near freezing while its mark is
+  ignored ([Rooms too small to heat alone](#rooms-too-small-to-heat-alone)).
   A plugin that detects failed room heating reads a room's share and temperature, not this hold:
   it may report a room held for long as failed, and VT then stops Auto-TPI there.
 - **If the plugin is unloaded or removed,** its hold ends and the boiler is handed back. A
@@ -4816,7 +4813,6 @@ Repair issues about control:
 | Heating is locked and a room is near freezing (2 variants, the same two) | the same, with a room near freezing: act now, pipes may freeze. Open the valve by hand if you can |
 | A valve cannot be read | a valve or relay has not been readable for 10 minutes, whether or not its room asks for heat. The limit counts it as closed, so heating may start later, or not at all if such a room calls alone. It goes once it can be read |
 | Rooms have waited an hour for heat: too few valves open | for an hour the limit has held heating, while the rooms it names stayed 1 K or more below their setpoint, or their thermometer cannot be trusted. See to an unreadable valve first; else lower the start sum, give the room a larger opening in VT, or choose **No, alarm only** |
-| Rooms have waited long for heat: one too small to heat alone waits for others | the same issue, while a room it names is marked as too small to heat alone and waits for others. It says which. A marked room is named after 12 hours, any other after one, as is a marked one while its mark is ignored near freezing. Such a room gets heat only while other rooms' valves are open too, and none while those rooms are off. Let it wait, or take it off the list **Rooms too small to heat alone** in **Control mode** ([4.3](#rooms-too-small-to-heat-alone)) |
 | A valve kept open for the boiler's pump did not close | 10 minutes after the plugin told the valve to close, it still does not read closed. The plugin goes on trying. Check the valve's power and its radio link, or close it by hand. It goes once the valve closes or VT moves it ([4.3](#keep-the-last-valves-open-until-the-pump-stops)) |
 | A late command may have shut a valve | the plugin's closing may have reached the valve after VT had opened it again. The room may stay cold until VT moves the valve again. Raise the room's temperature until the valve opens, then set it back. It goes once the valve moves |
 | A valve may have been left open | the plugin held a valve open, the valve did not read closed after that, and the plugin cannot make sure of it any more. It was switched off or removed meanwhile, the valve is gone from Home Assistant, VT no longer regulates it, or control does not run. The radiator may stay warm. Close the valve by hand. Or, where VT still regulates it, raise the room's temperature until the valve moves, then set it back: VT then closes it. The confirm button only dismisses the issue; it moves nothing. There is one issue per valve. It stays after the plugin is removed too, and goes by itself where the valve reads closed 2 minutes later, or once the plugin runs again and has seen the valve close or move |

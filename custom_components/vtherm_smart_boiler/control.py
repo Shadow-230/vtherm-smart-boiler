@@ -363,7 +363,6 @@ from .core.valve_guard import GuardState as ValveGuardState
 from .core.valve_hold import HoldHouse, RunSeen
 from .core.valve_watch import (
     LONG_HOLD_K,
-    LONG_HOLD_SMALL_S,
     LockCause,
     LockWatch,
     LongHold,
@@ -579,8 +578,6 @@ HOLD_BRIDGE_S = 60.0
 # about rooms that never tell an opening; also with a room near freezing.
 VALVES_NEVER_TOLD = "valves_never_told"
 VALVES_NEVER_TOLD_FROST = "valves_never_told_frost"
-# W66: the words of ``ROOMS_HELD_LONG_ISSUE`` where a room too small to heat alone is among them.
-ROOMS_HELD_LONG_SMALL = "rooms_held_long_small"
 # R20: what goes on with such a gap by itself: a hold, a relay still opening, VT's delay.
 _GAP_GOES_ON = frozenset(
     {
@@ -4731,7 +4728,7 @@ class ControlUnit:
         self, now: float, zones: Sequence[ZoneState], out: LoopOutput, gives_no_heat: NoHeat
     ) -> None:
         """R11: the lock's alarm, its issue and its event, a valve or relay lost, and the rooms
-        held for long — told only while control sets the boiler's heating: switched off, handed
+        held for an hour — told only while control sets the boiler's heating: switched off, handed
         back or beside another controller the guard holds nothing, so all of it ends. Information:
         the guard holds the heating by itself."""
         if not self._guard_on:
@@ -4751,8 +4748,14 @@ class ControlUnit:
             self._tell_lock_over()
         told = self._lock_watch.cause.devices if self._lock_watch.on else ()
         self._show_opening_lost(lost_openings(self._openings_lost, now, told))
+        # W66: a room the user marked as too small to heat alone waits as the mark says, so its wait
+        # is no warning (the owner, 2027-01-01); near freezing the mark is ignored here too. By the
+        # user's list, not the marks that count at this step: those may stop for a moment.
+        marked = self.small_rooms.difference(self.small_near_freezing)
         waiting = []
         for zone in zones:
+            if zone.zone_id in marked:
+                continue
             _, asks = control.asked.get(zone.zone_id, (now, False))
             waiting.append(
                 WaitingRoom(
@@ -4771,10 +4774,7 @@ class ControlUnit:
             heating=control.heats_rooms,
             would_call=self._vt_would_call,
         )
-        # W66: by the user's list, not the marks that count at this step: those may stop for a
-        # moment, and the time already waited is kept.
-        small = self.small_rooms.difference(self.small_near_freezing)
-        self._show_held_long(long_held(self._long_hold, now, small), guard)
+        self._show_held_long(long_held(self._long_hold, now), guard)
 
     def _gap_over(self, now: float) -> bool:
         """R20: "VT does not call" has lasted over ``HOLD_BRIDGE_S`` since the gap's hold, or VT's
@@ -4914,12 +4914,9 @@ class ControlUnit:
         self._show_guard_issue(VALVE_OPENING_LOST_ISSUE, shown)
 
     def _show_held_long(self, rooms: Sequence[str], guard: ValveGuardState) -> None:
-        """R11: the warning of rooms short of heat that the guard has held for an hour, W66: a room
-        the user marked as too small to heat alone for ``LONG_HOLD_SMALL_S``, but near freezing for
-        an hour as any other; gone once none is. Where a room whose mark counts now is among them
-        and the hold is for such rooms, in words that name it; the issue and its times stay as they
-        are when that changes."""
-        shown, text = None, ROOMS_HELD_LONG_ISSUE
+        """R11: the warning of rooms short of heat that the guard has held for an hour; gone once
+        none is."""
+        shown = None
         if rooms:
             limit = _whole(guard.start)
             shown = {
@@ -4927,18 +4924,13 @@ class ControlUnit:
                 "limit": "—" if limit is None else str(limit),
                 "short": format_difference(LONG_HOLD_K, self._system),
             }
-            small = [room for room in rooms if room in guard.small_rooms]
-            if small and guard.status is GuardStatus.SMALL_ROOMS:
-                text = ROOMS_HELD_LONG_SMALL
-                shown["small"] = ", ".join(self._coordinator.link.zone_names(small))
-                shown["small_wait"] = f"{LONG_HOLD_SMALL_S / 3600:g} h"
             if ROOMS_HELD_LONG_ISSUE not in self._guard_issues:
                 _LOGGER.warning(
-                    "The limit of open valves has kept heating off for long while still short "
+                    "The limit of open valves has kept heating off for an hour while still short "
                     "of their temperature: %s",
                     shown["rooms"],
                 )
-        self._show_guard_issue(ROOMS_HELD_LONG_ISSUE, shown, key=text)
+        self._show_guard_issue(ROOMS_HELD_LONG_ISSUE, shown)
 
     def _show_guard_issue(
         self,

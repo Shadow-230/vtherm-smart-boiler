@@ -3,11 +3,10 @@ small to heat alone, English and Polish, as the plan gives them — and the tick
 changed them on 2027-01-01 (no promise of a frost protection of the plugin's own).
 
 Written from the plan, not from the code: the two fields at setup and in the settings, the refusal,
-the code in every list that names the limit's, the repair's second text. Parity of keys and
-placeholders is ``test_translations.py``'s; the page's words are checked by its own tests.
+the code in every list that names the limit's. Parity of keys and placeholders is
+``test_translations.py``'s; the page's words are checked by its own tests.
 """
 
-# ruff: noqa: E501
 from __future__ import annotations
 
 import json
@@ -63,35 +62,6 @@ REFUSED = {
 WAITS = {
     "en": "A room too small to heat alone waits for other rooms",
     "pl": "Pokój za mały na samodzielne grzanie czeka na inne",
-}
-REPAIR = {
-    "en": (
-        "Rooms have waited long for heat: one too small to heat alone waits for others",
-        "{rooms}: {short} or more below the set temperature, or a room whose thermometer cannot be"
-        " trusted. The limit of open valves has kept heating off for long: {small_wait} or more for"
-        " a room too small to heat alone, an hour or more for any other. Too small to heat"
-        " alone by your setting: {small}. Such a room gets heat only while other rooms' valves are"
-        " open too, and none while those rooms are off. Let it wait, or take it off the list “Rooms"
-        " too small to heat alone” in “Control mode”: then it may start the boiler alone. If other"
-        " rooms are named here too, check that their valves can be read, choose a lower “Start from"
-        " a sum of” (now {limit} %), or let them open further in Versatile Thermostat. Lower the sum"
-        " only as far as the water still has a way, such as a bypass. This notice goes once the"
-        " rooms get heat.",
-    ),
-    "pl": (
-        "Pokoje długo czekają na ciepło: pokój za mały na samodzielne grzanie czeka na inne",
-        "{rooms}: co najmniej {short} poniżej zadanej temperatury albo pokój, którego termometrowi"
-        " nie można ufać. Limit otwartych zaworów długo wstrzymuje grzanie: pokój za mały na"
-        " samodzielne grzanie czeka co najmniej {small_wait}, każdy inny co najmniej godzinę."
-        " Według ustawień za"
-        " małe na samodzielne grzanie: {small}. Taki pokój dostaje ciepło tylko wtedy, gdy otwarte"
-        " są też zawory innych pokoi, a gdy tamte są wyłączone, nie dostaje go wcale. Niech poczeka"
-        " albo usuń go z listy „Pokoje za małe na samodzielne grzanie” w „Trybie sterowania”: wtedy"
-        " będzie mógł sam uruchomić kocioł. Jeśli są tu też inne pokoje, sprawdź, czy ich zawory da"
-        " się odczytać, obniż „Start od sumy” (teraz {limit} %) albo pozwól im otworzyć się szerzej"
-        " w Versatile Thermostat. Obniżaj sumę tylko tak, by woda nadal miała którędy płynąć, np."
-        " obejściem. To powiadomienie zniknie, gdy pokoje dostaną ciepło.",
-    ),
 }
 
 
@@ -160,32 +130,3 @@ def test_every_list_that_names_the_limits_reason_names_the_small_rooms(language:
     for where, states in places.items():
         assert states.get(CODE) == WAITS[language], where
     assert set(lists_with(entity, CODE)) == set(places)
-
-
-@pytest.mark.parametrize("language", LANGUAGES)
-def test_the_long_hold_has_a_second_text_for_a_small_room(language: str) -> None:
-    """Its own title and text; not fixable by a button; today's text stays beside it."""
-    issues = texts(language)["issues"]
-    found = issues["rooms_held_long_small"]
-    assert (found["title"], found["description"]) == REPAIR[language]
-    assert "fix_flow" not in found
-    assert set(PLACEHOLDER.findall(found["description"])) == {
-        "rooms",
-        "short",
-        "small",
-        "small_wait",
-        "limit",
-    }
-    assert not PLACEHOLDER.findall(found["title"])
-    assert "{small}" not in issues["rooms_held_long"]["description"]
-
-
-@pytest.mark.parametrize("language", LANGUAGES)
-def test_the_repair_names_the_settings_as_the_form_does(language: str) -> None:
-    """What it sends the user to is there under that very name."""
-    found = texts(language)
-    said = found["issues"]["rooms_held_long_small"]["description"]
-    labels = found["options"]["step"]["mode"]["data"]
-    quotes = {"en": "“{}”", "pl": "„{}”"}[language]
-    for field in (LIST, "valve_guard_start"):
-        assert quotes.format(labels[field]) in said

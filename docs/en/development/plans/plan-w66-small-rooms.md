@@ -249,9 +249,12 @@ a room he marked. No new note; the others stay.
 
 ## The long hold's repair
 
-The issue `rooms_held_long` keeps its ID and its hour; a marked room is named after 12 hours, near freezing after one.
-If one of the rooms it names is in `GuardState.small_rooms` and `SMALL_ROOMS` holds, it shows the text `rooms_held_long_small`, with one more placeholders, `small`:
-those rooms' names, and `small_wait`: the 12 hours. Else today's text. The text follows when that changes.
+The issue `rooms_held_long` keeps its ID, its words and its hour, and never names a marked room, however long
+it waits. Near freezing, while the tick ignores the mark, the room is named after an hour, as any other.
+
+Built first with a text of its own for marked rooms, after 12 hours; taken out on 2027-01-01 by the owner:
+"Smart Boiler is not responsible for steering the heating, we steer only the boiler". The reason of the
+wait stays on the page, in the sensors and in the journal.
 
 ## Texts
 
@@ -267,8 +270,6 @@ Each field's description is at most 240 characters, the placeholders' names coun
 | tick, description | On at first. While VT calls for heat and the room is below {small_frost}, until it is {small_release}, or has had no reading for an hour, it counts as any other room. Off: near freezing VT's call waits too. Frost protection stays with VT. | Na początku włączone. Gdy VT woła o ciepło, a pokój ma poniżej {small_frost} (aż do {small_release}) albo od godziny nie ma odczytu, liczy się jak inne. Wyłączone: wezwanie VT czeka też blisko zamarzania. O ochronę przed mrozem dba VT. |
 | `valve_guard_small_rooms_never` | Leave out at least one room that tells how far its valves are open: otherwise heating would never start. | Zostaw poza listą co najmniej jeden pokój, który podaje otwarcie zaworów: inaczej grzanie nigdy by nie ruszyło. |
 | `small_rooms_wait`, every list | A room too small to heat alone waits for other rooms | Pokój za mały na samodzielne grzanie czeka na inne |
-| repair, title | Rooms have waited long for heat: one too small to heat alone waits for others | Pokoje długo czekają na ciepło: pokój za mały na samodzielne grzanie czeka na inne |
-| repair, description | {rooms}: {short} or more below the set temperature, or a room whose thermometer cannot be trusted. The limit of open valves has kept heating off for long: {small_wait} or more for a room too small to heat alone, an hour or more for any other. Too small to heat alone by your setting: {small}. Such a room gets heat only while other rooms' valves are open too, and none while those rooms are off. Let it wait, or take it off the list “Rooms too small to heat alone” in “Control mode”: then it may start the boiler alone. If other rooms are named here too, check that their valves can be read, choose a lower “Start from a sum of” (now {limit} %), or let them open further in Versatile Thermostat. Lower the sum only as far as the water still has a way, such as a bypass. This notice goes once the rooms get heat. | {rooms}: co najmniej {short} poniżej zadanej temperatury albo pokój, którego termometrowi nie można ufać. Limit otwartych zaworów długo wstrzymuje grzanie: pokój za mały na samodzielne grzanie czeka co najmniej {small_wait}, każdy inny co najmniej godzinę. Według ustawień za małe na samodzielne grzanie: {small}. Taki pokój dostaje ciepło tylko wtedy, gdy otwarte są też zawory innych pokoi, a gdy tamte są wyłączone, nie dostaje go wcale. Niech poczeka albo usuń go z listy „Pokoje za małe na samodzielne grzanie” w „Trybie sterowania”: wtedy będzie mógł sam uruchomić kocioł. Jeśli są tu też inne pokoje, sprawdź, czy ich zawory da się odczytać, obniż „Start od sumy” (teraz {limit} %) albo pozwól im otworzyć się szerzej w Versatile Thermostat. Obniżaj sumę tylko tak, by woda nadal miała którędy płynąć, np. obejściem. To powiadomienie zniknie, gdy pokoje dostaną ciepło. |
 | `why.answer_marked`, `vt_thresholds.alone_marked` | only with others (your mark) | tylko z innymi (Twoje oznaczenie) |
 | `status.small_rooms_wait` | Heating waits: a room too small to heat alone waits for other rooms | Grzanie czeka: pokój za mały na samodzielne grzanie czeka na inne |
 | `schematic.held_small` | heating waits · a small room waits for others | grzanie czeka · mały pokój czeka na inne |
@@ -372,8 +373,9 @@ to another at 2 minutes; a relay that calls in cycles for a day: nothing told.
 `test_boiler_decider.py`): on a real Home Assistant with VT's double that obeys the decider
 (`ObeyingVt`): a marked relay calls alone, VT hears "no", the boiler gets nothing, the sensors give the
 code; the journal, diagnostics (redacted), history copy and its day's hours, the assistants (a room not exposed
-only counted), the repair's two texts and the change between them, a restart of Home Assistant mid-hold. With
-the other rooms off, the repair names the marked room after an hour.
+only counted), no repair for a marked room's wait, a restart of Home Assistant mid-hold. With
+the other rooms off, the marked room waits over 12 hours and no repair names it; near freezing one does
+after an hour.
 
 **Lists and texts:** `test_translations.py`, `test_docs.py`, `test_valve_guard_texts.py`,
 `test_settings_texts.py`, `test_least_pause_texts.py`, `test_defaults.py`, `test_fixed_values.py`,
@@ -408,7 +410,7 @@ All by the docs writer but where said; the same headings in both languages.
   heat"; the card, the drawing, the journal and its 30 minutes; the repairs' table; 12.11.
 - `scope.md`: principle 12, exception 8, and §7, the limit: S1 to S4; the reasons in §5; the table of
   fixed values: 7 and 9 °C, the hour, S6's 30 minutes.
-- `technical.md`: the limit's part, the reasons, the keys, the journal, the repair's second text.
+- `technical.md`: the limit's part, the reasons, the keys, the journal, the repair that names no marked room.
 - `references.md`: W66 in the range of work items. `test-environment.md`: a line under the limit.
 - `CHANGELOG.md`, `[Unreleased]`, inside the item "Start only with enough valves open" (not released yet,
   so no "Before"). The two READMEs only if their line on the limit no longer fits.
@@ -424,8 +426,8 @@ From the critic of the code (2027-01-01); the code and the documents follow thes
    a marked relay in its off part is `HELD`, as 30 + 30 would do.
 3. **The sum a user is shown,** `GuardState.told_pct`: with `HELD` and `LOCKED` the sum with no mark, as "together 0 %"
    beside an open valve would puzzle; else the sum that counts. Control acts on `sum_pct` alone.
-4. **The long hold's notice comes after 12 hours for a marked room,** near freezing after one, as for any other: in the
-   trials such a room waited up to 7.8 hours, so its usual wait is no warning. Ours, provisional.
+4. **No notice of a marked room's long wait,** except near freezing while its mark is ignored: after an
+   hour, as for any other (the owner, 2027-01-01; "The long hold's repair", above).
 5. **A start after a small room's wait is the other room's call,** not "the limit let go", whose advice (a
    longer wait, a lower sum) would be wrong: kinds of its own in the history, `small` and
    `shown_small`. Only 2 minutes of the limit's own hold make it "let go".
@@ -435,7 +437,7 @@ From the critic of the code (2027-01-01); the code and the documents follow thes
 
 ## Out of scope
 
-- A weight for a relay; a list made by the plugin; a longest wait for a marked room (the repair tells it
-  after 12 hours); the low-flow alarm, the lock, W9, Zone Boiler Demand, what is written to the boiler.
+- A weight for a relay; a list made by the plugin; a longest wait for a marked room, or a notice of
+  it; the low-flow alarm, the lock, W9, Zone Boiler Demand, what is written to the boiler.
 - Rooms "outside the boiler on purpose" are not followed when renamed or removed
   (`config._circuit_entities` leaves the list out). Seen while planning, older than this item: for the main session.

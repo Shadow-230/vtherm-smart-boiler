@@ -4916,10 +4916,6 @@
       "title": "Rooms have waited an hour for heat: too few valves open",
       "description": "{rooms}: {short} or more below the set temperature, or a room whose thermometer cannot be trusted. For an hour the limit of open valves has kept heating off, as the openings together did not reach {limit} %. If a valve cannot be read, see to it first. Otherwise one of these helps: a lower start sum (“Control mode”, “Start from a sum of”), a larger opening for the room in Versatile Thermostat, or “No, alarm only” under “Start only with enough valves open”. Lower the sum only as far as the water still has a way, such as a bypass. This notice goes once the rooms get heat."
     },
-    "rooms_held_long_small": {
-      "title": "Rooms have waited long for heat: one too small to heat alone waits for others",
-      "description": "{rooms}: {short} or more below the set temperature, or a room whose thermometer cannot be trusted. The limit of open valves has kept heating off for long: {small_wait} or more for a room too small to heat alone, an hour or more for any other. Too small to heat alone by your setting: {small}. Such a room gets heat only while other rooms' valves are open too, and none while those rooms are off. Let it wait, or take it off the list “Rooms too small to heat alone” in “Control mode”: then it may start the boiler alone. If other rooms are named here too, check that their valves can be read, choose a lower “Start from a sum of” (now {limit} %), or let them open further in Versatile Thermostat. Lower the sum only as far as the water still has a way, such as a bypass. This notice goes once the rooms get heat."
-    },
     "valve_not_closed": {
       "title": "A valve kept open for the boiler's pump did not close",
       "description": "{rooms}: Smart Boiler kept {valves} open for the boiler's pump, and ten minutes after being told to close it still does not read closed. The radiator may stay warm. Smart Boiler goes on telling it to close. Check the valve's power and its radio link. This notice goes once the valve closes or Versatile Thermostat moves it."

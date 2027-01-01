@@ -17,8 +17,7 @@ odd input: ``None``, NaN, a time set back, an empty list, a room named twice.
    ``OPENING_LOST_S`` in a row, whether or not its room asks; a device that VT stops naming, or
    that reads again, is forgotten at once.
 3. A long hold (``follow_long_hold``, ``long_held``): a room that asked and stayed short of its
-   setpoint for an hour while nothing heated for it; for a room too small to heat alone (W66),
-   whose wait is what its mark means, for ``LONG_HOLD_SMALL_S``.
+   setpoint for an hour while nothing heated for it.
 
 A time later than now — the wall clock set back — counts from now: no wait grows longer than
 set, and none ends early. Nothing of this is stored.
@@ -37,9 +36,6 @@ LOCK_TOLD_S = 120.0  # the lock has stood this long before it is told
 LOCK_GONE_S = 600.0  # the lock has been away this long before the alarm ends
 OPENING_LOST_S = 600.0  # a valve or relay not readable this long is a warning
 LONG_HOLD_S = 3600.0  # a room held this long is a warning
-# W66: ... and one too small to heat alone this long: in the project's trials such a room waited at
-# most 7.8 hours, so its usual wait is no warning.
-LONG_HOLD_SMALL_S = 12 * 3600.0
 LONG_HOLD_K = 1.0  # short of its setpoint by this much or more
 # A room whose cycle is not known: a ten-minute one, the usual.
 CYCLE_DEFAULT_S = 600.0
@@ -362,17 +358,14 @@ def follow_long_hold(
     return LongHold(since, asked_at, would_at)
 
 
-def long_held(state: LongHold, now: float, small_rooms: Collection[str] = ()) -> tuple[str, ...]:
-    """The rooms whose hour has run for ``LONG_HOLD_S`` or longer; those too small to heat alone
-    (``small_rooms``, W66) for ``LONG_HOLD_SMALL_S``."""
+def long_held(state: LongHold, now: float) -> tuple[str, ...]:
+    """The rooms whose hour has run for ``LONG_HOLD_S`` or longer."""
     if _finite(now) is None:
         return ()
     return tuple(
         sorted(
             room_id
             for room_id, moment in state.since.items()
-            if (started := _finite(moment)) is not None
-            and now - min(started, now)
-            >= (LONG_HOLD_SMALL_S if room_id in small_rooms else LONG_HOLD_S)
+            if (started := _finite(moment)) is not None and now - min(started, now) >= LONG_HOLD_S
         )
     )

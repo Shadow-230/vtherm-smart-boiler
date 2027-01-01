@@ -18,7 +18,6 @@ SMALL_FROST = "valve_guard_small_frost"
 SMALL_KEYS = (SMALL_ROOMS, SMALL_FROST)
 WAIT_REASON = "small_rooms_wait"
 NEVER = "valve_guard_small_rooms_never"
-LONG_SMALL = "rooms_held_long_small"
 
 # The marked room counts as any other below 7 °C, until it has 9 °C (the owner, 2027-01-01).
 FROST, FROST_OVER = 7.0, 9.0

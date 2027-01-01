@@ -910,8 +910,8 @@ how it is built.
   of stored values), `opening_time_s` (the opening time of a relay: the longer of the plugin's own
   field and VT's activation delay, up to 5 minutes of it) and `shown_sum` (the sum rounded down, the one figure
   every place that shows it uses). `core/valve_watch.py` is pure too: the lock's alarm
-  (`follow_lock`), a valve or relay lost for 10 minutes (`follow_lost`) and rooms held for an hour,
-  marked ones that are not near freezing (W66) for 12 (`follow_long_hold`, `long_held`, `LONG_HOLD_SMALL_S`). `boiler_decider.py` is the decider, below. There is no module of its own
+  (`follow_lock`), a valve or relay lost for 10 minutes (`follow_lost`) and rooms held for an hour
+  (`follow_long_hold`, `long_held`), to which `control.py` gives no marked room (W66) that is not near freezing. `boiler_decider.py` is the decider, below. There is no module of its own
   for the openings: they are read in `vtherm_link.py`.
 - **Rooms too small to heat alone** (W66; `core/small_rooms.py`, pure). `follow_small_rooms` judges at
   each step which of the marks of `GuardConfig.small_rooms` count, and sets `GuardRoom.small`. None
@@ -975,9 +975,8 @@ how it is built.
   the entry), whose
   text is one of four: `valves_not_known`, `valves_never_told` (only rooms that never tell an
   opening are named), each also with `_frost` where a room is near freezing; and the event `vtherm_smart_boiler_valve_lock`. The warnings `valve_opening_lost` and
-  `rooms_held_long` are repairs that cannot be fixed; the second shows the text
-  `rooms_held_long_small`, with the marked rooms' names in `small` and their 12 hours in `small_wait`,
-  while the status is `small_rooms` and the mark of one of its rooms counts, its ID and its times staying. The Heat call's and Control state's reasons
+  `rooms_held_long` are repairs that cannot be fixed; the second names no room marked as too small to
+  heat alone, unless its mark is ignored near freezing. The Heat call's and Control state's reasons
   add `valves_too_closed`, `small_rooms_wait`, `valves_not_known` and `valves_opening`. The low-flow alarm
   (`core/alarms.low_flow`) has clocks of its own, apart from the limit's: 3 minutes of the flame on
   without a break (`LOW_FLOW_BURNING_S`), 5 from its going out or with it never known
@@ -1981,7 +1980,7 @@ control or of a signal keeps its own rule, as before.
 | `valve_not_closed_<entry>` | live state | a valve held open for the pump (W9) not read closed 10 minutes after the plugin first wrote it closed; a warning, not fixable; goes once it closes or VT moves it |
 | `valve_shut_late_<entry>` | live state | a writing of the plugin's that came late may have shut a valve VT had opened (W9); a warning, not fixable; goes once the valve moves |
 | `held_valve_left_<valve>` | persistent | the plugin held this valve open and cannot make sure of it any more, and it did not read closed (W9): the entry disabled, removed or not set up for good; the valve gone from Home Assistant for 10 minutes; VT no longer regulating it; or control silent, so that no alarm can be raised. One for each valve, a warning; fixable, but its confirm only dismisses it (`ConfirmRepairFlow`). Outlives the entry; goes where the valve reads closed 2 minutes later, or as the valve's note is dropped |
-| `valve_opening_lost`, `rooms_held_long` | live state | a valve or relay not readable for 10 minutes; rooms held for an hour by the limit, 12 for one too small to heat alone and not near freezing, while they asked and stayed 1 K or more below their setpoint; not fixable, gone when over and at the unload |
+| `valve_opening_lost`, `rooms_held_long` | live state | a valve or relay not readable for 10 minutes; rooms held for an hour by the limit, one too small to heat alone only near freezing, while they asked and stayed 1 K or more below their setpoint; not fixable, gone when over and at the unload |
 | `reactions_removed`, `vt_settings_moved`, `frost_moved_to_vt` | update notice | told once at an update, persistent already, kept until the entry goes; neither rule changes them |
 
 ## 7. Testing

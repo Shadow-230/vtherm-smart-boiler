@@ -943,8 +943,8 @@ mówi, jak to jest zbudowane.
   wtyczki i opóźnienie włączenia VT, do 5 minut z niego) i `shown_sum` (suma zaokrąglona w dół, jedna liczba,
   której używa każde miejsce, które ją pokazuje). `core/valve_watch.py` też jest czysty: alarm
   blokady (`follow_lock`), zawór lub przekaźnik zgubiony na 10 minut (`follow_lost`) i pokoje
-  wstrzymane przez godzinę, a oznaczone, które nie są blisko zamarzania (W66), przez 12 (`follow_long_hold`,
-  `long_held`, `LONG_HOLD_SMALL_S`). `boiler_decider.py` to decydent, niżej. Otwarcia
+  wstrzymane przez godzinę (`follow_long_hold`, `long_held`), do których `control.py` nie podaje
+  oznaczonych pokoi (W66), chyba że są blisko zamarzania. `boiler_decider.py` to decydent, niżej. Otwarcia
   nie mają osobnego modułu: są czytane w `vtherm_link.py`.
 - **Pokoje za małe na samodzielne grzanie** (W66; `core/small_rooms.py`, czysty). `follow_small_rooms`
   ocenia w każdym kroku, które oznaczenia z `GuardConfig.small_rooms` się liczą, i ustawia
@@ -1012,9 +1012,8 @@ mówi, jak to jest zbudowane.
   `valves_never_told` (wymienione są tylko pokoje, które nigdy nie podają otwarcia), każdy też z
   `_frost`, gdy pokój jest blisko zamarznięcia; oraz zdarzenie `vtherm_smart_boiler_valve_lock`.
   Ostrzeżenia `valve_opening_lost` i `rooms_held_long` to zgłoszenia, których nie da się naprawić;
-  drugie pokazuje tekst `rooms_held_long_small`, z nazwami oznaczonych pokoi w `small` i ich 12 godzinami w
-  `small_wait`, gdy status to `small_rooms`, a oznaczenie któregoś z jego pokoi się liczy; jego
-  identyfikator i czasy zostają.
+  drugie nie wymienia pokoju oznaczonego jako za mały na samodzielne grzanie, chyba że jego oznaczenie jest
+  ignorowane blisko zamarzania.
   Powody wezwania ciepła i stanu sterowania dostają `valves_too_closed`, `small_rooms_wait`, `valves_not_known` i
   `valves_opening`. Ostrzeżenie o małym przepływie (`core/alarms.low_flow`) ma własne
   zegary, osobne od zegarów limitu: 3 minuty palenia bez przerwy (`LOW_FLOW_BURNING_S`), 5 od
@@ -2073,7 +2072,7 @@ termostat. **Stan bieżący** sterowania albo sygnału ma, jak dotąd, własną 
 | `valve_not_closed_<entry>` | stan bieżący | zawór trzymany otwarty dla pompy (W9) nie czyta się jako zamknięty 10 minut po pierwszym zapisie zamknięcia; ostrzeżenie, nie do naprawienia; znika, gdy zawór się zamknie albo VT go ruszy |
 | `valve_shut_late_<entry>` | stan bieżący | spóźniony zapis wtyczki mógł zamknąć zawór, który VT już otworzył (W9); ostrzeżenie, nie do naprawienia; znika, gdy zawór się ruszy |
 | `held_valve_left_<valve>` | trwałe | wtyczka trzymała ten zawór otwarty i nie ma już jak go dopilnować, a zawór nie czytał się jako zamknięty (W9): wpis wyłączono, usunięto albo nie dał się uruchomić na dobre; zaworu od 10 minut nie ma w Home Assistancie; VT już go nie reguluje; albo sterowanie milczy, więc nie ma kto podnieść alarmu. Po jednym na zawór, ostrzeżenie; do naprawienia, ale potwierdzenie tylko je zamyka (`ConfirmRepairFlow`). Przetrwa wpis; znika, gdy 2 minuty później zawór czyta się jako zamknięty albo gdy znika jego notatka |
-| `valve_opening_lost`, `rooms_held_long` | stan bieżący | zawór lub przekaźnik nieodczytywalny przez 10 minut; pokoje wstrzymane przez godzinę przez limit, a pokój za mały na samodzielne grzanie, który nie jest blisko zamarzania, przez 12, gdy prosiły o ciepło i były o 1 K lub więcej poniżej nastawy; nie do naprawienia, znikają, gdy minie przyczyna, i przy wyładowaniu |
+| `valve_opening_lost`, `rooms_held_long` | stan bieżący | zawór lub przekaźnik nieodczytywalny przez 10 minut; pokoje wstrzymane przez godzinę przez limit, a pokój za mały na samodzielne grzanie tylko blisko zamarzania, gdy prosiły o ciepło i były o 1 K lub więcej poniżej nastawy; nie do naprawienia, znikają, gdy minie przyczyna, i przy wyładowaniu |
 | `reactions_removed`, `vt_settings_moved`, `frost_moved_to_vt` | informacja o aktualizacji | mówiona raz przy aktualizacji, już trwała, zostaje do usunięcia wpisu; żadna z reguł jej nie zmienia |
 
 ## 7. Testowanie
