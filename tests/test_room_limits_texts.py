@@ -182,7 +182,19 @@ def test_the_limits_own_description_ends_by_pointing_at_the_tab(language: str, f
     said = texts(language)[flow]["step"]["mode"]["data_description"]["valve_guard"]
     assert said.endswith(GUARD_LAST[language])
     assert "in frost too" not in said
-    assert "także przy mrozie" not in said
+    assert "też w mróz" not in said
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_no_text_of_the_limit_says_any_more_that_frost_calls_are_held_too(language: str) -> None:
+    """Near freezing the limits may be lifted, so a sentence that they always hold "in frost too"
+    is no longer true: not in the settings, the repairs or the page."""
+    old = {"en": ("in frost too", "frost calls are held"), "pl": ("też w mróz", "także w mróz")}
+    everything = strings(texts(language)["options"]) + strings(texts(language)["issues"])
+    everything += strings(page(language))
+    for text in everything:
+        for phrase in old[language]:
+            assert phrase not in text.lower(), text[:80]
 
 
 @pytest.mark.parametrize("flow", FLOWS)
