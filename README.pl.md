@@ -46,6 +46,70 @@ o tym sygnał pompy.
 
 ![Strona Smart Boiler: stan, kafelki i instalacja narysowana z ustawień](docs/images/overview-pl.png)
 
+# Funkcje
+
+**Sterowanie kotłem** (domyślnie wyłączone)
+
+- **Woda według pogody:** temperatura wody idzie za krzywą grzewczą, w granicach, które ustawisz.
+- **Grzanie, gdy wołają pokoje:** decyduje kocioł centralny VT, a krótka przerwa w wołaniu nie musi
+  gasić palnika. Ochrona przed mrozem zostaje przy VT.
+- **Odcięcie zewnętrzne** (domyślnie włączone, gdy włączysz sterowanie): powyżej 20 °C na zewnątrz
+  centralne ogrzewanie stoi, cokolwiek woła VT, a ciepła woda grzeje się dalej. Bez odczytu
+  temperatury zewnętrznej nigdy nie wstrzymuje.
+- **Czujnik „Nie daje ciepła”:** mówi algorytmom pokoi, na przykład SmartPI, że kocioł nie daje
+  ciepła. Liczenie także własnych postojów kotła jest domyślnie wyłączone.
+
+**Obiegi, do czterech**
+
+- **Grzejniki i podłogówka razem:** każdy obieg może mieć własną wodę, a kocioł daje taką, jakiej
+  potrzebuje najcieplejszy z wołających obiegów.
+- **Zawór mieszający:** wtyczka go prowadzi i zamyka, gdy woda za nim jest za gorąca albo zniknie
+  jej czujnik. Podłoga nadal wymaga własnego ogranicznika bezpieczeństwa.
+- **Drugi obieg, który miesza sam kocioł:** przez ESPHome albo EMS-ESP (przez EMS-ESP jeszcze
+  niepotwierdzone na prawdziwym module).
+
+**Bezpieczeństwo**
+
+- **Bezpieczne oddanie kotła:** po każdym końcu sterowania, także po błędzie albo utracie łączności
+  z kotłem, wtyczka oddaje kocioł i ponawia to aż do potwierdzenia. Co kocioł robi potem, zależy od
+  [jego połączenia][guide-connect].
+- **Sprawdzanie poleceń:** wtyczka porównuje je z tym, co pokazuje kocioł albo jego bramka.
+- **Bez walki o kocioł:** gdy steruje nim coś innego, wtyczka ustępuje i mówi ci o tym.
+- **Ochrona pamięci kotła:** wtyczka nie zapisuje niczego, co kocioł zachowałby w niej na stałe.
+- **Utrata czujnika zewnętrznego:** kocioł grzeje dalej według wartości zastępczej, a ty dostajesz
+  ostrzeżenie.
+
+**Obserwacja i diagnoza** (działa bez sterowania)
+
+- **Diagnoza kotła:** po tygodniu danych i 20 pełnych paleniach na ogrzewanie mówi, czy warto się
+  kotłowi przyjrzeć i dlaczego.
+- **Palnik:** starty i ich przyczyny, długość palenia, kondensacja.
+- **Alarmy, które mówią, co zrobić:** ciśnienie wody, spaliny, zapłon, częste starty, mały przepływ
+  — na ile kocioł podaje te sygnały.
+- **Twój dom:** straty ciepła i próg grzania, zmierzone najwcześniej po 3 tygodniach grzania.
+- **Zużycie gazu** (domyślnie wyłączone): względem pogody, ze sterowaniem i bez niego.
+
+**Ciepła woda**
+
+- **Podgląd:** temperatura, zadana i ostatnie grzania.
+- **Grzej wodę teraz:** przycisk wysyła prośbę, a wykonuje ją twoja automatyzacja.
+
+**Ekrany i asystent**
+
+- **Strona Smart Boiler:** instalacja narysowana z twoich ustawień, krzywa grzewcza, wykresy od
+  ostatniej doby do kilku tygodni wstecz i dziennik tego, co wtyczka zdecydowała i dlaczego. Do tego
+  pięć kart na własny panel.
+- **VTherm Dashboard:** jeśli go masz, wtyczka pokazuje się w nim sama.
+- **Asystent AI (MCP):** dziewięć narzędzi tylko do odczytu, dostępnych, gdy któraś encja wtyczki
+  jest udostępniona asystentom głosowym. To, co odpowiedzą, trafia do wybranego przez ciebie
+  dostawcy AI.
+
+**Połączenia:** OpenTherm Gateway, ESPHome OpenTherm, EMS-ESP, przekaźnik (tylko włącz i wyłącz)
+albo inna encja do zapisu.
+
+Każda opcja ma ostrożną wartość domyślną i opis, który mówi, co robi i czym ryzykuje. Każda funkcja
+w całości: [przewodnik użytkownika][guide].
+
 # Wymagania
 
 | Wymaganie | Wersja |
@@ -77,58 +141,6 @@ Zainstaluj najnowsze wydanie. W skrócie:
 
 Krok po kroku, także ręcznie: [przewodnik, część 2][guide-install]. Potem
 [szybki start][guide-start] prowadzi przez ustawienia.
-
-# Co robi
-
-- **Monitorowanie, a sterowanie, kiedy zechcesz.** Obserwuje kocioł — cykle pracy palnika i ich
-  długość, kondensację, pobory ciepłej wody, gaz na stopniodzień, problemy z sygnałami — a po około
-  tygodniu danych i 20 pełnych paleniach na ogrzewanie stawia mu diagnozę: w porządku albo warto się
-  przyjrzeć i dlaczego. Mówi, czemu palnik się zatrzymał i czemu palił długo, wskazuje czujnik,
-  który nie może być tym, do czego go wybrano (powrót cieplejszy od zasilania, czujnik zewnętrzny w
-  domu), i proponuje najniższą temperaturę zasilania na łagodne dni. Dopóki nie włączysz sterowania,
-  kocioł pracuje jak dotąd; włączyć je możesz od pierwszego dnia.
-- **Temperatura wody zależna od pogody** według krzywej, którą wpisujesz, ograniczona najniższą
-  i najwyższą temperaturą wody oraz maksimum każdego obiegu.
-- **Każdy obieg taki, jaki masz:** prosto z kotła, za buforem albo sprzęgłem hydraulicznym z
-  własnym zasilaniem i powrotem, za mieszaczem samego kotła, osobny, za zaworem stałym — albo
-  **za zaworem mieszającym prowadzonym przez wtyczkę**, np. podłogówka obok grzejników: własna
-  woda, stała albo według własnej krzywej; wtyczka prowadzi zawór — przez regulator, który
-  przyjmuje temperaturę zadaną, albo położeniem zaworu — zamyka go, gdy woda zmieszana jest za
-  gorąca albo zginie jej czujnik, i daje kotłowi wodę, jakiej potrzebuje najcieplejszy proszący
-  obieg.
-- **Ciepła woda:** kocioł dwufunkcyjny albo zasobnik, jego temperatura i zadana, gdzie kocioł je
-  podaje, oraz „Grzej wodę teraz” jako prośba, na którą odpowiada Twoja automatyzacja.
-- **Grzanie włącza się i wyłącza tak, jak decyduje VT:** kocioł centralny VT, z własnymi progami
-  i opóźnieniem włączenia, przełącza pomocnika wł./wył., a wtyczka idzie za nim. Pomieszczenia to
-  termostaty VT z zaznaczonym „Używane przez kocioł centralny”; ochrona przed mrozem też należy
-  do VT.
-- **Odcięcie zewnętrzne:** powyżej pewnej temperatury na zewnątrz (domyślnie 20 °C, z pasmem
-  1 K) wtyczka wstrzymuje centralne ogrzewanie, cokolwiek woła VT, by oszczędzać paliwo w łagodne
-  dni. Ciepła woda nadal grzeje. Jest domyślnie włączone; ustawiasz je lub wyłączasz w **Trybie
-  sterowania**. Bez bieżącego odczytu temperatury zewnętrznej nigdy nie wstrzymuje.
-- **Zapisuje przez to, co masz:** OpenTherm Gateway (`opentherm_gw` z Home Assistant albo jego
-  firmware przez MQTT), ESPHome OpenTherm, EMS-ESP, przekaźnik dla kotła wł./wył. albo inną
-  wybraną encję do zapisu — każde połączenie opisane własnym plikiem urządzenia.
-- **Najpierw bezpieczeństwo:** ochrona przed częstym taktowaniem, odczyt zwrotny każdego
-  zapisu, nigdy walka z innym sterownikiem, nic zapisywanego do trwałej pamięci kotła
-  i bezpieczne oddanie kotła jego własnemu sterowaniu przy każdym wyjściu — ponawiane aż do
-  potwierdzenia; tylko zapis ustawień, gdy nastawa sama wygasa, a sterowanie zostaje włączone,
-  niczego nie oddaje. Encja wybrana do dwóch ról albo taka, której Home Assistant nie ma, blokuje
-  sterowanie z podaniem powodu; sygnał ciepłej wody, który utknął na „włączony”, jest wskazany.
-- **Strona „Smart Boiler” w menu bocznym i karty.** Kocioł w jednym miejscu — jego stan, instalacja
-  narysowana z twoich ustawień z obiegami, które biorą wodę, krzywa grzewcza z tym, gdzie jest
-  teraz, ostatnie 24 h do odtworzenia — oraz palnik, zużycie gazu, analizy, dziennik tego, co
-  wtyczka zdecydowała i dlaczego, i alarmy. Nic więcej do instalowania; administrator może tam zmienić krzywą, po
-  potwierdzeniu. Sterowanie przełącza administrator w ustawieniach wtyczki, a także automatyzacje.
-  Tam, gdzie jest zainstalowany własny panel VT, VTherm Dashboard, wtyczka pokazuje się też w nim
-  — jej alarmy, kocioł teraz, zakładka Kocioł, widżet na każdym termostacie i jej ustawienia — i
-  niczego nie trzeba ustawiać.
-- **Zapytaj asystenta AI o kocioł.** Dziewięć narzędzi tylko do odczytu w zestawie **Assist** Home
-  Assistanta — stan, alarmy, dziennik, palnik i diagnoza, analizy, krzywa, pomieszczenia, ciepła
-  woda, ustawienia — dostępnych, gdy któraś encja wtyczki jest udostępniona asystentom głosowym.
-  Żadne niczego nie zmienia; to, co narzędzie odpowie, trafia do wybranego przez ciebie dostawcy
-  AI.
-- Każda opcja ma ostrożną wartość domyślną i opis, który mówi, co robi i czym ryzykuje.
 
 # Jak to wygląda
 
@@ -206,29 +218,20 @@ Gałąź `main` zawiera kod gotowy do wydania i te dokumenty; rozwijany kod jest
 
 # Stan
 
-| Etap | Stan |
+| Część | Stan |
 |---|---|
-| 0.1 Monitor (tylko odczyt) | zbudowany, wydany razem z 0.2 |
-| 0.2 Podstawa sterowania | zbudowana; poprawiona po trzech pełnych przeglądach (0.2.1, 0.2.2, 0.2.3) |
-| Testy na testowym Home Assistant | zrobione dla wydania; nic otwartego we wtyczce |
+| Monitor (tylko odczyt) | wydany |
+| Sterowanie kotłem | wydane; wyłączone, dopóki go nie włączysz |
+| Testy | każda zmiana kodu przechodzi automatyczne testy z symulowanym kotłem; wydania są też sprawdzane na testowych instancjach Home Assistant |
+| Z prawdziwym kotłem | instalacja autora od 2026-12-08, przez OTGW po MQTT |
 
 Każde wydanie, z tym, co zmienia: [strona wydań][releases] i
 [CHANGELOG.md](CHANGELOG.md).
-
-Z prawdziwym kotłem: instalacja autora od 2026-12-08, przez OTGW po MQTT; potem testujący.
 
 # Plan rozwoju
 
 | Wydanie | Zawartość |
 |---|---|
-| 0.2 Podstawa sterowania | monitor plus sterowanie temperaturą wody, grzanie włączane i wyłączane tak, jak decyduje kocioł centralny VT, bezpieczne oddanie kotła, obieg za zaworem mieszającym, strona „Smart Boiler” i jej miejsce w panelu VT |
-| 0.2.5 Poprawki (wydane) | dokumenty uzgodnione z kodem, poprawiony rysunek „Kocioł teraz” i osie krzywej grzewczej, usunięte „eksperymentalne”, zapis ustawień bez oddania kotła tam, gdzie zapis sam wygasa, przykładowe automatyzacje „grzej wodę użytkową teraz” dla każdego interfejsu kotła |
-| 0.2.6 Rysunek (wydane) | „Kocioł teraz” rysuje płynącą wodę, gdy pali się palnik, tam gdzie nie wybrano sygnału pompy |
-| 0.2.7 Wyłączenie przy cieple na zewnątrz (wydane) | centralne ogrzewanie wyłączone powyżej temperatury zewnętrznej, domyślnie włączone przy 20 °C; ciepła woda jak dotąd; Home Assistant instaluje zip każdego wydania |
-| 0.2.8 Poprawione usterki (wydane) | czujnik zewnętrzny uznany za zacięty albo za ciepły zostaje poza krzywą grzewczą, woda z kotła trzymana na maksimum obiegu z zaworem mieszającym, zgłoszenie, gdy zaworu nie udało się oddać, „Kocioł teraz”, gdy pokoje przestają wołać, modulacja palnika w VTherm Dashboard; testy na Versatile Thermostat 13 i SmartPI 1.2 |
-| 0.3.0 Woda dla obiegów, które wołają (wydane) | kocioł daje wodę tego wołającego obiegu, który potrzebuje najcieplejszej, a każdy obieg ma własną wodę; drugi obieg, który miesza kocioł; straty ciepła i próg grzania pokazywane wcześnie; krzywa grzewcza w VTherm Dashboard; zawór mieszający zawsze dostaje polecenie zamknięcia, gdy jego woda jest za gorąca |
-| 0.3.1 Ostrzeżenie o małym przepływie (wydane) | ostrzeżenie, że wszystkie zawory są zamknięte, a pompa pracuje, czyta własne otwarcie każdego zaworu i stan każdego przekaźnika i pojawia się po 5 minutach; tylko informuje |
-| 0.3.2 Diagnostyka kotła (wydane) | ostrzeżenie o milczącym czujniku zewnętrznym, zanim Versatile Thermostat ograniczy ogrzewanie pokoi; policzone restarty interfejsu kotła, nieudane zapłony i zaniki płomienia; Analizy w trzech podzakładkach; spokojniejszy zawór mieszający podczas grzania ciepłej wody użytkowej, tam gdzie wtyczka ustawia jego pozycję |
 | 0.4 Dość przepływu wody, mniej startów | kocioł rusza tylko przy dość otwartych zaworach, zawór trzymany otwarty, aż pompa stanie, najkrótszy czas pracy i najkrótszy postój kotła; każde domyślnie wyłączone; wstrzymywanie kotła według otwarć wymaga Versatile Thermostat 13.1; nigdy zamiast bypassu, którego wymaga producent kotła |
 | 0.5 Własne dane kotła | każdy sygnał, który podaje kocioł, pokazany i oceniony; tylko odczyt i pokazywanie |
 | 0.6 Skąd biorą się starty | każdy start i minuta palnika w dobie z przyczyną oraz policzone, ile zaoszczędziłaby ochrona przed częstymi startami; tylko obserwuje |
