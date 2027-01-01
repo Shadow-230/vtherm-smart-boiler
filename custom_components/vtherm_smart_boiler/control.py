@@ -567,6 +567,10 @@ VT_DELAY_SLACK_S = 60.0
 # steps may say "VT does not call"; a room's hour held, and one gap of "Gives no heat" (R20), go on
 # over that much (provisional, K4).
 HOLD_BRIDGE_S = 60.0
+# W61 (R11): the lock's repair (``VALVES_NOT_KNOWN_ISSUE``) has words of its own where it is only
+# about rooms that never tell an opening; also with a room near freezing.
+VALVES_NEVER_TOLD = "valves_never_told"
+VALVES_NEVER_TOLD_FROST = "valves_never_told_frost"
 # R20: what goes on with such a gap by itself: a hold, a relay still opening, VT's delay.
 _GAP_GOES_ON = frozenset(
     {
@@ -1355,7 +1359,8 @@ class _Target:
 class LockTold:
     """W61 (R11): the lock's alarm in words, for its issue, its event and its sensor: the names of
     the rooms, the valves and relays, and the circuits; the sum of the openings and the one a start
-    needs, whole percent; and whether a room is near freezing."""
+    needs, whole percent; whether a room is near freezing; and whether it is only about rooms that
+    never tell an opening, so nothing of theirs is broken (``_never_told``)."""
 
     rooms: tuple[str, ...] = ()
     valves: tuple[str, ...] = ()
@@ -1363,6 +1368,28 @@ class LockTold:
     sum_pct: int | None = None
     limit_pct: int | None = None
     frost: bool = False
+    never_told: bool = False
+
+    @property
+    def issue_key(self) -> str:
+        """The text of its repair."""
+        if self.never_told:
+            return VALVES_NEVER_TOLD_FROST if self.frost else VALVES_NEVER_TOLD
+        return VALVES_NOT_KNOWN_FROST if self.frost else VALVES_NOT_KNOWN_ISSUE
+
+
+def _never_told(
+    cause: LockCause, openings: Sequence[GuardRoom], zones: Sequence[ZoneState], *, before: bool
+) -> bool:
+    """W61 (R11): the lock names only rooms that VT gives no valve or relay of: no device and no
+    circuit that cannot be read. A room VT has not started may have one that is dead, so it does
+    not count; once told so (``before``), VT's reload, its rooms not started for a while, changes
+    nothing."""
+    if cause.devices or cause.circuits or not cause.rooms:
+        return False
+    telling = {room.room_id for room in openings if room.tells}
+    started = {zone.zone_id for zone in zones if zone.started}
+    return all(room not in telling and (before or room in started) for room in cause.rooms)
 
 
 def _whole(value: float | None) -> int | None:
@@ -4701,12 +4728,15 @@ class ControlUnit:
             sum_pct=total,
             limit_pct=limit,
             frost=(before is not None and before.frost) if frost is None else frost,
+            never_told=_never_told(
+                cause, self._openings, zones, before=before is not None and before.never_told
+            ),
         )
         self._lock_told = told
         if before is None:
             _LOGGER.warning(
-                "The limit of open valves keeps heating off: an opening cannot be read (rooms: %s; "
-                "valves and relays: %s; circuits: %s)",
+                "The limit of open valves keeps heating off: an opening is never told or cannot be "
+                "read (rooms: %s; valves and relays: %s; circuits: %s)",
                 ", ".join(told.rooms) or "-",
                 ", ".join(told.valves) or "-",
                 ", ".join(told.circuits) or "-",
@@ -4721,7 +4751,7 @@ class ControlUnit:
                 "sum": "—" if total is None else str(total),
                 "limit": "—" if limit is None else str(limit),
             },
-            key=VALVES_NOT_KNOWN_FROST if told.frost else VALVES_NOT_KNOWN_ISSUE,
+            key=told.issue_key,
             fixable=True,
         )
 
