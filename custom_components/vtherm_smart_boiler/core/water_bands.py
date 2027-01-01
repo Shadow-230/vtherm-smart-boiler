@@ -386,7 +386,7 @@ def count_water_bands(
             elif _is_short(
                 setpoints, at_start, burn.start, burn.end, demand, flow
             ) and _open_enough(history, burn.start, burn.end, waters, group, ever_reporting):
-                if ours is not None and ours(burn.end):
+                if ours is not None and ours(burn.start, burn.end):
                     continue  # the plugin's own hold ended it, not the water's temperature
                 kind = _SHORT
             else:

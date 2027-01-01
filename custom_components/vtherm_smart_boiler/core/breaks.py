@@ -43,9 +43,14 @@ ended the burn before it, as the publications say:
 
 Where the outdoor cut-off held heating off while VT called (W33-D14), no heat was asked: the call
 is read through ``History.heat_asked``, so a pause there is a rest, not the boiler cycling and not
-a gap in the call. A break the plugin's other holds made (W61) — one ended the burn before it, or
-kept wanted heat back at any moment of it — is left out whole, with no cause and no count: it is
-neither the boiler's nor the rooms'. An idle hold, nobody wanting heat, changes nothing.
+a gap in the call. A break the plugin's other holds (W61) began, ending the burn before it, is left
+out whole, with no cause and no count: it is neither the boiler's nor the rooms'. One of the
+boiler's or of VT's own in which a hold kept wanted heat back later is a rest where its time outside
+the holds already makes it one — the rooms warm again in the morning, the hold at its end —, and
+left out otherwise. An idle hold, nobody wanting heat, changes nothing. So while the limit holds
+wanted heat back and the boiler heats for a circuit with a way of its own for the water, that
+circuit's breaks are left out too, its starts counted all the same: the history does not tell whose
+burn a break ended, and judged by the rooms held back it would read as water too cold.
 
 Each break is counted in the outdoor band (``core.season.band_of``, the bands the diagnosis
 already weighs by) of the outdoor reading as the flame went out; no reading, not a number or
@@ -420,11 +425,15 @@ def look_at_breaks(
     weather = history.outdoor() if outdoor is None else outdoor
     call = history_call(history)
     holds = history.own_holds(start, end)
+    lit_at = {b.burn.end: b.burn.start for b in burns}  # the burn before a break, by its end
 
     def ours(found: Break) -> bool:
-        return duration_where(
-            holds, found.start, found.end, lambda kind: kind == HoldKind.HELD
-        ) > 0.0 or history.ended_by_hold(found.start, cutoff=False)
+        if history.ended_by_hold(lit_at[found.start], found.start):
+            return True
+        if found.cause is BreakCause.REST:
+            return False  # a rest by its time outside the holds: the call is not known in them
+        held = duration_where(holds, found.start, found.end, lambda kind: kind == HoldKind.HELD)
+        return held > 0.0
 
     def bands(rooms: Iterable[ZoneSeries], holder: str | None) -> BreakBands:
         found = classify_breaks(
