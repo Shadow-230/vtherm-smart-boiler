@@ -180,9 +180,10 @@ def new_session(state: LoopState, now: float, *, after_outside: float | None = N
     hours before the last one began until it has stayed at 0 for the window — and the curve's
     outdoor mean (I12.22), the weather's, not the session's — and the outdoor cut-off's state
     (W33, rule 8): it starts "not holding" only at a restart or a reload, so switching control
-    on with the outdoor inside the band after it held keeps heating held off. ``after_outside``:
-    the setpoint another controller showed when the session ending now stepped aside, for the
-    setpoint's guard alone (W32)."""
+    on with the outdoor inside the band after it held keeps heating held off — and the guard of open
+    valves (W61): how long each relay has been on, what was read since the start, and who asked
+    last, all facts about the rooms. ``after_outside``: the setpoint another controller showed when
+    the session ending now stepped aside, for the setpoint's guard alone (W32)."""
     control = state.control
     return LoopState(
         control=ControlState(
@@ -193,6 +194,8 @@ def new_session(state: LoopState, now: float, *, after_outside: float | None = N
             outdoor_seen=control.outdoor_seen,
             outdoor=control.outdoor,
             cutoff=control.cutoff,
+            guard=control.guard,
+            asked=control.asked,
         ),
         setpoint=for_new_session(state.setpoint, now, after_outside=after_outside),
         switch=for_new_session(state.switch, now),

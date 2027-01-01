@@ -210,6 +210,7 @@ from .core.boiler_call import NO_HEAT_UNKNOWN, CallReason, NoHeat, boiler_call, 
 from .core.boiler_pause import PauseSeen, PauseState, follow_boiler_pause, pauses_shown
 from .core.controller import (
     CORRECTION_DAY_K,
+    GUARD_STOPS,
     HA_STARTING,
     KEPT_IN_RECOGNITION,
     VT_SETTINGS_UNKNOWN,
@@ -347,6 +348,7 @@ from .core.signal_check import (
     rejection_to_stored,
 )
 from .core.signals import Signal
+from .core.valve_guard import GuardRoom
 from .core.water_source import WaterSource
 from .core.zone_watch import (
     in_recognition,
@@ -361,6 +363,7 @@ from .transport.entities import (
     read_grid,
     read_on_off,
     read_temperature,
+    read_way_open,
     read_weather_temperature,
     relay_hvac_modes,
     reported_at,
@@ -382,6 +385,7 @@ from .transport.writers import (
 )
 from .units import format_difference, format_temperature, parse_binary, system_unit
 from .vtherm_link import (
+    RoomOpenings,
     VtBoilerCheck,
     central_boiler_event,
     read_central_boiler_event,
@@ -785,6 +789,40 @@ def _holds_by_cutoff(out: LoopOutput) -> bool:
         and not command.ch_enable
         and _BEFORE_CUTOFF.isdisjoint(decision.reasons)
     )
+
+
+def guard_rooms(installation: Installation, rooms: Sequence[RoomOpenings]) -> tuple[GuardRoom, ...]:
+    """W61: the rooms' valves and relays as the guard of open valves takes them, each room with its
+    circuit: the only one; else each that lists the room, or names it outside the boiler on purpose;
+    none where no circuit does. A room on several circuits by its devices comes once for each, with
+    the devices that circuit lists; a device none of them lists goes into each, so the circuit that
+    gives less way counts for it."""
+    found: list[GuardRoom] = []
+    for room in rooms:
+        listed: dict[str | None, frozenset[str]] = {}
+        if installation.every_room:
+            listed[installation.circuits[0].circuit_id] = frozenset()
+        else:
+            for circuit in installation.circuits:
+                if room.room_id in circuit.outside_zones:
+                    listed[circuit.circuit_id] = frozenset()
+            for zone in installation.zones:
+                if zone.zone_id == room.room_id:
+                    listed[zone.circuit_id] = zone.devices
+        if len(listed) < 2:
+            circuit_id = next(iter(listed), None)
+            found.append(GuardRoom(room.room_id, room.openings, room.tells, circuit=circuit_id))
+            continue
+        by_id = frozenset[str]().union(*listed.values())
+        for circuit_id, devices in listed.items():
+            openings = tuple(
+                opening
+                for opening in room.openings
+                if not devices or opening.device_id in devices or opening.device_id not in by_id
+            )
+            if openings or not room.openings:
+                found.append(GuardRoom(room.room_id, openings, room.tells, circuit=circuit_id))
+    return tuple(found)
 
 
 def _calling_emitters(
@@ -3457,6 +3495,7 @@ class ControlUnit:
             recognition=Reason.ZONES_RECOGNITION in out.decision.reasons,
             dhw=dhw,
             boiler_fault=Reason.BOILER_FAULT in out.decision.reasons,
+            guard_off=out.decision.guard.status in GUARD_STOPS,
         )
         failing, alarms = self._session.failing, self._session.alarms
         if second.write_failed and (held or second.owes):
@@ -5030,6 +5069,22 @@ class ControlUnit:
         restoring = self._restore_pending
         wait_since = self._vt_wait_since(now)
         flow = self._flow(snapshot)
+        vt_heat = self._vt_heat()
+        # W61: the rooms' valves and relays, those of rooms outside the boiler on purpose too, and
+        # whether the way of each circuit with its own is open — read only for the guard.
+        openings: tuple[GuardRoom, ...] = ()
+        circuit_ways: dict[str, bool | None] = {}
+        guard = self.options.loop.control.valve_guard
+        if guard is not None and guard.on:
+            link_rooms = coordinator.link.rooms()
+            outside = sorted(config.installation.outside_zones)
+            openings = guard_rooms(
+                config.installation, coordinator.link.openings([*link_rooms, *outside])
+            )
+            circuit_ways = {
+                circuit: read_way_open(self._hass, entity)
+                for circuit, entity in config.circuit_way_entities.items()
+            }
         return ControlInputs(
             now=now,
             enabled=self._enabled_now(),
@@ -5053,7 +5108,8 @@ class ControlUnit:
             zones=tuple(zones),
             # I12: VT's decision, and whether VT's central boiler waits its activation delay —
             # I23: since its announcement, and that delay as VT's settings give it now.
-            vt_heat=self._vt_heat(),
+            vt_heat=vt_heat,
+            vt_would_call=vt_heat,  # R18: VT's helper stands for what its thresholds say
             vt_delay=wait_since is not None,
             vt_delay_at=wait_since,
             vt_delay_s=coordinator.link.activation_delay(),
@@ -5079,6 +5135,8 @@ class ControlUnit:
             # W58: the valves that can follow the setpoint going up at once at this step.
             mixing_ready=self._mixing.ready(now, flow=flow, hot_water=self._hot_water_lately(now)),
             flow=flow,
+            openings=openings,
+            circuit_ways=circuit_ways,
         )
 
     def _follow_outdoor_rejection(
