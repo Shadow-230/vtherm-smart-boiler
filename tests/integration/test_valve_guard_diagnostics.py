@@ -297,6 +297,28 @@ async def test_a_part_that_fails_does_not_break_the_file(
     result = await dumped(rig)
     assert result["control"]["enabled"] is True
     assert "status" in result["control"]
+    assert result["control"]["valve_guard"] == {"failed": True}
+    nothing_personal(result)
+
+
+async def test_a_failed_part_and_a_valve_gone_altogether_leave_its_id_nowhere_in_the_file(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Negative (missing and failing at once): the section cannot be read and the valve's entity
+    is in no state and not in the registry. The section says failed, and the valve's ID and the
+    names are nowhere in the file — the control status' own copy of the guard included."""
+    rig.zones.give_valves("living", None)
+    await running(rig, None)
+    await rig.advance(900, step=30)
+    assert rig.hass.states.get("number.fake_living_valve_0") is None
+
+    def failing(self: object) -> Any:
+        raise RuntimeError("the lock's figures could not be read")
+
+    monkeypatch.setattr(ControlUnit, "lock_told", property(failing))
+    result = await dumped(rig)
+    assert result["control"]["valve_guard"] == {"failed": True}
+    assert result["control"]["status"]["guard"]["not_known"]  # the status still names it
     nothing_personal(result)
 
 
