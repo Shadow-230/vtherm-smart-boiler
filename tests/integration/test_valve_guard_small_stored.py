@@ -23,7 +23,7 @@ from homeassistant.config_entries import ConfigEntryState
 from .guard_support import issue
 from .small_rooms_support import SMALL_FROST, WAIT_REASON, small_house
 from .test_control import Rig, rig  # noqa: F401
-from .valve_guard_house import MINUTE, TOO_CLOSED, asking
+from .valve_guard_house import MINUTE, TOO_CLOSED, asking, quiet
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
@@ -57,6 +57,14 @@ def told_in_log(caplog: pytest.LogCaptureFixture) -> list[str]:
         ([None, 7, "", "  "], True, True),
         ([None, 7, "  ", BATH], False, True),  # the rest counts
         ([[BATH]], True, True),
+        # No entity ID Home Assistant accepts, however near to the room's: left out, and logged.
+        (["Climate.Fake_Bath"], True, True),
+        ([f" {BATH} "], True, True),
+        (["climate.fake bath"], True, True),
+        (["climate.fake__bath"], True, True),
+        (["Fake bath"], True, True),
+        (["fake_bath"], True, True),
+        (["Bathroom", BATH], False, True),
         ([BATH, BATH], False, False),  # the same twice counts once: nothing left out
         (["climate.gone"], True, False),  # a room that is no more: its mark does nothing
         (["sensor.fake_bath_temperature"], True, False),  # a foreign entity likewise
@@ -84,7 +92,12 @@ async def test_each_stored_list_and_whether_the_bathroom_may_heat_alone(
     asking(rig, "living")
     await house.run(3 * MINUTE)
     assert not house.heats()
-    assert house.told("reason") == TOO_CLOSED
+    # The bathroom asks in its relay's off part: with no mark its relay would do, with it not.
+    assert house.told("reason") == (TOO_CLOSED if alone else WAIT_REASON)
+    quiet(rig, "bath")
+    await house.run(3 * MINUTE)
+    assert not house.heats()
+    assert house.told("reason") == TOO_CLOSED  # now it is the one valve, mark or no mark
     house.only_own_calls()
 
 

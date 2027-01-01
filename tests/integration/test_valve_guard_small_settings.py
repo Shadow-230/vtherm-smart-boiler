@@ -286,6 +286,36 @@ async def test_a_stored_list_that_cannot_be_used_never_crashes_the_form(
     assert small_stored(rig)[SMALL_ROOMS] == [bath]
 
 
+@pytest.mark.parametrize(
+    "odd",
+    [
+        "",
+        "  ",
+        "Bathroom",
+        "Climate.Fake_Bath",
+        " climate.fake_bath ",
+        "climate.fake__bath",
+        7,
+        None,
+    ],
+    ids=repr,
+)
+async def test_a_form_confirmed_unchanged_beside_an_entry_that_names_no_room_is_saved(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, odd: Any
+) -> None:
+    """The good entry is shown alone, the form is taken as it stands and nothing is written; a
+    change of anything else is taken too."""
+    _, bath = house(rig, monkeypatch)
+    entry = await running(rig, **{SWITCH: True, SMALL_ROOMS: [odd, bath]})
+    assert (await shown(rig))[SMALL_ROOMS] == [bath]
+    assert (await try_mode(rig)).saved
+    assert small_stored(rig)[SMALL_ROOMS] == [odd, bath]
+    guard = entry.runtime_data.config.control.loop.control.valve_guard
+    assert guard.small_rooms == (bath,)
+    assert (await try_mode(rig, **{WAIT: 7})).saved
+    assert stored(rig)[WAIT] == 7
+
+
 # --- refused: no unmarked room is left to wait for ------------------------------------------------
 
 

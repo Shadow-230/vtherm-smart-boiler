@@ -66,9 +66,10 @@ WAITS = {
 }
 REPAIR = {
     "en": (
-        "Rooms have waited an hour for heat: one too small to heat alone waits for others",
+        "Rooms have waited long for heat: one too small to heat alone waits for others",
         "{rooms}: {short} or more below the set temperature, or a room whose thermometer cannot be"
-        " trusted. For an hour the limit of open valves has kept heating off. Too small to heat"
+        " trusted. The limit of open valves has kept heating off for long: {small_wait} or more for"
+        " a room too small to heat alone, an hour or more for any other. Too small to heat"
         " alone by your setting: {small}. Such a room gets heat only while other rooms' valves are"
         " open too, and none while those rooms are off. Let it wait, or take it off the list “Rooms"
         " too small to heat alone” in “Control mode”: then it may start the boiler alone. If other"
@@ -78,9 +79,11 @@ REPAIR = {
         " rooms get heat.",
     ),
     "pl": (
-        "Pokoje od godziny czekają na ciepło: pokój za mały na samodzielne grzanie czeka na inne",
+        "Pokoje długo czekają na ciepło: pokój za mały na samodzielne grzanie czeka na inne",
         "{rooms}: co najmniej {short} poniżej zadanej temperatury albo pokój, którego termometrowi"
-        " nie można ufać. Od godziny limit otwartych zaworów wstrzymuje grzanie. Według ustawień za"
+        " nie można ufać. Limit otwartych zaworów długo wstrzymuje grzanie: pokój za mały na"
+        " samodzielne grzanie czeka co najmniej {small_wait}, każdy inny co najmniej godzinę."
+        " Według ustawień za"
         " małe na samodzielne grzanie: {small}. Taki pokój dostaje ciepło tylko wtedy, gdy otwarte"
         " są też zawory innych pokoi, a gdy tamte są wyłączone, nie dostaje go wcale. Niech poczeka"
         " albo usuń go z listy „Pokoje za małe na samodzielne grzanie” w „Trybie sterowania”: wtedy"
@@ -166,7 +169,13 @@ def test_the_long_hold_has_a_second_text_for_a_small_room(language: str) -> None
     found = issues["rooms_held_long_small"]
     assert (found["title"], found["description"]) == REPAIR[language]
     assert "fix_flow" not in found
-    assert set(PLACEHOLDER.findall(found["description"])) == {"rooms", "short", "small", "limit"}
+    assert set(PLACEHOLDER.findall(found["description"])) == {
+        "rooms",
+        "short",
+        "small",
+        "small_wait",
+        "limit",
+    }
     assert not PLACEHOLDER.findall(found["title"])
     assert "{small}" not in issues["rooms_held_long"]["description"]
 

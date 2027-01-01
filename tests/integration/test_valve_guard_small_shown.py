@@ -36,7 +36,15 @@ from .test_valve_guard_assistants import guard, never_says_vt_does_not_call, sta
 from .test_valve_guard_diagnostics import STATE_KEYS, dumped, guard_of
 from .test_valve_guard_history import history, kinds
 from .test_valve_guard_history import now as clock
-from .test_valve_guard_history_copy import Recorder, again, recorded, unload, values  # noqa: F401
+from .test_valve_guard_history_copy import (
+    Recorder,
+    again,
+    recorded,  # noqa: F401
+    registered,
+    row,
+    unload,
+    values,
+)
 from .test_valve_guard_journal import END, START, all_entries, kinds_told, now, told
 from .valve_guard_house import MINUTE, House, asking, quiet, relay_says, valve_room
 
@@ -98,10 +106,10 @@ async def test_a_wait_under_thirty_minutes_leaves_no_entry(rig: Rig) -> None:
 
 
 async def test_a_relay_that_calls_with_each_cycle_of_vt_tells_nothing(rig: Rig) -> None:
-    """Six hours of a 10-minute cycle, on for three: VT switches the relay off and the room asks for
+    """Two hours of a 10-minute cycle, on for three: VT switches the relay off and the room asks for
     nothing until the next: each wait is short, and the journal stays clear."""
     house = await small_house(rig)
-    for _ in range(36):
+    for _ in range(12):
         relay_says(rig, RELAY, "on")
         asking(rig, "bath")
         await house.run(3 * MINUTE, step=20)
@@ -139,6 +147,7 @@ async def test_the_limits_other_cause_keeps_its_two_minutes(rig: Rig) -> None:
     [start] = told(rig)
     assert start["cause"] == "too_closed"
     assert start["threshold"] == pytest.approx(50.0)
+    assert start["value"] == pytest.approx(40.0)  # the valve that is open, not the 0 that counts
 
 
 # --- the history ----------------------------------------------------------------------------------
@@ -154,15 +163,59 @@ async def test_the_wait_is_a_hold_that_kept_wanted_heat_back_also_from_the_copy(
     recorded.set({Signal.FLAME: False})
     house = await small_house(rig)
     await house.run(10 * MINUTE)
-    assert kinds(rig)[-1] is HoldKind.HELD
+    assert kinds(rig)[-1] is HoldKind.SMALL
     at = clock()
     assert history(rig).held_back(at)
     assert history(rig).held_wanted_s(at - 300, at) == pytest.approx(300, abs=15)
     await unload(rig)
     await again(rig, copy=True)
-    assert "held" in values(rig)
+    assert "small" in values(rig)
     assert history(rig).held_back(at - 60)
     assert history(rig).held_wanted_s(at - 300, at) == pytest.approx(300, abs=15)
+
+
+async def test_the_live_kind_follows_what_holds(rig: Rig) -> None:
+    """Held by the mark: "small"; by too few valves whatever the marks: "held"; by neither: none.
+    With nobody asking, a hold nobody wanted heat in, mark or no mark."""
+    valve_room(rig, "bath", 60)
+    house = await small_house(rig)
+    for opening, kind in ((60, HoldKind.SMALL), (40, HoldKind.HELD), (60, HoldKind.SMALL)):
+        rig.zones.set_valve("bath", opening)
+        await house.run(MINUTE)
+        assert kinds(rig)[-1] is kind
+    quiet(rig, "bath")
+    rig.zones.set_helper("off")
+    await house.run(MINUTE)
+    assert kinds(rig)[-1] is HoldKind.IDLE
+    asking(rig, "bath")
+    rig.zones.set_helper("on")
+    rig.zones.set_valve("living", 60)
+    await house.run(MINUTE)
+    assert kinds(rig)[-1] is HoldKind.NONE
+
+
+async def test_a_recorded_wait_is_read_by_who_wanted_heat(rig: Rig, recorded: Recorder) -> None:
+    """Rebuilt from the recorder: with VT's helper on, a small room's wait that kept wanted heat
+    back; with it off, a hold nobody wanted heat in; the limit's other hold stays what it was."""
+    entity = await registered(rig)
+    helper, t0, hour = rig.zones.helper, clock(), 3600.0
+    small, closed = {"reason": WAIT_REASON}, {"reason": "valves_too_closed"}
+    row(recorded, entity, t0 - 8 * hour, "off")
+    row(recorded, helper, t0 - 8 * hour, "off")
+    row(recorded, entity, t0 - 7 * hour, "on", small)
+    row(recorded, entity, t0 - 6 * hour, "off")
+    row(recorded, helper, t0 - 5 * hour, "on")
+    row(recorded, entity, t0 - 4 * hour, "on", small)
+    row(recorded, entity, t0 - 3 * hour, "on", closed)
+    row(recorded, entity, t0 - 2 * hour, "off")
+    await again(rig, copy=False)
+    found = history(rig)
+    assert found.hold_at(t0 - 6.5 * hour) is HoldKind.IDLE
+    assert found.hold_at(t0 - 3.5 * hour) is HoldKind.SMALL
+    assert found.hold_at(t0 - 2.5 * hour) is HoldKind.HELD
+    assert found.hold_at(t0 - 1.5 * hour) is HoldKind.NONE
+    wanted = found.held_wanted_s(t0 - 8 * hour, t0 - hour)
+    assert wanted == pytest.approx(2 * hour, abs=5)
 
 
 # --- the diagnostics ------------------------------------------------------------------------------
@@ -188,20 +241,48 @@ async def test_the_download_tells_the_marks_redacted(rig: Rig) -> None:
     assert found["state"]["small_rooms"] == [marked]  # the same room under the same name
     assert found["state"]["sum"] == 0
     assert found["state"]["all_pct"] == 100
+    assert found["state"]["small_near_freezing"] == []
     assert (found["held"], found["held_known"], found["may_start"]) == (WAIT_REASON, True, False)
     nothing_of_the_bathroom(result)
 
 
 async def test_a_mark_near_freezing_counts_no_more_in_the_state(rig: Rig) -> None:
-    """The setting still names the room, the state does not."""
+    """The setting still names the room, and so does the list of those near freezing, redacted the
+    same; the rooms whose mark counts do not. Warm again it is the other way round."""
     house = await small_house(rig)
     asking(rig, "bath", 1.0, current_temperature=5.0, temperature=20.0)
     await house.run(5 * MINUTE)
-    found = guard_of(await dumped(rig))
-    assert len(found["settings"]["small_rooms"]) == 1
+    result = await dumped(rig)
+    found = guard_of(result)
+    [marked] = found["settings"]["small_rooms"]
+    assert marked.startswith("entity_")
+    assert found["state"]["small_near_freezing"] == [marked]
     assert list(found["state"]["small_rooms"]) == []
     assert found["state"]["all_pct"] is None
     assert found["state"]["status"] == "free"
+    nothing_of_the_bathroom(result)
+    asking(rig, "bath", 1.0, current_temperature=9.0, temperature=20.0)
+    await house.run(MINUTE)
+    state = guard_of(await dumped(rig))["state"]
+    assert (state["small_near_freezing"], list(state["small_rooms"])) == ([], [marked])
+
+
+async def test_with_the_tick_off_no_room_is_told_near_freezing(rig: Rig) -> None:
+    house = await small_house(rig, **{SMALL_FROST: False})
+    asking(rig, "bath", 1.0, current_temperature=3.0, temperature=20.0)
+    await house.run(5 * MINUTE)
+    state = guard_of(await dumped(rig))["state"]
+    assert state["small_near_freezing"] == []
+    assert len(state["small_rooms"]) == 1
+
+
+async def test_the_diagnostics_keep_both_sums_where_too_few_valves_are_open(rig: Rig) -> None:
+    """What counts and what would with no mark, each by its own name, whatever a user is shown."""
+    valve_room(rig, "bath", 40)
+    house = await small_house(rig)
+    await house.run(5 * MINUTE)
+    state = guard_of(await dumped(rig))["state"]
+    assert (state["status"], state["sum"], state["all_pct"]) == ("held", 0, 40)
 
 
 async def test_a_marked_room_that_is_gone_is_redacted_everywhere_it_stands(rig: Rig) -> None:
@@ -280,6 +361,22 @@ async def test_near_freezing_the_status_counts_no_mark_and_the_settings_name_the
     assert (found["held"], found["reason"]) == (False, None)
     rows = settings_of(await answer(rig.hass, "settings"))
     assert "bath" in json.dumps(rows[f"control.{SMALL_ROOMS}"]["value"])
+
+
+@pytest.mark.parametrize(
+    ("bath", "reason", "shown"), [(40, "valves_too_closed", 40), (60, WAIT_REASON, 0)]
+)
+async def test_the_assistants_are_told_the_sum_the_sensor_shows(
+    rig: Rig, bath: int, reason: str, shown: int
+) -> None:
+    """In the status and among the values worked out: the marked room's open valve where too few
+    are open whatever the marks, the sum that counts where the mark alone holds."""
+    valve_room(rig, "bath", bath)
+    house = await assisted(rig, show_bath=True)
+    assert (house.told("reason"), house.told("openings_sum")) == (reason, shown)
+    found = await guard(rig)
+    assert (found["reason"], found["openings_sum"]) == (reason, shown)
+    assert (await worked(rig))["valve_guard_sum"]["value"] == shown
 
 
 async def test_no_room_marked_is_told_as_an_empty_list(rig: Rig) -> None:

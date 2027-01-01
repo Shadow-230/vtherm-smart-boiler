@@ -55,6 +55,7 @@ STATE_KEYS = {
     "relays_on",
     "small_rooms",
     "all_pct",
+    "small_near_freezing",
 }
 # The room, its valve and its relay as the rig names them, and the names Home Assistant gives.
 NAMES = ("fake_living", "fake living", "valve_0", "relay_0")
@@ -122,6 +123,7 @@ async def test_open_valves_are_told_free_with_the_settings_as_used(rig: Rig) -> 
         "small_frost_alone": True,
     }
     assert list(told["state"]["small_rooms"]) == []
+    assert told["state"]["small_near_freezing"] == []
     assert told["state"]["all_pct"] is None
     assert told["problem"] is None
     assert set(told["state"]) == STATE_KEYS
