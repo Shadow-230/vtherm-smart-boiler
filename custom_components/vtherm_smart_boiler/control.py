@@ -2810,9 +2810,7 @@ class ControlUnit:
 
     def _follow_vt_boiler(self) -> None:
         """I12: a step at once when the helper changes state, or VT's central boiler event
-        arrives — heating follows VT's decision without waiting for the next tick. W61: so it does
-        when the way of a circuit with its own opens or closes, while the guard of open valves is
-        on."""
+        arrives — heating follows VT's decision without waiting for the next tick."""
         if self.hand_back_only:
             return
         helper = self.options.vt_boiler_helper
@@ -2823,16 +2821,6 @@ class ControlUnit:
         self._unsubs.append(
             self._hass.bus.async_listen(central_boiler_event(), self._vt_boiler_event)
         )
-        ways = sorted(set(self._coordinator.config.circuit_way_entities.values()))
-        if ways and self._guard_on:
-            self._unsubs.append(async_track_state_change_event(self._hass, ways, self._way_changed))
-
-    @callback
-    def _way_changed(self, event: Event[EventStateChangedData]) -> None:
-        """W61 (R8): the way of a circuit with its own opened, closed or cannot be read."""
-        old, new = event.data["old_state"], event.data["new_state"]
-        if (old.state if old is not None else None) != (new.state if new is not None else None):
-            self._request_step()
 
     @callback
     def _helper_changed(self, event: Event[EventStateChangedData]) -> None:
