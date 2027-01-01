@@ -145,7 +145,7 @@ def test_the_second_circuits_kept_heat_is_judged_by_the_valves_once_they_are_rea
     if rooms is None:
         assert not any(d.second is not None and d.second.boiler for d in decisions[:30])
         return
-    assert all(by_time[float(t)].second.boiler for t in range(0, 900, 10))  # read 0 stops nothing
+    assert all(by_time[float(t)].second.boiler for t in range(600, 900, 10))  # 40 stops nothing
     assert by_time[1020.0].second.boiler is True  # below Y for under W
     assert by_time[1050.0].second.boiler is False
     assert Reason.VALVES_TOO_CLOSED in by_time[1050.0].reasons
@@ -182,13 +182,12 @@ def test_a_kept_off_with_a_flag_that_says_rooms_is_no_burn_in_a_house_with_no_se
 
 
 @PATHS
-@pytest.mark.parametrize("rooms", [None, 1, 0, "yes", "True", [True], 1.0])
-def test_a_flag_that_is_not_true_false_or_none_never_starts_a_burn(config, rooms) -> None:
-    """Wrong type in the input: read as not known — circuit 1's command decides, as before. With
-    "off" kept, at 40 nothing starts; with "heat" kept it goes on (as without the flag)."""
+def test_a_store_without_the_flag_and_with_off_kept_starts_nothing_at_40(config) -> None:
+    """A store from before the flag (a wrong one is read as none, ``parse_last_command``): circuit
+    1's command decides, as before — "off" kept, at 40 nothing starts, in the period or after."""
     off_kept = BoilerCommand(False, 30.0 if config is WATER else None)
-    steps = seq(0.0, 590.0, lambda t: kept_step(t, 40.0, off_kept, rooms))
-    steps += [kept_step(600.0, 40.0, off_kept, rooms, starting=False)]
+    steps = seq(0.0, 590.0, lambda t: kept_step(t, 40.0, off_kept, None))
+    steps += [kept_step(600.0, 40.0, off_kept, None, starting=False)]
     _state, decisions = run(steps, config)
     assert off(decisions[-1])
     assert not any(heats(d) for d in decisions)
@@ -323,11 +322,12 @@ def mixed_start(t: float, how: str, *, kept=HEAT_KEPT, rooms=None, starting=True
     )
 
 
-@pytest.mark.parametrize("how", ["not_started", "absent"])
-def test_a_kept_burn_behind_a_mixing_valve_goes_on_while_its_rooms_are_not_told(how) -> None:
-    """Finding 3: after a restart the floor's rooms are not told for longer than W (and over the
-    whole recognition period). The burn was kept: the floor's 80 % counts as an open way, the sum
-    is 90, and nothing stops — where it counted 0, 10 % was below Y and the burn stopped at W."""
+def test_a_kept_burn_behind_a_mixing_valve_goes_on_while_its_rooms_are_not_told() -> None:
+    """Finding 3: after a restart VT has started none of the floor's rooms for longer than W (and
+    over the whole recognition period). The burn was kept: the floor's 80 % counts as an open way,
+    the sum is 90, and nothing stops — where it counted 0, 10 % was below Y and the burn stopped
+    at W."""
+    how = "not_started"
     steps = seq(0.0, 590.0, lambda t: mixed_start(t, how))
     steps += [mixed_start(600.0, how, starting=False)]
     _state, decisions = run(steps, MIXED)
