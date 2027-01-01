@@ -81,6 +81,9 @@ CUTOFF_INVALID_ISSUE = "outdoor_cutoff_invalid"
 # W61 (R9): the stored guard of open valves cannot be used, so it holds nothing and control runs.
 # Live state as above: raised or deleted at each setup from the stored value.
 VALVE_GUARD_INVALID_ISSUE = "valve_guard_invalid"
+# W4: the stored least pause after heating cannot be used, so there is none and control runs.
+# Live state as above.
+LEAST_PAUSE_INVALID_ISSUE = "least_pause_invalid"
 # The issues a control unit raises for a hand-back without a latch (decision 7, Y1).
 HAND_BACK_ISSUES = ("hand_back_boiler_link_lost", "hand_back_control_error")
 # I22.2: "heat hot water now" as a request, for automations and administrators.
@@ -230,6 +233,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
         _report_control_problem(hass, entry, config)
         _report_outdoor_cutoff(hass, entry, config)
         _report_valve_guard(hass, entry, config)
+        _report_least_pause(hass, entry, config)
         _report_thermostat_kind(hass, entry, config)
         _report_technology(hass, entry, config)
         _report_circuit_water(hass, entry, config)
@@ -471,12 +475,17 @@ async def _async_setup_failed(
 
 def _holds_heating_back(config: EntryConfig) -> bool:
     """W61 (R21): whether control, as configured, can hold heating back from VT's call: the guard
-    of open valves or the outdoor cut-off on. One that cannot be used holds nothing, so there is
-    nothing to tell VT of it."""
+    of open valves, the outdoor cut-off or the least pause after heating (W4) on. One that cannot
+    be used holds nothing, so there is nothing to tell VT of it."""
+    from .core.least_times import pause_problem
+
     options = config.control
     guard, cutoff = options.loop.control.valve_guard, options.loop.control.outdoor_cutoff
-    return (guard is not None and guard.on and options.valve_guard_problem is None) or (
-        cutoff is not None and cutoff.on and options.outdoor_cutoff_problem is None
+    pause = options.loop.control.least_pause
+    return (
+        (guard is not None and guard.on and options.valve_guard_problem is None)
+        or (cutoff is not None and cutoff.on and options.outdoor_cutoff_problem is None)
+        or (pause is not None and pause.on and not pause_problem(pause.minutes))
     )
 
 
@@ -1602,6 +1611,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         CUTOFF_ON_ISSUE,  # W33: the outdoor cut-off on by default after the upgrade
         CUTOFF_INVALID_ISSUE,  # W33: the stored outdoor cut-off cannot be used
         VALVE_GUARD_INVALID_ISSUE,  # W61: the stored guard of open valves cannot be used
+        LEAST_PAUSE_INVALID_ISSUE,  # W4: the stored least pause after heating cannot be used
         # W61 (R11): its lock for an opening not read, an opening lost, rooms held for an hour.
         VALVES_NOT_KNOWN_ISSUE,
         VALVE_OPENING_LOST_ISSUE,
@@ -1754,6 +1764,45 @@ def _report_valve_guard(hass: HomeAssistant, entry: ConfigEntry, config: EntryCo
             "opening": opening,
             "wait": wait,
         },
+    )
+
+
+def _report_least_pause(hass: HomeAssistant, entry: ConfigEntry, config: EntryConfig) -> None:
+    """W4, at each setup: the stored least pause after heating that cannot be used — its issue
+    raised while it cannot, where control is set up and not monitoring only; there is no pause
+    meanwhile and control runs —, else deleted, so a value fixed and saved clears it at the
+    save's reload. Nothing is raised for a pause that is off."""
+    from homeassistant.helpers import issue_registry as ir
+
+    from .control_config import cutoff_controlled
+    from .core.least_times import pause_problem
+
+    issue_id = f"{LEAST_PAUSE_INVALID_ISSUE}_{entry.entry_id}"
+    pause = config.control.loop.control.least_pause
+    usable = pause is None or not pause.on or not pause_problem(pause.minutes)
+    if not cutoff_controlled(entry.options) or not config.control.configured or usable:
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
+        return
+    section = entry.options.get(CONTROL)
+    stored = section if isinstance(section, Mapping) else {}
+    switch, minutes = (
+        "-" if stored.get(key) is None else str(stored.get(key))
+        for key in ("least_pause", "least_pause_min")
+    )
+    logging.getLogger(__name__).warning(
+        "The stored least pause after heating cannot be used (switch: %s, minutes: %s), so there "
+        "is none; control runs",
+        switch,
+        minutes,
+    )
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=False,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=LEAST_PAUSE_INVALID_ISSUE,
+        translation_placeholders={"switch": switch, "minutes": minutes},
     )
 
 

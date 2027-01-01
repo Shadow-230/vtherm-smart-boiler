@@ -315,11 +315,12 @@ def follow_long_hold(
     """The long hold after this step: per room, since when its hour has run.
 
     ``holds``: the guard holds, or the least pause after heating (W4) or VT's delay goes on after
-    such a hold. ``heating``: the plugin commands heat for the rooms. A room's hour runs while it asks — a break no longer than its
-    cycle is bridged — and is ``LONG_HOLD_K`` or more short, or its temperature is not trusted, and
-    nothing heats. Heat, a room no longer short, no ask for longer than a cycle, or no hold: the
-    hour is gone. ``would_call`` False (VT would not have called either) for longer than a room's
-    cycle starts its hour anew; True or ``None`` does not. Never raises."""
+    such a hold. ``heating``: the plugin commands heat for the rooms. A room's hour runs while it
+    asks — a break no longer than its cycle is bridged — and is ``LONG_HOLD_K`` or more short, or
+    its temperature is not trusted, and nothing heats. Heat, a room no longer short, no ask for
+    longer than a cycle, or no hold: the hour is gone. ``would_call`` False (VT would not have
+    called either) for longer than a room's cycle starts its hour anew; True or ``None`` does not.
+    Never raises."""
     if _finite(now) is None:
         return previous
     would_at = _kept(previous.would_at, now) if would_call is False else None

@@ -89,10 +89,11 @@ async def async_setup_entry(
         cutoff = coordinator.control.options.loop.control.outdoor_cutoff
         if cutoff is not None and cutoff.on:
             entities.append(OutdoorCutoffSensor(coordinator))
-        # W61: what the plugin holds back by itself, only where it can: the limit of open valves
-        # or the outdoor cut-off is on.
+        # W61: what the plugin holds back by itself, only where it can: the limit of open valves,
+        # the outdoor cut-off or the least pause after heating (W4) is on.
         guard = coordinator.control.options.loop.control.valve_guard
-        if (cutoff is not None and cutoff.on) or (guard is not None and guard.on):
+        pause = coordinator.control.options.loop.control.least_pause
+        if any(hold is not None and hold.on for hold in (cutoff, guard, pause)):
             entities.append(HeatingHeldSensor(coordinator))
         # Each path's own alarms (R15): the relay's only on the relay path, the boiler link's
         # and the missing confirmation not there; each only where its feature is not inactive.
@@ -303,6 +304,7 @@ def starts_attributes(look: StartsLook | None) -> dict[str, Any]:
             "unknown": split.unknown,
             "interface_restart": split.interface_restart,  # I22.19
             "hold": split.hold,  # W61: after the plugin's own hold let go of wanted heat
+            "pause": split.pause,  # W4: after the least pause, which kept wanted heat waiting
         },
         "short_calls": split.short_calls,
         "cause": None if look.cause is None else look.cause.value,
@@ -509,13 +511,15 @@ def _finite(value: float | None) -> float | None:
 
 class HeatingHeldSensor(ControlEntity, BinarySensorEntity):
     """W61: "Heating held" — on while the plugin itself keeps the rooms' heat back, whether or not
-    VT calls: too few open valves, a valve that cannot be read, or the outdoor cut-off
-    (``reason``). Off while it holds nothing, or does not set the boiler's heating: switched off,
-    handed back, latched, the boiler's own fault. Unavailable while it does not know — before
-    control's first step, after a failed one, while control waits for data —, never off then, as
-    other plugins act on it. ``may_start``: whether VT's call would heat the rooms now; the rest is
-    the limit of open valves as control acts on it. No device class: a signal for automations, not
-    a problem. It exists only where the limit or the outdoor cut-off is on."""
+    VT calls: the least pause after heating (W4), too few open valves, a valve that cannot be read,
+    or the outdoor cut-off (``reason``). Off while it holds nothing, one of VT's activation delays
+    before a pause ends (``may_start`` stays false until then), and while it does not set the
+    boiler's heating: switched off, handed back, latched, the boiler's own fault. Unavailable while
+    it does not know — before control's first step, after a failed one, while control waits for
+    data —, never off then, as other plugins act on it. ``may_start``: whether VT's call would heat
+    the rooms now; the rest is the limit of open valves as control acts on it. No device class: a
+    signal for automations, not a problem. It exists only where the limit, the outdoor cut-off or
+    the least pause is on."""
 
     _unrecorded_attributes = frozenset(
         {"may_start", "start_above", "stop_below", "openings_sum", "openings_not_known"}

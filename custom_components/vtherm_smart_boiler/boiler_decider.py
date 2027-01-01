@@ -95,8 +95,8 @@ class BoilerDecider:
     def __init__(
         self, hass: HomeAssistant, *, wanted: bool, vt_heat: Callable[[], bool | None]
     ) -> None:
-        """``wanted``: control is set up, and the guard or the cut-off can hold heating back;
-        ``vt_heat``: VT's helper as it reads now."""
+        """``wanted``: control is set up, and the guard, the cut-off or the least pause after
+        heating (W4) can hold heating back; ``vt_heat``: VT's helper as it reads now."""
         self._hass = hass
         self._wanted = wanted
         self._vt_heat = vt_heat
