@@ -121,7 +121,7 @@ async def saved(rig: Rig, **control: Any) -> None:
     assert entry is not None
     changed = {**entry.options["control"], **control}
     rig.hass.config_entries.async_update_entry(entry, options={**entry.options, "control": changed})
-    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    await rig.advance(10)  # the reload runs as the clock does; a hand-back may wait for it
 
 
 # --- 1. the second circuit alone ----------------------------------------------------------------
@@ -266,11 +266,12 @@ async def test_a_restart_in_the_second_circuits_burn_goes_on_between_y_and_x_by_
 
 
 @BOTH
-async def test_saving_the_settings_while_the_second_circuit_alone_heats_keeps_its_burn(
+async def test_saving_the_settings_while_the_second_circuit_alone_heats_is_never_a_start_below_x(
     rig: Rig, connection: str
 ) -> None:
-    """ "SB's settings saved: as a restart": at 40 (between Y and X) the burn was the rooms', so the
-    second circuit goes on after the save; heating stops only by the valves, after W."""
+    """ "SB's settings saved: as a restart": circuit 1 was not enabled, so nothing is carried
+    through the save (only a heating command is): at 40, between Y and X, the second circuit is
+    held until X — the cautious side —, and at X it starts."""
     house = await second_house(rig, connection)
     floor_calls(rig)
     await house.run(5 * MINUTE)
@@ -279,10 +280,11 @@ async def test_saving_the_settings_while_the_second_circuit_alone_heats_keeps_it
     await house.run(MINUTE)
     await saved(rig, valve_guard_wait_min=5)
     await house.run(10 * MINUTE)
-    assert second_on(rig)
-    rig.zones.set_valve("bath", 10)
-    await house.run(8 * MINUTE)
     assert not second_on(rig)
+    assert house.told("reason") == "valves_too_closed"
+    rig.zones.set_valve("bath", 50)
+    await house.run(2 * MINUTE)
+    assert second_on(rig)
 
 
 # --- 1. a passing tank alone, and the rooms' own burn -------------------------------------------
