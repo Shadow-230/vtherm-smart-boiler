@@ -520,7 +520,9 @@ Each topic lives only in its file; do not copy it here.
   boiler commands, and Home
   Assistant's registries (an entity's area, a relay's platform); and VT's two central-boiler thresholds from
   the number entities the user picks (I14.12), for the analyses and the advice only, never for
-  control (the owner's exception of 2026-12-01, `plan-i16-long-burn.md`). What the API lacks is asked of VT's author,
+  control (the owner's exception of 2026-12-01, `plan-i16-long-burn.md`); and another plugin's entity,
+  Zone Boiler Demand's heat call, found by its unique ID, shown on the page and told by the assistants'
+  tools and the diagnostics only, never for control (the owner, 2027-01-01). What the API lacks is asked of VT's author,
   not worked round (`docs/en/development/plans/plan-i12-vtherm-api.md`, second part). Nothing is kept
   that nothing uses.
 - Detect capabilities (`hasattr`, import in `try`); VT, `vtherm_api` and SmartPI change fast and
