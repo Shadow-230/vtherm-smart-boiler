@@ -564,8 +564,19 @@ VT_COMMAND_ISSUE = "vt_command_not_helper"
 # announced anew, once it is back —, so the wait shown ends at the latest this long after its end.
 VT_DELAY_SLACK_S = 60.0
 # W61 (R11): between a hold of the guard of open valves and VT's activation delay after it a few
-# steps may say "VT does not call"; a room's hour held goes on over that much (provisional, K4).
+# steps may say "VT does not call"; a room's hour held, and one gap of "Gives no heat" (R20), go on
+# over that much (provisional, K4).
 HOLD_BRIDGE_S = 60.0
+# R20: what goes on with such a gap by itself: a hold, a relay still opening, VT's delay.
+_GAP_GOES_ON = frozenset(
+    {
+        Reason.VALVES_TOO_CLOSED,
+        Reason.VALVES_NOT_KNOWN,
+        Reason.VALVES_OPENING,
+        Reason.OUTDOOR_CUTOFF,
+        Reason.ACTIVATION_DELAY,
+    }
+)
 # Control switched on but waiting this long for the gateway's setpoint read-back to hold a value
 # — it does not take the boiler until then (P-21) — raises a repair issue saying so and what to
 # check: an error where a hand-back stops heating, as nothing heats meanwhile (Z4-10;
@@ -1672,6 +1683,8 @@ class ControlUnit:
         self._openings_lost: dict[str, float] = {}
         self._long_hold = LongHold()
         self._hold_seen_at: float | None = None
+        # R20: when the gap of "Gives no heat" last went on by itself (``_follow_gap``).
+        self._gap_seen_at: float | None = None
         self._guard_issues: dict[str, tuple[str, dict[str, str]]] = {}
         # The rooms' valves and relays, and whether VT would call (R18), as the last step read them.
         self._openings: tuple[GuardRoom, ...] = ()
@@ -3499,7 +3512,9 @@ class ControlUnit:
             rooms_calling=_rooms_calling(out.decision, session.loop.control),
             pause=self._boiler_pause.holds,
             pause_waited=self._boiler_pause.waited,
+            gap_over=self._gap_over(now),
         )
+        self._follow_gap(now, out.decision, gives_no_heat)
         self._follow_valve_guard(now, zones, out, gives_no_heat)
         self._status = ControlStatus(
             configured=True,
@@ -4624,6 +4639,21 @@ class ControlUnit:
             would_call=self._vt_would_call,
         )
         self._show_held_long(long_held(self._long_hold, now), guard)
+
+    def _gap_over(self, now: float) -> bool:
+        """R20: "VT does not call" has lasted over ``HOLD_BRIDGE_S`` since the gap's hold, or VT's
+        delay in it, ended: what comes next is no part of it."""
+        return self._gap_seen_at is not None and now - self._gap_seen_at > HOLD_BRIDGE_S
+
+    def _follow_gap(self, now: float, decision: ControlDecision, gives_no_heat: NoHeat) -> None:
+        """When the gap of "Gives no heat" last went on by itself, after this step; a moment later
+        than now — the clock set back — counts from now."""
+        if not gives_no_heat.gap:
+            self._gap_seen_at = None
+        elif self._gap_seen_at is None or not _GAP_GOES_ON.isdisjoint(decision.reasons):
+            self._gap_seen_at = now
+        else:
+            self._gap_seen_at = min(self._gap_seen_at, now)
 
     def _guard_gap(self, now: float, decision: ControlDecision, gives_no_heat: NoHeat) -> bool:
         """R11: the guard holds, or VT waits its activation delay after such a hold in the same

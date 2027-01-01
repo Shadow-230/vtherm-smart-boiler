@@ -121,8 +121,8 @@ class NoHeat:
     and the boiler gives none (I13.1), ``off`` while it does as far as the plugin drives it or no
     room calls, ``None`` (shown unavailable) while it cannot be told. ``reason``: only while
     on. ``gap``: this "on" belongs to a gap one of the plugin's own holds began (a hold of the
-    guard, the outdoor cut-off); VT's delay and one step of "VT does not call" after it go on as
-    the same gap (R20). It ends with any "off"."""
+    guard, the outdoor cut-off); VT's delay and a short "VT does not call" after it go on as the
+    same gap (R20). It ends with any "off"."""
 
     on: bool | None
     reason: NoHeatReason | None = None
@@ -152,6 +152,7 @@ def no_heat(
     rooms_calling: bool | None = None,
     pause: bool = False,
     pause_waited: bool = False,
+    gap_over: bool = False,
 ) -> NoHeat:
     """The signal from the control step: its ``mode`` and ``reasons``, the last value
     (``previous``), hot water taking the rooms' heat now (``hot_water``, only ``True`` counts),
@@ -188,8 +189,9 @@ def no_heat(
     The guard of open valves (W61, R19, R20): a hold of it in the reasons is on, with its reason,
     while a room calls or asks (``rooms_calling``), and opens a gap (``gap``), as the outdoor
     cut-off does. While only a relay is still opening the last value stays. VT's activation delay
-    right after a hold is on, with the last reason, and so is one step of "VT does not call"
-    after it; the gap ends with any "off"."""
+    right after a hold is on, with the last reason, also after a short "VT does not call" between
+    the two; the gap ends with any "off", and where that has lasted too long (``gap_over``, the
+    caller's clock): VT's delay then is that of any start, off."""
     if mode is ControlMode.DISABLED:
         return NO_HEAT_UNKNOWN
     if mode is ControlMode.WAITING_DATA or (starting and mode not in _ITS_OWN_AT_A_START):
@@ -212,7 +214,7 @@ def no_heat(
     if Reason.VALVES_OPENING in reasons:
         # An opening time is part of every start, not a cut (I21.3): the last value stays.
         return previous if previous.on is True else NoHeat(False)
-    in_gap = previous.on is True and previous.gap
+    in_gap = previous.on is True and previous.gap and not gap_over
     if Reason.ACTIVATION_DELAY in reasons:
         if in_gap and previous.reason is not None:
             return NoHeat(True, previous.reason, gap=True)
