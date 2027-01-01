@@ -362,6 +362,7 @@ from .vtherm_link import (
 )
 
 if TYPE_CHECKING:
+    from .boiler_decider import BoilerDecider
     from .control import ControlUnit
     from .heat_now_return import HeatNowReturn
     from .hot_water_request import HotWaterRequest
@@ -874,6 +875,8 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self.hot_water_request: HotWaterRequest | None = None
         self.heat_now_return: HeatNowReturn | None = None
         # -- end of I22's attributes
+        # W61: what VT asks before its boiler's command; set at setup, beside the control unit.
+        self.boiler_decider: BoilerDecider | None = None
         # Control left the options while a hand-back was still owed: this unit only hands back.
         self.hand_back_unit: ControlUnit | None = None
         self.stored_control: dict[str, Any] = {}
