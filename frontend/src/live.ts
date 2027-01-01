@@ -215,10 +215,10 @@ function valvesWords(inputs: LiveInputs, now: BoilerNow): { text: string; skip: 
   if (valves.reason === "valves_opening") return { text: t("status.valves_opening"), skip };
   if (valves.reason === "valves_not_known") {
     const names = namesShort(t, valves.valves);
-    return {
-      text: names ? t("status.valves_locked_named", { valves: names }) : t("status.valves_locked"),
-      skip,
-    };
+    // No valve cannot be read (a head that never tells its opening, a circuit whose way is not
+    // known): not "a valve cannot be read".
+    const plain = valves.notKnown === 0 ? "status.valves_locked_unread" : "status.valves_locked";
+    return { text: names ? t("status.valves_locked_named", { valves: names }) : t(plain), skip };
   }
   if (valves.start == null) return { text: t("status.valves_held_plain"), skip };
   const start = formatNumber(valves.start, language, 0);

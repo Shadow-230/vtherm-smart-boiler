@@ -109,6 +109,10 @@ export interface ValvesHeld {
   sum: number | null;
   start: number | null;
   valves: string[];
+  /** For the lock only, where "Heating held" is on with that reason: how many valves cannot be
+   * read. 0 means none does: a plain head that never tells its opening, or a circuit whose way
+   * cannot be read. Left out where it is not told. */
+  notKnown?: number;
 }
 
 export function valvesHeld(
@@ -121,6 +125,8 @@ export function valvesHeld(
   const out: ValvesHeld = { reason: found, sum: null, start: null, valves: [] };
   if (found === "valves_not_known") {
     out.valves = valveLock(lock)?.valves ?? [];
+    const guard = valveGuard(held);
+    if (guard?.held === true && guard.reason === found && guard.notKnown != null) out.notKnown = guard.notKnown;
     return out;
   }
   if (found === "valves_opening") return out;

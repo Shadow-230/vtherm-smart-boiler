@@ -541,6 +541,9 @@ export class SmartBoilerStatus extends LitElement {
     // "Heating held" is on whenever the openings are below the start sum, whoever calls: the card
     // says "waits" only while the Heat call's own reason is one of the limit's.
     const asked = valveReason(heatCallReason(this.entity("boiler_called"), this.entity("control_state"))) != null;
+    // A lock with no valve that cannot be read: a plain head that never tells its opening, or a
+    // circuit whose way cannot be read. "Valves that cannot be read: 0" is no fact to tell then.
+    const unread = guard.held === true && guard.reason === "valves_not_known" && guard.notKnown === 0;
     const word =
       guard.held === false
         ? "open"
@@ -551,7 +554,9 @@ export class SmartBoilerStatus extends LitElement {
               ? "holding"
               : "held"
             : guard.reason === "valves_not_known"
-              ? "locked"
+              ? unread
+                ? "locked_unread"
+                : "locked"
               : guard.reason === "outdoor_cutoff"
                 ? "cutoff"
                 : "unknown";
@@ -560,7 +565,7 @@ export class SmartBoilerStatus extends LitElement {
       guard.sum == null ? "" : this.t("checks.valves_sum", { value: percent(guard.sum) }),
       this.t("checks.valves_start", { value: percent(guard.start) }),
       guard.stop == null ? "" : this.t("checks.valves_stop", { value: percent(guard.stop) }),
-      guard.notKnown == null ? "" : this.t("checks.valves_not_read", { count: percent(guard.notKnown) }),
+      guard.notKnown == null || unread ? "" : this.t("checks.valves_not_read", { count: percent(guard.notKnown) }),
       guard.mayStart == null ? "" : this.t(guard.mayStart ? "checks.valves_would_start" : "checks.valves_would_not_start"),
     ].filter(Boolean);
     return html`<section class="card" data-card="valves">
