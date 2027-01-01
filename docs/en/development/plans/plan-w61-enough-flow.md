@@ -589,6 +589,12 @@ The third pull request: the sooner alarm and W9, 2027-01-01.
 28. **No share told after a crash** (the table after R41) is taken as "VT wants it shut" only after the longer of 5 minutes and the room's cycle and a minute: VT tells the share at each cycle's start.
 29. **A room not known** counts as one that calls: nothing is held beside it, and SB turns no heating off for held valves alone (R33, R40).
 30. **Nobody wants heat while only held rooms call** (R40): the time is no held heat in the history, so I26's samples stay clean.
+31. **The alarm keeps silent beside a circuit with its own way:** while a circuit run by other automation, ticked "Has its own way for the water", asks and its way is not read shut, the water has a way, so the rooms' shut valves are not judged (the reason `circuit_own_way`). And with a bypass or a header ticked rule 6b is left out: no alarm comes there.
+32. **VT's questions may overlap:** the newer one rules, and an older one still waiting is answered "written by the plugin", or VT's older value would land last. A valve is held only where the last thing VT told of it was an opening: after a hold that was refused or has ended VT opens it again first. A valve two thermostats name is never held.
+33. **After a crash** (the table after R41) what VT last asked to write there, where the plugin heard it or VT kept it over the plugin's own restart, settles whether the valve is to be shut; the room's share only where VT has asked nothing yet. The two agree: VT asks before its share moves the valve.
+34. **A valve Home Assistant no longer has** for 10 minutes loses its note, with a line in the log: nobody could close it any more.
+35. **R40 acts only where every room is known** and none calls or wants heat; not in the recognition period, nor while VT's helper is unknown.
+36. **The sensor and the alarm exist** where the option is on with a VT that lets valves be held, and where an earlier run left a note; also with a bypass ticked, though nothing is held there.
 
 ## Steps
 
