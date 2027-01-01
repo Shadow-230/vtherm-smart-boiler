@@ -59,6 +59,7 @@ from .valve_guard_support import (
     step,
     stopped_zone,
     valve,
+    with_guard,
     zone,
 )
 
