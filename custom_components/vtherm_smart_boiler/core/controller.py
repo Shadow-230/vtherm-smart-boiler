@@ -1219,7 +1219,7 @@ def _follow_guard(
     followed_from = state.guard.started_at
     settled = followed_from is not None and now - min(followed_from, now) >= READ_ALL_S - _EPSILON
     zones = {zone.zone_id: zone for zone in inputs.zones}
-    ways = _mixed_ways(state, inputs, config)
+    ways = _mixed_ways(state, inputs, config, heating)
     asked: dict[str, tuple[float, bool]] = {}
     rooms: list[GuardRoom] = []
     for room in inputs.openings:
@@ -1253,13 +1253,14 @@ def _follow_guard(
 
 
 def _mixed_ways(
-    state: ControlState, inputs: ControlInputs, config: ControlConfig
+    state: ControlState, inputs: ControlInputs, config: ControlConfig, heating: bool
 ) -> dict[str, RoomWay]:
     """How the water gets to the rooms of each circuit whose mixing valve the plugin runs, by the
     water of the last step. Closed for safety; or closed as the circuit neither called nor was
     held: that valve opens once the boiler heats, but only where one of its rooms calls for the
     water now. With none, nothing would open it, and a start counted on it would only be stopped
-    again."""
+    again. While VT has started none of its rooms — after a restart — nothing tells who calls: a
+    burn for the rooms that goes on (``heating``) then counts it as open (R6)."""
     if not config.mixing:
         return {}
     now = inputs.now
@@ -1273,9 +1274,11 @@ def _mixed_ways(
         key = circuit_group(circuit.circuit_id)
         way = RoomWay.SHUT_SAFETY
         if circuit.circuit_id not in inputs.mixing_closed:
-            if key in held:
+            own = group_rooms(by_id[key], groups, rooms)
+            not_told = bool(own) and not any(zone.started for zone in own)
+            if key in held or (heating and not_told):
                 way = RoomWay.OPEN
-            elif any(zone.zone_id in callers for zone in group_rooms(by_id[key], groups, rooms)):
+            elif any(zone.zone_id in callers for zone in own):
                 way = RoomWay.SHUT_IDLE
         ways[circuit.circuit_id] = way
     return ways
