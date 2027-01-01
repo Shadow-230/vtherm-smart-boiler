@@ -420,11 +420,12 @@ def look_at_breaks(
     weather = history.outdoor() if outdoor is None else outdoor
     call = history_call(history)
     holds = history.own_holds(start, end)
+    lit_at = {b.burn.end: b.burn.start for b in burns}  # the burn before a break, by its end
 
     def ours(found: Break) -> bool:
         return duration_where(
             holds, found.start, found.end, lambda kind: kind == HoldKind.HELD
-        ) > 0.0 or history.ended_by_hold(found.start, cutoff=False)
+        ) > 0.0 or history.ended_by_hold(lit_at[found.start], found.start)
 
     def bands(rooms: Iterable[ZoneSeries], holder: str | None) -> BreakBands:
         found = classify_breaks(

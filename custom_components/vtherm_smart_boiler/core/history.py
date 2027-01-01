@@ -41,9 +41,9 @@ from .signals import Signal
 STORED_SERIES = ("temperature", "target", "heating_enabled", "calling", "on_percent", "valve_open")
 _FLAGS = frozenset({"heating_enabled", "calling"})
 STORED_DECIMALS = 3  # a temperature to a thousandth of a degree, an opening to 0.1 %
-# W61: a burn was ended by the plugin's own hold where one began this long before the flame went
-# out — the command's way and the boiler's own stop —, or this long after: the flame's report and
-# the step that recorded the hold come in any order (ours, provisional).
+# W61: a burn was ended by the plugin's own hold where one began in it this long before the flame
+# went out — the command's way and the boiler's own stop —, or this long after: the flame's report
+# and the step that recorded the hold come in any order (ours, provisional).
 HOLD_STOP_BEFORE_S = 120.0
 HOLD_STOP_AFTER_S = 10.0
 
@@ -362,18 +362,18 @@ class History:
             default=None,
         )
 
-    def ended_by_hold(self, t: float, *, cutoff: bool = True) -> bool:
-        """Whether the plugin's own command ended the burn that ended at ``t``: a hold of wanted
-        heat began within ``HOLD_STOP_BEFORE_S`` before it or ``HOLD_STOP_AFTER_S`` after it — the
-        cut-off's too, unless ``cutoff`` is false. Not an idle hold: it follows every burn VT's own
-        "off" ends, and stops none."""
-        first, last = t - HOLD_STOP_BEFORE_S, t + HOLD_STOP_AFTER_S
-        low, high = math.nextafter(first, -math.inf), math.nextafter(last, math.inf)
-        if _begins(self.own_holds(low, high), _keeps_back):
-            return True
-        return cutoff and _begins(self.outdoor_cutoff.window(low, high), _is_true)
+    def ended_by_hold(self, start: float, end: float) -> bool:
+        """Whether the plugin's own hold ended the burn ``[start, end)``: one of wanted heat began
+        after the burn's start, within ``HOLD_STOP_BEFORE_S`` before its end or
+        ``HOLD_STOP_AFTER_S`` after it — one from before the burn, a relay's opening it waited for
+        say, tells nothing of its end. Not an idle hold: it follows every burn VT's own "off" ends,
+        and stops none. Nor the cut-off's: no heat was asked from there on (``heat_asked``), which
+        each analysis reads already."""
+        low = max(start, math.nextafter(end - HOLD_STOP_BEFORE_S, -math.inf))
+        high = math.nextafter(end + HOLD_STOP_AFTER_S, math.inf)
+        return _begins(self.own_holds(low, high), _keeps_back)
 
-    def tells_ended(self) -> Callable[[float], bool] | None:
+    def tells_ended(self) -> Callable[[float, float], bool] | None:
         """``ended_by_hold`` for an analysis that leaves such burns out; ``None``, nothing left
         out, where no hold is told."""
         return self.ended_by_hold if self.holds_told else None
