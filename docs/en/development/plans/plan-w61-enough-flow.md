@@ -564,6 +564,15 @@ The first pull request, 2027-01-01. Where a rule above says otherwise, this hold
     of 15 minutes) and one with VT's delay at 5 minutes (6.5 → 10.5). The guide advises cycles of 10 minutes or longer.
 13. **VT's delay and the guard run together** (R12), so together they cost less, and give less, than fact 36 says: with VT's delay at 1 or 2 minutes the guard changes nothing in houses with relays on 10 or 15 minutes. Put to the owner on 2027-01-01.
 
+The second pull request, the least pause, 2027-01-01.
+
+14. **A pause never ends a burn** in the history: the step that ended it is recorded as without the pause. So a burn VT or the limit ended is counted as before, also where another plugin answers VT.
+15. **The cause of a start:** the limit's where the limit ended the burn before, or held on after the pause; the pause's only where something else had ended it. Else the limit's short wait would be hidden behind the pause.
+16. **A call that comes back within a pause** is a return of VT's call at that moment (I26.2), once one step has shown that nobody called; the 30 seconds of point 10 are not asked for there.
+17. **VT waiting its activation delay inside a pause** is a call the pause keeps back: "Gives no heat" is on.
+18. **Control switched off inside a pause, then Home Assistant restarted:** the rest of the pause is lost, 10 minutes at most. The boiler was handed back meanwhile.
+19. **At the first setup** the option is not offered: the level of detail is chosen after the step it stands in. It is found in the settings afterwards.
+
 ## Steps
 
 One agent a step, core first. Sizes are our estimates in changed lines, code / tests.

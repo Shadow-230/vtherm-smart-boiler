@@ -1429,11 +1429,14 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   o własnej histerezie kotła. Start zaraz po wstrzymaniu trwającym 2 minuty lub dłużej jest liczony
   jako start po zwolnieniu przez limit otwartych zaworów. Przerwy obiegu, który przechodzi przez
   limit (własna droga), w czasie wstrzymania nie są liczone dla pokoi: kocioł grzeje wtedy dla tego
-  obiegu. Najkrótsza przerwa (W4) jest traktowana jak wstrzymanie: jej czas to nie odpoczynek, taktowanie
-  ani przerwa, a analizy niczego nie uczą się z jej przerw; start zaraz po niej ma własną nazwę „po
-  najkrótszej przerwie” (z podpowiedzią, gdy to większość startów: ciepło jest znów chciane, gdy
-  tylko przerwa minie, więc warto spojrzeć na progi i opóźnienie VT). Dziennik nie opisuje
-  przerw: może ich być kilkadziesiąt na dobę.
+  obiegu. Najkrótsza przerwa (W4) nigdy nie liczy się jako to, co zakończyło palenie: palenie,
+  przerwa po nim i strata ciepła są czytane jak bez niej, a ciepło chciane w jej czasie liczy się jako
+  wezwanie, więc nie jest to postój kotła. Wezwanie, które w niej wraca, jest powrotem wezwania VT w
+  tej chwili. Start zaraz po niej ma własną nazwę „po najkrótszej przerwie”, chyba że poprzednie
+  palenie zakończył limit otwartych zaworów albo limit trwał dalej po przerwie: wtedy start należy do
+  limitu (z podpowiedzią, gdy to większość startów: ciepło jest znów chciane, gdy tylko przerwa
+  minie, więc warto spojrzeć na progi i opóźnienie VT). Dziennik nie opisuje przerw: może ich być
+  kilkadziesiąt na dobę.
 - **Najkrótsza przerwa po grzaniu** (W4, zgoda właściciela z 2027-01-01; zasada 12, wyjątek 9).
   Opcja jest w „Trybie sterowania” na poziomie zaawansowanym, domyślnie wyłączona, po polach
   limitu; z nią długość, 3 do 10 minut co 1, 5 po włączeniu. Widoczna tam, gdzie VT pyta decydenta
@@ -1443,7 +1446,9 @@ Jak sterowanie podejmuje decyzje (zasada 12):
     oddaniem sterowania; grzanie to każde ciepło, o które prosi się kocioł, także obieg innej
     automatyki albo sam drugi obieg. Zmiana tego, kto jest ogrzewany, bez kroku bez ciepła między
     nimi, nie jest zatrzymaniem. Chwila jest zapisana z ostatnim poleceniem i oddana po restarcie,
-    tylko w swojej reszcie; wyłączenie i włączenie sterowania w przerwie zostawia jej resztę.
+    tylko w swojej reszcie; wyłączenie i włączenie sterowania w przerwie zostawia jej resztę — ale
+    nie tam, gdzie Home Assistant uruchamia się ponownie przy wyłączonym sterowaniu: kocioł był
+    wtedy oddany.
     Chwila z przyszłości (zegar cofnięty) liczy się od teraz: nigdy dłużej, niż ustawiono.
   - *Co wstrzymuje.* Każde proszące, także wezwania przeciwmrozowe i zaznaczone obiegi, na obu
     drogach. Ciepła woda nie jest wstrzymana, a przerwa liczy się pod nią. Roszczenia pokoi do wody

@@ -996,17 +996,18 @@ mówi, jak to jest zbudowane.
   czymkolwiek poza flagą czyta się jako nieznane): po restarcie ogrzewanie zachowane dla pokoi
   ocenia limit, a zachowane dla obiegu z własną drogą — nie; obok niego `stopped_at`, ostatnie
   zatrzymanie (niżej). Historia trzyma serię `held`
-  (`core/history.py`, `HoldKind`: `none`, `idle`, `held`, `opening`, `pause`, `shown`) obok serii odcięcia,
+  (`core/history.py`, `HoldKind`: `none`, `idle`, `held`, `opening`, `pause`, `shown`, `shown_pause`) obok serii odcięcia,
   która zostaje taka, jaka była; jednostka sterowania zapisuje ją w każdym kroku, a odczytana z
-  rejestratora jest `shown` albo `none`. Kopia historii (`core/history_store.py`) trzyma ją jako
+  rejestratora jest `shown` (`shown_pause`, gdy `reason` czujnika mówił o najkrótszej przerwie) albo
+  `none`. Kopia historii (`core/history_store.py`) trzyma ją jako
   serię tekstową, nazwaną tylko tam, gdzie coś zawiera; starsza kopia bez niej czyta się jak dawniej.
   Dziennik ma rodzaje `valves_held` i `valves_held_end`.
 - **Kto czyta wstrzymania.** Pomocnik VT wyłączony własnym „nie” wtyczki nie znaczy „VT nie
   wzywa”, więc historia sama mówi, które to było: `heat_asked` jest fałszem tam, gdzie stało
   wstrzymanie, a analizy pomijają czas wstrzymania albo go oznaczają — `core/stops.py`
   (wstrzymanie nie jest ani odpoczynkiem, ani wezwaniem z ciepłem), `core/starts.py` (start po
-  wstrzymaniu ma wyzwalacz `hold`, a przyczyna to `holds`; start po wstrzymaniu, które skończyło
-  się w najkrótszej przerwie, ma `pause` i `pauses`), `core/breaks.py`, `core/daily.py`,
+  wstrzymaniu ma wyzwalacz `hold`, a przyczyna to `holds`; start, który czekał tylko w
+  najkrótszej przerwie, ma `pause` i `pauses`), `core/breaks.py`, `core/daily.py`,
   `core/water_bands.py` i `core/alarms.py` (spalanie, które przerwało wstrzymanie, nie jest próbką
   i nie liczy się do niestabilnego zapłonu), `core/zone_call.py`, `core/off_hold.py` (bez próbki
   do długości I26), `core/long_run.py` i `core/building.py` (doba wstrzymana ponad 6 godzin jest
@@ -1056,9 +1057,14 @@ nic nie rusza, zanim przerwa minie; domyślnie wyłączona. Reguły i to, co wid
   opóźnieniu VT po wstrzymaniu; jego ostrzeżenie zostaje limitu.
 - **Historia i analizy.** `HoldKind.PAUSE` to chciane ciepło wstrzymane przez przerwę, wśród
   rodzajów, które coś wstrzymują, zachowane także w jej ostatnich chwilach, gdy `held` już minęło,
-  a ciepło jeszcze czeka; odczytane z rejestratora jest `shown` tam, gdzie rodzaju nie da się
-  rozpoznać. `Trigger.PAUSE` i `Cause.PAUSES` w `core/starts.py`, z liczbą `pause` w podziale i
-  podpowiedzią. Dziennik nie opisuje przerw: może ich być kilkadziesiąt na dobę; wstrzymanie
+  a ciepło jeszcze czeka; odczytane z rejestratora jest `shown_pause`, według `reason` czujnika albo,
+  gdy powodu nie zachowano, według ustawień. Krok, który zakończył palenie, jest zapisany jak bez
+  przerwy (`ControlDecision.without_pause`), więc w analizach przerwa nigdy nie kończy palenia, a
+  limit, który to zrobił, zostaje nazwany. Przerwa palnika jest oceniana jak bez niej, ciepło
+  chciane w jej czasie jest wezwaniem (`core/stops.py`), a wezwanie, które wraca po kroku, w którym
+  nikt nie wzywał, jest powrotem od razu (`History.wanted_held_again`). `Trigger.PAUSE` i
+  `Cause.PAUSES` w `core/starts.py`, z liczbą `pause` w podziale i podpowiedzią; `Trigger.HOLD`, gdy
+  poprzednie palenie zakończył limit albo trwał on dalej. Dziennik nie opisuje przerw: może ich być kilkadziesiąt na dobę; wstrzymanie
   limitu, które trwa po niej, jest opisane od tej chwili.
 - **Ustawienia i narzędzia.** Klucze `least_pause` i `least_pause_min` w sekcji sterowania
   (`control_config.parse_least_pause`, na wzór `parse_valve_guard`: wyłączone albo brak daje

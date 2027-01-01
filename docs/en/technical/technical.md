@@ -961,9 +961,10 @@ how it is built.
   rooms were heated (`core/loop.LastCommand`; a store without it, or with anything but a flag, reads
   as not known): after a restart a burn kept for the rooms is judged by the limit, one kept for a
   circuit with its own way is not; beside it `stopped_at`, the last stop (below). The history keeps a
-  series `held` (`core/history.py`, `HoldKind`: `none`, `idle`, `held`, `opening`, `pause`, `shown`)
+  series `held` (`core/history.py`, `HoldKind`: `none`, `idle`, `held`, `opening`, `pause`, `shown`, `shown_pause`)
   beside the cut-off's, which stays as it is; the control
-  unit records it at each step, and read back from the recorder it is `shown` or `none`. The copy of
+  unit records it at each step, and read back from the recorder it is `shown` (`shown_pause` where
+  the sensor's `reason` was the least pause) or `none`. The copy of
   the history (`core/history_store.py`) keeps it as a text series, named only where it holds
   something; an older copy without it reads as before. The journal has the kinds `valves_held`
   and `valves_held_end`.
@@ -971,7 +972,7 @@ how it is built.
   call", so the history says which it was: `heat_asked` is false where a hold stood, and the analyses leave
   held time out or mark it — `core/stops.py` (a hold is neither a rest nor a call with heat),
   `core/starts.py` (a start that follows a hold has the trigger `hold`, and the cause `holds`; one
-  whose hold ended in the least pause has `pause` and `pauses`),
+  that waited in the least pause alone has `pause` and `pauses`),
   `core/breaks.py`, `core/daily.py`, `core/water_bands.py` and `core/alarms.py` (a burn a hold
   ended is no sample, and counts for no unstable ignition), `core/zone_call.py`, `core/off_hold.py`
   (no sample for I26's length), `core/long_run.py` and `core/building.py` (a day held over 6 hours
@@ -1017,8 +1018,13 @@ in [the scope](../specification/scope.md#7-features-by-stage); this part says ho
   VT's delay after a hold; its warning stays the limit's.
 - **The history and the analyses.** `HoldKind.PAUSE` is wanted heat kept back by the pause, in the
   kinds that keep heat back, and kept also in its last moments, when `held` is over but heat still
-  waits; read back from the recorder it is `shown` where the kind cannot be told. `Trigger.PAUSE`
-  and `Cause.PAUSES` in `core/starts.py`, with the split's `pause` count and an advice. The journal
+  waits; read back from the recorder it is `shown_pause`, by the sensor's `reason`, or by the
+  settings where no reason was kept. The step that ended the burn is recorded as without the pause
+  (`ControlDecision.without_pause`), so a pause never ends a burn in the analyses, and the limit that
+  did stays named. A break is classed as without the pause, heat wanted in it is a call
+  (`core/stops.py`), and a call that comes back after a step with nobody calling is a return at once
+  (`History.wanted_held_again`). `Trigger.PAUSE` and `Cause.PAUSES` in `core/starts.py`, with the
+  split's `pause` count and an advice; `Trigger.HOLD` where the limit ended the burn before or held on after. The journal
   tells no pause: there may be dozens a day; a hold of the limit that goes on after it is told from there.
 - **The settings and the tools.** The keys `least_pause` and `least_pause_min` in the control section
   (`control_config.parse_least_pause`, in the manner of `parse_valve_guard`: off or missing gives

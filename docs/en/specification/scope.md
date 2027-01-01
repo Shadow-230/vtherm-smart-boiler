@@ -1365,11 +1365,14 @@ How control decides (principle 12):
   A burn a hold ended is no failed ignition, and tells nothing of the boiler's own hysteresis. A start
   right after a hold of 2 minutes or more is counted as one after the limit of open valves let go.
   The breaks of a circuit that passes the limit (its own way) during a hold are not counted for the
-  rooms: the boiler heats for that circuit then. The least pause (W4) is treated as a hold: its
-  time is no rest, cycling or gap, and the analyses learn nothing from its gaps; a start right
-  after it is told apart as "after the least pause" (with an advice where it is most of the starts:
-  heat is wanted again as soon as the pause is over, so VT's thresholds and delay are worth a
-  look). The journal tells no pause: there may be dozens a day.
+  rooms: the boiler heats for that circuit then. The least pause (W4) never
+  counts as what ended a burn: the burn, its break and its loss of heat are read as without it, and
+  heat wanted in it counts as a call, so the pause is no rest of the boiler. A call that comes back
+  in it is a return of VT's call at that moment. A start right after it is told apart as "after the
+  least pause", but where the limit of open valves had ended the burn before, or held on after the
+  pause: then it is the limit's (with an advice where it is most of the starts: heat is wanted
+  again as soon as the pause is over, so VT's thresholds and delay are worth a look). The journal
+  tells no pause: there may be dozens a day.
 - **The least pause after heating** (W4, the owner's yes of 2027-01-01; principle 12, exception 9).
   The option is in "Control mode" at the advanced level, off by default, after the limit's fields;
   with it the length, 3 to 10 minutes in steps of 1, 5 when switched on. It is shown where VT asks
@@ -1379,7 +1382,8 @@ How control decides (principle 12):
     a hand-back; heating means any heat asked of the boiler, a circuit of other automation or
     the second circuit alone included. A change of who is heated with no step without heat between
     is no stop. The moment is stored with the last command and given back after a restart, for
-    the pause's rest only; control switched off and on inside a pause keeps the rest. A moment in
+    the pause's rest only; control switched off and on inside a pause keeps the rest — but not
+    where Home Assistant restarts while control is off: the boiler was handed back then. A moment in
     the future (the clock set back) counts from now: never longer than set.
   - *What it holds.* Every asker, frost calls and ticked circuits included, on both paths. Hot
     water is not held, and the pause counts under it. The rooms' claims on the water stay, so no

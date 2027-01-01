@@ -693,8 +693,9 @@ alarm: the last hour):
   heats, a pause of VT's shorter than 2 minutes, the hold's default, counts as calling);
 - **after the limit of open valves let go** (`hold`) — the start came right after a hold of
   **Start only with enough valves open** ended ([Start only with enough valves open](#start-only-with-enough-valves-open));
-- **after the least pause** (`pause`) — the start came right after a hold whose last part was
-  **Least pause after heating** ([The least pause after heating](#the-least-pause-after-heating));
+- **after the least pause** (`pause`) — the start came right after **Least pause after heating**
+  had kept heat waiting, and the limit of open valves had not ended the burn before it
+  ([The least pause after heating](#the-least-pause-after-heating));
 - **after hot water** — hot water ran just before;
 - **after the boiler's interface restarted** — the start after the stop a restart of the gateway
   or another interface made, as its restart indicator shows ([5.3](#53-the-gateway-topology)),

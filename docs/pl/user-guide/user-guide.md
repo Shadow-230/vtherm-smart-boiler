@@ -729,9 +729,9 @@ Gdy starty są zbyt częste, wtyczka mówi, co wywołało każdy z nich, w ostat
 - **po zwolnieniu przez limit otwartych zaworów** (`hold`) — start przyszedł tuż po końcu
   wstrzymania przez **Start dopiero przy otwartych zaworach**
   ([Start dopiero przy otwartych zaworach](#start-dopiero-przy-otwartych-zaworach));
-- **po najkrótszej przerwie** (`pause`) — start przyszedł tuż po wstrzymaniu, którego ostatnią
-  częścią była **Najkrótsza przerwa po grzaniu**
-  ([Najkrótsza przerwa po grzaniu](#najkrótsza-przerwa-po-grzaniu));
+- **po najkrótszej przerwie** (`pause`) — start przyszedł tuż po tym, jak ciepło czekało na
+  koniec opcji **Najkrótsza przerwa po grzaniu**, a poprzedniego grzania nie zakończył limit
+  otwartych zaworów ([Najkrótsza przerwa po grzaniu](#najkrótsza-przerwa-po-grzaniu));
 - **po ciepłej wodzie** — tuż przed tym pracowała ciepła woda;
 - **po restarcie interfejsu kotła** — start po przerwie, którą zrobił restart bramki albo innego
   interfejsu, tak jak pokazuje go jego wskaźnik restartu ([5.3](#53-sposób-podłączenia-bramki)),
