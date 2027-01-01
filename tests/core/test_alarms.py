@@ -1066,6 +1066,402 @@ def test_an_active_low_flow_warning_stays_on_through_a_held_refresh() -> None:
     assert (waiting.active, waiting.since) == (False, None)
 
 
+# --- the low-flow warning sooner: 3 minutes burning, 5 from the flame going out (2027-01-01) ------
+#
+# The owner's decision: the warning comes after 3 minutes while the burner burns, after 5 counted
+# from the flame going out (the pump's run-on), after 5 where the flame is never known, and after 8
+# of the whole stretch at the latest (a flame that flickers must not put it off for ever). The
+# stretch is counted as ever; inside it two clocks run, the flame's phase (``burning``,
+# ``phase_since``). Written from the contract, never from the code: the times are the owner's.
+
+BURNING_S, RUN_ON_S, LONGEST_S = 180.0, 300.0, 480.0
+
+
+def stretch_zone(opening: float | None, t: float) -> ZoneState:
+    return ZoneState("z", water_path=opening, reported_at=t)
+
+
+def follow_low_flow(
+    flame_at: Any,
+    *,
+    until: float = 900.0,
+    start: float = 0.0,
+    step: float = 1.0,
+    zones_at: Any = None,
+    dhw_at: Any = None,
+    pump_at: Any = None,
+    previous: Alarm | None = None,
+) -> list[tuple[float, Alarm]]:
+    """The warning followed second by second: what it says at each moment, given the flame
+    (``flame_at(t)``: True, False or None), the rooms' ways (``zones_at(t)``: a list of openings,
+    closed by default), hot water (``dhw_at(t)``) and the pump (``pump_at(t)``)."""
+    out: list[tuple[float, Alarm]] = []
+    t = start
+    while t <= until + 1e-9:
+        openings = [0.0] if zones_at is None else zones_at(t)
+        zones = [stretch_zone(opening, t) for opening in openings]
+        dhw = False if dhw_at is None else dhw_at(t)
+        pump = True if pump_at is None else pump_at(t)
+        previous = low_flow(zones, pump, t, None, previous, dhw=dhw, flame=flame_at(t))
+        out.append((t, previous))
+        t += step
+    return out
+
+
+def first_on(run: list[tuple[float, Alarm]], after: float = 0.0) -> float | None:
+    """The first moment the warning is on, as seconds after ``after``; ``None`` where never. It
+    must then stay on to the end of the run (once given it stays to the end of its stretch)."""
+    for index, (t, alarm) in enumerate(run):
+        if alarm.active is True:
+            assert all(later.active is True for _, later in run[index:]), t
+            return t - after
+    return None
+
+
+def test_the_low_flow_constants_are_the_owners() -> None:
+    from custom_components.vtherm_smart_boiler.core import alarms as module
+
+    assert module.LOW_FLOW_BURNING_S == BURNING_S
+    assert module.LOW_FLOW_HOLD_S == RUN_ON_S
+    assert module.LOW_FLOW_LONGEST_S == LONGEST_S
+    assert module.LOW_FLOW_LONGEST_S == module.LOW_FLOW_BURNING_S + module.LOW_FLOW_HOLD_S
+    assert not hasattr(module, "LOW_FLOW_OVERRUN_S")  # the 10 minutes are gone
+
+
+@pytest.mark.parametrize(
+    ("flame", "expected"),
+    [(True, 180.0), (False, 300.0), (None, 300.0)],
+    ids=["burning", "flame_out", "never_known"],
+)
+def test_the_warning_waits_three_minutes_burning_and_five_otherwise(
+    flame: bool | None, expected: float
+) -> None:
+    """The burner burns over shut valves: the warning at 3:00, not at 2:59. The flame out, or
+    never known: 5:00, not 4:59."""
+    run = follow_low_flow(lambda _t: flame)
+    assert first_on(run) == expected
+    assert all(alarm.active is False for t, alarm in run if t < expected)
+
+
+def test_a_flame_that_goes_out_after_burning_gets_five_minutes_from_the_flame_out() -> None:
+    """It burned 2:59 with the valves shut, then the flame went out (the pump runs on): the
+    warning comes 5 minutes after the flame went out, not at 3 and not 5 from the start."""
+    run = follow_low_flow(lambda t: t < 179.0)
+    assert first_on(run) == 179.0 + 300.0
+    shorter = follow_low_flow(lambda t: t < 100.0)
+    assert first_on(shorter) == 100.0 + 300.0
+
+
+def test_a_burn_of_three_minutes_that_goes_out_warns_at_that_step() -> None:
+    """The flame goes out after a burning phase of 3 minutes — at the very step the phase would
+    have warned: the warning comes at that step, though the phase is a new one, so a hold at 3:00
+    and a monitor that looks every 30 s never lose it. Second by second and every 30 s alike."""
+    run = follow_low_flow(lambda t: t < 180.0)
+    assert first_on(run) == 180.0
+    coarse = follow_low_flow(lambda t: t < 180.0, step=30.0)
+    assert first_on(coarse) == 180.0
+
+
+def test_a_flame_found_out_at_a_look_after_more_than_three_minutes_warns_at_that_look() -> None:
+    """A monitor that looked at 0 (burning) and next at 200 (out): the burning phase had lasted
+    200 s when the flame was found out — the warning at that look."""
+    first = low_flow([stretch_zone(0.0, 0.0)], True, 0.0, None, None, dhw=False, flame=True)
+    at = low_flow([stretch_zone(0.0, 200.0)], True, 200.0, None, first, dhw=False, flame=False)
+    assert at.active is True
+    short = low_flow([stretch_zone(0.0, 170.0)], True, 170.0, None, first, dhw=False, flame=False)
+    assert short.active is False  # 170 s: under the 3 minutes
+
+
+def test_a_burn_of_two_minutes_fifty_nine_that_goes_out_does_not_warn_then() -> None:
+    """2:59 is not 3 minutes: no warning at the step the flame goes out; the run-on's 5 minutes
+    count from it (at 479, inside the 8)."""
+    run = follow_low_flow(lambda t: t < 179.0)
+    assert all(alarm.active is False for t, alarm in run if t < 479.0)
+    assert first_on(run) == 479.0
+    coarse = follow_low_flow(lambda t: t < 150.0, step=30.0)
+    assert first_on(coarse) == 150.0 + 300.0
+
+
+def test_a_flame_that_goes_out_after_a_run_on_and_a_new_short_burn_does_not_warn_then() -> None:
+    """Only a burning phase of 3 minutes or more counts: out 100 s, lit 100 s, out again — a
+    phase of 100 s each time, no warning at the flame going out."""
+    run = follow_low_flow(lambda t: 100.0 <= t < 200.0)
+    assert all(alarm.active is False for t, alarm in run if t < 480.0)
+    assert first_on(run) == 480.0  # its own 5 minutes (at 500) come after the whole stretch's 8
+
+
+def test_a_flame_that_lights_after_a_run_on_gets_three_minutes_from_the_light() -> None:
+    """The flame out for 2 minutes, then the burner lights over shut valves: 3 minutes from the
+    light, a new phase."""
+    run = follow_low_flow(lambda t: t >= 120.0)
+    assert first_on(run) == 120.0 + 180.0
+
+
+@pytest.mark.parametrize(
+    ("known_until", "known", "expected"),
+    [(60.0, True, 180.0), (60.0, False, 300.0)],
+    ids=["burning_then_lost", "out_then_lost"],
+)
+def test_a_flame_lost_in_the_middle_of_a_phase_leaves_the_phase_as_it_was(
+    known_until: float, known: bool, expected: float
+) -> None:
+    """The flame not known: the phase goes on as it was, from its own start — an unavailable
+    entity in the middle of a burn or of a run-on moves neither clock."""
+    run = follow_low_flow(lambda t: known if t < known_until else None)
+    assert first_on(run) == expected
+
+
+@pytest.mark.parametrize(
+    ("seen", "expected"),
+    [(True, 180.0), (False, 300.0)],
+    ids=["seen_burning", "seen_out"],
+)
+def test_a_flame_first_known_later_takes_the_phase_from_the_stretchs_start(
+    seen: bool, expected: float
+) -> None:
+    """Not known at the start, known at 100 s: it takes the value and keeps the start of the
+    stretch as the phase's own, so the wait counts from 0, not from 100."""
+    run = follow_low_flow(lambda t: seen if t >= 100.0 else None)
+    assert first_on(run) == expected
+
+
+@pytest.mark.parametrize("half_period", [30.0, 60.0, 120.0, 170.0], ids=lambda s: f"{s:g}s")
+@pytest.mark.parametrize("starts_burning", [True, False], ids=["burning_first", "out_first"])
+def test_a_flame_that_goes_on_and_off_gives_the_warning_at_eight_minutes_at_the_latest(
+    half_period: float, starts_burning: bool
+) -> None:
+    """No phase lasts its own time, yet the warning comes at the whole stretch's 8:00 — not
+    before (none of its own clocks is reached), not later."""
+    run = follow_low_flow(lambda t: (int(t // half_period) % 2 == 0) is starts_burning)
+    assert first_on(run) == 480.0
+    assert all(alarm.active is False for t, alarm in run if t < 480.0)
+
+
+def test_a_burn_long_enough_in_a_flicker_warns_at_its_own_clock_before_eight_minutes() -> None:
+    """A burn of 3 minutes inside the flicker warns at once, whatever came before it."""
+    run = follow_low_flow(lambda t: t >= 200.0 or t < 100.0)
+    assert first_on(run) == 200.0 + 180.0  # back lit at 200: 3 minutes on, at 380 s
+
+
+def test_no_single_burn_with_its_run_on_reaches_eight_minutes_without_having_warned() -> None:
+    """Each phase alone is at most 3 (burning) or 5 (out): together they come to 8, and at 8 the
+    warning is on, whatever the flame did."""
+    for burned in (0.0, 60.0, 179.0, 180.0, 200.0):
+        run = follow_low_flow(lambda t, b=burned: t < b)
+        assert first_on(run) is not None
+        assert first_on(run) <= 480.0, burned
+
+
+def test_a_warning_once_given_stays_whatever_the_flame_does() -> None:
+    """Given at 3:00 burning, the flame then goes out, is lost, comes back: still on, with the
+    same start — to the end of the stretch."""
+
+    def flame(t: float) -> bool | None:
+        if t < 200.0:
+            return True
+        return False if t < 300.0 else (None if t < 500.0 else True)
+
+    run = follow_low_flow(flame)
+    assert first_on(run) == 180.0
+    assert {alarm.since for t, alarm in run if t >= 180.0} == {0.0}
+
+
+def test_the_valves_open_and_shut_again_start_the_stretch_over() -> None:
+    """A way open for a moment: no warning, no wait kept; shut again, the 3 minutes count from
+    there."""
+
+    def ways(t: float) -> list[float | None]:
+        return [0.3] if 100.0 <= t < 110.0 else [0.0]
+
+    run = follow_low_flow(lambda _t: True, zones_at=ways)
+    assert first_on(run) == 110.0 + 180.0
+    assert all(alarm.active is False and alarm.since is None for t, alarm in run if 100 <= t < 110)
+
+
+def test_a_relay_switched_on_for_a_moment_starts_the_stretch_over() -> None:
+    """A relay and a valve together: the relay on (1.0) is a way for the water."""
+
+    def ways(t: float) -> list[float | None]:
+        return [0.0, 1.0] if 100.0 <= t < 110.0 else [0.0, 0.0]
+
+    run = follow_low_flow(lambda _t: True, zones_at=ways)
+    assert first_on(run) == 110.0 + 180.0
+
+
+def test_a_valve_and_a_relay_both_shut_warn_at_three_minutes_burning() -> None:
+    run = follow_low_flow(lambda _t: True, zones_at=lambda _t: [0.0, 0.02, 0.0])
+    assert first_on(run) == 180.0
+
+
+@pytest.mark.parametrize("flame", [True, False, None], ids=["burning", "out", "unknown"])
+def test_hot_water_in_between_starts_the_wait_from_the_start(flame: bool | None) -> None:
+    """A draw for a moment: held, and the wait starts again when it ends — also the phase: a
+    flame that was burning before the draw gets its 3 minutes from the end of it."""
+    expected = 180.0 if flame is True else 300.0
+    run = follow_low_flow(lambda _t: flame, dhw_at=lambda t: 100.0 <= t < 101.0)
+    assert first_on(run) == 101.0 + expected
+
+
+def test_a_room_that_cannot_be_read_in_between_starts_the_wait_from_the_start() -> None:
+    """A valve unread for a moment (it may be the open way): not judged, held; the count starts
+    again after it, 3 minutes burning."""
+
+    def ways(t: float) -> list[float | None]:
+        return [0.0, None] if 100.0 <= t < 101.0 else [0.0, 0.0]
+
+    run = follow_low_flow(lambda _t: True, zones_at=ways)
+    assert first_on(run) == 101.0 + 180.0
+
+
+def test_the_pump_standing_still_starts_the_stretch_over() -> None:
+    run = follow_low_flow(lambda _t: True, pump_at=lambda t: not 100.0 <= t < 101.0)
+    assert first_on(run) == 101.0 + 180.0
+
+
+def test_the_clock_set_back_starts_the_stretch_and_its_phase_from_now() -> None:
+    """A stretch that began later than now (the wall clock set back) counts from now; the phase
+    is never before the stretch nor after now."""
+    for flame, wait in ((True, BURNING_S), (False, RUN_ON_S)):
+
+        def at(t: float, previous: Alarm | None, flame: bool = flame) -> Alarm:
+            return low_flow([stretch_zone(0.0, t)], True, t, None, previous, dhw=False, flame=flame)
+
+        back = at(6_400.0, at(10_000.0, None))
+        assert (back.since, back.phase_since) == (6_400.0, 6_400.0)
+        assert at(6_400.0 + wait - 1.0, back).active is False
+        assert at(6_400.0 + wait, back).active is True
+
+
+def test_the_phase_is_told_in_the_alarm_field_by_field() -> None:
+    """The two fields: the flame as it read at the phase's start and when the phase began."""
+    kind = AlarmKind.LOW_FLOW
+
+    def step(t: float, previous: Alarm | None, flame: bool | None) -> Alarm:
+        return low_flow([stretch_zone(0.0, t)], True, t, None, previous, dhw=False, flame=flame)
+
+    one = step(100.0, None, True)
+    assert (one.kind, one.since, one.burning, one.phase_since) == (kind, 100.0, True, 100.0)
+    out = step(160.0, one, False)  # the flame out: a new phase from now
+    assert (out.since, out.burning, out.phase_since) == (100.0, False, 160.0)
+    lost = step(200.0, out, None)  # not known: the phase goes on as it was
+    assert (lost.since, lost.burning, lost.phase_since) == (100.0, False, 160.0)
+    again = step(230.0, lost, False)  # the same value again: no new phase
+    assert (again.burning, again.phase_since) == (False, 160.0)
+    lit = step(250.0, again, True)
+    assert (lit.burning, lit.phase_since) == (True, 250.0)
+    unknown_first = step(100.0, None, None)
+    assert (unknown_first.burning, unknown_first.phase_since) == (None, 100.0)
+    known_later = step(130.0, unknown_first, True)  # takes the value, keeps the start
+    assert (known_later.burning, known_later.phase_since) == (True, 100.0)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"pump_running": False},
+        {"bypass": True},
+        {"pump_running": None},
+        {"dhw": True},
+    ],
+    ids=["pump_standing", "bypass", "no_pump_signal", "hot_water"],
+)
+def test_no_stretch_no_phase(kwargs: dict[str, Any]) -> None:
+    """Where no stretch runs — the pump standing, a bypass, nothing judged — the phase fields are
+    empty, whatever the flame says."""
+    arguments: dict[str, Any] = {"pump_running": True, "dhw": False, "bypass": False}
+    arguments.update(kwargs)
+    alarm = low_flow(
+        [stretch_zone(0.0, 100.0)],
+        arguments["pump_running"],
+        100.0,
+        None,
+        None,
+        dhw=arguments["dhw"],
+        bypass=arguments["bypass"],
+        flame=True,
+    )
+    assert (alarm.burning, alarm.phase_since) == (None, None)
+    open_way = low_flow([stretch_zone(0.5, 100.0)], True, 100.0, None, None, dhw=False, flame=True)
+    assert (open_way.burning, open_way.phase_since) == (None, None)
+
+
+def test_a_previous_state_that_knows_no_phase_never_warns_early() -> None:
+    """A stretch handed over without phase fields (nothing of the phase known): the flame now
+    known takes the phase — never earlier than the stretch's start; the warning is never before
+    3 minutes of the stretch and never after its 8."""
+    old = Alarm(AlarmKind.LOW_FLOW, False, None, 0.0, ZONE_OPEN, since=100.0, known_at=100.0)
+    early = 100.0 + BURNING_S - 1.0
+    result = low_flow([stretch_zone(0.0, early)], True, early, None, old, dhw=False, flame=True)
+    assert result.active is False
+    assert result.phase_since is not None
+    assert result.since is not None
+    assert result.since <= result.phase_since <= early
+    late = 100.0 + LONGEST_S
+    found = low_flow([stretch_zone(0.0, late)], True, late, None, old, dhw=False, flame=None)
+    assert found.active is True
+
+
+def random_flames(seed: int, length: int = 1200) -> tuple[list[bool | None], set[int]]:
+    """A flame per second, in runs of True, False or not known, and a few seconds of a draw of hot
+    water (never the first second)."""
+    import random
+
+    rng = random.Random(seed)
+    flames: list[bool | None] = []
+    while len(flames) < length:
+        flames += [rng.choice([True, False, None])] * rng.randrange(1, 240)
+    draws = {rng.randrange(1, length) for _ in range(rng.randrange(0, 3))}
+    return flames[:length], draws
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_the_phase_never_leaves_the_stretch_and_the_warning_follows_the_rule(seed: int) -> None:
+    """Over random flames (True, False, unknown, in runs) second by second, with a draw of hot
+    water now and then: the phase is always between the stretch's start and now, and the warning
+    matches a model of the rule written from the contract — a draw holds a warning not given
+    yet and starts its stretch again, one given stays."""
+    flames, draws = random_flames(seed)
+    run = follow_low_flow(
+        lambda t: flames[int(t)], until=len(flames) - 1.0, dhw_at=lambda t: int(t) in draws
+    )
+    since: float | None = None
+    burning: bool | None = None
+    phase_since = 0.0
+    given = False
+    for t, alarm in run:
+        if int(t) in draws:
+            assert alarm.active is given, (seed, t)  # held as it was
+            if not given:
+                since = None  # the stretch starts again after it
+            continue
+        flame = flames[int(t)]
+        went_out_late = False
+        if since is None:
+            since, burning, phase_since = t, flame, t
+        elif flame is not None:
+            if burning is None:
+                burning = flame
+            elif flame != burning:
+                # The flame goes out after a burning phase of 3 minutes or more: the warning
+                # comes at this step, though the phase is a new one.
+                went_out_late = burning is True and t - phase_since >= BURNING_S
+                burning, phase_since = flame, t
+        lasted = t - phase_since
+        due = (
+            went_out_late
+            or (burning is True and lasted >= BURNING_S)
+            or (burning is not True and lasted >= RUN_ON_S)
+            or t - since >= LONGEST_S
+        )
+        given = given or due
+        assert alarm.active is given, (seed, t)
+        if not given:
+            assert alarm.burning is burning, (seed, t)
+            assert alarm.since == since, (seed, t)
+            assert alarm.phase_since == phase_since, (seed, t)
+            assert alarm.since <= alarm.phase_since <= t, (seed, t)
+
+
 def test_a_short_burn_ended_by_the_demand_is_no_ignition_problem() -> None:
     """A2: a short heating pulse — a TPI zone's on-time, followed at once — ends because the
     zones stop asking, not because the flame was lost; only a burn that goes out while heat is
@@ -1730,10 +2126,23 @@ def test_every_low_flow_state_carries_its_kind_valve_and_moments() -> None:
     open_path = low_flow([valve_zone(0.0), valve_zone(0.3)], True, 100.0, 600.0, dhw=False)
     assert open_path == Alarm(kind, False, None, 0.3, ZONE_OPEN, known_at=100.0)
     waiting = low_flow(closed, True, 100.0, 600.0, dhw=False)
-    assert waiting == Alarm(kind, False, None, 0.02, ZONE_OPEN, since=100.0, known_at=100.0)
+    # The stretch's phase begins with it: the flame as it reads (here not known) and its start.
+    assert waiting == Alarm(
+        kind,
+        False,
+        None,
+        0.02,
+        ZONE_OPEN,
+        since=100.0,
+        known_at=100.0,
+        burning=None,
+        phase_since=100.0,
+    )
     later = 100.0 + LOW_FLOW_HOLD_S
     on = low_flow([valve_zone(0.0, later)], True, later, 600.0, waiting, dhw=False)
-    assert on == Alarm(kind, True, Level.WARNING, 0.0, ZONE_OPEN, since=100.0, known_at=later)
+    assert replace(on, burning=None, phase_since=None) == Alarm(
+        kind, True, Level.WARNING, 0.0, ZONE_OPEN, since=100.0, known_at=later
+    )
 
 
 def test_closed_valves_with_the_pump_off_are_no_low_flow() -> None:
@@ -2227,10 +2636,9 @@ def test_fouling_takes_the_band_best_covered_in_both_windows() -> None:
 
 
 # --- W61, R14: the low-flow warning and the flame ----------------------------------------------
-# The warning keeps its 5 minutes while the burner burns or the flame is not known; with the flame
-# known out it comes at 10 minutes of the same stretch (``LOW_FLOW_OVERRUN_S``). Once given it
-# stays to the end of its stretch. Callers that pass no flame see no change. The new name is read
-# inside each test, so that a missing one fails these tests only.
+# The owner's rule of 2027-01-01: 3 minutes while the burner burns, 5 from the flame going out or
+# with the flame never known, 8 of the whole stretch at the latest. Once given it stays to the end
+# of its stretch. Callers that pass no flame see the flame as not known (5 minutes).
 
 
 def _low_flow_run(
@@ -2253,24 +2661,37 @@ def _low_flow_run(
     return out
 
 
-def test_the_overrun_is_ten_minutes_and_the_hold_stays_five() -> None:
-    from custom_components.vtherm_smart_boiler.core.alarms import LOW_FLOW_OVERRUN_S
+def test_the_three_times_are_the_owners() -> None:
+    from custom_components.vtherm_smart_boiler.core.alarms import (
+        LOW_FLOW_BURNING_S,
+        LOW_FLOW_LONGEST_S,
+    )
 
-    assert LOW_FLOW_OVERRUN_S == 600.0
-    assert LOW_FLOW_HOLD_S == 300.0
+    assert (LOW_FLOW_BURNING_S, LOW_FLOW_HOLD_S, LOW_FLOW_LONGEST_S) == (180.0, 300.0, 480.0)
 
 
-@pytest.mark.parametrize("flame", [True, None], ids=["burning", "not_known"])
-def test_the_warning_comes_at_five_minutes_while_the_flame_burns_or_is_not_known(
-    flame: bool | None,
+@pytest.mark.parametrize(
+    ("flame", "wait"), [(True, 179.0), (None, 299.0)], ids=["burning", "not_known"]
+)
+def test_the_warning_comes_at_three_minutes_burning_and_five_with_the_flame_not_known(
+    flame: bool | None, wait: float
 ) -> None:
     start = low_flow([valve_zone(0.0, 0.0)], True, 0.0, None, dhw=False, flame=flame)
     assert start.active is False
-    before = low_flow([valve_zone(0.0, 299.0)], True, 299.0, None, start, dhw=False, flame=flame)
+    before = low_flow([valve_zone(0.0, wait)], True, wait, None, start, dhw=False, flame=flame)
     assert before.active is False
-    at = low_flow([valve_zone(0.0, 300.0)], True, 300.0, None, before, dhw=False, flame=flame)
+    due = wait + 1.0
+    at = low_flow([valve_zone(0.0, due)], True, due, None, before, dhw=False, flame=flame)
     assert at == Alarm(
-        AlarmKind.LOW_FLOW, True, Level.WARNING, 0.0, ZONE_OPEN, since=0.0, known_at=300.0
+        AlarmKind.LOW_FLOW,
+        True,
+        Level.WARNING,
+        0.0,
+        ZONE_OPEN,
+        since=0.0,
+        known_at=due,
+        burning=flame,
+        phase_since=0.0,
     )
 
 
@@ -2287,65 +2708,53 @@ def test_a_caller_that_passes_no_flame_sees_no_change() -> None:
     assert at.active is True
 
 
-def test_the_warning_comes_at_ten_minutes_with_the_flame_known_out() -> None:
-    from custom_components.vtherm_smart_boiler.core.alarms import LOW_FLOW_OVERRUN_S
-
-    times = [
-        0.0,
-        LOW_FLOW_HOLD_S - 1.0,
-        LOW_FLOW_HOLD_S,
-        LOW_FLOW_OVERRUN_S - 1.0,
-        LOW_FLOW_OVERRUN_S,
-    ]
-    first, four59, five, nine59, ten = _low_flow_run(times, False)
-    assert [a.active for a in (first, four59, five, nine59)] == [False, False, False, False]
-    assert ten == Alarm(
+def test_the_warning_comes_at_five_minutes_with_the_flame_known_out() -> None:
+    first, four59, five = _low_flow_run([0.0, 299.0, 300.0], False)
+    assert [a.active for a in (first, four59)] == [False, False]
+    assert five == Alarm(
         AlarmKind.LOW_FLOW,
         True,
         Level.WARNING,
         0.0,
         ZONE_OPEN,
         since=0.0,
-        known_at=LOW_FLOW_OVERRUN_S,
+        known_at=300.0,
+        burning=False,
+        phase_since=0.0,
     )
 
 
-def test_a_flame_that_comes_back_after_five_minutes_gives_the_warning_at_once() -> None:
-    times = [0.0, 120.0, 299.0, 300.0, 419.0, 420.0]
-    run = _low_flow_run(times, lambda t: t >= 420.0)
+def test_a_flame_that_lights_again_before_five_minutes_gets_three_minutes_from_the_light() -> None:
+    """Out from the start, lit at 200 (before the 5 minutes): a new phase; the warning 3 minutes
+    from the light, at 380."""
+    run = _low_flow_run([0.0, 100.0, 199.0, 200.0, 379.0, 380.0], lambda t: t >= 200.0)
     assert [a.active for a in run] == [False, False, False, False, False, True]
     assert run[-1].since == 0.0
-    # At exactly five minutes too, and the step before is still waiting.
-    run = _low_flow_run([0.0, 299.0, 300.0], lambda t: t >= 300.0)
-    assert [a.active for a in run] == [False, False, True]
 
 
-def test_a_flame_that_comes_back_before_five_minutes_waits_for_them() -> None:
-    run = _low_flow_run([0.0, 100.0, 299.0, 300.0], lambda t: t >= 100.0)
+def test_a_flame_that_lights_at_once_is_a_burn_from_its_light_not_from_the_start() -> None:
+    run = _low_flow_run([0.0, 100.0, 279.0, 280.0], lambda t: t >= 100.0)
     assert [a.active for a in run] == [False, False, False, True]
 
 
-def test_a_flame_on_and_off_every_minute_warns_at_ten_minutes_at_the_latest() -> None:
-    """On at each even minute, off at each odd one: a flame known on at some step after the five
-    minutes gives it then; at the latest at the tenth."""
+def test_a_flame_on_and_off_every_minute_warns_at_eight_minutes() -> None:
+    """On at each even minute, off at each odd one: no phase lasts its own time; the whole
+    stretch's 8 minutes bring the warning."""
     times = [float(t) for t in range(0, 1201, 60)]
-    run = _low_flow_run(times, lambda t: int(t // 60) % 2 == 0)
-    first = next(t for t, a in zip(times, run, strict=True) if a.active)
-    assert LOW_FLOW_HOLD_S <= first <= 600.0
-    # The other way round (off at the even minutes): the same bound.
-    run = _low_flow_run(times, lambda t: int(t // 60) % 2 == 1)
-    first = next(t for t, a in zip(times, run, strict=True) if a.active)
-    assert LOW_FLOW_HOLD_S <= first <= 600.0
+    for odd in (0, 1):
+        run = _low_flow_run(times, lambda t, odd=odd: int(t // 60) % 2 == odd)
+        first = next(t for t, a in zip(times, run, strict=True) if a.active)
+        assert first == 480.0
 
 
 def test_once_given_the_warning_stays_to_the_end_of_its_stretch() -> None:
-    """Given at five minutes with the flame burning; the flame out at 5:30: it stays, with the
+    """Given at three minutes with the flame burning; the flame out at 5:30: it stays, with the
     same ``since`` and no second warning."""
     times = [float(t) for t in range(0, 1801, 30)]
     run = _low_flow_run(times, lambda t: t < 330.0)
     actives = [a.active for a in run]
     first = actives.index(True)
-    assert times[first] == 300.0
+    assert times[first] == 180.0
     assert all(actives[first:])
     assert {a.since for a in run[first:]} == {0.0}
     rises = sum(1 for before, after in pairwise(actives) if after and not before)
@@ -2360,13 +2769,13 @@ def test_a_given_warning_stays_whatever_the_flame_does_after(later: bool | None)
     assert (again.active, again.since) == (True, 0.0)
 
 
-def test_the_stretch_ending_ends_the_warning_and_the_next_waits_ten_minutes_again() -> None:
+def test_the_stretch_ending_ends_the_warning_and_the_next_waits_five_minutes_again() -> None:
     times = [0.0, 600.0]
     on = _low_flow_run(times, False)[-1]
     assert on.active is True
     opened = low_flow([valve_zone(0.5, 660.0)], True, 660.0, None, on, dhw=False, flame=False)
     assert (opened.active, opened.since) == (False, None)
-    run = _low_flow_run([700.0, 1000.0, 1299.0, 1300.0], False)
+    run = _low_flow_run([700.0, 850.0, 999.0, 1000.0], False)
     assert [a.active for a in run] == [False, False, False, True]
 
 
@@ -2378,9 +2787,9 @@ def test_a_pump_that_stops_ends_the_stretch_whatever_the_flame_says() -> None:
     assert (flame_on.active, flame_on.since) == (False, None)
 
 
-def test_a_gap_that_cannot_be_judged_starts_the_ten_minutes_again() -> None:
+def test_a_gap_that_cannot_be_judged_starts_the_five_minutes_again() -> None:
     """A draw of hot water in the middle of a stretch: the wait starts again — with the flame
-    known out, the ten minutes from the new start."""
+    known out, the five minutes from the new start."""
     run = []
     previous: Alarm | None = None
     steps = (
@@ -2388,34 +2797,34 @@ def test_a_gap_that_cannot_be_judged_starts_the_ten_minutes_again() -> None:
         (200.0, True),
         (260.0, False),
         (559.0, False),
-        (859.0, False),
-        (860.0, False),
+        (560.0, False),
     )
     for t, dhw in steps:
         previous = low_flow([valve_zone(0.0, t)], True, t, None, previous, dhw=dhw, flame=False)
         run.append(previous)
-    assert [a.active for a in run[3:]] == [False, False, True]
+    assert [a.active for a in run[3:]] == [False, True]
     assert run[3].since == 260.0
 
 
-def test_a_clock_set_back_starts_the_ten_minutes_again_now() -> None:
+def test_a_clock_set_back_starts_the_five_minutes_again_now() -> None:
     first = low_flow([valve_zone(0.0, 10_000.0)], True, 10_000.0, None, dhw=False, flame=False)
     back = low_flow([valve_zone(0.0, 6_400.0)], True, 6_400.0, None, first, dhw=False, flame=False)
     assert back.since == 6_400.0
-    five = low_flow([valve_zone(0.0, 6_700.0)], True, 6_700.0, None, back, dhw=False, flame=False)
-    assert five.active is False
-    nine59 = low_flow([valve_zone(0.0, 6_999.0)], True, 6_999.0, None, five, dhw=False, flame=False)
-    assert nine59.active is False
-    ten = low_flow([valve_zone(0.0, 7_000.0)], True, 7_000.0, None, nine59, dhw=False, flame=False)
-    assert ten.active is True
+    at_499 = low_flow([valve_zone(0.0, 6_699.0)], True, 6_699.0, None, back, dhw=False, flame=False)
+    assert at_499.active is False
+    five = low_flow([valve_zone(0.0, 6_700.0)], True, 6_700.0, None, at_499, dhw=False, flame=False)
+    assert five.active is True
 
 
 @pytest.mark.parametrize("flame", ["off", "false", "", math.nan, 1.5, [], {}])
-def test_a_flame_that_is_no_yes_or_no_counts_as_not_known(flame: Any) -> None:
-    """Negative: anything but a plain known-out is not "known out": the earlier warning, the
-    cautious one — and nothing raises."""
-    run = _low_flow_run([0.0, 299.0, 300.0], flame)
-    assert [a.active for a in run] == [False, False, True]
+def test_a_flame_that_is_no_yes_or_no_never_delays_the_warning_past_five_minutes(
+    flame: Any,
+) -> None:
+    """Negative: the core takes a yes, a no or not known; the entity's reading is judged before it
+    (the integration test gives junk states). Were junk handed in all the same, nothing raises, the
+    warning is not there at the start and never later than the 5 minutes of the rule."""
+    run = _low_flow_run([0.0, 300.0], flame)
+    assert [a.active for a in run] == [False, True]
 
 
 @pytest.mark.parametrize("flame", [False, True, None])

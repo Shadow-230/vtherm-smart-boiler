@@ -572,8 +572,8 @@ async def test_a_wait_of_ten_minutes_bridges_a_relays_off_part(
     rig: Rig, relay: FakeRelay, path: str
 ) -> None:
     """R2, R3: off is 0 at once, and a relay back on has to open anew; with W 10 the burn goes
-    through the off part of a 10-minute cycle, 4 minutes off and 3 to open. Off for good ends
-    it."""
+    through an off part of under 3 minutes of a 10-minute cycle, and 3 to open. Everything shut
+    for 3 minutes ends it, though W is 10 (rule 6b)."""
     device = relay_room(rig, "living", "on")
     house = await open_house(rig, path, relay, wait=10)
     rig.zones.set_helper("on")
@@ -581,12 +581,30 @@ async def test_a_wait_of_ten_minutes_bridges_a_relays_off_part(
     assert house.heats()
     for _ in range(3):
         relay_says(rig, device, "off")
-        assert all(step.heats for step in await house.run(4 * MINUTE))
+        assert all(step.heats for step in await house.run(2.5 * MINUTE))
         relay_says(rig, device, "on")
-        assert all(step.heats for step in await house.run(6 * MINUTE))
+        assert all(step.heats for step in await house.run(7.5 * MINUTE))
     relay_says(rig, device, "off")
-    await house.run(10 * MINUTE + 20)
+    await house.run(3 * MINUTE + 20)
     assert not house.heats()
+
+
+@both_paths
+async def test_a_relay_off_for_four_minutes_holds_heating_at_three_though_w_is_ten(
+    rig: Rig, relay: FakeRelay, path: str
+) -> None:
+    """Rule 6b: the only relay off, everything shut, W 10 minutes: heating goes on for the first
+    3 minutes and is held after them, not at 10."""
+    device = relay_room(rig, "living", "on")
+    house = await open_house(rig, path, relay, wait=10)
+    rig.zones.set_helper("on")
+    await house.run(4 * MINUTE)
+    assert house.heats()
+    relay_says(rig, device, "off")
+    assert all(step.heats for step in await house.run(2.5 * MINUTE))
+    await house.run(MINUTE)
+    assert not house.heats()
+    assert house.held().state == "on"
 
 
 @both_paths
