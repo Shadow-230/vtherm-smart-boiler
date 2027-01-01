@@ -104,9 +104,17 @@ def step(
     config: GuardConfig | None = CFG,
     opening_s: Any = T_S,
     unread_ways: Sequence[str] = (),
+    bypass: Any = False,
 ) -> GuardState:
     return follow_guard(
-        previous, config, rooms, t, heating=heating, opening_s=opening_s, unread_ways=unread_ways
+        previous,
+        config,
+        rooms,
+        t,
+        heating=heating,
+        opening_s=opening_s,
+        unread_ways=unread_ways,
+        bypass=bypass,
     )
 
 
@@ -2438,3 +2446,65 @@ def test_the_rule_never_raises_on_junk_in_every_field_of_a_burn() -> None:
         for t in (0.0, 100.0, SHUT_S, 2 * SHUT_S):
             st = step(st, rooms, T0 + t, heating=True, config=cfg_w(10))
         assert st.status in (FREE, OPENING, HELD, LOCKED)
+
+
+# --- rule 6b where a bypass or a low-loss header is ticked -------------------------------------
+# The water always has a way there and no low-flow warning comes: W alone counts.
+
+
+@pytest.mark.parametrize("wait", [1, 2, 3, 10, 15])
+def test_with_a_bypass_everything_shut_is_held_only_after_w_not_after_three_minutes(
+    wait: int,
+) -> None:
+    rooms = [room("a", valve("v", 0.0)), room("b", relay("r", False))]
+    assert hold_after(rooms, cfg_w(wait), bypass=True) == wait * MIN
+    assert hold_after(rooms, cfg_w(wait), bypass=False) == min(wait * MIN, SHUT_S)
+
+
+def test_with_a_bypass_no_shut_moment_is_kept_at_all() -> None:
+    rooms = [room("a", valve("v", 0.0))]
+    st = GuardState()
+    for t in (0.0, 60.0, SHUT_S, 2 * SHUT_S, 590.0):
+        st = step(st, rooms, T0 + t, heating=True, config=cfg_w(10), bypass=True)
+        assert (st.status, st.shut_since) == (FREE, None)
+    st = step(st, rooms, T0 + 600.0, heating=True, config=cfg_w(10), bypass=True)
+    assert (st.status, st.shut_since) == (HELD, None)
+
+
+def test_a_bypass_ticked_while_the_burn_goes_on_ends_the_three_minutes_from_then() -> None:
+    """The option changes under a burn: the shut moment kept so far is dropped, not carried on."""
+    rooms = [room("a", valve("v", 0.0))]
+    config = cfg_w(10)
+    st = step(GuardState(), rooms, T0, heating=True, config=config)
+    assert st.shut_since == T0
+    st = step(st, rooms, T0 + 100.0, heating=True, config=config, bypass=True)
+    assert (st.shut_since, st.status) == (None, FREE)
+    st = step(st, rooms, T0 + SHUT_S + 10.0, heating=True, config=config, bypass=True)
+    assert (st.shut_since, st.status) == (None, FREE)
+
+
+def test_a_bypass_taken_away_begins_the_three_minutes_only_then() -> None:
+    rooms = [room("a", valve("v", 0.0))]
+    config = cfg_w(10)
+    st = step(GuardState(), rooms, T0, heating=True, config=config, bypass=True)
+    st = step(st, rooms, T0 + 400.0, heating=True, config=config, bypass=False)
+    assert st.shut_since == T0 + 400.0
+    assert step(st, rooms, T0 + 400.0 + SHUT_S - 1, heating=True, config=config).status is FREE
+    assert step(st, rooms, T0 + 400.0 + SHUT_S, heating=True, config=config).status is HELD
+
+
+def test_a_bypass_leaves_every_other_rule_as_it_was() -> None:
+    """Below the stop sum for W the guard holds as ever; a sum that reaches the start is free."""
+    low = [room("a", valve("v", 10.0))]
+    assert hold_after(low, cfg_w(2), bypass=True) == 2 * MIN
+    high = [room("a", valve("v", 70.0))]
+    assert hold_after(high, cfg_w(2), bypass=True) is None
+
+
+@pytest.mark.parametrize("bypass", [None, 0, "", "yes", math.nan, [], {}], ids=repr)
+def test_a_bypass_that_is_no_bool_never_raises(bypass: Any) -> None:
+    rooms = [room("a", valve("v", 0.0))]
+    st = GuardState()
+    for t in (0.0, SHUT_S, 2 * SHUT_S, 600.0):
+        st = step(st, rooms, T0 + t, heating=True, config=cfg_w(10), bypass=bypass)
+    assert st.status in (FREE, OPENING, HELD, LOCKED)

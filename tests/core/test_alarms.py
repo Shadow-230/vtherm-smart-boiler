@@ -1091,6 +1091,7 @@ def follow_low_flow(
     dhw_at: Any = None,
     pump_at: Any = None,
     previous: Alarm | None = None,
+    circuit_way_at: Any = None,
 ) -> list[tuple[float, Alarm]]:
     """The warning followed second by second: what it says at each moment, given the flame
     (``flame_at(t)``: True, False or None), the rooms' ways (``zones_at(t)``: a list of openings,
@@ -1102,7 +1103,10 @@ def follow_low_flow(
         zones = [stretch_zone(opening, t) for opening in openings]
         dhw = False if dhw_at is None else dhw_at(t)
         pump = True if pump_at is None else pump_at(t)
-        previous = low_flow(zones, pump, t, None, previous, dhw=dhw, flame=flame_at(t))
+        way = False if circuit_way_at is None else circuit_way_at(t)
+        previous = low_flow(
+            zones, pump, t, None, previous, dhw=dhw, flame=flame_at(t), circuit_way=way
+        )
         out.append((t, previous))
         t += step
     return out
@@ -1311,6 +1315,100 @@ def test_a_room_that_cannot_be_read_in_between_starts_the_wait_from_the_start() 
 
     run = follow_low_flow(lambda _t: True, zones_at=ways)
     assert first_on(run) == 101.0 + 180.0
+
+
+# --- a circuit that takes the water its own way (``circuit_way``) -------------------------------
+
+
+@pytest.mark.parametrize("flame", [True, False, None], ids=["burning", "out", "unknown"])
+def test_a_circuit_with_its_own_way_leaves_shut_rooms_unjudged_and_never_warns(
+    flame: bool | None,
+) -> None:
+    """The house: every room shut, the pump running, and a circuit of other automation (a tank)
+    asks with its own way open. The water has a way there: no warning, however long, and the
+    reason says why."""
+    run = follow_low_flow(lambda _t: flame, until=2000.0, step=10.0, circuit_way_at=lambda _t: True)
+    assert all(alarm.active is None for _t, alarm in run)
+    assert {alarm.reason for _t, alarm in run} == {"circuit_own_way"}
+    assert all(alarm.level is None for _t, alarm in run)
+
+
+def test_the_reason_is_a_name_the_module_offers() -> None:
+    from custom_components.vtherm_smart_boiler.core import alarms as module
+
+    assert module.CIRCUIT_OWN_WAY == "circuit_own_way"
+
+
+def test_a_room_with_an_open_way_settles_it_as_not_low_flow_beside_a_circuit() -> None:
+    """A room's way open: off (False), with no reason — as without the circuit."""
+    run = follow_low_flow(
+        lambda _t: True,
+        until=400.0,
+        zones_at=lambda _t: [0.0, 0.5],
+        circuit_way_at=lambda _t: True,
+    )
+    assert all((alarm.active, alarm.reason) == (False, None) for _t, alarm in run)
+
+
+@pytest.mark.parametrize("circuit", [False, True], ids=["no_circuit", "circuit"])
+def test_a_pump_that_stands_still_is_off_with_or_without_the_circuit(circuit: bool) -> None:
+    """The pump known to stand still settles it (off, not the circuit's reason) — also while the
+    circuit's way is open."""
+    run = follow_low_flow(
+        lambda _t: True,
+        until=400.0,
+        pump_at=lambda _t: False,
+        circuit_way_at=lambda _t: circuit,
+    )
+    assert all(alarm.active is False for _t, alarm in run)
+    assert all(alarm.reason != "circuit_own_way" for _t, alarm in run)
+
+
+def test_a_bypass_is_off_whatever_the_circuit() -> None:
+    alarm = low_flow([valve_zone(0.0)], True, 100.0, None, dhw=False, bypass=True, circuit_way=True)
+    assert (alarm.active, alarm.reason) == (False, "bypass")
+
+
+def test_hot_water_is_judged_as_before_beside_a_circuit() -> None:
+    """Hot water (the pump may serve it) has its own reason, ahead of the circuit's."""
+    alarm = low_flow([valve_zone(0.0)], True, 100.0, None, dhw=True, circuit_way=True)
+    assert (alarm.active, alarm.reason) == (None, "hot_water")
+
+
+def test_a_warning_already_on_is_held_while_the_circuit_asks_as_with_hot_water() -> None:
+    """The warning given at 180, the circuit's way open from 200 to 230: held — on, reason
+    ``held`` — exactly as a hot-water draw in the same moments holds it; after it the wait
+    starts anew (no stretch kept)."""
+    flame = lambda _t: True  # noqa: E731
+
+    def window(t: float) -> bool:
+        return 200.0 <= t < 230.0
+
+    by_circuit = follow_low_flow(flame, until=900.0, circuit_way_at=window)
+    by_hot_water = follow_low_flow(flame, until=900.0, dhw_at=window)
+    for (t, one), (_t, other) in zip(by_circuit, by_hot_water, strict=True):
+        assert (one.active, one.reason, one.since) == (other.active, other.reason, other.since), t
+    inside = dict(by_circuit)[210.0]
+    assert (inside.active, inside.reason) == (True, "held")
+    assert dict(by_circuit)[179.0].active is False
+    assert dict(by_circuit)[180.0].active is True
+
+
+def test_a_circuit_asking_in_between_starts_the_wait_from_the_start() -> None:
+    """A circuit's way open for a moment before any warning: the count starts again after it."""
+    run = follow_low_flow(lambda _t: True, circuit_way_at=lambda t: 100.0 <= t < 101.0)
+    assert first_on(run) == 101.0 + 180.0
+
+
+def test_a_circuit_that_stops_asking_lets_the_wait_begin_and_the_warning_come() -> None:
+    run = follow_low_flow(lambda _t: False, until=1200.0, circuit_way_at=lambda t: t < 500.0)
+    assert first_on(run) == 500.0 + 300.0
+
+
+@pytest.mark.parametrize("junk", [None, 0, 1, "yes", math.nan, [], {}], ids=repr)
+def test_a_circuit_way_that_is_no_bool_never_raises(junk: Any) -> None:
+    alarm = low_flow([valve_zone(0.0)], True, 100.0, None, dhw=False, circuit_way=junk)
+    assert alarm.active in (None, False, True)
 
 
 def test_the_pump_standing_still_starts_the_stretch_over() -> None:

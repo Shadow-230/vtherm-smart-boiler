@@ -290,6 +290,34 @@ def test_everything_shut_for_three_minutes_holds_heating_though_the_wait_is_ten(
 
 
 @PATHS
+def test_with_a_bypass_everything_shut_does_not_hold_at_three_minutes_only_at_w(config) -> None:
+    """Rule 6b left out where a bypass or a low-loss header is ticked (``ControlConfig.bypass``):
+    the same relay, off for 5 minutes of 10, W 10 minutes — the burn goes on through the whole off
+    part, from its first start (T = 3 minutes) on. Without the tick it is held at 3 minutes."""
+    cfg = with_guard(replace(config, bypass=True), wait_min=10)
+    steps = seq(0.0, 3590.0, cycling)
+    _state, decisions = run(steps, cfg)
+    for one, decision in zip(steps, decisions, strict=True):
+        assert heats(decision) is (one.now >= 180.0), one.now
+    plain = with_guard(config, wait_min=10)
+    _state, plain_decisions = run(steps, plain)
+    assert [heats(d) for d in plain_decisions] != [heats(d) for d in decisions]
+
+
+@PATHS
+def test_with_a_bypass_a_wait_of_two_minutes_still_holds_at_two_minutes(config) -> None:
+    """The wait W is the bypass house's only limit: off from 300 s, W 2 minutes — held at 420."""
+    cfg = with_guard(replace(config, bypass=True), wait_min=2)
+    steps = seq(0.0, 3590.0, cycling)
+    _state, decisions = run(steps, cfg)
+    for one, decision in zip(steps, decisions, strict=True):
+        if 290.0 <= one.now < 420.0:
+            assert heats(decision) is True, one.now
+        if 420.0 <= one.now < 600.0:
+            assert heats(decision) is False, one.now
+
+
+@PATHS
 def test_a_change_of_vts_delay_acts_at_once_on_a_relay_that_is_opening(config) -> None:
     """R2: read at each step. A relay on for 100 s, T told 180 (the field): opening; VT's delay
     now 60 s: shorter than the field, so nothing changes — still opening until 180. With the
