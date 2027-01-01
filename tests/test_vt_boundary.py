@@ -8,7 +8,8 @@ weather, the gas meter, the helper VT's central boiler switches), the two device
 that VT names in ``entry_infos`` (the room thermometer, the window sensor, the humidity sensor),
 the rooms' own valves and relays VT names there too — the opening entity of an ``over_valve`` or
 of an ``over_climate`` whose valve VT regulates, the relays of an ``over_switch`` — read as they
-stand for the low-flow warning only, never for control (W62), and Home Assistant's
+stand for the low-flow warning (W62) and the valve guard (W61, which holds the boiler's heat while
+the rooms' valves are too closed), and Home Assistant's
 information about integrations and entries (VT loaded or not). One exception reads VT's own
 entities: its central boiler's two thresholds, the ``number`` entities the user picks (I14.12),
 for the analyses and the advice only, never for control (the owner's of 2026-12-01,
@@ -106,6 +107,14 @@ READS: dict[tuple[str, str], str] = {
         "of an over_switch, which VT "
         "names in entry_infos: the user's own devices, their states and the valve's max, for "
         "the low-flow warning only, never for control (W62)"
+    ),
+    # W61.2: the same devices for the valve guard — each valve's opening and each relay's state
+    # with the time it last changed — read as the user's own entities.
+    ("vtherm_link.py", "VThermLink._opening"): (
+        "the valve entities (VT's underlying_entity_ids of an over_valve, "
+        "opening_degree_entity_ids of an over_climate whose valve VT regulates) and the relays "
+        "of an over_switch, which VT names in entry_infos: the user's own devices — their "
+        "states, the valve's max and a relay's last change — for the valve guard (W61, R1, R2)"
     ),
     ("vtherm_link.py", "VThermLink.capabilities"): (
         "VT loaded: the state of VT's config entries, nothing in them (gap 19)"
