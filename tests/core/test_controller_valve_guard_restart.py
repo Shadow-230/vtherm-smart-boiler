@@ -10,6 +10,7 @@ Written from the fixes' list and the plan, not from the code.
   without the flag is read as before.
 - 2. A kept burn behind a mixing valve the plugin runs, its rooms not told yet.
 - 3. Who asks once VT tells no more of a room.
+- 4. VT's delay last told is the guard's opening time where VT tells none now.
 - 6. The comfort correction stands still while the guard holds, a tank's burn too.
 
 The name of the controller's input for the flag is given once, ``ROOMS_FIELD``.
