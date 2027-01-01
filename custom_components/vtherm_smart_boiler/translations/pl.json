@@ -1991,7 +1991,8 @@
               "valves_too_closed": "Za mało otwartych zaworów",
               "valves_not_known": "Nie da się odczytać zaworu: grzanie zablokowane",
               "valves_opening": "Zawór jeszcze się otwiera",
-              "least_pause": "Najkrótsza przerwa po grzaniu: kocioł czeka"
+              "least_pause": "Najkrótsza przerwa po grzaniu: kocioł czeka",
+              "only_held_valves": "Wołają już tylko zawory trzymane otwarte dla pompy"
             }
           },
           "reasons_text": {
@@ -2175,7 +2176,8 @@
               "valves_too_closed": "Za mało otwartych zaworów",
               "valves_not_known": "Nie da się odczytać zaworu: grzanie zablokowane",
               "valves_opening": "Zawór jeszcze się otwiera",
-              "least_pause": "Najkrótsza przerwa po grzaniu: kocioł czeka"
+              "least_pause": "Najkrótsza przerwa po grzaniu: kocioł czeka",
+              "only_held_valves": "Wołają już tylko zawory trzymane otwarte dla pompy"
             }
           },
           "demand_count": {
@@ -2937,7 +2939,8 @@
               "valves_too_closed": "Za mało otwartych zaworów",
               "valves_not_known": "Nie da się odczytać zaworu: grzanie zablokowane",
               "valves_opening": "Zawór jeszcze się otwiera",
-              "least_pause": "Najkrótsza przerwa po grzaniu: kocioł czeka"
+              "least_pause": "Najkrótsza przerwa po grzaniu: kocioł czeka",
+              "only_held_valves": "Wołają już tylko zawory trzymane otwarte dla pompy"
             }
           },
           "demand_count": {
@@ -3020,7 +3023,8 @@
               "valves_too_closed": "Za mało otwartych zaworów",
               "valves_not_known": "Nie da się odczytać zaworu: grzanie zablokowane",
               "outdoor_cutoff": "Odcięcie zewnętrzne wstrzymuje centralne ogrzewanie",
-              "least_pause": "Najkrótsza przerwa po grzaniu: kocioł czeka"
+              "least_pause": "Najkrótsza przerwa po grzaniu: kocioł czeka",
+              "only_held_valves": "Wołają już tylko zawory trzymane otwarte dla pompy"
             }
           },
           "may_start": {
@@ -3037,6 +3041,20 @@
           },
           "openings_not_known": {
             "name": "Zawory, których nie da się odczytać"
+          }
+        }
+      },
+      "valve_held": {
+        "name": "Zawór trzymany otwarty",
+        "state_attributes": {
+          "rooms": {
+            "name": "Pokoje"
+          },
+          "valves": {
+            "name": "Zawory"
+          },
+          "since": {
+            "name": "Trzymany od"
           }
         }
       },
@@ -3627,6 +3645,17 @@
           },
           "circuits": {
             "name": "Obiegi, których drogi nie da się odczytać"
+          }
+        }
+      },
+      "alarm_valve_not_closed": {
+        "name": "Trzymany zawór się nie zamknął",
+        "state_attributes": {
+          "rooms": {
+            "name": "Pokoje"
+          },
+          "valves": {
+            "name": "Zawory"
           }
         }
       }
@@ -4848,6 +4877,18 @@
     "rooms_held_long": {
       "title": "Pokoje od godziny czekają na ciepło: za mało otwartych zaworów",
       "description": "{rooms}: co najmniej {short} poniżej zadanej temperatury albo pokój, którego termometrowi nie można ufać. Od godziny limit otwartych zaworów wstrzymuje grzanie, bo otwarcia razem nie sięgnęły {limit} %. Jeśli któregoś zaworu nie da się odczytać, zacznij od niego. W innym wypadku pomoże jedno z tych: niższa suma startu („Tryb sterowania”, „Start od sumy”), większe otwarcie tego pokoju w Versatile Thermostat albo wybór „Nie, tylko alarm” pod „Start dopiero przy otwartych zaworach”. Obniżaj sumę tylko tak, by woda nadal miała którędy płynąć, np. obejściem. To powiadomienie zniknie, gdy pokoje dostaną ciepło."
+    },
+    "valve_not_closed": {
+      "title": "Zawór trzymany otwarty dla pompy kotła się nie zamknął",
+      "description": "{rooms}: Smart Boiler trzymał otwarty dla pompy kotła {valves}, a dziesięć minut po poleceniu zamknięcia nadal nie widać, by się zamknął. Grzejnik może być ciepły. Smart Boiler dalej każe mu się zamknąć. Sprawdź zasilanie zaworu i jego łączność radiową. To powiadomienie zniknie, gdy zawór się zamknie albo ruszy go Versatile Thermostat."
+    },
+    "valve_shut_late": {
+      "title": "Spóźnione polecenie mogło zamknąć zawór",
+      "description": "{rooms}: spóźnione polecenie Smart Boilera mogło zamknąć {valves} już po tym, jak otworzył go Versatile Thermostat. Pokój może pozostać zimny, dopóki Versatile Thermostat znów nie ruszy zaworu. Zmień temperaturę tego pokoju o stopień i z powrotem, a ruszy. To powiadomienie zniknie, gdy zawór się ruszy."
+    },
+    "held_valve_left": {
+      "title": "Zawór mógł pozostać otwarty",
+      "description": "{room}: Smart Boiler został wyłączony albo usunięty, gdy trzymał dla pompy kotła otwarty {valve} na {opening} %, i nie było widać, by zawór się zamknął. Grzejnik może być ciepły. Zamknij zawór ręcznie albo zmień temperaturę tego pokoju o stopień i z powrotem, żeby Versatile Thermostat go ruszył."
     },
     "frost_moved_to_vt": {
       "title": "Ochrona przed mrozem należy teraz tylko do Versatile Thermostat",
