@@ -432,29 +432,30 @@ async def test_a_shown_hold_is_held_where_vts_helper_was_on_and_idle_where_nobod
 
 
 @pytest.mark.parametrize(
-    "attributes",
+    ("attributes", "kind"),
     [
-        {},
-        {"reason": None},
-        {"reason": "no_such_reason"},
-        {"reason": 7},
-        {"reason": "least_pause"},
-        {"reason": "valves_too_closed", "may_start": "maybe", "openings_sum": "many"},
+        ({}, "shown"),
+        ({"reason": None}, "shown"),
+        ({"reason": "no_such_reason"}, "shown"),
+        ({"reason": 7}, "shown"),
+        ({"reason": "least_pause"}, "shown_pause"),  # W4: a hold as well, told apart
+        ({"reason": "valves_too_closed", "may_start": "maybe", "openings_sum": "many"}, "shown"),
     ],
-    ids=["missing", "none", "unknown", "number", "another_kind", "odd_attributes"],
+    ids=["missing", "none", "unknown", "number", "the_least_pause", "odd_attributes"],
 )
 async def test_the_reason_attribute_changes_nothing_the_state_decides(
-    rig: Rig, recorded: Recorder, attributes: dict[str, Any]
+    rig: Rig, recorded: Recorder, attributes: dict[str, Any], kind: str
 ) -> None:
     """A reason that is missing, unknown, of a later version or contradicts the state: ``on`` is
-    a hold all the same, ``off`` is none; the state is what was recorded."""
+    a hold all the same, ``off`` is none; the state is what was recorded. Only the least pause's
+    reason says which hold it was."""
     entity = await registered(rig)
     t0 = now()
     row(recorded, entity, t0 - 4 * HOUR, "on", attributes)
     row(recorded, entity, t0 - 2 * HOUR, "off", attributes)  # contradictory: a reason with "off"
     await again(rig, copy=False)
     found = [(t, v) for t, v in plain(rig) if t < t0 - 60]
-    assert [v for _t, v in found] == ["shown", "none"]
+    assert [v for _t, v in found] == [kind, "none"]
     assert history(rig).held_back(t0 - 3 * HOUR)
     assert not history(rig).held_back(t0 - HOUR)
 
