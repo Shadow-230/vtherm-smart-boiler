@@ -87,6 +87,11 @@ async def async_setup_entry(
         cutoff = coordinator.control.options.loop.control.outdoor_cutoff
         if cutoff is not None and cutoff.on:
             entities.append(OutdoorCutoffSensor(coordinator))
+        # W61: what the plugin holds back by itself, only where it can: the limit of open valves
+        # or the outdoor cut-off is on.
+        guard = coordinator.control.options.loop.control.valve_guard
+        if (cutoff is not None and cutoff.on) or (guard is not None and guard.on):
+            entities.append(HeatingHeldSensor(coordinator))
         # Each path's own alarms (R15): the relay's only on the relay path, the boiler link's
         # and the missing confirmation not there; each only where its feature is not inactive.
         kinds = control_alarms_for(coordinator.control.options)
@@ -493,13 +498,56 @@ class OutdoorCutoffSensor(ControlEntity, BinarySensorEntity):
         )
 
 
+class HeatingHeldSensor(ControlEntity, BinarySensorEntity):
+    """W61: "Heating held" — on while the plugin itself keeps the rooms' heat back, whether or not
+    VT calls: too few open valves, a valve that cannot be read, or the outdoor cut-off
+    (``reason``). Off while it holds nothing, or does not set the boiler's heating: switched off,
+    handed back, latched, the boiler's own fault. Unavailable while it does not know — before
+    control's first step, after a failed one, while control waits for data —, never off then, as
+    other plugins act on it. ``may_start``: whether VT's call would heat the rooms now; the rest is
+    the limit of open valves as control acts on it. No device class: a signal for automations, not
+    a problem. It exists only where the limit or the outdoor cut-off is on."""
+
+    _unrecorded_attributes = frozenset(
+        {"may_start", "start_above", "stop_below", "openings_sum", "openings_not_known"}
+    )
+
+    def __init__(self, coordinator: SmartBoilerCoordinator) -> None:
+        super().__init__(coordinator, "heating_held")
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.control.status.held_known
+
+    @property
+    def is_on(self) -> bool:
+        return self.control.status.held is not None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        status = self.control.status
+        guard = status.guard
+        # With the limit off there is no sum, and nothing that could not be read.
+        followed = guard is not None and guard.start is not None
+        total = guard.sum_pct if guard is not None else None
+        return {
+            "reason": None if status.held is None else status.held.value,
+            "may_start": status.may_start,
+            "start_above": None if guard is None else guard.start,
+            "stop_below": None if guard is None else guard.stop,
+            "openings_sum": None if total is None else round(total),
+            "openings_not_known": len(guard.not_known) if guard is not None and followed else None,
+        }
+
+
 class ControlAlarmSensor(ControlEntity, BinarySensorEntity):
     """A control alarm: a write failed or was ignored from the start, commands keep getting lost,
     the boiler's confirmation is missing, another controller changed a value, a hand-back failed,
     the boiler link was lost, control stopped on an internal error, a room is near freezing
     while a hand-back that stops heating holds, no zone answers, or VT's decision is unknown.
     "Write ignored" and "confirmation missing" name their targets; "outdoor sensor left out" says
-    why and since when (W40), and "circuit mixed by the boiler given back" why (W32), all empty
+    why and since when (W40), "circuit mixed by the boiler given back" why (W32), and "heating
+    locked: a valve cannot be read" the rooms, valves and circuits it is about (W61), all empty
     while it is off."""
 
     _attr_device_class = BinarySensorDeviceClass.PROBLEM
@@ -531,6 +579,13 @@ class ControlAlarmSensor(ControlEntity, BinarySensorEntity):
         if self.kind is ControlAlarm.SECOND_CIRCUIT_LOST:
             shown = status.second_circuit if self.kind in status.alarms else None
             return {"status": None if shown is None else shown.get("fault")}
+        if self.kind is ControlAlarm.VALVES_NOT_KNOWN:
+            told = self.control.lock_told if self.kind in status.alarms else None
+            return {
+                "rooms": [] if told is None else list(told.rooms),
+                "valves": [] if told is None else list(told.valves),
+                "circuits": [] if told is None else list(told.circuits),
+            }
         return None
 
 

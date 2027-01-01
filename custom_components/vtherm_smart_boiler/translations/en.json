@@ -2150,7 +2150,10 @@
               "boiler_fault": "The boiler reports a fault",
               "not_controlling": "The plugin does not control the boiler now",
               "waiting_data": "Cannot tell yet",
-              "outdoor_cutoff": "VT calls, but the outdoor cut-off holds central heating off"
+              "outdoor_cutoff": "VT calls, but the outdoor cut-off holds central heating off",
+              "valves_too_closed": "Too few valves open",
+              "valves_not_known": "A valve cannot be read: heating locked",
+              "valves_opening": "A valve is still opening"
             }
           },
           "demand_count": {
@@ -2908,7 +2911,10 @@
               "boiler_fault": "The boiler reports a fault",
               "not_controlling": "The plugin does not control the boiler now",
               "waiting_data": "Cannot tell yet",
-              "outdoor_cutoff": "VT calls, but the outdoor cut-off holds central heating off"
+              "outdoor_cutoff": "VT calls, but the outdoor cut-off holds central heating off",
+              "valves_too_closed": "Too few valves open",
+              "valves_not_known": "A valve cannot be read: heating locked",
+              "valves_opening": "A valve is still opening"
             }
           },
           "demand_count": {
@@ -2967,7 +2973,9 @@
               "boiler_fault": "The boiler reports a fault",
               "handed_back": "The plugin cannot vouch for heat now (handed back or blocked)",
               "outdoor_cutoff": "The outdoor cut-off holds central heating off",
-              "boiler_pause": "The boiler pauses by itself, its pump stands"
+              "boiler_pause": "The boiler pauses by itself, its pump stands",
+              "valves_too_closed": "Too few valves open",
+              "valves_not_known": "A valve cannot be read: heating locked"
             }
           },
           "boiler_pauses": {
@@ -2976,6 +2984,34 @@
               "counted": "Counted",
               "waiting_for_pump": "Not yet: the pump was not seen running on after a burn"
             }
+          }
+        }
+      },
+      "heating_held": {
+        "name": "Heating held",
+        "state_attributes": {
+          "reason": {
+            "name": "Reason",
+            "state": {
+              "valves_too_closed": "Too few valves open",
+              "valves_not_known": "A valve cannot be read: heating locked",
+              "outdoor_cutoff": "The outdoor cut-off holds central heating off"
+            }
+          },
+          "may_start": {
+            "name": "Would start if VT called"
+          },
+          "start_above": {
+            "name": "Start from a sum of (%)"
+          },
+          "stop_below": {
+            "name": "Stop below a sum of (%)"
+          },
+          "openings_sum": {
+            "name": "Sum of openings (%)"
+          },
+          "openings_not_known": {
+            "name": "Valves that cannot be read"
           }
         }
       },
@@ -3550,6 +3586,20 @@
               "internal_error": "An error in the plugin; the log has its details",
               "out_of_reach": "Its entities are not available, or the boiler has not said that it has a second circuit"
             }
+          }
+        }
+      },
+      "alarm_valves_not_known": {
+        "name": "Heating locked: a valve cannot be read",
+        "state_attributes": {
+          "rooms": {
+            "name": "Rooms without heat"
+          },
+          "valves": {
+            "name": "Valves that cannot be read"
+          },
+          "circuits": {
+            "name": "Circuits whose way cannot be read"
           }
         }
       }
@@ -4695,6 +4745,46 @@
     "valve_guard_invalid": {
       "title": "The limit of open valves cannot be used",
       "description": "So the limit is off: it holds no heating back, and control runs as before. Stored: switch {switch}, start {start}, stop {stop}, opening time {opening}, wait {wait}. Open the plugin's settings, “Control mode”, and set the limit again; saving clears this notice."
+    },
+    "valves_not_known": {
+      "title": "Heating is locked: a valve cannot be read",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Switch the limit of open valves off?",
+            "description": "The limit of open valves keeps the boiler from heating, as it cannot tell whether water can flow. Rooms: {rooms}. Valves and relays that cannot be read: {valves}. Circuits whose way cannot be read: {circuits}. Openings now: {sum} %, needed: {limit} %.\n\nFirst check the battery, the radio link and the device itself. Once it can be read, heating comes back by itself.\n\nConfirm to switch the limit off. Heating then starts as soon as Versatile Thermostat calls, but also with too few valves open: the boiler may get too little water, run hot and start often. The limit stays off until you switch it on again in the settings. This does not help with valves Versatile Thermostat regulates itself: it does not call for them while it cannot read them. Close this window to keep the limit."
+          }
+        },
+        "abort": {
+          "entry_busy": "The plugin is starting or reloading just now, so nothing was changed. Wait a moment and confirm again.",
+          "not_running": "The plugin's control does not run now, so nothing was changed. Once it runs, confirm again.",
+          "lock_over": "Heating is no longer locked, so nothing was changed: the limit of open valves stays on."
+        }
+      }
+    },
+    "valves_not_known_frost": {
+      "title": "Heating is locked and a room is near freezing: a valve cannot be read",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Switch the limit of open valves off?",
+            "description": "A room is near freezing, and the limit of open valves keeps the boiler from heating, as it cannot tell whether water can flow. Act now: pipes may freeze. Rooms without heat: {rooms}. Valves and relays that cannot be read: {valves}. Circuits whose way cannot be read: {circuits}. Openings now: {sum} %, needed: {limit} %.\n\nOpen the valve by hand if you can, and check its battery, the radio link and the device itself. Once it can be read, heating comes back by itself.\n\nConfirm to switch the limit off. Heating then starts as soon as Versatile Thermostat calls, but also with too few valves open: the boiler may get too little water, run hot and start often. The limit stays off until you switch it on again in the settings. This does not help with valves Versatile Thermostat regulates itself: it does not call for them while it cannot read them. Close this window to keep the limit."
+          }
+        },
+        "abort": {
+          "entry_busy": "The plugin is starting or reloading just now, so nothing was changed. Wait a moment and confirm again.",
+          "not_running": "The plugin's control does not run now, so nothing was changed. Once it runs, confirm again.",
+          "lock_over": "Heating is no longer locked, so nothing was changed: the limit of open valves stays on."
+        }
+      }
+    },
+    "valve_opening_lost": {
+      "title": "A valve cannot be read",
+      "description": "Not readable for ten minutes: {valves}. The limit of open valves counts them as closed, so heating may start later, or not at all if such a room calls alone. Check the battery, the radio link and the device itself. This notice goes once they can be read."
+    },
+    "rooms_held_long": {
+      "title": "Rooms have waited an hour for heat: too few valves open",
+      "description": "{rooms}: {short} or more below the set temperature, or a room whose thermometer cannot be trusted. For an hour the limit of open valves has kept heating off, as the openings together did not reach {limit} %. If a valve cannot be read, see to it first. Otherwise one of these helps: a lower start sum (“Control mode”, “Start from a sum of”), a larger opening for the room in Versatile Thermostat, or the limit switched off. Lower the sum only as far as the water still has a way, such as a bypass. This notice goes once the rooms get heat."
     },
     "frost_moved_to_vt": {
       "title": "Frost protection is now Versatile Thermostat's alone",
