@@ -612,8 +612,8 @@ boiler stays with its own control or its thermostat.
     as VT calls for it).
     - Off while it controls the boiler and does not call it, with the reason:
       - nothing calls;
-      - rooms call but VT's central boiler does not (where Zone Boiler Demand decides, the page
-        says "Rooms call, Zone Boiler Demand does not ask for heat yet");
+      - rooms call but VT's central boiler does not (where Zone Boiler Demand decides and
+        asks for no heat, the page says "Rooms call, Zone Boiler Demand does not ask for heat yet");
       - VT's central boiler waits its activation delay;
       - the boiler reports a fault;
       - VT calls but the outdoor cut-off holds heating off
@@ -680,17 +680,22 @@ morning.
 **With Zone Boiler Demand.** Where the plugin Zone Boiler Demand for Versatile Thermostat is
 installed and enabled, it decides which room calls the boiler, not VT's thresholds. Smart Boiler
 then checks none of this: no list and no repair issue, and those there were go within 5 minutes.
-It also does not advise raising VT's thresholds when starts are frequent.
+When starts are frequent, its advice names Zone Boiler Demand's settings too.
 
-While Zone Boiler Demand decides, the **VT thresholds** tile becomes **Zone Boiler Demand**. It
-shows its answer (**Heat** or **No heat**) and why, in its own words. It shows the power the zones
-that call by power ask for together, against the power from which they start the boiler (or below
-which their call ends). It lists the zones that count now. It keeps VT's power threshold, with its field
-for an administrator, because it still starts those zones. VT's device threshold is one sentence:
-a reserve, for when Zone Boiler Demand gives no answer. While it does not decide (it waits, VT
-cannot ask it, or it gives no answer), or its answer cannot be read, the tile shows VT's two
-thresholds as before, under a note that says so. The tile only shows: the plugin never reads it
-to control, and writes nothing to Zone Boiler Demand.
+While Zone Boiler Demand decides, the **VT thresholds** tile becomes **Zone Boiler Demand**:
+
+- its answer (**Heat** or **No heat**) and why, in its own words;
+- the power the zones that call by power ask for together, against the power from which they start
+  the boiler (or below which their call ends);
+- the zones that count now;
+- VT's power threshold, with its field for an administrator, because it still starts those zones;
+- VT's device threshold in one line: a reserve, for when Zone Boiler Demand gives no answer.
+
+While it does not decide, or its answer cannot be read, the tile shows VT's two thresholds as
+before, with a note. It does not decide while it waits for VT, VT cannot ask it, another plugin
+decides in VT, or it has no answer. A past moment picked on the chart shows no answer of it.
+The tile only shows: the plugin never controls by it, and
+writes nothing to Zone Boiler Demand.
 
 #### Frequent starts, and what started them
 
@@ -718,7 +723,7 @@ A trigger with more than half of the starts names the likely cause, with what to
 | Cause | What to look at |
 |---|---|
 | VT's set-up: short calls from one or two rooms (a call under 10 minutes) | raise VT's device or power threshold, set its activation delay, or lengthen the rooms' cycle; see the **VT thresholds** tile |
-| VT's frequent calls (more rooms, or longer; with Zone Boiler Demand, any) | VT's activation delay and the rooms' cycle; with Zone Boiler Demand, a higher threshold or a larger hysteresis in its settings |
+| VT's frequent calls (more rooms, or longer; with Zone Boiler Demand, any) | VT's activation delay and the rooms' cycle; with Zone Boiler Demand also a higher power threshold in VT or a larger hysteresis in its settings |
 | The boiler's smallest flame is above the house's need | nothing to change in VT: the boiler can only switch on and off in this weather |
 | The water warmer than the rooms take | the heating curve may be set too high |
 | The boiler's own restarts, the load not known | either of the two above; the house's heat loss, once known, tells which |

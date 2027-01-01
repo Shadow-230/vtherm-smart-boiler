@@ -438,8 +438,8 @@
         },
         "data_description": {
           "vt_boiler_helper": "Pomocnik włącz/wyłącz (input_boolean), którego przełącza kocioł centralny VT; sterowanie czeka, aż go wybierzesz. Nigdy nie kieruj komend VT na sam kocioł: dwa sterowniki walczyłyby ze sobą.",
-          "vt_device_threshold_entity": "Encja liczbowa VT z liczbą grzejących urządzeń, która uruchamia kocioł. Widoczna na stronie Smart Boiler, gdzie administrator może ją zmienić; wtyczka nigdy nie decyduje na jej podstawie. Z Zone Boiler Demand to tylko rezerwa.",
-          "vt_power_threshold_entity": "Encja liczbowa VT z łączną mocą, która uruchamia kocioł. Widoczna na stronie Smart Boiler, gdzie administrator może ją zmienić; wtyczka nigdy nie decyduje na jej podstawie. Z Zone Boiler Demand od tej mocy kocioł rusza dla stref według mocy."
+          "vt_device_threshold_entity": "Encja liczbowa VT z liczbą grzejących urządzeń, która uruchamia kocioł. Widoczna na stronie Smart Boiler, gdzie administrator może ją zmienić; wtyczka nigdy nie decyduje na jej podstawie. Gdy decyduje Zone Boiler Demand, to tylko rezerwa.",
+          "vt_power_threshold_entity": "Encja liczbowa VT z łączną mocą, która uruchamia kocioł. Widoczna na stronie Smart Boiler, gdzie administrator może ją zmienić; wtyczka nigdy nie decyduje na jej podstawie. Zone Boiler Demand używa jej dla stref wołających według mocy."
         }
       },
       "control_alarms": {
@@ -992,8 +992,8 @@
         },
         "data_description": {
           "vt_boiler_helper": "Pomocnik włącz/wyłącz (input_boolean), którego przełącza kocioł centralny VT; sterowanie czeka, aż go wybierzesz. Nigdy nie kieruj komend VT na sam kocioł: dwa sterowniki walczyłyby ze sobą.",
-          "vt_device_threshold_entity": "Encja liczbowa VT z liczbą grzejących urządzeń, która uruchamia kocioł. Widoczna na stronie Smart Boiler, gdzie administrator może ją zmienić; wtyczka nigdy nie decyduje na jej podstawie. Z Zone Boiler Demand to tylko rezerwa.",
-          "vt_power_threshold_entity": "Encja liczbowa VT z łączną mocą, która uruchamia kocioł. Widoczna na stronie Smart Boiler, gdzie administrator może ją zmienić; wtyczka nigdy nie decyduje na jej podstawie. Z Zone Boiler Demand od tej mocy kocioł rusza dla stref według mocy."
+          "vt_device_threshold_entity": "Encja liczbowa VT z liczbą grzejących urządzeń, która uruchamia kocioł. Widoczna na stronie Smart Boiler, gdzie administrator może ją zmienić; wtyczka nigdy nie decyduje na jej podstawie. Gdy decyduje Zone Boiler Demand, to tylko rezerwa.",
+          "vt_power_threshold_entity": "Encja liczbowa VT z łączną mocą, która uruchamia kocioł. Widoczna na stronie Smart Boiler, gdzie administrator może ją zmienić; wtyczka nigdy nie decyduje na jej podstawie. Zone Boiler Demand używa jej dla stref wołających według mocy."
         }
       },
       "control_alarms": {

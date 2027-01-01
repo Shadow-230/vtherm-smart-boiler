@@ -667,3 +667,18 @@ def test_the_guard_catches_a_planted_read(source: str, module: str, expected: st
     """Negative: each kind of read the guard watches, planted where it is not allowed, is
     caught."""
     assert expected in violations(source, module, {**READS, **FOUND})
+
+
+def test_what_zone_boiler_demand_says_is_only_shown() -> None:
+    """The owner, 2027-01-01: Zone Boiler Demand's heat call is for showing. Only the assistants'
+    tools and the diagnostics read it, and only the page's command names its entity; nothing of
+    control, of the alarms or of what VT gets does."""
+    users: dict[str, set[str]] = {}
+    for path in sorted(COMPONENT.rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.ImportFrom):
+                for name in node.names:
+                    users.setdefault(name.name, set()).add(path.relative_to(COMPONENT).as_posix())
+    assert users["read_zone_boiler_demand"] == {"diagnostics.py", "llm.py"}
+    assert users["zone_boiler_demand_heat_call"] == {"websocket_api.py"}
+    assert users["demand_now"] == {"vtherm_link.py"}

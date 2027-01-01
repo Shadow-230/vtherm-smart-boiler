@@ -41,6 +41,7 @@ export class SmartBoilerThresholds extends LitElement {
   static properties = {
     hass: { attribute: false },
     installation: { attribute: false },
+    past: { type: Boolean },
     typed: { state: true },
     busy: { state: true },
     note: { state: true },
@@ -50,6 +51,9 @@ export class SmartBoilerThresholds extends LitElement {
 
   declare hass?: HomeAssistant;
   declare installation?: Installation;
+  /** The Overview shows a past moment: the thresholds and their fields are still today's, but what
+   * Zone Boiler Demand answers now is not told as that moment's. */
+  declare past: boolean;
   /** What an administrator typed, by threshold, until it is set. */
   declare typed: Partial<Record<ThresholdKey, string>>;
   declare busy: boolean;
@@ -63,6 +67,7 @@ export class SmartBoilerThresholds extends LitElement {
 
   constructor() {
     super();
+    this.past = false;
     this.typed = {};
     this.busy = false;
     this.note = "";
@@ -77,6 +82,7 @@ export class SmartBoilerThresholds extends LitElement {
     const wanted = `${hass.language} ${demand.domain}`;
     if (this.demandTextsFor === wanted) return;
     this.demandTextsFor = wanted;
+    this.demandTexts = null; // not the words of another language meanwhile
     const keep = (texts: Localize | null) => {
       if (this.demandTextsFor === wanted) this.demandTexts = texts;
     };
@@ -144,14 +150,18 @@ export class SmartBoilerThresholds extends LitElement {
     const rows = thresholdRows(installation, this.hass.states);
     const demand = this.demand();
     if (demand?.kind === "decides") return this.demandTile(demand, rows);
+    // Nor do VT's thresholds decide then: no hint that they start the boiler.
+    const neither = demand != null && this.neitherDecides(demand);
     return html`<section class="card" aria-labelledby="vt-title">
       <div class="label" id="vt-title">${this.t("vt_thresholds.title")}</div>
       ${demand ? html`<p class="small demand-note">${this.demandNote(demand)}</p>` : nothing}
       ${rows.length
         ? html`<div class="rows">${rows.map((row) => this.row(row))}</div>
-            <p class="muted small">
-              ${this.t("vt_thresholds.hint")}${deviceThresholdOne(rows) ? ` ${this.t("vt_thresholds.hint_one")}` : ""}
-            </p>`
+            ${neither
+              ? nothing
+              : html`<p class="muted small">
+                  ${this.t("vt_thresholds.hint")}${deviceThresholdOne(rows) ? ` ${this.t("vt_thresholds.hint_one")}` : ""}
+                </p>`}`
         : html`<p class="muted small">${this.t("vt_thresholds.none")}</p>`}
       ${this.note ? html`<p class="problem small" role="alert">${this.note}</p>` : nothing}
       ${this.alone(installation)}
@@ -167,6 +177,12 @@ export class SmartBoilerThresholds extends LitElement {
       : nothing;
   }
 
+  /** Whether neither Zone Boiler Demand nor VT's thresholds are known to decide: another plugin
+   * does, or VT's central boiler is not set up for it. */
+  private neitherDecides(demand: DemandView): boolean {
+    return demand.control === "taken" || demand.control === "not_configured";
+  }
+
   /** Why VT's thresholds stand here although Zone Boiler Demand is set up: it does not decide now —
    * with why, in its own words — or its answer cannot be read. */
   private demandNote(demand: DemandView): string {
@@ -175,7 +191,9 @@ export class SmartBoilerThresholds extends LitElement {
       demand.control === "active"
         ? this.demandWords(demand, "reason", demand.reason)
         : this.demandWords(demand, "control", demand.control);
-    const said = this.t(demand.control === "taken" ? "zone_boiler_demand.taken" : "zone_boiler_demand.aside");
+    const said = this.t(
+      this.neitherDecides(demand) ? "zone_boiler_demand.aside_plain" : "zone_boiler_demand.aside",
+    );
     return why ? `${said} ${why.replace(/\.$/, "")}.` : said;
   }
 
@@ -185,13 +203,28 @@ export class SmartBoilerThresholds extends LitElement {
 
   /** The tile where Zone Boiler Demand decides. */
   private demandTile(demand: DemandView, rows: ThresholdRow[]) {
-    const reason = this.demandWords(demand, "reason", demand.reason);
-    const share = demandShare(demand);
     const power = rows.find((row) => row.key === "power");
     const devices = rows.find((row) => row.key === "devices");
     return html`<section class="card" aria-labelledby="vt-title">
       <div class="label" id="vt-title">${this.t("zone_boiler_demand.title")}</div>
-      <div>
+      ${this.past
+        ? html`<p class="muted small" data-past>${this.t("zone_boiler_demand.past")}</p>`
+        : this.demandAnswer(demand)}
+      ${power ? html`<div class="rows">${this.row(power, this.t("zone_boiler_demand.power"))}</div>` : nothing}
+      ${devices
+        ? html`<p class="muted small">${this.t("zone_boiler_demand.device", { value: this.shownValue(devices) })}</p>`
+        : nothing}
+      ${this.note ? html`<p class="problem small" role="alert">${this.note}</p>` : nothing}
+      ${rows.length ? nothing : html`<p class="muted small">${this.t("vt_thresholds.none")}</p>`}
+      ${rows.length ? nothing : this.settingsLink()}
+    </section>`;
+  }
+
+  /** Its answer now: heat or no heat, why, what its zones ask for, and which count. */
+  private demandAnswer(demand: DemandView) {
+    const reason = this.demandWords(demand, "reason", demand.reason);
+    const share = demandShare(demand);
+    return html`<div>
         <div class="answer" data-heat=${demand.heat ? "yes" : "no"}>
           ${this.t(demand.heat ? "zone_boiler_demand.heat" : "zone_boiler_demand.no_heat")}
         </div>
@@ -214,15 +247,7 @@ export class SmartBoilerThresholds extends LitElement {
               )}
             </ul>
           </div>`
-        : nothing}
-      ${power ? html`<div class="rows">${this.row(power, this.t("zone_boiler_demand.power"))}</div>` : nothing}
-      ${devices
-        ? html`<p class="muted small">${this.t("zone_boiler_demand.device", { value: this.shownValue(devices) })}</p>`
-        : nothing}
-      ${this.note ? html`<p class="problem small" role="alert">${this.note}</p>` : nothing}
-      ${rows.length ? nothing : html`<p class="muted small">${this.t("vt_thresholds.none")}</p>`}
-      ${rows.length ? nothing : this.settingsLink()}
-    </section>`;
+        : nothing}`;
   }
 
   /** What the zones by power ask for, with where their call ends while they hold it, else where

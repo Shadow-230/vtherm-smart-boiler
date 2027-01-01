@@ -35,8 +35,8 @@ are GitHub pre-releases.
 - **Low-flow warning**: once the flame is known to be out, it waits 10 minutes, not 5, so that the
   pump's ordinary run-on after a stop does not warn. While the burner burns it keeps 5.
 - **Zone Boiler Demand on the Overview**: where that plugin decides, its answer, why, and what its
-  zones ask for take the place of the **VT thresholds** tile, and the line at the top names it. Where
-  it does not decide, VT's thresholds stand as before. Shown only: control never reads it.
+  zones ask for take the place of the **VT thresholds** tile, and the line at the top names it while
+  it asks for no heat though rooms call. Shown only: control never reads it.
 
 ### Fixed
 

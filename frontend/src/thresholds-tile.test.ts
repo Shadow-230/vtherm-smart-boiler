@@ -16,7 +16,7 @@ const HEAT_CALL = "binary_sensor.demand_heat_call";
 const POWER = "number.power_threshold";
 const DEVICE = "number.device_threshold";
 
-type Tile = HTMLElement & { hass: unknown; installation: unknown; updateComplete: Promise<boolean> };
+type Tile = HTMLElement & { hass: unknown; installation: unknown; past: boolean; updateComplete: Promise<boolean> };
 
 const entity = (entity_id: string, state: string, attributes: Record<string, unknown> = {}): HassEntity => ({
   entity_id, state, attributes, last_changed: "", last_updated: "",
@@ -52,6 +52,8 @@ const WORDS: Record<string, string> = {
   [wordKey(DOMAIN, "reason", "together")]: "The zones ask together for enough",
   [wordKey(DOMAIN, "control", "waiting")]: "Waiting for its first reading",
   [wordKey(DOMAIN, "control", "taken")]: "Another plugin holds the decision",
+  [wordKey(DOMAIN, "control", "not_configured")]: "The central boiler is not ready for it",
+  [wordKey(DOMAIN, "reason", "evaluation_failed")]: "Its last look failed",
   [wordKey(FIRST_BETA_DOMAIN, "reason", "below_limit")]: "Beta words: below the start",
 };
 
@@ -513,16 +515,39 @@ describe("where Zone Boiler Demand decides", () => {
   });
 });
 
+describe("a past moment picked on the Overview", () => {
+  it("does not tell what Zone Boiler Demand answers now as that moment's; the thresholds stay", async () => {
+    const { root, element } = await mount({ zbd: entity(HEAT_CALL, "on", ACTIVE_ON) });
+    element.past = true;
+    await settle(element);
+    const text = textOf(root);
+    expect(titleOf(root)).toBe(localize("en", "zone_boiler_demand.title"));
+    expect(text).toContain(localize("en", "zone_boiler_demand.past"));
+    expect(root.querySelector(".answer")).toBeNull();
+    expect(root.querySelector(".bar")).toBeNull();
+    expect(text).not.toContain("Zone A");
+    expect(text).not.toContain(WORDS[wordKey(DOMAIN, "reason", "together")]);
+    expect(inputs(root)).toHaveLength(1);
+    expectSentence(text, "en", "zone_boiler_demand.device", ["2"]);
+    element.past = false;
+    await settle(element);
+    expect(root.querySelector(".answer")).not.toBeNull();
+    expect(textOf(root)).not.toContain(localize("en", "zone_boiler_demand.past"));
+  });
+});
+
 describe("where Zone Boiler Demand does not decide now, or cannot be read", () => {
   const ASIDE = { ...ACTIVE_OFF, control: "waiting", reason: "together" };
 
-  /** Today's tile below the note: VT's title, both thresholds with their fields, the hint, the rooms. */
-  function expectTodaysTile(root: ShadowRoot): void {
+  /** Today's tile below the note: VT's title, both thresholds with their fields, the hint — but where
+   * VT's thresholds do not decide either — and the rooms. */
+  function expectTodaysTile(root: ShadowRoot, hint = true): void {
     const text = textOf(root);
     expect(titleOf(root)).toBe(localize("en", "vt_thresholds.title"));
     expect(root.querySelectorAll(".rows > .row")).toHaveLength(2);
     expect(inputs(root)).toHaveLength(2);
-    expectSentence(text, "en", "vt_thresholds.hint");
+    if (hint) expectSentence(text, "en", "vt_thresholds.hint");
+    else expectNoSentence(text, "en", "vt_thresholds.hint");
     expect(text).toContain("Room X");
     expect(root.querySelector(".bar")).toBeNull();
     expect(text).not.toContain(localize("en", "zone_boiler_demand.no_heat"));
@@ -538,7 +563,7 @@ describe("where Zone Boiler Demand does not decide now, or cannot be read", () =
   }
 
   it.each([
-    ["waiting", "off"], ["waiting", "on"], ["waiting", "unknown"], ["unsupported", "off"], ["not_configured", "on"],
+    ["waiting", "off"], ["waiting", "on"], ["waiting", "unknown"], ["unsupported", "off"],
     ["active", "unknown"],
   ])("says it does not decide, and leaves VT's thresholds to decide: control %s, state %s", async (control, state) => {
     const { root } = await mount({ zbd: entity(HEAT_CALL, state, { ...ASIDE, control }) });
@@ -554,9 +579,16 @@ describe("where Zone Boiler Demand does not decide now, or cannot be read", () =
   it("says why in Zone Boiler Demand's own words, and never a bare code", async () => {
     const { root } = await mount({ zbd: entity(HEAT_CALL, "off", ASIDE) });
     const note = flat(expectNoteFirst(root).textContent);
-    const said = [WORDS[wordKey(DOMAIN, "control", "waiting")], WORDS[wordKey(DOMAIN, "reason", "together")]];
-    expect(said.some((words) => note.includes(words))).toBe(true);
+    // VT does not ask it: that is why, not the reason of an answer nobody takes.
+    expect(note).toContain(WORDS[wordKey(DOMAIN, "control", "waiting")]);
+    expect(note).not.toContain(WORDS[wordKey(DOMAIN, "reason", "together")]);
     expect(note).not.toMatch(BARE_CODE);
+
+    // VT asks it and it has no answer: its reason says why.
+    const failed = { ...ASIDE, control: "active", answer: "defer", reason: "evaluation_failed" };
+    const silent = await mount({ zbd: entity(HEAT_CALL, "unknown", failed) });
+    expect(flat(expectNoteFirst(silent.root).textContent)).toContain(WORDS[wordKey(DOMAIN, "reason", "evaluation_failed")]);
+    silent.element.remove();
 
     for (const words of [{}, "missing", "fails"] as const) {
       const bare = await mount({ zbd: entity(HEAT_CALL, "off", { ...ASIDE, reason: "probe_code" }), words });
@@ -570,15 +602,18 @@ describe("where Zone Boiler Demand does not decide now, or cannot be read", () =
     }
   });
 
-  it("says another plugin decides where control is taken, and not that VT's thresholds do", async () => {
-    const { root } = await mount({ zbd: entity(HEAT_CALL, "unknown", { ...ASIDE, control: "taken", reason: "another_decider" }) });
-    const note = flat(expectNoteFirst(root).textContent);
-    expectSentence(note, "en", "zone_boiler_demand.taken");
-    expectNoSentence(note, "en", "zone_boiler_demand.aside");
-    expect(note).not.toContain("VT's thresholds do");
-    expect(note).toContain(WORDS[wordKey(DOMAIN, "control", "taken")]);
-    expectTodaysTile(root);
-  });
+  it.each([["taken", "unknown"], ["taken", "off"], ["not_configured", "on"]])(
+    "does not say that VT's thresholds decide where they do not either: control %s, state %s",
+    async (control, state) => {
+      const { root } = await mount({ zbd: entity(HEAT_CALL, state, { ...ASIDE, control }) });
+      const note = flat(expectNoteFirst(root).textContent);
+      expectSentence(note, "en", "zone_boiler_demand.aside_plain");
+      expectNoSentence(note, "en", "zone_boiler_demand.aside");
+      expect(note).not.toContain("VT's thresholds do");
+      expect(note).toContain(WORDS[wordKey(DOMAIN, "control", control)]);
+      expectTodaysTile(root, false);
+    },
+  );
 
   it.each([
     ["an unavailable state", entity(HEAT_CALL, "unavailable", ACTIVE_OFF)],
@@ -652,7 +687,7 @@ describe("as Home Assistant's states change", () => {
 
     await change(entity(HEAT_CALL, "unknown", { ...ACTIVE_OFF, control: "taken" }));
     expect(titleOf(root)).toBe(localize("en", "vt_thresholds.title"));
-    expectSentence(flat(root.querySelector(".demand-note")?.textContent), "en", "zone_boiler_demand.taken");
+    expectSentence(flat(root.querySelector(".demand-note")?.textContent), "en", "zone_boiler_demand.aside_plain");
     expect(inputs(root)).toHaveLength(2);
     expect(textOf(root)).toContain("Room X");
     expect(root.querySelector(".bar")).toBeNull();
@@ -699,10 +734,19 @@ describe("as Home Assistant's states change", () => {
 
   it("reads the words again once the page's language changes, and does not fail while they load", async () => {
     const { root, element, hass, load } = await mount({ zbd: entity(HEAT_CALL, "off", ACTIVE_OFF) });
-    expect(load).toHaveBeenCalled();
+    const english = WORDS[wordKey(DOMAIN, "reason", "below_limit")];
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(textOf(root)).toContain(english);
+    let arrive: (texts: (key: string) => string) => void = () => undefined;
+    load.mockImplementation(() => new Promise((resolve) => (arrive = resolve)));
     element.hass = { ...hass, language: "pl", locale: { language: "pl" } };
     await settle(element);
+    expect(load).toHaveBeenCalledTimes(2);
     expect(textOf(root)).toContain(localize("pl", "zone_boiler_demand.no_heat"));
+    expect(textOf(root)).not.toContain(english); // no words of the other language meanwhile
+    arrive((key) => (key === wordKey(DOMAIN, "reason", "below_limit") ? "Strefy proszą o mniej" : ""));
+    await settle(element);
+    expect(textOf(root)).toContain("Strefy proszą o mniej");
     expect(textOf(root)).not.toMatch(RAW);
   });
 });

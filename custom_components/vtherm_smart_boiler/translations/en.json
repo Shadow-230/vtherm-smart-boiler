@@ -438,8 +438,8 @@
         },
         "data_description": {
           "vt_boiler_helper": "The on/off helper (input_boolean) VT's central boiler turns on and off; control waits until it is picked. Never point VT's commands at the boiler itself: two controllers would fight.",
-          "vt_device_threshold_entity": "VT's number entity for how many heating devices start the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it. With Zone Boiler Demand it is only a reserve.",
-          "vt_power_threshold_entity": "VT's number entity for the total power that starts the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it. With Zone Boiler Demand, its zones by power start the boiler from it."
+          "vt_device_threshold_entity": "VT's number entity for how many heating devices start the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it. Where Zone Boiler Demand decides, it is only a reserve.",
+          "vt_power_threshold_entity": "VT's number entity for the total power that starts the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it. Zone Boiler Demand uses it for its zones that call by power."
         }
       },
       "control_alarms": {
@@ -992,8 +992,8 @@
         },
         "data_description": {
           "vt_boiler_helper": "The on/off helper (input_boolean) VT's central boiler turns on and off; control waits until it is picked. Never point VT's commands at the boiler itself: two controllers would fight.",
-          "vt_device_threshold_entity": "VT's number entity for how many heating devices start the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it. With Zone Boiler Demand it is only a reserve.",
-          "vt_power_threshold_entity": "VT's number entity for the total power that starts the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it. With Zone Boiler Demand, its zones by power start the boiler from it."
+          "vt_device_threshold_entity": "VT's number entity for how many heating devices start the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it. Where Zone Boiler Demand decides, it is only a reserve.",
+          "vt_power_threshold_entity": "VT's number entity for the total power that starts the boiler. Shown on the Smart Boiler page, where an administrator can change it; the plugin never decides by it. Zone Boiler Demand uses it for its zones that call by power."
         }
       },
       "control_alarms": {

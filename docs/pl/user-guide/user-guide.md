@@ -646,8 +646,8 @@ przy własnym sterowaniu albo przy swoim termostacie.
     mrozem VT, gdy VT o nią woła).
     - Wyłączone, gdy steruje kotłem i go nie wzywa, z powodem:
       - nic nie woła;
-      - pokoje wołają, a kocioł centralny VT nie (gdy decyduje Zone Boiler Demand, strona mówi
-        „Pokoje wołają, Zone Boiler Demand jeszcze nie każe grzać”);
+      - pokoje wołają, a kocioł centralny VT nie (gdy decyduje Zone Boiler Demand i nie każe
+        grzać, strona mówi „Pokoje wołają, Zone Boiler Demand jeszcze nie każe grzać”);
       - kocioł centralny VT czeka na opóźnienie włączenia;
       - kocioł zgłasza usterkę;
       - VT woła, ale odcięcie zewnętrzne wstrzymuje ogrzewanie
@@ -715,17 +715,22 @@ więcej niż jeden zimny poranek.
 **Z Zone Boiler Demand.** Gdy wtyczka Zone Boiler Demand for Versatile Thermostat jest
 zainstalowana i włączona, to ona, a nie progi VT, decyduje, który pokój wzywa kocioł. Smart Boiler
 niczego z tego wtedy nie sprawdza: nie ma listy ani zgłoszeń, a te, które były, znikają w ciągu
-5 minut. Nie radzi też podnosić progów VT przy częstych startach.
+5 minut. Przy częstych startach jego rada wymienia też ustawienia Zone Boiler Demand.
 
-Gdy Zone Boiler Demand decyduje, kafelek **Progi VT** zmienia się w **Zone Boiler Demand**. Pokazuje
-jej odpowiedź (**Grzać** albo **Nie grzać**), powód jej własnymi słowami, moc, o którą proszą razem
-strefy wołające według mocy, na tle mocy, od której uruchamiają kocioł (albo poniżej której ich
-wezwanie się kończy), i strefy, które się teraz liczą. Zostawia próg mocy VT, z polem dla
-administratora, bo nadal uruchamia on te strefy. Próg liczby urządzeń VT to jedno zdanie: rezerwa, gdy
-Zone Boiler Demand nie odpowiada. Gdy nie decyduje (czeka, VT nie może jej zapytać albo nie daje
-odpowiedzi) lub jej odpowiedzi nie da się odczytać, kafelek pokazuje dwa progi VT jak dawniej, pod
-uwagą, która to mówi. Kafelek tylko pokazuje: wtyczka nigdy nie czyta go do sterowania i niczego nie
-zapisuje w Zone Boiler Demand.
+Gdy Zone Boiler Demand decyduje, kafelek **Progi VT** zmienia się w **Zone Boiler Demand**:
+
+- jej odpowiedź (**Grzać** albo **Nie grzać**) i powód, jej własnymi słowami;
+- moc, o którą proszą razem strefy wołające według mocy, na tle mocy, od której uruchamiają kocioł
+  (albo poniżej której ich wezwanie się kończy);
+- strefy, które się teraz liczą;
+- próg mocy VT, z polem dla administratora, bo nadal uruchamia on te strefy;
+- próg liczby urządzeń VT w jednej linijce: rezerwa, gdy Zone Boiler Demand nie odpowiada.
+
+Gdy nie decyduje albo jej odpowiedzi nie da się odczytać, kafelek pokazuje dwa progi VT jak dawniej,
+z uwagą. Nie decyduje, gdy czeka na VT, gdy VT nie umie jej zapytać, gdy w VT decyduje inna wtyczka
+albo gdy nie ma odpowiedzi. Dla minionej chwili wybranej na wykresie jej odpowiedzi nie widać.
+Kafelek tylko pokazuje: wtyczka nigdy według niego nie steruje i niczego
+nie zapisuje w Zone Boiler Demand.
 
 #### Częste starty i co je wywołało
 
@@ -754,7 +759,7 @@ Wyzwalacz z ponad połową startów nazywa prawdopodobną przyczynę i mówi, na
 | Przyczyna | Na co spojrzeć |
 |---|---|
 | Ustawienia VT: krótkie wezwania z jednego lub dwóch pokoi (wezwanie poniżej 10 minut) | podnieś próg urządzeń albo mocy w VT, ustaw jego opóźnienie aktywacji albo wydłuż cykl pokoi; zobacz kafelek **Progi VT** |
-| Częste wezwania VT (więcej pokoi albo dłuższe; z Zone Boiler Demand każde) | opóźnienie aktywacji VT i cykl pokoi; z Zone Boiler Demand wyższy próg albo większa histereza w jej ustawieniach |
+| Częste wezwania VT (więcej pokoi albo dłuższe; z Zone Boiler Demand każde) | opóźnienie aktywacji VT i cykl pokoi; z Zone Boiler Demand także wyższy próg mocy w VT albo większa histereza w jej ustawieniach |
 | Najmniejszy płomień kotła jest ponad potrzebą domu | nic do zmiany w VT: przy takiej pogodzie kocioł może tylko się włączać i wyłączać |
 | Woda cieplejsza, niż biorą pokoje | krzywa grzewcza może być ustawiona za wysoko |
 | Własne restarty kotła, obciążenie nieznane | jedno z dwóch powyższych; rozstrzygnie to strata ciepła domu, gdy będzie znana |

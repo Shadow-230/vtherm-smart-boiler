@@ -1042,8 +1042,9 @@
     "power": "Power threshold in VT",
     "device": "Device threshold: {value}. It is only a reserve, for when Zone Boiler Demand gives no answer.",
     "aside": "Zone Boiler Demand does not decide now; VT's thresholds do.",
-    "taken": "Zone Boiler Demand does not decide now.",
-    "unseen": "Zone Boiler Demand is set up, but its answer cannot be read now. While it gives none, VT's thresholds decide."
+    "aside_plain": "Zone Boiler Demand does not decide now.",
+    "unseen": "Zone Boiler Demand's answer cannot be read now. While it gives none, VT's thresholds decide.",
+    "past": "Its answer is shown only for now, not for a past moment."
   },
   "why": {
     "show": "Why",
@@ -1130,7 +1131,7 @@
     "finding_mixed": "No one cause",
     "advice": "What to look at",
     "advice_vt_setup": "Raise VT's device or power threshold, set its activation delay, or lengthen the rooms' cycle — see the VT thresholds tile on the Overview tab.",
-    "advice_vt_calls": "Set VT's activation delay or lengthen the rooms' cycle. With Zone Boiler Demand, a higher threshold or a larger hysteresis there also means fewer starts.",
+    "advice_vt_calls": "Set VT's activation delay or lengthen the rooms' cycle. With Zone Boiler Demand, a higher power threshold in VT or a larger hysteresis in its settings also means fewer starts.",
     "advice_boiler_minimum": "The boiler can only switch on and off while the house needs less than its smallest flame. Nothing to change in VT.",
     "advice_water": "The burner stops on its own water temperature: the heating curve may be set too high.",
     "advice_water_main_curve": "On the main curve's water the burner stops on its own water temperature: the main curve may be set too high.",
