@@ -2,7 +2,8 @@
 // `reason`, `may_start`, `start_above`, `stop_below`, `openings_sum`, `openings_not_known`), the
 // lock's alarm (`alarm_valves_not_known`: `rooms`, `valves`, `circuits`) and the Heat call's
 // reasons `valves_too_closed`, `small_rooms_wait` (W66: rooms too small to heat alone are what
-// keeps heating off; no figures are told), `valves_not_known`, `valves_opening`. W4: the least
+// keeps heating off; no figures are told), `valves_not_known`, `valves_opening`. W67: near
+// freezing, rooms that ask for heat lift the limits (`limits_lifted_by`). W4: the least
 // pause after heating (`least_pause`) is told beside them, in the same places, as the plugin's other
 // hold. W9:
 // so is `only_held_valves` — no room calls but those whose valves the plugin holds open for the
@@ -75,6 +76,9 @@ export interface ValveGuard {
   sum: number | null;
   /** How many valves count as shut because they cannot be read. */
   notKnown: number | null;
+  /** W67: the climate entities whose rooms lift the limits now (`limits_lifted_by`): near freezing
+   * and asking for heat. Empty where none does, or where the entity does not say. */
+  liftedBy: string[];
 }
 
 export function valveGuard(entity: HassEntity | undefined): ValveGuard | null {
@@ -97,6 +101,7 @@ export function valveGuard(entity: HassEntity | undefined): ValveGuard | null {
     stop: limitOf(a.stop_below),
     sum: sumOf(a.openings_sum),
     notKnown: countOf(a.openings_not_known),
+    liftedBy: [...new Set(namesOf(a.limits_lifted_by))],
   };
 }
 

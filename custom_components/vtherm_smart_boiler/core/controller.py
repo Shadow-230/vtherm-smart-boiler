@@ -71,6 +71,9 @@ Order of precedence, checked on every tick:
    until the guard is too closed or locked; then it is "off" to the period's end, but for a circuit
    that passes, or may once its entities are read. A hold by the rooms marked as too small to heat
    alone (W66, ``core.small_rooms``) is as "too closed" in all of this, with a reason of its own.
+   A room near freezing that asks (W67, ``core.near_freezing``) lifts the limit and the marks: the
+   guard then holds nothing, or waits only for a relay still opening, and everything else here
+   stands — VT must call, and the cut-off, the least pause and the boiler's fault keep their say.
 8. The outdoor cut-off (W33, the owner's decisions of 2026-12-16 and 2026-12-18;
    ``core.outdoor_cutoff``, ``ControlConfig.outdoor_cutoff`` — off in ``core`` unless given):
    after the boiler's fault, the recognition period and decision 3, before VT's call. Its state is
@@ -279,11 +282,12 @@ from .installation import MixingTarget
 from .least_times import PauseConfig, PauseState, PauseStatus, follow_pause
 from .limits import FlowLimits, LimitCode, install_cap, limit_flow
 from .mixing import X_FLOW_MARGIN_K, MixingCircuit, WaterStep, usable
+from .near_freezing import FrostWatch, follow_near_freezing, lifting_rooms
 from .off_hold import DEFAULT_HOLD_S as OFF_HOLD_DEFAULT_S
 from .off_hold import VT_DELAY_MAX_S, hold_in_force
 from .outdoor_cutoff import CutoffConfig, CutoffState, follow_cutoff
 from .readings import READING_TOLERANCE_K, ZONE_OPEN, ZoneState
-from .small_rooms import FrostWatch, follow_small_rooms
+from .small_rooms import follow_small_rooms
 from .valve_guard import (
     READ_ALL_S,
     GuardConfig,
@@ -809,9 +813,8 @@ class ControlState:
     guard: GuardState = field(default_factory=GuardState)
     heats_rooms: bool = False
     asked: Mapping[str, tuple[float, bool]] = field(default_factory=dict)
-    # W66 (S4): whether each room marked as too small to heat alone is near freezing, followed with
-    # the guard. In memory only.
-    small_frost: Mapping[str, FrostWatch] = field(default_factory=dict)
+    # W67 (F1): whether each room is near freezing, followed with the guard. In memory only.
+    near_freezing: Mapping[str, FrostWatch] = field(default_factory=dict)
     # W61 (R8): the "heat" the recognition period keeps was, before the restart, for a circuit that
     # passes the guard alone, and one passes or may once it is read; and whether one has passed.
     kept_for_circuit: bool = False
@@ -1143,8 +1146,14 @@ def decide(
     ways = _passing_now(inputs, config)
     guard_before, heated = state.guard, _heated_rooms(state, inputs, config)
     valves, asked = _rooms_valves(state, inputs, config, heating=heated)
-    valves, small_frost = _judge_marks(state, inputs, config, valves, ways.unread)
-    guard = _follow_guard(state, inputs, config, valves, ways.unread, heating=heated)
+    near_freezing = follow_near_freezing(
+        state.near_freezing, config.valve_guard, inputs.zones, now, max_age_s=config.zone_max_age_s
+    )
+    may_lift = lifting_rooms(near_freezing, config.valve_guard, valves)
+    valves = _judge_marks(state, inputs, config, valves, ways.unread)
+    guard = _follow_guard(
+        state, inputs, config, valves, ways.unread, heating=heated, may_lift=may_lift
+    )
     if guard.status in _GUARD_OFF:
         ways = CircuitsPassing()  # no guard at work: no circuit is told apart
     asked_heat = _heat_asked(state, inputs, config)
@@ -1164,7 +1173,7 @@ def decide(
         state,
         guard=guard,
         asked=asked,
-        small_frost=small_frost,
+        near_freezing=near_freezing,
         kept_for_circuit=kept,
         circuit_passed=kept and passed,
         pause=pause,
@@ -1212,9 +1221,11 @@ def decide(
         # step decided stands. A guard that held already stays: it is what ended the burn.
         before = replace(state, guard=guard_before)
         valves, _asked = _rooms_valves(before, inputs, config, heating=False)
-        # W66: the same moment again, so the watch stands as the first call left it.
-        valves, _small_frost = _judge_marks(before, inputs, config, valves, ways.unread)
-        guard = _follow_guard(before, inputs, config, valves, ways.unread, heating=False)
+        # W67: the same moment, so the same rooms may lift the limits: followed once in a step.
+        valves = _judge_marks(before, inputs, config, valves, ways.unread)
+        guard = _follow_guard(
+            before, inputs, config, valves, ways.unread, heating=False, may_lift=may_lift
+        )
         state, calls = replace(state, guard=guard), replace(calls, guard=guard.status)
     if asked_heat and state.controlling and not _heat_asked(state, inputs, config):
         # W4: this step turned heating off, by a command of its own — a hand-back leaves nothing
@@ -1442,9 +1453,11 @@ def _follow_guard(
     unread_ways: Sequence[str],
     *,
     heating: bool,
+    may_lift: Sequence[str],
 ) -> GuardState:
     """The guard after this step (``core.valve_guard.follow_guard``), by the rooms' valves
-    (``_rooms_valves``). ``heating``: a burn for the rooms runs (``_heated_rooms``)."""
+    (``_rooms_valves``). ``heating``: a burn for the rooms runs (``_heated_rooms``); ``may_lift``:
+    the rooms near freezing that may lift the limits (W67)."""
     option, now = config.valve_guard, inputs.now
     if option is None or not option.on:
         return follow_guard(state.guard, option, (), now, heating=False, opening_s=0.0)
@@ -1458,6 +1471,7 @@ def _follow_guard(
         opening_s=opening_time_s(vt_delay_s, option.opening_min),
         unread_ways=unread_ways,
         bypass=config.bypass,
+        may_lift=may_lift,
     )
 
 
@@ -1474,18 +1488,14 @@ def _judge_marks(
     config: ControlConfig,
     rooms: tuple[GuardRoom, ...],
     unread_ways: Sequence[str],
-) -> tuple[tuple[GuardRoom, ...], dict[str, FrostWatch]]:
-    """W66: the rooms (``_rooms_valves``) with the marks that count now, and the marked rooms'
-    watch near freezing (``core.small_rooms.follow_small_rooms``). ``state``: with the guard as it
-    was before the step."""
+) -> tuple[GuardRoom, ...]:
+    """W66: the rooms (``_rooms_valves``) with the marks that count now
+    (``core.small_rooms.follow_small_rooms``). ``state``: with the guard as it was before the
+    step."""
     return follow_small_rooms(
-        state.small_frost,
         config.valve_guard,
         rooms,
-        inputs.zones,
-        inputs.now,
         unread_ways=unread_ways,
-        max_age_s=config.zone_max_age_s,
         settled=_settled(state, inputs.now),
     )
 

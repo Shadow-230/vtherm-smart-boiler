@@ -22,10 +22,12 @@ import {
   SIMPLE,
   answersOf,
   changedItems,
+  choiceLabel,
   draftsOf,
   fieldsFound,
   groupsOf,
   itemFound,
+  offeredOf,
   overallStatus,
   seenOf,
   seenWith,
@@ -255,11 +257,15 @@ export class SmartBoilerSettings extends LitElement {
     );
     try {
       const seen = Object.fromEntries(Object.keys(sections).map((name) => [name, this.seen[name] ?? {}]));
+      // W67: the choices each list of ticks shows now, so that a choice the page did not show keeps
+      // the value the fresh form gives it. Sent only where a list is shown.
+      const offered = offeredOf(this.items, Object.keys(sections));
       const answer = await hass.callWS<SaveAnswer>({
         type: SAVE_COMMAND,
         language: hass.language,
         sections,
         seen,
+        ...(Object.keys(offered).length > 0 ? { offered } : {}),
         confirm: this.confirmations,
       });
       if (answer.saved) this.saved();
@@ -391,6 +397,8 @@ export class SmartBoilerSettings extends LitElement {
     if (select?.translation_key) {
       return this.view?.selectors[`${select.translation_key}.options.${String(value)}`] ?? String(value);
     }
+    const label = choiceLabel(field, value);
+    if (label !== null) return label;
     if (field.selector?.entity && typeof value === "string") {
       const name = this.hass?.states[value]?.attributes.friendly_name;
       return typeof name === "string" ? name : value;

@@ -1769,6 +1769,7 @@ class ControlUnit:
         self._lock_watch = LockWatch()
         self._lock_told: LockTold | None = None
         self._openings_lost: dict[str, float] = {}
+        self._lifted = False  # W67: whether rooms near freezing lifted the limits at the last step
         self._long_hold = LongHold()
         self._hold_seen_at: float | None = None
         # R20: when the gap of "Gives no heat" last went on by itself (``_follow_gap``).
@@ -4692,10 +4693,18 @@ class ControlUnit:
         return frozenset(guard.small_rooms)
 
     @property
-    def small_near_freezing(self) -> tuple[str, ...]:
-        """W66: the marked rooms whose mark is ignored now, as they are near freezing (S4)."""
-        watches = self._session.loop.control.small_frost
-        return tuple(sorted(room for room, watch in watches.items() if watch.near is True))
+    def near_freezing(self) -> tuple[str, ...]:
+        """W67: the rooms near freezing now, those that keep the limits too, sorted; none with the
+        limit of open valves off."""
+        watches = self._session.loop.control.near_freezing
+        return tuple(sorted(room for room, watch in watches.items() if watch.near))
+
+    @property
+    def limits_lifted_by(self) -> tuple[str, ...]:
+        """W67: the rooms near freezing that lift the limits now (``GuardState.lifted_by``), sorted;
+        none while the limits count, and before the first step or after a failed one."""
+        guard = self.status.guard
+        return () if guard is None else guard.lifted_by
 
     def _held_shown(self, out: LoopOutput) -> dict[str, Any]:
         """``ControlStatus``' fields of what the plugin holds back: nothing while control hands
@@ -4736,6 +4745,7 @@ class ControlUnit:
         guard = out.decision.guard
         control = self._session.loop.control
         self._openings_lost = follow_lost(self._openings_lost, guard.not_known, now)
+        self._note_lifted(guard.lifted_by)
         if not control.controlling or out.hand_back or out.blocked:
             self._end_guard_told()
             return
@@ -4748,10 +4758,10 @@ class ControlUnit:
             self._tell_lock_over()
         told = self._lock_watch.cause.devices if self._lock_watch.on else ()
         self._show_opening_lost(lost_openings(self._openings_lost, now, told))
-        # W66: a room the user marked as too small to heat alone waits as the mark says, so its wait
-        # is no warning (the owner, 2027-01-01); near freezing the mark is ignored here too. By the
-        # user's list, not the marks that count at this step: those may stop for a moment.
-        marked = self.small_rooms.difference(self.small_near_freezing)
+        # W66, W67 (F6): a room the user marked as too small to heat alone waits as the mark says,
+        # so its wait is never a warning (the owner, 2027-01-01). By the user's list, not the
+        # marks that count at this step: those may stop for a moment.
+        marked = self.small_rooms
         waiting = []
         for zone in zones:
             if zone.zone_id in marked:
@@ -4775,6 +4785,15 @@ class ControlUnit:
             would_call=self._vt_would_call,
         )
         self._show_held_long(long_held(self._long_hold, now), guard)
+
+    def _note_lifted(self, rooms: tuple[str, ...]) -> None:
+        """W67: a debug line as rooms near freezing lift the limits, and as the limits are back: a
+        relay in VT's cycle does both every few minutes."""
+        if rooms and not self._lifted:
+            _LOGGER.debug("The limits on heating are ignored near freezing: %s", ", ".join(rooms))
+        elif self._lifted and not rooms:
+            _LOGGER.debug("The limits on heating count again: no room near freezing lifts them")
+        self._lifted = bool(rooms)
 
     def _gap_over(self, now: float) -> bool:
         """R20: "VT does not call" has lasted over ``HOLD_BRIDGE_S`` since the gap's hold, or VT's
