@@ -26,6 +26,7 @@ from custom_components.vtherm_smart_boiler.vtherm_link import (
     register_thermostat,
     unregister_thermostat,
     vt_activation_delay,
+    vt_delay_last_told,
 )
 
 from .harness import FakeVtThermostat, FakeZones, vt_central_settings
@@ -1037,9 +1038,13 @@ async def test_the_last_delay_told_is_kept_while_vt_holds_no_thermostat(
     )
     register_thermostat(hass, thermostat)
     assert vt_activation_delay(hass) == pytest.approx(float(delay))
+    assert vt_delay_last_told(hass) == pytest.approx(float(delay))
     unregister_thermostat(hass, thermostat)
-    assert vt_activation_delay(hass) == pytest.approx(float(delay))
-    assert VThermLink(hass).activation_delay() == pytest.approx(float(delay))
+    assert vt_delay_last_told(hass) == pytest.approx(float(delay))
+    assert VThermLink(hass).delay_last_told() == pytest.approx(float(delay))
+    # W61.13: only the guard's opening time takes it; every other reader sees none.
+    assert vt_activation_delay(hass) is None
+    assert VThermLink(hass).activation_delay() is None
 
 
 async def test_a_delay_never_told_is_none_while_vt_holds_no_thermostat(
@@ -1047,12 +1052,15 @@ async def test_a_delay_never_told_is_none_while_vt_holds_no_thermostat(
 ) -> None:
     """Nothing told in this run, nothing kept: ``None`` — the guard then uses its own field."""
     assert vt_activation_delay(hass) is None
+    assert vt_delay_last_told(hass) is None
     thermostat = FakeVtThermostat(
         entry_infos=vt_central_settings(central_boiler_activation_delay_sec=None)
     )
     register_thermostat(hass, thermostat)
+    assert vt_delay_last_told(hass) is None
     unregister_thermostat(hass, thermostat)
     assert vt_activation_delay(hass) is None
+    assert vt_delay_last_told(hass) is None
 
 
 async def test_the_newly_handed_over_delay_replaces_the_kept_one(hass: HomeAssistant) -> None:
@@ -1062,16 +1070,18 @@ async def test_the_newly_handed_over_delay_replaces_the_kept_one(hass: HomeAssis
         entry_infos=vt_central_settings(central_boiler_activation_delay_sec=120), unique_id="a"
     )
     register_thermostat(hass, first)
-    assert vt_activation_delay(hass) == pytest.approx(120.0)
+    assert vt_delay_last_told(hass) == pytest.approx(120.0)
     unregister_thermostat(hass, first)
-    assert vt_activation_delay(hass) == pytest.approx(120.0)
+    assert vt_delay_last_told(hass) == pytest.approx(120.0)
     second = FakeVtThermostat(
         entry_infos=vt_central_settings(central_boiler_activation_delay_sec=30), unique_id="b"
     )
     register_thermostat(hass, second)
+    assert vt_delay_last_told(hass) == pytest.approx(30.0)
     assert vt_activation_delay(hass) == pytest.approx(30.0)
     unregister_thermostat(hass, second)
-    assert vt_activation_delay(hass) == pytest.approx(30.0)
+    assert vt_delay_last_told(hass) == pytest.approx(30.0)
+    assert vt_activation_delay(hass) is None
 
 
 @pytest.mark.parametrize("told", [None, "60", NAN, -10, True])
@@ -1084,16 +1094,19 @@ async def test_a_thermostat_handed_over_that_tells_no_delay_leaves_none_not_the_
         entry_infos=vt_central_settings(central_boiler_activation_delay_sec=180), unique_id="a"
     )
     register_thermostat(hass, first)
-    assert vt_activation_delay(hass) == pytest.approx(180.0)
+    assert vt_delay_last_told(hass) == pytest.approx(180.0)
     unregister_thermostat(hass, first)
-    assert vt_activation_delay(hass) == pytest.approx(180.0)  # VT reloading: as last told
+    assert vt_delay_last_told(hass) == pytest.approx(180.0)  # VT reloading: as last told
     second = FakeVtThermostat(
         entry_infos=vt_central_settings(central_boiler_activation_delay_sec=told), unique_id="b"
     )
     register_thermostat(hass, second)
     assert vt_activation_delay(hass) is None
+    assert vt_delay_last_told(hass) is None
     assert VThermLink(hass).activation_delay() is None
+    assert VThermLink(hass).delay_last_told() is None
     unregister_thermostat(hass, second)
+    assert vt_delay_last_told(hass) is None  # nothing told now: no earlier number stands
 
 
 @pytest.mark.parametrize("infos", [None, [], "text"])
@@ -1117,9 +1130,11 @@ async def test_the_delay_is_kept_through_a_reload_of_the_rooms_too(
     zones.stand_in.entry_infos = vt_central_settings(central_boiler_activation_delay_sec=180)
     link = VThermLink(hass)
     assert link.activation_delay() == pytest.approx(180.0)
+    assert link.delay_last_told() == pytest.approx(180.0)
     assert link.rooms() == [living]
     assert relays(room_of(link, living)) == {relay: True}
     zones.withdraw()
-    assert link.activation_delay() == pytest.approx(180.0)
+    assert link.delay_last_told() == pytest.approx(180.0)
+    assert link.activation_delay() is None  # every other reader: none while VT holds nothing
     assert relays(room_of(link, living)) == {relay: True}
-    assert not math.isnan(link.activation_delay() or 0.0)
+    assert not math.isnan(link.delay_last_told() or 0.0)

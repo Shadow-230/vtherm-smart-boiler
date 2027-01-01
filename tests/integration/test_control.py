@@ -6679,7 +6679,12 @@ async def test_the_last_command_is_stored_at_once(
     await rig.switch(True)
     first = last_command(hass_storage, rig)
     # The setpoint as control gave it to the writer, in °C (the gateway gets it rounded).
-    assert first == {"heating": True, "setpoint": pytest.approx(EXPECTED, abs=0.05), "at": at}
+    assert first == {
+        "heating": True,
+        "setpoint": pytest.approx(EXPECTED, abs=0.05),
+        "at": at,
+        "rooms": True,  # W61: the room called, so the burn was for the rooms
+    }
 
     # Colder outside: the outdoor average, and with it the setpoint, rises by small steps.
     rig.outdoor = OUTDOOR - 10.0
