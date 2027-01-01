@@ -115,6 +115,32 @@ async def test_a_marked_relay_alone_lights_nothing_and_vt_hears_no(
 
 
 @both_paths
+async def test_vt_calling_through_the_relays_whole_cycle_gives_one_reason_all_the_time(
+    rig: Rig, relay: FakeRelay, path: str
+) -> None:
+    """VT by power goes on calling in the relay's off part, as the room still asks (its share above
+    0, its action idle then, as VT shows it). Six cycles of 10 minutes, on for three: nothing is
+    lit, and the sensors give the one reason in both parts, never the valves' own."""
+    vt = obeying_vt(rig)
+    house = await small_house(rig, path, relay)
+    house.before_step = vt.tick
+    await house.run(30)
+    for _ in range(6):
+        for state, action, minutes in (("on", "heating", 3), ("off", "idle", 7)):
+            relay_says(rig, RELAY, state)
+            asking(rig, "bath", 0.3, hvac_action=action)
+            steps = await house.run(minutes * MINUTE)
+            found = {(s.heats, WAIT_REASON in s.reasons, s.call, s.no_heat) for s in steps}
+            assert found == {(False, True, WAIT_REASON, "on")}, state
+            assert not any(TOO_CLOSED in s.reasons for s in steps), state
+            held_for_it(house)
+            assert vt.answers[-1] is False
+    assert not house.lit()
+    assert house.events == []  # no lock
+    house.only_own_calls()
+
+
+@both_paths
 async def test_another_room_opens_to_half_the_start_and_heating_starts(
     rig: Rig, relay: FakeRelay, path: str
 ) -> None:
@@ -218,9 +244,11 @@ async def test_where_vts_own_threshold_is_not_reached_vts_reason_is_told(rig: Ri
 async def test_below_seven_degrees_the_bathroom_heats_alone_until_nine(
     rig: Rig, relay: FakeRelay, path: str
 ) -> None:
+    """Warm at first: a room first read between 7 and 9 °C counts as near freezing (S4)."""
     vt = obeying_vt(rig)
     house = await small_house(rig, path, relay)
     house.before_step = vt.tick
+    await house.run(MINUTE)
     asking(rig, "bath", 1.0, current_temperature=FROST, temperature=20.0)
     await house.run(5 * MINUTE)
     assert not house.lit()

@@ -20,6 +20,7 @@ from typing import Any
 import pytest
 
 from custom_components.vtherm_smart_boiler.core.history import HoldKind
+from custom_components.vtherm_smart_boiler.core.signals import Signal
 
 from .small_rooms_support import (
     SMALL_FROST,
@@ -35,7 +36,7 @@ from .test_valve_guard_assistants import guard, never_says_vt_does_not_call, sta
 from .test_valve_guard_diagnostics import STATE_KEYS, dumped, guard_of
 from .test_valve_guard_history import history, kinds
 from .test_valve_guard_history import now as clock
-from .test_valve_guard_history_copy import again, unload, values
+from .test_valve_guard_history_copy import Recorder, again, recorded, unload, values  # noqa: F401
 from .test_valve_guard_journal import END, START, all_entries, kinds_told, now, told
 from .valve_guard_house import MINUTE, House, asking, quiet, relay_says, valve_room
 
@@ -111,6 +112,24 @@ async def test_a_relay_that_calls_with_each_cycle_of_vt_tells_nothing(rig: Rig) 
     assert not house.lit()
 
 
+async def test_vt_calling_through_the_relays_whole_cycle_is_told_once(rig: Rig) -> None:
+    """VT by power calls in the relay's off part too, the room asking all along: one wait, told
+    once, after 30 minutes, dated when it began, whichever part the relay is in."""
+    began = now(rig)
+    house = await small_house(rig)
+    for cycle in range(12):
+        for state, action, minutes in (("on", "heating", 3), ("off", "idle", 7)):
+            relay_says(rig, RELAY, state)
+            asking(rig, "bath", 0.3, hvac_action=action)
+            await house.run(minutes * MINUTE, step=20)
+        if cycle == 1:
+            assert told(rig) == []
+    [start] = told(rig)
+    assert (start["kind"], start["cause"]) == (START, "small_rooms")
+    assert start["at"] == pytest.approx(began, abs=30.0)
+    assert not house.lit()
+
+
 async def test_the_limits_other_cause_keeps_its_two_minutes(rig: Rig) -> None:
     """A marked valve at 40 % would not do alone with no mark either: told as today, with its
     figures, and after two minutes."""
@@ -125,8 +144,14 @@ async def test_the_limits_other_cause_keeps_its_two_minutes(rig: Rig) -> None:
 # --- the history ----------------------------------------------------------------------------------
 
 
-async def test_the_wait_is_a_hold_that_kept_wanted_heat_back_also_from_the_copy(rig: Rig) -> None:
-    """The analyses take it as the limit's hold: its time counts, and a reload keeps it."""
+async def test_the_wait_is_a_hold_that_kept_wanted_heat_back_also_from_the_copy(
+    rig: Rig, recorded: Recorder
+) -> None:
+    """The analyses take it as the limit's hold: its time counts, and a reload keeps it. The
+    recorder reaches back past the copy, else the copy is not used."""
+    recorded.set({Signal.FLAME: True})
+    rig.freezer.tick(300)
+    recorded.set({Signal.FLAME: False})
     house = await small_house(rig)
     await house.run(10 * MINUTE)
     assert kinds(rig)[-1] is HoldKind.HELD
@@ -240,6 +265,21 @@ async def test_an_exposed_room_is_named_and_the_wait_told_in_words(rig: Rig) -> 
     assert (found["locked_rooms_count"], found["not_known_count"]) == (0, 0)
     assert (await worked(rig))["valve_guard_status"]["value"] == "small_rooms"
     never_says_vt_does_not_call(await status(rig))
+
+
+async def test_near_freezing_the_status_counts_no_mark_and_the_settings_name_the_room(
+    rig: Rig,
+) -> None:
+    """The status gives the rooms whose mark counts now, the settings tool the whole list."""
+    house = await assisted(rig, show_bath=True)
+    assert (await guard(rig))["small_rooms_count"] == 1
+    asking(rig, "bath", 1.0, current_temperature=5.0, temperature=20.0)
+    await house.run(5 * MINUTE)
+    found = await guard(rig)
+    assert (found["small_rooms"], found["small_rooms_count"]) == ([], 0)
+    assert (found["held"], found["reason"]) == (False, None)
+    rows = settings_of(await answer(rig.hass, "settings"))
+    assert "bath" in json.dumps(rows[f"control.{SMALL_ROOMS}"]["value"])
 
 
 async def test_no_room_marked_is_told_as_an_empty_list(rig: Rig) -> None:
