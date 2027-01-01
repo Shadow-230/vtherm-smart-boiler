@@ -275,16 +275,16 @@ class History:
     def cutoff_held_while_called(self, start: float, end: float) -> bool:
         """W33-D14: whether the cut-off held while VT called at any moment of ``[start, end)`` —
         a day the heating threshold's fit leaves out whole (``core.building``). W61: or while it
-        kept wanted heat back, as VT's helper is off then. ``False`` without the cut-off's series,
-        or with neither of the others."""
+        kept wanted heat back, as VT's helper is off then — as the plugin recorded it itself: for a
+        hold read back from the recorder (``SHOWN``) only the helper tells, as a room asking is no
+        call of VT's. ``False`` without the cut-off's series, or with neither of the others."""
         called, cutoff = self.vt_called, self.outdoor_cutoff
         if end <= start or not len(cutoff):
             return False
-        holds = self.holds(start, end)
-        inputs: tuple[Series[Any], ...] = (called, cutoff, holds)
+        inputs: tuple[Series[Any], ...] = (called, cutoff, self.held)
         return any(
             cutoff.value_at(t) is True
-            and (called.value_at(t) is True or holds.value_at(t) == HoldKind.HELD)
+            and (called.value_at(t) is True or _kind(self.held.value_at(t)) is HoldKind.HELD)
             for t in {start, *_times_within(inputs, start, end)}
         )
 
@@ -347,10 +347,16 @@ class History:
 
     def held_wanted_s(self, start: float, end: float) -> float:
         """The seconds of ``[start, end)`` in which wanted heat was held back, the cut-off's own
-        and a relay's opening left out."""
-        return duration_where(
-            self.own_holds(start, end), start, end, lambda kind: kind == HoldKind.HELD
-        )
+        and a relay's opening left out. Of a hold read back from the recorder (``SHOWN``) only
+        while VT's helper was on: this leaves whole days out, and a room asking is no call of
+        VT's."""
+
+        def wanted(values: Sequence[Any]) -> bool:
+            own, held, called = values
+            return own == HoldKind.HELD and (_kind(held) is not HoldKind.SHOWN or called is True)
+
+        inputs: list[Series[Any]] = [self.own_holds(start, end), self.held, self.vt_called]
+        return duration_where(combine(inputs, start, end, wanted), start, end, _is_true)
 
     def kept_back_within(self, start: float, end: float) -> bool:
         """Whether wanted heat was kept back at any moment of ``[start, end)``: by a hold, a
