@@ -57,15 +57,15 @@ def told_in_log(caplog: pytest.LogCaptureFixture) -> list[str]:
         ([None, 7, "", "  "], True, True),
         ([None, 7, "  ", BATH], False, True),  # the rest counts
         ([[BATH]], True, True),
-        ([BATH, BATH], False, None),
+        ([BATH, BATH], False, False),  # the same twice counts once: nothing left out
         (["climate.gone"], True, False),  # a room that is no more: its mark does nothing
-        (["sensor.fake_bath_temperature"], True, None),
+        (["sensor.fake_bath_temperature"], True, False),  # a foreign entity likewise
         (["climate.gone", BATH], False, False),
     ],
     ids=repr,
 )
 async def test_each_stored_list_and_whether_the_bathroom_may_heat_alone(
-    rig: Rig, caplog: pytest.LogCaptureFixture, stored: Any, alone: bool, log: bool | None
+    rig: Rig, caplog: pytest.LogCaptureFixture, stored: Any, alone: bool, log: bool
 ) -> None:
     house = await small_house(rig, marked=stored)
     assert rig.entry is not None
@@ -77,8 +77,7 @@ async def test_each_stored_list_and_whether_the_bathroom_may_heat_alone(
     if not alone:
         assert house.told("reason") == WAIT_REASON
     assert issue(rig) is None  # the limit's own repair: nothing of it is out of use
-    if log is not None:
-        assert bool(told_in_log(caplog)) is log
+    assert bool(told_in_log(caplog)) is log
     # The limit itself goes on: the relay off and a valve at 10 % hold as on any day.
     rig.hass.states.async_set("switch.fake_bath_relay_0", "off")
     rig.zones.set_valve("living", 10)
@@ -104,9 +103,10 @@ async def test_each_stored_list_and_whether_the_bathroom_may_heat_alone(
     ids=repr,
 )
 async def test_each_stored_tick_and_whether_the_bathroom_heats_near_freezing(
-    rig: Rig, stored: Any, alone: bool
+    rig: Rig, caplog: pytest.LogCaptureFixture, stored: Any, alone: bool
 ) -> None:
-    """Only a stored "no" keeps the mark below 7 °C; anything else gives the room its heat."""
+    """Only a stored "no" keeps the mark below 7 °C; anything else gives the room its heat. A wrong
+    tick leaves no room out, so nothing is logged of the list."""
 
     def cold() -> None:
         asking(rig, "bath", 1.0, current_temperature=6.0, temperature=20.0)
@@ -115,6 +115,7 @@ async def test_each_stored_tick_and_whether_the_bathroom_heats_near_freezing(
     await house.run(OPEN)
     assert house.heats() is alone
     assert house.lit() is alone
+    assert told_in_log(caplog) == []
     assert issue(rig) is None
 
 

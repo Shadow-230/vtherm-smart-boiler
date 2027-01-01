@@ -418,9 +418,10 @@ async def test_while_vt_reloads_a_list_is_not_judged(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The same answer is refused while VT holds its rooms, and taken while it holds none: nobody
-    can tell then which rooms are left."""
+    can tell then which rooms are left. The room taken off the list is on a plain head now, which
+    never tells its opening, so it is none to wait for."""
     asks_decider(monkeypatch, True)
-    bath, wc = relay_bath(rig), relay_bath(rig, "wc")
+    bath, wc = relay_bath(rig), rig.zones.add("wc", hvac_action="idle")
     await running(rig, **{SWITCH: True, SMALL_ROOMS: [bath, wc]})
     await refused_on_the_list(rig, **{SMALL_ROOMS: [bath]})
     rig.zones.withdraw()
@@ -434,14 +435,14 @@ async def test_a_stored_list_that_no_longer_fits_is_taken_unchanged(
     """The other rooms left VT: a save of anything else must not be held up by the list. Changed,
     it is judged."""
     asks_decider(monkeypatch, True)
-    bath, wc = relay_bath(rig), relay_bath(rig, "wc")
+    bath, wc = relay_bath(rig), rig.zones.add("wc", hvac_action="idle")
     entry = await running(rig, **{SWITCH: True, SMALL_ROOMS: [bath, wc]})
     before = copy.deepcopy(dict(entry.options))
     assert (await try_mode(rig)).saved
     assert small_stored(rig) == {SMALL_ROOMS: before["control"][SMALL_ROOMS]}
     assert (await try_mode(rig, **{WAIT: 7})).saved
     assert stored(rig)[WAIT] == 7
-    await refused_on_the_list(rig, **{SMALL_ROOMS: [wc]})
+    await refused_on_the_list(rig, **{SMALL_ROOMS: [bath]})
 
 
 # --- unchanged means unchanged --------------------------------------------------------------------

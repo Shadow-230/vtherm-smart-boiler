@@ -45,13 +45,13 @@ FIELDS = {
         "Ignore the mark near freezing",
         "On at first. While VT calls for heat and the room is below {small_frost}, until it is"
         " {small_release}, or has had no reading for an hour, it counts as any other room. Off:"
-        " the mark always holds. Frost protection stays with VT, either way.",
+        " near freezing VT's call waits too. Frost protection stays with VT.",
     ),
     ("pl", TICK): (
         "Ignoruj oznaczenie blisko zamarzania",
         "Na początku włączone. Gdy VT woła o ciepło, a pokój ma poniżej {small_frost} (aż do"
         " {small_release}) albo od godziny nie ma odczytu, liczy się jak inne. Wyłączone:"
-        " oznaczenie działa zawsze. O ochronę przed mrozem i tak dba VT.",
+        " wezwanie VT czeka też blisko zamarzania. O ochronę przed mrozem dba VT.",
     ),
 }
 REFUSED = {
@@ -134,8 +134,8 @@ def test_the_tick_promises_no_frost_protection_of_its_own(language: str) -> None
     protection is, and speak of no preset and no pipes."""
     said = texts(language)["options"]["step"]["mode"]["data_description"][TICK]
     last = {
-        "en": "Frost protection stays with VT, either way.",
-        "pl": "O ochronę przed mrozem i tak dba VT.",
+        "en": "Frost protection stays with VT.",
+        "pl": "O ochronę przed mrozem dba VT.",
     }[language]
     assert said.endswith(last)
     for word in ("preset", "pipe", "rury"):

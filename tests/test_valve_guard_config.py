@@ -445,7 +445,7 @@ def test_a_stored_list_and_tick_are_read() -> None:
         (None, (), False),  # as a key never written
         ([], (), False),
         ("climate.bath", (), True),  # a text is no list, though it names a room
-        ("", (), None),
+        ("", (), True),
         (7, (), True),
         (True, (), True),
         (math.nan, (), True),
@@ -456,13 +456,14 @@ def test_a_stored_list_and_tick_are_read() -> None:
         ([[BATH]], (), True),
         ([{"entity_id": BATH}, WC], (WC,), True),
         ([None, 7, ""], (), True),
-        ([BATH, BATH], (BATH,), None),  # twice: once; whether that is told is left open
-        ([WC, BATH, WC], (BATH, WC), None),
+        ([BATH, BATH], (BATH,), False),  # twice: once, and nothing was left out
+        ([WC, BATH, WC], (BATH, WC), False),
+        (["sensor.bath", WC], (WC, "sensor.bath"), False),  # no room's: its mark does nothing
     ],
     ids=repr,
 )
 def test_a_bad_list_loses_its_marks_and_never_the_limit(
-    stored: Any, rooms: tuple[str, ...], told: bool | None
+    stored: Any, rooms: tuple[str, ...], told: bool
 ) -> None:
     """S5: no list, no marks; an entry that is no text or blank is left out and the rest counts;
     the same twice counts once. The limit goes on with its numbers, and no problem is named."""
@@ -475,8 +476,7 @@ def test_a_bad_list_loses_its_marks_and_never_the_limit(
     assert isinstance(guard.small_rooms, tuple)  # the diagnostics redact lists and tuples
     assert problem_of(**keys) is None
     assert status(**keys) is not GuardStatus.INVALID
-    if told is not None:
-        assert left_out(**keys) is told
+    assert left_out(**keys) is told
 
 
 @pytest.mark.parametrize(
@@ -503,6 +503,7 @@ def test_only_a_stored_false_switches_the_tick_off(stored: Any, alone: bool) -> 
     assert guard.small_frost_alone is alone
     assert guard.small_rooms == (BATH,)
     assert problem_of(**keys) is None
+    assert not left_out(**keys)  # said of the list alone
 
 
 @pytest.mark.parametrize("switch", [None, False])
