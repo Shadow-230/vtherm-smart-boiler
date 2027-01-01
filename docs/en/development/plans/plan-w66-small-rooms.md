@@ -126,7 +126,8 @@ setup. The limit off: neither is read.
 
 **S6. The journal** tells a hold for this cause, or a change to it, once it has stood for 30 minutes
 (ours, provisional; the other causes 2, as today), and its end at once, as today: a marked relay calls
-and stops with each VT cycle. Shorter holds are seen in the history of the sensor "Heating held" only.
+and stops with each VT cycle. Shorter holds are seen in the history of the sensor "Heating held" only. A hold not
+told yet whose cause changes from this one to another counts from that change.
 
 ## Interfaces
 
@@ -184,7 +185,7 @@ the same answer. The limit off, or no marks: the rooms as given and `{}`.
 
 **`core/controller.py`:**
 
-- `ControlState.small_frost: Mapping[str, FrostWatch]`, empty at first, beside `asked`.
+- `ControlState.small_frost: Mapping[str, FrostWatch]`, empty at first, beside `asked`; `new_session()` carries it over.
 - Called after **each** `_rooms_valves` and before `_follow_guard`, with the `all_read` of the guard
   before the step and the same `ways.unread` that `_follow_guard` gets.
 - `Reason.SMALL_ROOMS_WAIT` and `HeldReason.SMALL_ROOMS_WAIT`, both `"small_rooms_wait"`;
