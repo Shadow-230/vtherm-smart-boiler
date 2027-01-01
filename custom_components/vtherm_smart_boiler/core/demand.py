@@ -18,6 +18,10 @@ Shown to the user, and for the choice of the water (W32, R1), a room whose valve
 directly calls while that valve is open, also where its own head reports "idle" (VT's issue 2322:
 VT's view of the device follows the head): ``zone_calls``.
 
+For both, such a room outside "auto" and heat_cool asks for heat only with a share above 0 (W61,
+R27: VT 14's own rule, held on every VT): its devices may read active also where it wants none. The
+share is the one VT's power hook told (``ZoneState.on_percent``); one not known changes nothing.
+
 Only zones whose state is known count: a zone VT has not handed over, or one VT has not started,
 is unknown; a zone in its grace period keeps its last known answer (``memory``).
 """
@@ -40,7 +44,7 @@ class Demand:
 
 
 def zone_wants_heat(zone: ZoneState) -> bool:
-    if zone.heating_enabled is not True:
+    if zone.heating_enabled is not True or _share_is_zero(zone):
         return False
     if zone.auto_mode:
         if zone.calling is not None:
@@ -56,14 +60,21 @@ def zone_wants_heat(zone: ZoneState) -> bool:
 def zone_calls(zone: ZoneState) -> bool:
     """Whether a known room calls, as it is shown and as its water is chosen (W32, R1). Under VT's
     direct valve control: VT's action "heating", which looks at the valve, or VT's own view of the
-    device where the mode is not automatic (there it may be cooling); never the share or the
-    opening last applied, which stays above 0 when the head is lost. Any other room as for the
-    boiler's call (``zone_wants_heat``)."""
+    device where the mode is not automatic (there it may be cooling); never because of the share or
+    the opening last applied, which stays above 0 when the head is lost — while a share of 0 says
+    "no" (R27). Any other room as for the boiler's call (``zone_wants_heat``)."""
     if not zone.valve_regulated:
         return zone_wants_heat(zone)
-    if zone.heating_enabled is not True:
+    if zone.heating_enabled is not True or _share_is_zero(zone):
         return False
     return zone.calling is True or (not zone.auto_mode and zone.device_active is True)
+
+
+def _share_is_zero(zone: ZoneState) -> bool:
+    """R27 (W61): a room whose valve VT regulates, outside "auto" and heat_cool, whose share is
+    known and not above 0: it wants no heat, whatever its devices say."""
+    share = zone.on_percent
+    return zone.valve_regulated and not zone.auto_mode and share is not None and share <= 0.0
 
 
 def _open(zone: ZoneState) -> bool:
