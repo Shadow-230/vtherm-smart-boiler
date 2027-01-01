@@ -307,8 +307,8 @@ from .vtherm_link import (
     room_name,
     rooms,
     rooms_in_area,
-    vt_activation_delay,
     vt_climates_registered,
+    vt_delay_last_told,
     vt_entity,
     vt_threshold_entities,
     zones_on_boiler_thermostat,
@@ -5641,7 +5641,7 @@ class _Steps:
             rooms=found,
             outside=frozenset(outside),
             names={room.room_id: room_name(hass, room.room_id) for room in found},
-            vt_delay_s=vt_activation_delay(hass),
+            vt_delay_s=vt_delay_last_told(hass),
         )
 
     async def _async_guard_notes(self, answers: Mapping[str, Any] | None, view: GuardView) -> str:

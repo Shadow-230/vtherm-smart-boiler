@@ -5501,6 +5501,7 @@ class ControlUnit:
             vt_delay=wait_since is not None,
             vt_delay_at=wait_since,
             vt_delay_s=coordinator.link.activation_delay(),
+            vt_delay_told_s=coordinator.link.delay_last_told() if self._guard_on else None,  # W61
             # I26.2: the hold of VT's "off" in force, from the installation's data.
             vt_off_hold_s=self._off_hold.hold_s,
             boiler_fault=self._boiler_fault(now, snapshot),

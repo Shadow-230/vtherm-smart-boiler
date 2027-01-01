@@ -597,6 +597,9 @@ class ControlInputs:
     # ``VT_DELAY_MARGIN_S`` from its announcement.
     vt_delay_at: float | None = None
     vt_delay_s: float | None = None
+    # W61 (R2): the same as VT last told it, for the guard's opening time alone: it stands while VT
+    # reloads, when ``vt_delay_s`` is not known.
+    vt_delay_told_s: float | None = None
     # I26.2: the hold of VT's "off" in force, in seconds (``core.off_hold``), held within 0 — no
     # hold, VT's "off" followed at once — and 180 s; no finite number holds ``VT_OFF_HOLD_S``.
     vt_off_hold_s: float = VT_OFF_HOLD_S
@@ -1242,13 +1245,14 @@ def _follow_guard(
             else:
                 asks, started = room_asks(zone, settled=settled), False
         rooms.append(replace(room, asks=asks, way=way, started=started))
+    vt_delay_s = inputs.vt_delay_told_s if inputs.vt_delay_s is None else inputs.vt_delay_s
     guard = follow_guard(
         state.guard,
         option,
         rooms,
         now,
         heating=heating,
-        opening_s=opening_time_s(inputs.vt_delay_s, option.opening_min),
+        opening_s=opening_time_s(vt_delay_s, option.opening_min),
         unread_ways=unread_ways,
     )
     return guard, asked
