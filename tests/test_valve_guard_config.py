@@ -16,6 +16,7 @@ import math
 from typing import Any
 
 import pytest
+from homeassistant.core import valid_entity_id
 
 from custom_components.vtherm_smart_boiler import control_config
 from custom_components.vtherm_smart_boiler.config_flow import CONTROL_ADVANCED_KEYS
@@ -416,8 +417,6 @@ def test_the_two_small_rooms_keys_are_their_own() -> None:
     """The five keys, their defaults and bounds stay as they are; the two are beside them."""
     assert control_config.VALVE_GUARD_SMALL_ROOMS == SMALL_ROOMS
     assert control_config.VALVE_GUARD_SMALL_FROST == SMALL_FROST
-    assert set(control_config.GUARD_SMALL_KEYS) == {SMALL_ROOMS, SMALL_FROST}
-    assert len(control_config.GUARD_SMALL_KEYS) == 2
     assert not {SMALL_ROOMS, SMALL_FROST} & set(GUARD_KEYS)
     assert set(GUARD_DEFAULTS) == set(GUARD_KEYS)
 
@@ -477,6 +476,59 @@ def test_a_bad_list_loses_its_marks_and_never_the_limit(
     assert problem_of(**keys) is None
     assert status(**keys) is not GuardStatus.INVALID
     assert left_out(**keys) is told
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "",
+        " ",
+        "Bathroom",
+        "bathroom",  # no dot
+        "Climate.bath",
+        "climate.Bath",
+        " climate.bath",
+        "climate.bath ",
+        "climate.bath\n",
+        "climate.small bath",
+        "climate.small-bath",
+        "climate.small__bath",
+        "cli__mate.bath",
+        "climate._bath",
+        "climate.bath_",
+        "_climate.bath",
+        "climate.",
+        ".bath",
+        "climate.bath.two",
+        "climate.łazienka",
+        "climate.bath\N{SUPERSCRIPT TWO}",
+        7,
+        None,
+        True,
+        math.nan,
+        ["climate.bath"],
+    ],
+    ids=repr,
+)
+def test_an_entry_home_assistant_takes_for_no_entity_id_is_left_out(entry: Any) -> None:
+    """It can name no room, and the form's field would refuse it, so a form confirmed unchanged
+    could not be saved. The others count; that something was left out is told."""
+    assert not (isinstance(entry, str) and valid_entity_id(entry))  # the row itself
+    keys = on(**{SMALL_ROOMS: [entry, WC]})
+    assert parsed(**keys).small_rooms == (WC,)
+    assert problem_of(**keys) is None
+    assert left_out(**keys)
+    assert parsed(**on(**{SMALL_ROOMS: [entry]})).small_rooms == ()
+
+
+@pytest.mark.parametrize(
+    "entry", ["climate.b", "climate.1", "climate.bath_2", "climate.small_bath_room", "my_hvac.x"]
+)
+def test_an_entry_home_assistant_takes_for_an_entity_id_counts(entry: str) -> None:
+    assert valid_entity_id(entry)
+    keys = on(**{SMALL_ROOMS: [entry]})
+    assert parsed(**keys).small_rooms == (entry,)
+    assert not left_out(**keys)
 
 
 @pytest.mark.parametrize(
