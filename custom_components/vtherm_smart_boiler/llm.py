@@ -38,7 +38,6 @@ from homeassistant.helpers import llm as ha_llm
 from homeassistant.util import dt as dt_util
 
 from .binary_sensor import ALARM_LIMIT_UNITS
-from .boiler_decider import vt_asks_decider
 from .config import (
     BOILER_CONTROLS_CIRCUIT,
     FLOOR_CHOICE,
@@ -1989,7 +1988,7 @@ class RoomsTool(ReadTool):
         link = ask.coordinator.link
         states = _hold_states(ask)
         limits = _room_limits(ask)
-        watches = _near_freezing(ask)
+        near = _near_freezing(ask)
         alone = _calls_alone(ask)
         rooms = []
         for entity_id in link.thermostats():
@@ -2028,7 +2027,7 @@ class RoomsTool(ReadTool):
                         if limits is not None and counted
                         else None
                     ),
-                    "near_freezing": None if watches is None else watches.get(entity_id),
+                    "near_freezing": (entity_id in near if near is not None and counted else None),
                     "can_call_alone": None if call is None else call["answer"],
                     "can_call_alone_from_percent": None if call is None else call["from_percent"],
                 }
@@ -2058,13 +2057,13 @@ def _room_limits(ask: Ask) -> _RoomLimits | None:
     return _RoomLimits(frozenset(guard.small_rooms), frozenset(guard.frost_kept))
 
 
-def _near_freezing(ask: Ask) -> dict[str, bool] | None:
-    """W67: which rooms the plugin follows for frost are near freezing now, by room; ``None``
-    where control is not set up or the limit does not hold heating (nothing is followed then)."""
+def _near_freezing(ask: Ask) -> frozenset[str] | None:
+    """W67: the rooms near freezing now; ``None`` where control is not set up or the limit does not
+    hold heating: none is followed then."""
     control = ask.coordinator.control
     if control is None or _room_limits(ask) is None:
         return None
-    return {room: watch.near is True for room, watch in control.near_freezing.items()}
+    return frozenset(control.near_freezing)
 
 
 def _calls_alone(ask: Ask) -> dict[str, Mapping[str, Any]] | None:
@@ -2550,8 +2549,10 @@ def _setting_groups(ask: Ask, options: Mapping[str, Any]) -> list[dict[str, Any]
     circuits = options.get(CIRCUITS)
     shaped = isinstance(circuits, list) and all(isinstance(c, Mapping) for c in circuits)
     listed: list[Mapping[str, Any]] = list(circuits) if shaped and circuits else []
-    # W67: what the running VT offers of the limit of open valves and the least pause.
-    view = GuardView(offered=vt_asks_decider(ask.hass))
+    # W67: whether the running VT offers the limit of open valves and the least pause. The form asks
+    # VT for a decision to know it (``vt_asks_decider``); a tool only reads, so it goes by the other
+    # thing that VT 14 alone has.
+    view = GuardView(offered=vt_holds_valves(ask.hass))
 
     def add(name: str, setting: Setting | None, value: Any, scope: Any, source: str) -> None:
         group = GROUP_OTHER if setting is None else setting.group

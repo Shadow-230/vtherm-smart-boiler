@@ -551,23 +551,20 @@ export class SmartBoilerStatus extends LitElement {
   private valvesCard(): TemplateResult | typeof nothing {
     const guard = valveGuard(this.entity("heating_held"));
     if (!guard) return nothing;
-    // W67: near freezing, rooms that ask for heat lift the limits: one line, whatever else the
-    // entity says — no start or stop sum beside it, as none holds.
-    if (guard.liftedBy.length > 0) {
-      const rooms = namesShort(
-        (key, values) => this.t(key, values),
-        guard.liftedBy.map((id) => this.roomName(id)),
-      );
-      const text =
-        guard.sum == null
+    // W67: near freezing, rooms that ask for heat lift the limits: that is told in place of the
+    // limit's own sentence and its sums, as none holds, and beside another hold of the plugin's.
+    const rooms = namesShort(
+      (key, values) => this.t(key, values),
+      guard.liftedBy.map((id) => this.roomName(id)),
+    );
+    const lifted =
+      guard.liftedBy.length === 0
+        ? null
+        : guard.sum == null
           ? this.t("checks.valves_lifted_plain", { rooms })
           : this.t("checks.valves_lifted", { sum: this.number(guard.sum, 0), rooms });
-      return html`<section class="card" data-card="valves">
-        <div class="head"><h3>${this.t("checks.valves_title")}</h3></div>
-        <p>${text}</p>
-        <p class="muted small">${this.t("checks.valves_hint")}</p>
-      </section>`;
-    }
+    const otherHold =
+      guard.held === true && ["outdoor_cutoff", "least_pause", "only_held_valves"].includes(guard.reason ?? "");
     // "Heating held" is on whenever the openings are below the start sum, whoever calls: the card
     // says "waits" only while the Heat call's own reason is one of the limit's (W4: not the least
     // pause's, W9: nor held valves alone, which the card names instead).
@@ -603,7 +600,7 @@ export class SmartBoilerStatus extends LitElement {
     const percent = (value: number) => this.number(value, 0);
     // W66: with rooms too small to heat alone no sum, start or stop is told: "together 0 %" beside
     // an open relay would puzzle.
-    const figures = guard.reason !== "small_rooms_wait";
+    const figures = guard.reason !== "small_rooms_wait" && lifted == null;
     const facts = [
       figures && guard.sum != null ? this.t("checks.valves_sum", { value: percent(guard.sum) }) : "",
       figures ? this.t("checks.valves_start", { value: percent(guard.start) }) : "",
@@ -613,7 +610,8 @@ export class SmartBoilerStatus extends LitElement {
     ].filter(Boolean);
     return html`<section class="card" data-card="valves">
       <div class="head"><h3>${this.t("checks.valves_title")}</h3></div>
-      <p>${this.t(`checks.valves_${word}`)}</p>
+      ${lifted == null || otherHold ? html`<p>${this.t(`checks.valves_${word}`)}</p>` : nothing}
+      ${lifted == null ? nothing : html`<p>${lifted}</p>`}
       ${facts.length ? html`<p class="muted small">${facts.join(" · ")}</p>` : nothing}
       <p class="muted small">${this.t("checks.valves_hint")}</p>
     </section>`;
