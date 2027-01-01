@@ -126,3 +126,8 @@ def test_the_cutoffs_band_text_says_vt_before_version_14_may_learn_from_cycles_w
     band = texts(language)[flow]["step"]["mode"]["data_description"]["outdoor_cutoff_band"]
     assert ("VT before version 14" if language == "en" else "VT przed wersją 14") in band
     assert "{cutoff_band_default}" in band
+    # A newer VT that is not told of the hold learns from cold cycles too.
+    assert ("not told of it" if language == "en" else "któremu tego nie przekazano") in band
+    if language == "pl":
+        assert "Gdy odcięcie wstrzymuje grzanie" in band
+        assert "Gdy odcięcie działa" not in band

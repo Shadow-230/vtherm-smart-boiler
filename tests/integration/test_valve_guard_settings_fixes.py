@@ -227,6 +227,72 @@ async def test_at_setup_the_setup_goes_on_without_the_option_where_nothing_is_ha
     flow_manager.async_abort(result["flow_id"])
 
 
+# --- while VT reloads -----------------------------------------------------------------------------
+
+
+async def test_while_vt_reloads_and_holds_no_thermostat_the_refusal_is_no_rooms_yet(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """W61.13, the second look: VT had handed its rooms over in this run and now holds none (its
+    reload): the run's flag is still true, but no room can be asked. The refusal is "no rooms yet",
+    not "no opening"; once VT holds them again and none tells, it is "no opening"."""
+    asks_decider(monkeypatch, True)
+    plain_room(rig)
+    entry = await running(rig)
+    assert rig.hass.data.get(HANDED_OVER_KEY) is True
+    before = dict(entry.options)
+    rig.zones.withdraw()
+    assert rig.hass.data.get(HANDED_OVER_KEY) is True  # it had handed some over in this run
+    tried = await try_mode(rig, **{SWITCH: True})
+    assert not tried.saved
+    assert tried.result["errors"] == {SWITCH: NO_ROOMS_YET}
+    assert dict(entry.options) == before  # nothing written
+    rig.zones.hand_over()
+    tried = await try_mode(rig, **{SWITCH: True})
+    assert not tried.saved
+    assert tried.result["errors"] == {SWITCH: NO_OPENING}
+
+
+async def test_while_vt_reloads_a_guard_stored_as_on_and_the_switch_off_are_never_refused(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asks_decider(monkeypatch, True)
+    plain_room(rig)
+    await running(rig, **{SWITCH: True})
+    rig.zones.withdraw()
+    assert (await try_mode(rig, **{SWITCH: True})).saved
+    assert (await try_mode(rig, **{SWITCH: False})).saved
+    assert stored(rig)[SWITCH] is False
+
+
+async def test_while_vt_reloads_a_room_that_tells_is_still_no_reason_to_refuse_after_it_is_back(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Reload over, a room with valves: the switch is taken as before."""
+    asks_decider(monkeypatch, True)
+    valves(rig)
+    await running(rig)
+    rig.zones.withdraw()
+    assert (await try_mode(rig, **{SWITCH: True})).result["errors"] == {SWITCH: NO_ROOMS_YET}
+    rig.zones.hand_over()
+    assert (await try_mode(rig, **{SWITCH: True})).saved
+
+
+async def test_at_setup_while_vt_reloads_the_switch_is_refused_as_no_rooms_yet(
+    hass: HomeAssistant, zones: FakeZones, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The flag of the run is true (VT handed rooms over earlier), yet VT holds none now."""
+    asks_decider(monkeypatch, True)
+    zones.add("living", hvac_action="idle")
+    zones.give_valves("living", 40)
+    zones.withdraw()
+    assert hass.data.get(HANDED_OVER_KEY) is True
+    flow_manager, result = await _at_setup_with_the_switch(hass, answer=True)
+    assert result["step_id"] == "mode"
+    assert result["errors"] == {SWITCH: NO_ROOMS_YET}
+    flow_manager.async_abort(result["flow_id"])
+
+
 # --- the texts ------------------------------------------------------------------------------------
 
 
