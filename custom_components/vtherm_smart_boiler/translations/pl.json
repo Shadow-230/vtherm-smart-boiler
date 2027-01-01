@@ -3099,7 +3099,7 @@
               "unknown": "Nie wiadomo: przy większości startów nie było widać wezwania VT ani ciepłej wody",
               "mixed": "Brak jednej przyczyny: starty dzielą się między wezwania VT, samodzielne starty kotła i ciepłą wodę",
               "interface_restarts": "Interfejs kotła się restartuje: starty przychodzą zaraz po jego restarcie (wskaźnik restartu). W VT ani w kotle nie ma czego zmieniać; sprawdź zasilanie i połączenie interfejsu",
-              "holds": "Limit otwartych zaworów wstrzymuje grzanie i znów je zwalnia, a kocioł startuje zaraz potem. Wydłuż „Czekanie przed zatrzymaniem” albo obniż „Start od sumy” w Trybie sterowania; przy przekaźnikach czekaj co najmniej jeden cykl"
+              "holds": "Limit otwartych zaworów wstrzymuje grzanie i znów je zwalnia, a kocioł startuje zaraz potem. Wydłuż „Czekanie przed zatrzymaniem” albo obniż „Start od sumy” w Trybie sterowania, pod „Start dopiero przy otwartych zaworach”; przy przekaźnikach czekaj co najmniej jeden cykl"
             }
           }
         }
@@ -4748,7 +4748,7 @@
     },
     "valve_guard_invalid": {
       "title": "Limitu otwartych zaworów nie da się użyć",
-      "description": "Dlatego limit jest nieaktywny: niczego nie wstrzymuje, a sterowanie działa jak dotąd. Zapisane: przełącznik {switch}, start {start}, stop {stop}, czas otwierania {opening}, czekanie {wait}. Otwórz ustawienia wtyczki, „Tryb sterowania”, i ustaw limit ponownie; zapis usunie to powiadomienie."
+      "description": "Dlatego limit jest nieaktywny: niczego nie wstrzymuje, a sterowanie działa jak dotąd. Zapisane: przełącznik {switch}, start {start}, stop {stop}, czas otwierania {opening}, czekanie {wait}. Otwórz ustawienia wtyczki, „Tryb sterowania”, i ustaw ponownie „Start dopiero przy otwartych zaworach”; zapis usunie to powiadomienie."
     },
     "valves_not_known": {
       "title": "Grzanie zablokowane: nie da się odczytać zaworu",
@@ -4756,7 +4756,7 @@
         "step": {
           "confirm": {
             "title": "Wyłączyć limit otwartych zaworów?",
-            "description": "Limit otwartych zaworów nie pozwala kotłowi grzać, bo nie wiadomo, czy woda ma którędy płynąć. Pokoje: {rooms}. Zawory i przekaźniki, których nie da się odczytać: {valves}. Obiegi, których drogi nie da się odczytać: {circuits}. Otwarcia teraz: {sum} %, potrzeba: {limit} %.\n\nNajpierw sprawdź baterię, łączność radiową i samo urządzenie. Gdy da się je odczytać, grzanie wróci samo.\n\nPotwierdź, aby wyłączyć limit. Grzanie ruszy wtedy, gdy tylko Versatile Thermostat zawoła, ale także przy zbyt małej liczbie otwartych zaworów: kocioł może dostać za mało wody, przegrzewać się i często startować. Limit zostanie wyłączony, dopóki nie włączysz go ponownie w ustawieniach. Nie pomoże to przy zaworach, które Versatile Thermostat reguluje sam: nie woła dla nich, dopóki nie może ich odczytać. Zamknij to okno, aby zostawić limit."
+            "description": "Limit otwartych zaworów nie pozwala kotłowi grzać, bo nie wiadomo, czy woda ma którędy płynąć. Pokoje: {rooms}. Zawory i przekaźniki, których nie da się odczytać: {valves}. Obiegi, których drogi nie da się odczytać: {circuits}. Otwarcia teraz: {sum} %, potrzeba: {limit} %.\n\nNajpierw sprawdź baterię, łączność radiową i samo urządzenie. Gdy da się je odczytać, grzanie wróci samo.\n\nPotwierdź, aby wyłączyć limit. Grzanie ruszy wtedy, gdy tylko Versatile Thermostat zawoła, ale także przy zbyt małej liczbie otwartych zaworów: kocioł może dostać za mało wody, przegrzewać się i często startować. Limit zostanie wyłączony, dopóki nie włączysz ponownie „Start dopiero przy otwartych zaworach” w ustawieniach. Nie pomoże to przy zaworach, które Versatile Thermostat reguluje sam: nie woła dla nich, dopóki nie może ich odczytać. Zamknij to okno, aby zostawić limit."
           }
         },
         "abort": {
@@ -4772,7 +4772,7 @@
         "step": {
           "confirm": {
             "title": "Wyłączyć limit otwartych zaworów?",
-            "description": "W pokoju jest blisko zera, a limit otwartych zaworów nie pozwala kotłowi grzać, bo nie wiadomo, czy woda ma którędy płynąć. Zadziałaj teraz: rury mogą zamarznąć. Pokoje bez ciepła: {rooms}. Zawory i przekaźniki, których nie da się odczytać: {valves}. Obiegi, których drogi nie da się odczytać: {circuits}. Otwarcia teraz: {sum} %, potrzeba: {limit} %.\n\nJeśli się da, otwórz zawór ręcznie i sprawdź jego baterię, łączność radiową i samo urządzenie. Gdy da się je odczytać, grzanie wróci samo.\n\nPotwierdź, aby wyłączyć limit. Grzanie ruszy wtedy, gdy tylko Versatile Thermostat zawoła, ale także przy zbyt małej liczbie otwartych zaworów: kocioł może dostać za mało wody, przegrzewać się i często startować. Limit zostanie wyłączony, dopóki nie włączysz go ponownie w ustawieniach. Nie pomoże to przy zaworach, które Versatile Thermostat reguluje sam: nie woła dla nich, dopóki nie może ich odczytać. Zamknij to okno, aby zostawić limit."
+            "description": "W pokoju jest blisko zera, a limit otwartych zaworów nie pozwala kotłowi grzać, bo nie wiadomo, czy woda ma którędy płynąć. Zadziałaj teraz: rury mogą zamarznąć. Pokoje bez ciepła: {rooms}. Zawory i przekaźniki, których nie da się odczytać: {valves}. Obiegi, których drogi nie da się odczytać: {circuits}. Otwarcia teraz: {sum} %, potrzeba: {limit} %.\n\nJeśli się da, otwórz zawór ręcznie i sprawdź jego baterię, łączność radiową i samo urządzenie. Gdy da się je odczytać, grzanie wróci samo.\n\nPotwierdź, aby wyłączyć limit. Grzanie ruszy wtedy, gdy tylko Versatile Thermostat zawoła, ale także przy zbyt małej liczbie otwartych zaworów: kocioł może dostać za mało wody, przegrzewać się i często startować. Limit zostanie wyłączony, dopóki nie włączysz ponownie „Start dopiero przy otwartych zaworach” w ustawieniach. Nie pomoże to przy zaworach, które Versatile Thermostat reguluje sam: nie woła dla nich, dopóki nie może ich odczytać. Zamknij to okno, aby zostawić limit."
           }
         },
         "abort": {
@@ -4788,7 +4788,7 @@
     },
     "rooms_held_long": {
       "title": "Pokoje od godziny czekają na ciepło: za mało otwartych zaworów",
-      "description": "{rooms}: co najmniej {short} poniżej zadanej temperatury albo pokój, którego termometrowi nie można ufać. Od godziny limit otwartych zaworów wstrzymuje grzanie, bo otwarcia razem nie sięgnęły {limit} %. Jeśli któregoś zaworu nie da się odczytać, zacznij od niego. W innym wypadku pomoże jedno z tych: niższa suma startu („Tryb sterowania”, „Start od sumy”), większe otwarcie tego pokoju w Versatile Thermostat albo wyłączenie limitu. Obniżaj sumę tylko tak, by woda nadal miała którędy płynąć, np. obejściem. To powiadomienie zniknie, gdy pokoje dostaną ciepło."
+      "description": "{rooms}: co najmniej {short} poniżej zadanej temperatury albo pokój, którego termometrowi nie można ufać. Od godziny limit otwartych zaworów wstrzymuje grzanie, bo otwarcia razem nie sięgnęły {limit} %. Jeśli któregoś zaworu nie da się odczytać, zacznij od niego. W innym wypadku pomoże jedno z tych: niższa suma startu („Tryb sterowania”, „Start od sumy”), większe otwarcie tego pokoju w Versatile Thermostat albo wyłączenie „Start dopiero przy otwartych zaworach”. Obniżaj sumę tylko tak, by woda nadal miała którędy płynąć, np. obejściem. To powiadomienie zniknie, gdy pokoje dostaną ciepło."
     },
     "frost_moved_to_vt": {
       "title": "Ochrona przed mrozem należy teraz tylko do Versatile Thermostat",

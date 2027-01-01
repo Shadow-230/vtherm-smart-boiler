@@ -3099,7 +3099,7 @@
               "unknown": "Not told: VT's call or hot water was not seen around most starts",
               "mixed": "No one cause: VT's calls, the boiler's own restarts and hot water share the starts",
               "interface_restarts": "The boiler's interface restarts: the starts come right after it restarted (its restart indicator). Nothing to change in VT or the boiler; look at the interface's power supply and connection",
-              "holds": "The limit of open valves stops heating and lets go again, and the boiler starts right after. Lengthen “Wait before the stop”, or lower “Start from a sum of”, in Control mode; with relays wait one cycle or more"
+              "holds": "The limit of open valves stops heating and lets go again, and the boiler starts right after. Lengthen “Wait before the stop”, or lower “Start from a sum of”, in Control mode under “Start only with enough valves open”; with relays wait one cycle or more"
             }
           }
         }
@@ -4748,7 +4748,7 @@
     },
     "valve_guard_invalid": {
       "title": "The limit of open valves cannot be used",
-      "description": "So the limit is off: it holds no heating back, and control runs as before. Stored: switch {switch}, start {start}, stop {stop}, opening time {opening}, wait {wait}. Open the plugin's settings, “Control mode”, and set the limit again; saving clears this notice."
+      "description": "So the limit is off: it holds no heating back, and control runs as before. Stored: switch {switch}, start {start}, stop {stop}, opening time {opening}, wait {wait}. Open the plugin's settings, “Control mode”, and set “Start only with enough valves open” again; saving clears this notice."
     },
     "valves_not_known": {
       "title": "Heating is locked: a valve cannot be read",
@@ -4756,7 +4756,7 @@
         "step": {
           "confirm": {
             "title": "Switch the limit of open valves off?",
-            "description": "The limit of open valves keeps the boiler from heating, as it cannot tell whether water can flow. Rooms: {rooms}. Valves and relays that cannot be read: {valves}. Circuits whose way cannot be read: {circuits}. Openings now: {sum} %, needed: {limit} %.\n\nFirst check the battery, the radio link and the device itself. Once it can be read, heating comes back by itself.\n\nConfirm to switch the limit off. Heating then starts as soon as Versatile Thermostat calls, but also with too few valves open: the boiler may get too little water, run hot and start often. The limit stays off until you switch it on again in the settings. This does not help with valves Versatile Thermostat regulates itself: it does not call for them while it cannot read them. Close this window to keep the limit."
+            "description": "The limit of open valves keeps the boiler from heating, as it cannot tell whether water can flow. Rooms: {rooms}. Valves and relays that cannot be read: {valves}. Circuits whose way cannot be read: {circuits}. Openings now: {sum} %, needed: {limit} %.\n\nFirst check the battery, the radio link and the device itself. Once it can be read, heating comes back by itself.\n\nConfirm to switch the limit off. Heating then starts as soon as Versatile Thermostat calls, but also with too few valves open: the boiler may get too little water, run hot and start often. The limit stays off until you switch “Start only with enough valves open” on again in the settings. This does not help with valves Versatile Thermostat regulates itself: it does not call for them while it cannot read them. Close this window to keep the limit."
           }
         },
         "abort": {
@@ -4772,7 +4772,7 @@
         "step": {
           "confirm": {
             "title": "Switch the limit of open valves off?",
-            "description": "A room is near freezing, and the limit of open valves keeps the boiler from heating, as it cannot tell whether water can flow. Act now: pipes may freeze. Rooms without heat: {rooms}. Valves and relays that cannot be read: {valves}. Circuits whose way cannot be read: {circuits}. Openings now: {sum} %, needed: {limit} %.\n\nOpen the valve by hand if you can, and check its battery, the radio link and the device itself. Once it can be read, heating comes back by itself.\n\nConfirm to switch the limit off. Heating then starts as soon as Versatile Thermostat calls, but also with too few valves open: the boiler may get too little water, run hot and start often. The limit stays off until you switch it on again in the settings. This does not help with valves Versatile Thermostat regulates itself: it does not call for them while it cannot read them. Close this window to keep the limit."
+            "description": "A room is near freezing, and the limit of open valves keeps the boiler from heating, as it cannot tell whether water can flow. Act now: pipes may freeze. Rooms without heat: {rooms}. Valves and relays that cannot be read: {valves}. Circuits whose way cannot be read: {circuits}. Openings now: {sum} %, needed: {limit} %.\n\nOpen the valve by hand if you can, and check its battery, the radio link and the device itself. Once it can be read, heating comes back by itself.\n\nConfirm to switch the limit off. Heating then starts as soon as Versatile Thermostat calls, but also with too few valves open: the boiler may get too little water, run hot and start often. The limit stays off until you switch “Start only with enough valves open” on again in the settings. This does not help with valves Versatile Thermostat regulates itself: it does not call for them while it cannot read them. Close this window to keep the limit."
           }
         },
         "abort": {
@@ -4788,7 +4788,7 @@
     },
     "rooms_held_long": {
       "title": "Rooms have waited an hour for heat: too few valves open",
-      "description": "{rooms}: {short} or more below the set temperature, or a room whose thermometer cannot be trusted. For an hour the limit of open valves has kept heating off, as the openings together did not reach {limit} %. If a valve cannot be read, see to it first. Otherwise one of these helps: a lower start sum (“Control mode”, “Start from a sum of”), a larger opening for the room in Versatile Thermostat, or the limit switched off. Lower the sum only as far as the water still has a way, such as a bypass. This notice goes once the rooms get heat."
+      "description": "{rooms}: {short} or more below the set temperature, or a room whose thermometer cannot be trusted. For an hour the limit of open valves has kept heating off, as the openings together did not reach {limit} %. If a valve cannot be read, see to it first. Otherwise one of these helps: a lower start sum (“Control mode”, “Start from a sum of”), a larger opening for the room in Versatile Thermostat, or “Start only with enough valves open” switched off. Lower the sum only as far as the water still has a way, such as a bypass. This notice goes once the rooms get heat."
     },
     "frost_moved_to_vt": {
       "title": "Frost protection is now Versatile Thermostat's alone",
