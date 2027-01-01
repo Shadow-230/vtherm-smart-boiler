@@ -318,8 +318,8 @@ GUARD_SWITCH_PROBLEM = "switch"
 VALVE_GUARD_SMALL_ROOMS = "valve_guard_small_rooms"
 VALVE_GUARD_SMALL_FROST = "valve_guard_small_frost"
 # An entity ID as Home Assistant accepts it (``homeassistant.core.valid_entity_id``): small
-# letters, digits and "_", no "_" first or last in either part, nor two together in the domain.
-_ENTITY_ID = re.compile(r"[a-z0-9]+(?:_[a-z0-9]+)*\.[a-z0-9](?:[a-z0-9_]*[a-z0-9])?")
+# letters, digits and "_", in either part no "_" first or last, nor two together.
+_ENTITY_ID = re.compile(r"[a-z0-9]+(?:_[a-z0-9]+)*\.[a-z0-9]+(?:_[a-z0-9]+)*")
 # W4 (the owner's yes of 2027-01-01, R15, R16): the least pause after heating — after the plugin
 # turns heating off, nothing starts for this many minutes — in the control section, beside the
 # guard: its switch and its length. Off by default, so no migration and no notice. The bounds and

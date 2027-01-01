@@ -1060,6 +1060,7 @@
     "failed": "Nie zmieniono: {message}",
     "alone_title": "Pokoje, które same nie włączą kotła",
     "alone_never": "nigdy samodzielnie",
+    "alone_marked": "tylko z innymi (Twoje oznaczenie)",
     "alone_from": "samodzielnie dopiero od {percent} % grzania",
     "alone_above": "samodzielnie dopiero powyżej {percent} % grzania",
     "alone_wait": "czekanie przy pełnym grzaniu: {day} w 24 h, {week} w 7 dni",

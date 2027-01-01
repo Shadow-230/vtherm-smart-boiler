@@ -1060,6 +1060,7 @@
     "failed": "Not changed: {message}",
     "alone_title": "Rooms that cannot start the boiler alone",
     "alone_never": "never alone",
+    "alone_marked": "only with others (your mark)",
     "alone_from": "alone only from {percent} % heating",
     "alone_above": "alone only above {percent} % heating",
     "alone_wait": "waited at full heating: {day} in 24 h, {week} in 7 days",

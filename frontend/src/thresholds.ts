@@ -6,7 +6,7 @@
 // analyses only (I16.3): the rooms that cannot start the boiler by themselves, listed under the
 // thresholds with how long each waited at full demand — information only.
 import { numberOf } from "./format";
-import type { HassEntity, Installation, ZoneWait } from "./types";
+import type { HassEntity, Installation, ZoneCallInfo, ZoneWait } from "./types";
 
 export type ThresholdKey = "devices" | "power";
 export const THRESHOLDS: readonly ThresholdKey[] = ["devices", "power"];
@@ -57,11 +57,12 @@ export function thresholdRows(installation: Installation, states: Record<string,
 /** A room that cannot start the boiler by itself (I16.3): never, or only from a share of its
  * demand ("from", that share included) or above it ("above", strictly); with the seconds it
  * waited at full demand while VT did not call the boiler, over the last 24 h and 7 days (`null`:
- * not known). */
+ * not known). "marked" (W66): the user marked it as too small to heat alone, whatever VT's
+ * thresholds say. */
 export interface AloneRow {
   entityId: string;
   name: string;
-  answer: "never" | "from" | "above";
+  answer: "never" | "marked" | "from" | "above";
   fromPercent: number | null;
   daySeconds: number | null;
   weekSeconds: number | null;
@@ -71,26 +72,46 @@ function waited(wait: ZoneWait | null): number | null {
   return wait && wait.known_s > 0 ? wait.waiting_s : null;
 }
 
+/** A room's answer where it cannot start the boiler by itself; `null` where it can, or that is
+ * not known. An older plugin tells no `marked`. */
+function answerNotAlone(zone: ZoneCallInfo): AloneRow["answer"] | null {
+  switch (zone.answer) {
+    case "never":
+    case "from":
+    case "above":
+      return zone.marked === true ? "marked" : zone.answer;
+    case "yes":
+      return zone.marked === true ? "marked" : null;
+    default:
+      return null;
+  }
+}
+
 /** The rooms that cannot start the boiler by themselves, as the plugin judged them: "never"
- * first, then by the share they need, each by name. None without control or from an older
- * plugin. */
+ * first, then those the user marked (W66), then by the share they need, each by name. None
+ * without control or from an older plugin. */
 export function roomsNotAlone(installation: Installation): AloneRow[] {
   const zones = installation.zones_call?.zones ?? [];
   const rows: AloneRow[] = [];
   for (const zone of zones) {
-    if (zone.answer !== "never" && zone.answer !== "from" && zone.answer !== "above") continue;
+    const answer = answerNotAlone(zone);
+    if (answer == null) continue;
     rows.push({
       entityId: zone.entity_id,
       name: zone.name,
-      answer: zone.answer,
-      fromPercent: zone.answer === "never" ? null : zone.from_percent,
+      answer,
+      fromPercent: answer === "never" || answer === "marked" ? null : zone.from_percent,
       daySeconds: waited(zone.day),
       weekSeconds: waited(zone.week),
     });
   }
-  // The rooms that need most first: never, then the higher share — above it before from it.
-  const rank = (row: AloneRow) =>
-    row.answer === "never" ? 102 : (row.fromPercent ?? 100) + (row.answer === "above" ? 0.5 : 0);
+  // The rooms that need most first: never, then marked, then the higher share — above it before
+  // from it.
+  const rank = (row: AloneRow) => {
+    if (row.answer === "never") return 102;
+    if (row.answer === "marked") return 101;
+    return (row.fromPercent ?? 100) + (row.answer === "above" ? 0.5 : 0);
+  };
   return rows.sort((a, b) => rank(b) - rank(a) || a.name.localeCompare(b.name));
 }
 
