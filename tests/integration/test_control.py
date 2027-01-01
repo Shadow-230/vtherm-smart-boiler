@@ -8718,8 +8718,8 @@ def control_entities() -> list[tuple[str, str]]:
     every control alarm the rig has: the gateway path's — the relay's exist on the relay path
     only (X8, R15), a mixing valve's only with one (I28.4), that of a circuit the boiler mixes
     itself only with one (W32), the valves' only with "Start only with enough valves open" on
-    (W61) — without the outdoor sensor's, whose check needs a weather entity the rig does not have
-    (the missing-data rule, Y4)."""
+    (W61), a held valve's only where valves can be held (W9) — without the outdoor sensor's, whose
+    check needs a weather entity the rig does not have (the missing-data rule, Y4)."""
     return [
         ("binary_sensor", "control"),
         ("sensor", "control_state"),
@@ -8732,6 +8732,7 @@ def control_entities() -> list[tuple[str, str]]:
             and kind is not control_module.ControlAlarm.SECOND_CIRCUIT_LOST
             and kind is not control_module.ControlAlarm.OUTDOOR_SENSOR_SUSPECT
             and kind is not control_module.ControlAlarm.VALVES_NOT_KNOWN
+            and kind is not control_module.ControlAlarm.VALVE_NOT_CLOSED
         ),
     ]
 
