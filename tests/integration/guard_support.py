@@ -43,7 +43,16 @@ OWN_WAY = "own_way"
 OWN_WAY_ENTITY = "own_way_entity"
 
 # The placeholders "Control mode"'s description has without the guard: what the notes are not.
-OTHER_PLACEHOLDERS = {"waits", "cutoff_hint", "guide", "pause_min", "pause_max"}
+# (W66: the two temperatures of the tick near freezing are in a field's words, no note either.)
+OTHER_PLACEHOLDERS = {
+    "waits",
+    "cutoff_hint",
+    "guide",
+    "pause_min",
+    "pause_max",
+    "small_frost",
+    "small_release",
+}
 
 
 def choice(on: Any) -> Any:

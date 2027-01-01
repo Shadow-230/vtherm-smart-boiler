@@ -3431,6 +3431,70 @@ def test_a_stored_cap_entity_is_not_followed_by_a_rename() -> None:
     assert renamed["modulation_cap_entity"] == "number.selburnpow"
 
 
+SMALL_ROOMS = "valve_guard_small_rooms"
+
+
+def visited(section: dict[str, Any]) -> list[tuple[str, str]]:
+    """Every entity of a control section the rename and the removal look at, with its field."""
+    from custom_components.vtherm_smart_boiler.control_config import map_control_entities
+
+    seen: list[tuple[str, str]] = []
+    map_control_entities(section, lambda key, entity: seen.append((key, entity)) or entity)
+    return seen
+
+
+def test_the_small_rooms_are_followed_by_a_rename_one_by_one() -> None:
+    """W66: the list of rooms too small to heat alone: each room is visited under the list's own
+    field, and a rename changes that one alone; the section given stays as it was."""
+    from custom_components.vtherm_smart_boiler.control_config import rename_in_control
+
+    section = ENTITY_PATH | {"valve_guard": True, SMALL_ROOMS: ["climate.bath", "climate.wc"]}
+    assert [(SMALL_ROOMS, "climate.bath"), (SMALL_ROOMS, "climate.wc")] == [
+        found for found in visited(section) if found[0] == SMALL_ROOMS
+    ]
+    renamed = rename_in_control(section, "climate.wc", "climate.toilet")
+    assert renamed[SMALL_ROOMS] == ["climate.bath", "climate.toilet"]
+    assert {k: v for k, v in renamed.items() if k != SMALL_ROOMS} == {
+        k: v for k, v in section.items() if k != SMALL_ROOMS
+    }
+    assert section[SMALL_ROOMS] == ["climate.bath", "climate.wc"]
+    assert rename_in_control(section, "climate.other", "climate.new") == section
+
+
+def test_an_entry_of_the_small_rooms_that_is_no_text_stays_as_it_is() -> None:
+    """W66, S5: what cannot be read is left out by the parser, never touched here."""
+    from custom_components.vtherm_smart_boiler.control_config import rename_in_control
+
+    section = ENTITY_PATH | {
+        "valve_guard": True,
+        SMALL_ROOMS: [None, 7, "climate.bath", {"a": 1}],
+    }
+    assert [found for found in visited(section) if found[0] == SMALL_ROOMS] == [
+        (SMALL_ROOMS, "climate.bath")
+    ]
+    renamed = rename_in_control(section, "climate.bath", "climate.new")
+    assert renamed[SMALL_ROOMS] == [None, 7, "climate.new", {"a": 1}]
+
+
+@pytest.mark.parametrize("stored", [None, "climate.bath", 7, {"climate.bath": True}, []], ids=repr)
+def test_small_rooms_that_are_no_list_name_nothing(stored: Any) -> None:
+    from custom_components.vtherm_smart_boiler.control_config import rename_in_control
+
+    section = ENTITY_PATH | {"valve_guard": True, SMALL_ROOMS: stored}
+    assert not [found for found in visited(section) if found[0] == SMALL_ROOMS]
+    assert rename_in_control(section, "climate.bath", "climate.new") == section
+
+
+@pytest.mark.parametrize("hold", [None, False])
+def test_small_rooms_hidden_with_the_hold_off_name_nothing(hold: Any) -> None:
+    """As any hidden setting: not followed by a rename, no repair where the room is removed."""
+    from custom_components.vtherm_smart_boiler.control_config import rename_in_control
+
+    section = ENTITY_PATH | {"valve_guard": hold, SMALL_ROOMS: ["climate.bath"]}
+    assert not [found for found in visited(section) if found[0] == SMALL_ROOMS]
+    assert rename_in_control(section, "climate.bath", "climate.new") == section
+
+
 @pytest.mark.parametrize(
     ("circuits", "zones", "expected"),
     [

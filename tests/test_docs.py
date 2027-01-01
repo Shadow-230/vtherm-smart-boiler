@@ -1420,6 +1420,7 @@ HELD_IN_ORDER = [
     "least_pause",
     "valves_not_known",
     "valves_too_closed",
+    "small_rooms_wait",
     "outdoor_cutoff",
     "only_held_valves",
 ]

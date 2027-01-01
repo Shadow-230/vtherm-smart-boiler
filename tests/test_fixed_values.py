@@ -359,6 +359,26 @@ def test_every_fixed_value_of_the_scope_table(row: str, value: Any, expected: An
     assert value == expected, row
 
 
+def test_the_values_of_a_room_too_small_to_heat_alone() -> None:
+    """W66: its mark does not count below 7 °C, until 9 °C; the journal tells its hold after 30
+    minutes. The frost alarm keeps its own 5 and 7 °C."""
+    from custom_components.vtherm_smart_boiler import journal
+    from custom_components.vtherm_smart_boiler.core import journal as core_journal
+    from custom_components.vtherm_smart_boiler.core import small_rooms
+
+    assert small_rooms.SMALL_FROST_BELOW == 7.0
+    assert small_rooms.SMALL_FROST_RELEASE == 9.0
+    assert (limits.FROST_ALARM_LIMIT, limits.FROST_ALARM_RELEASE) == (5.0, 7.0)
+    # The plan leaves open which of the two journal modules holds it.
+    told = [
+        found
+        for module in (journal, core_journal)
+        if (found := getattr(module, "SMALL_ROOMS_TOLD_S", None)) is not None
+    ]
+    assert told
+    assert set(told) == {1800.0}
+
+
 def test_the_clocks() -> None:
     """TB-18: the monitor's quick path every 30 s, control every 10 s, the analysis every 5 min,
     a forecast snapshot every 30 min, and eight days of history."""
