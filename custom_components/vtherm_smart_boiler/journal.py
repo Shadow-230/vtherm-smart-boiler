@@ -84,6 +84,7 @@ from .core.journal import (
 )
 from .core.outdoor_cutoff import CutoffState
 from .core.signal_check import OutdoorStatus
+from .core.valve_guard import shown_sum
 from .core.why import Why
 
 if TYPE_CHECKING:
@@ -216,7 +217,8 @@ def _valves_told(status: ControlStatus, controlling: bool) -> tuple[ValvesHeld |
     guard = status.guard
     if guard is None:
         return ValvesHeld(cause), True
-    return ValvesHeld(cause, _percent(guard.sum_pct), _percent(guard.start)), True
+    total = shown_sum(guard.sum_pct)  # as the sensor shows it: rounded down
+    return ValvesHeld(cause, None if total is None else float(total), _percent(guard.start)), True
 
 
 def _percent(value: float | None) -> float | None:

@@ -149,26 +149,15 @@ def _decider(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:
 
 def _guard_entities(coordinator: SmartBoilerCoordinator) -> frozenset[str]:
     """W61: every entity ID the guard's state and the lock name in the control status, which the
-    dump of ``status`` carries as it is — also one that is gone altogether. Where they cannot be
-    taken from the dump, anything in their text that looks like one: a part that fails must not let
-    one through."""
+    dump of ``status`` carries as it is — also one that is gone altogether. Read from the two
+    plain states, whatever part of the section may fail."""
     control = coordinator.control
     if control is None:
         return frozenset()
-    parts: list[Any] = []
-    try:
-        status = control.status
-        parts = [status.guard, status.lock]
-        return frozenset().union(
-            *(_named_entities(asdict(part)) for part in parts if part is not None)
-        )
-    except Exception:
-        _LOGGER.exception("Could not list the limit of open valves' entities for the diagnostics")
-        return frozenset(found for part in parts for found in _looks_like_entities(repr(part)))
-
-
-def _looks_like_entities(text: str) -> list[str]:
-    return re.findall(r"[a-z0-9_]+\.[a-z0-9_]+", text)
+    guard, lock = control.status.guard, control.status.lock
+    return _named_entities(None if guard is None else asdict(guard)) | _named_entities(
+        None if lock is None else asdict(lock)
+    )
 
 
 def _read_valve_guard(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:

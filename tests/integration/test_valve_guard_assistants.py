@@ -28,15 +28,24 @@ from custom_components.vtherm_smart_boiler.core.valve_guard import GuardStatus
 from custom_components.vtherm_smart_boiler.websocket_api import own_entities
 
 from .test_control import (  # the rig fixture comes with them
+    FLOOR_ASKS,
     Rig,
     add_current_entry,
     options,
     rig,  # noqa: F401
     set_up,
 )
-from .test_llm import answer, expose, exposure
+from .test_llm import answer, expose, exposure, tools
 from .test_valve_guard_journal import ASKS, GUARD
 from .test_websocket import monitoring
+from .valve_guard_house import (
+    MINUTE,
+    WAY,
+    open_house,
+    plain_room,
+    valve_room,
+    with_tank,
+)
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
@@ -54,6 +63,8 @@ KEYS = {
     "not_known_count",
     "locked_rooms",
     "locked_rooms_count",
+    "locked_circuits",
+    "heat_wanted",
 }
 VALVE = "number.fake_living_valve_0"
 # What the tool must never say of a hold the plugin makes itself.
@@ -111,6 +122,7 @@ async def test_the_limit_off_is_told_off_and_nothing_held(rig: Rig) -> None:
     assert told["not_known"] is None
     assert told["not_known_count"] is None
     assert (told["locked_rooms"], told["locked_rooms_count"]) == (None, None)
+    assert told["locked_circuits"] is None
     rows = await worked(rig)
     assert rows["valve_guard_status"]["value"] == "off"
     assert rows["valve_guard_sum"]["value"] is None
@@ -139,6 +151,8 @@ async def test_closed_valves_are_told_held_with_its_reason_in_words(rig: Rig) ->
     assert told["reason_text"]
     assert told["reason_text"] != "valves_too_closed"
     assert told["may_start"] is False
+    assert told["heat_wanted"] is True  # the room asks for the heat the hold keeps back
+    assert told["locked_circuits"] == []
     assert (told["openings_sum"], told["start_above"], told["stop_below"]) == (30, 50.0, 25.0)
     assert (await worked(rig))["valve_guard_status"]["value"] == "held"
     never_says_vt_does_not_call(found)
@@ -180,31 +194,33 @@ async def test_a_stored_value_that_cannot_be_used_is_told_invalid_and_holds_noth
 
 
 @pytest.mark.parametrize(
-    "bad",
+    ("bad", "problem"),
     [
-        {"valve_guard_start": 150},
-        {"valve_guard_start": -5},
-        {"valve_guard_start": float("nan")},
-        {"valve_guard_start": True},
-        {"valve_guard_stop": 80},  # above the start: swapped
-        {"valve_guard_stop": "low"},
-        {"valve_guard_opening_min": -1},
-        {"valve_guard_wait_min": "soon"},
-        {"valve_guard": "yes"},
+        ({"valve_guard_start": 150}, "start"),
+        ({"valve_guard_start": -5}, "start"),
+        ({"valve_guard_start": float("nan")}, "start"),
+        ({"valve_guard_start": True}, "start"),
+        ({"valve_guard_stop": 80}, "stop"),  # above the start: swapped
+        ({"valve_guard_stop": "low"}, "stop"),
+        ({"valve_guard_opening_min": -1}, "opening"),
+        ({"valve_guard_wait_min": "soon"}, "wait"),
+        ({"valve_guard": "yes"}, "switch"),
     ],
-    ids=str,
+    ids=lambda case: str(case),
 )
 async def test_each_wrong_stored_value_is_told_and_never_breaks_the_tool(
-    rig: Rig, bad: dict[str, Any]
+    rig: Rig, bad: dict[str, Any], problem: str
 ) -> None:
     """Negative (wrong type, range, NaN, bool, swapped): the tool answers, the answer goes
-    through JSON, and a limit with a value that cannot be used holds nothing told as held."""
+    through JSON, ``problem`` names the value that cannot be used, and such a limit holds nothing:
+    not held, the status invalid."""
     await running(rig, 30, **bad)
     await rig.advance(300, step=20)
     told = await guard(rig)
-    if told["problem"]:
-        assert told["held"] is not True
-        assert (await worked(rig))["valve_guard_status"]["value"] in ("invalid", "off")
+    assert told["problem"] == problem
+    assert told["held"] is False
+    assert told["reason"] is None
+    assert (await worked(rig))["valve_guard_status"]["value"] == "invalid"
     never_says_vt_does_not_call(await status(rig))
 
 
@@ -220,6 +236,8 @@ async def test_before_control_knows_held_is_none_never_false(rig: Rig) -> None:
     assert told["held"] is None
     assert told["reason"] is None
     assert told["may_start"] is None
+    assert told["heat_wanted"] is None
+    assert told["locked_rooms"] == told["locked_circuits"] == []  # no lock's alarm is on
 
 
 async def test_control_not_set_up_tells_no_valve_guard(hass: HomeAssistant) -> None:
@@ -431,3 +449,123 @@ async def test_the_tools_never_tell_a_hold_of_the_plugins_as_vt_not_calling(rig:
     await rig.advance(200)
     for name in ("boiler_status", "journal", "alarms", "settings"):
         never_says_vt_does_not_call(await answer(rig.hass, name))
+
+
+# --- heat wanted, the circuits, the locks by kind ----------------------------------------------
+
+
+async def exposed(rig: Rig) -> None:
+    """The house set up by ``open_house``: its "Control state" exposed to the assistant."""
+    await exposure(rig.hass)
+    expose(rig.hass, rig.entity("sensor", "control_state"))
+
+
+async def test_a_hold_nobody_wants_is_told_held_with_heat_wanted_false(rig: Rig) -> None:
+    """A warm house, its valves shut and no room asking: the limit holds, and the tool says nobody
+    wants the heat — never that VT does not call for a hold of the plugin's."""
+    valve_room(rig, "living", 0, asks=False)
+    house = await open_house(rig)
+    await exposed(rig)
+    await house.run(5 * MINUTE)
+    found = await status(rig)
+    told = found["control"]["valve_guard"]
+    assert set(told) == KEYS
+    assert (told["held"], told["reason"]) == (True, "valves_too_closed")
+    assert told["heat_wanted"] is False
+    assert told["may_start"] is False
+    never_says_vt_does_not_call(told)
+
+
+async def test_a_circuit_that_passes_the_limit_heats_while_the_rooms_are_held(rig: Rig) -> None:
+    """A tank with a way of its own heats with every valve shut, the rooms held all the same:
+    ``held`` is true and so is ``heat_call`` — the tool never reads the one as the other."""
+    valve_room(rig, "living", 0, asks=False)
+    rig.hass.states.async_set(FLOOR_ASKS, "on")
+    house = await open_house(rig, circuits=with_tank(own_way=True))
+    await exposed(rig)
+    await house.run(30 * MINUTE, step=30)
+    assert house.control_state().state == "heating"
+    found = await status(rig)
+    assert found["control"]["heat_call"] is True
+    told = found["control"]["valve_guard"]
+    assert set(told) == KEYS
+    assert told["held"] is True
+    assert told["may_start"] is False
+    assert told["heat_wanted"] is False  # no room asks: the hold keeps back nothing wanted
+    assert told["locked_circuits"] == []
+    never_says_vt_does_not_call(told)
+
+
+async def test_a_plain_head_is_a_lock_with_no_valve_lost(rig: Rig) -> None:
+    """Negative (missing): a room on a plain head asks and cannot tell its opening: a lock with
+    nothing lost — no valve named or counted, the room counted, no circuit."""
+    plain_room(rig, "living")
+    house = await open_house(rig)
+    await exposed(rig)
+    await house.run(5 * MINUTE)
+    told = await guard(rig)
+    assert (told["held"], told["reason"]) == (True, "valves_not_known")
+    assert told["not_known_count"] == 0
+    assert told["not_known"] == []
+    assert told["locked_rooms_count"] == 1
+    assert told["locked_circuits"] == []
+    never_says_vt_does_not_call(told)
+    assert (await worked(rig))["valve_guard_status"]["value"] == "locked"
+
+
+@pytest.mark.parametrize("state", ["unavailable", "unknown", None])
+async def test_a_circuits_way_that_cannot_be_read_names_the_circuit_while_the_alarm_is_on(
+    rig: Rig, state: str | None
+) -> None:
+    """Negative (missing, unavailable): the way of a circuit that asks cannot be read: the lock
+    names the circuit by its name (never an entity), no valve lost, once the lock's alarm is on."""
+    valve_room(rig, "living", 0, asks=False)
+    rig.hass.states.async_set(FLOOR_ASKS, "on")
+    if state is not None:
+        rig.hass.states.async_set(WAY, state)
+    house = await open_house(rig, circuits=with_tank(own_way=True, own_way_entity=WAY))
+    await exposed(rig)
+    await house.run(20 * MINUTE, step=30)
+    assert house.alarm().state == "on"
+    found = await status(rig)
+    told = found["control"]["valve_guard"]
+    assert (told["held"], told["reason"]) == (True, "valves_not_known")
+    assert told["not_known_count"] == 0
+    assert told["locked_circuits"] == ["Tank"]
+    assert WAY not in json.dumps(found)
+    never_says_vt_does_not_call(told)
+    rig.hass.states.async_set(FLOOR_ASKS, "off")  # it asks no more: nothing to lock for
+    await house.run(20 * MINUTE, step=30)
+    assert house.alarm().state == "off"
+    assert (await guard(rig))["locked_circuits"] == []
+
+
+@pytest.mark.parametrize(("reading", "told_as"), [("49.6", 49), ("49.9999999", 50), ("30", 30)])
+async def test_a_sum_is_told_rounded_down_the_same_in_every_place(
+    rig: Rig, reading: str, told_as: int
+) -> None:
+    """The sum 49.6 is told as 49 — the limit is not reached, and the figure does not read as
+    though it were — 49.9999999 as 50 (float noise), in the status tool, the settings tool and
+    the sensor."""
+    await running(rig, reading)
+    await rig.advance(200)
+    told = await guard(rig)
+    assert told["openings_sum"] == told_as
+    rows = await worked(rig)
+    assert rows["valve_guard_sum"]["value"] == told_as
+    assert rig.state("binary_sensor", "heating_held").attributes["openings_sum"] == told_as
+
+
+async def test_the_status_tool_describes_heat_wanted_and_the_circuits_and_no_false_off(
+    rig: Rig,
+) -> None:
+    """The tool's text names the new fields and never says the boiler stays off for a hold: a
+    circuit with a way of its own may heat through it."""
+    await running(rig, 30)
+    tool = tools(rig.hass)["vtherm_smart_boiler__boiler_status"]
+    text = (tool.description or "").lower()
+    assert "heat_wanted" in text
+    assert "locked_circuits" in text
+    assert "boiler stays off" not in text
+    assert "boiler is off" not in text
+    assert "no heat at all" not in text

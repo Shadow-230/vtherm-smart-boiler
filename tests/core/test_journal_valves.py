@@ -205,26 +205,86 @@ def test_a_sum_unknown_in_the_last_look_is_what_the_end_shows() -> None:
 # --- a change of cause ---------------------------------------------------------------------
 
 
-def test_a_change_of_cause_in_a_told_hold_is_one_end_and_one_start_at_once() -> None:
-    steps = [(0.0, held()), (130.0, held()), (200.0, held(ValvesCause.NOT_KNOWN, total=None))]
+def test_a_change_of_cause_in_a_told_hold_is_one_more_start_after_two_minutes_no_end() -> None:
+    """The hold stays one hold: once the new cause has stood for 120 s one more start is told,
+    dated when the cause changed — and never an end between."""
+    not_known = held(ValvesCause.NOT_KNOWN, total=None)
+    steps = [(0.0, held()), (130.0, held()), (200.0, not_known), (319.0, not_known)]
     _state, entries = play(steps)
-    assert [e.kind for e in entries] == [Kind.VALVES_HELD, Kind.VALVES_HELD_END, Kind.VALVES_HELD]
-    end, start = entries[1], entries[2]
-    assert (end.at, end.cause, end.duration) == (200.0, "too_closed", pytest.approx(200.0))
-    assert (start.at, start.cause) == (200.0, "not_known")
+    assert [e.kind for e in entries] == [Kind.VALVES_HELD]  # 119 s of the new cause: not yet
+    _state, entries = play([*steps, (320.0, not_known)])
+    assert [e.kind for e in entries] == [Kind.VALVES_HELD, Kind.VALVES_HELD]
+    first, second = entries
+    assert (first.at, first.cause) == (0.0, "too_closed")
+    assert (second.at, second.cause) == (200.0, "not_known")
+    assert (second.value, second.threshold) == (None, None)
 
 
-def test_a_change_of_cause_and_back_is_each_time_an_end_and_a_start() -> None:
+def test_the_one_end_tells_the_cause_last_told_and_how_long_from_the_first_start() -> None:
+    not_known = held(ValvesCause.NOT_KNOWN, total=None)
+    steps = [(0.0, held()), (130.0, held()), (200.0, not_known), (330.0, not_known)]
+    _state, entries = play([*steps, (400.0, free())])
+    assert [e.kind for e in entries] == [Kind.VALVES_HELD, Kind.VALVES_HELD, Kind.VALVES_HELD_END]
+    end = entries[2]
+    assert (end.at, end.cause) == (400.0, "not_known")
+    assert end.duration == pytest.approx(400.0)  # from the first start, at 0
+
+
+def test_a_change_of_cause_and_back_each_told_is_a_start_each_and_one_end() -> None:
     steps = [(0.0, held()), (130.0, held()), (140.0, held(ValvesCause.NOT_KNOWN))]
-    steps += [(150.0, held(ValvesCause.TOO_CLOSED))]
+    steps += [(270.0, held(ValvesCause.NOT_KNOWN)), (280.0, held(ValvesCause.TOO_CLOSED))]
+    steps += [(410.0, held(ValvesCause.TOO_CLOSED)), (500.0, free())]
     _state, entries = play(steps)
     assert [e.kind for e in entries] == [
         Kind.VALVES_HELD,
-        Kind.VALVES_HELD_END,
+        Kind.VALVES_HELD,
         Kind.VALVES_HELD,
         Kind.VALVES_HELD_END,
-        Kind.VALVES_HELD,
     ]
+    assert [e.at for e in entries] == [0.0, 140.0, 280.0, 500.0]
+    assert [e.cause for e in entries] == ["too_closed", "not_known", "too_closed", "too_closed"]
+    assert entries[3].duration == pytest.approx(500.0)
+
+
+def test_a_cause_that_comes_back_before_it_was_told_tells_nothing() -> None:
+    steps = [(0.0, held()), (130.0, held()), (140.0, held(ValvesCause.NOT_KNOWN))]
+    steps += [(250.0, held(ValvesCause.NOT_KNOWN)), (255.0, held(ValvesCause.TOO_CLOSED))]
+    steps += [(500.0, held(ValvesCause.TOO_CLOSED)), (600.0, free())]
+    _state, entries = play(steps)
+    assert [e.kind for e in entries] == [Kind.VALVES_HELD, Kind.VALVES_HELD_END]
+    assert [e.cause for e in entries] == ["too_closed", "too_closed"]
+
+
+def test_a_flicker_restarts_the_wait_from_the_latest_change() -> None:
+    """Too closed, told; not known from 200, back at 250, not known again from 300: the wait is
+    counted from 300, not from 200."""
+    nk, tc = held(ValvesCause.NOT_KNOWN), held(ValvesCause.TOO_CLOSED)
+    steps = [(0.0, tc), (130.0, tc), (200.0, nk), (250.0, tc), (300.0, nk), (320.0, nk)]
+    _state, entries = play(steps)
+    assert [e.kind for e in entries] == [Kind.VALVES_HELD]
+    _state, entries = play([*steps, (419.0, nk)])
+    assert [e.kind for e in entries] == [Kind.VALVES_HELD]
+    _state, entries = play([*steps, (420.0, nk)])
+    assert [e.kind for e in entries] == [Kind.VALVES_HELD, Kind.VALVES_HELD]
+    assert entries[1].at == 300.0
+
+
+def test_a_cause_flickering_every_30_seconds_for_an_hour_tells_one_start_and_one_end() -> None:
+    nk, tc = held(ValvesCause.NOT_KNOWN), held(ValvesCause.TOO_CLOSED)
+    steps: list[tuple[float, Observed]] = [(0.0, tc), (130.0, tc)]
+    steps += [(130.0 + 30.0 * k, nk if k % 2 else tc) for k in range(1, 121)]
+    _state, entries = play([*steps, (4000.0, free())])
+    assert [e.kind for e in entries] == [Kind.VALVES_HELD, Kind.VALVES_HELD_END]
+    assert entries[1].cause == "too_closed"
+    assert entries[1].duration == pytest.approx(4000.0)
+
+
+def test_a_cause_flickering_in_an_untold_hold_tells_one_start() -> None:
+    nk, tc = held(ValvesCause.NOT_KNOWN), held(ValvesCause.TOO_CLOSED)
+    steps = [(30.0 * k, nk if k % 2 else tc) for k in range(0, 121)]
+    _state, entries = play([*steps, (4000.0, free())])
+    assert [e.kind for e in entries] == [Kind.VALVES_HELD, Kind.VALVES_HELD_END]
+    assert entries[0].at == 0.0
 
 
 def test_a_change_of_cause_before_the_start_was_told_is_no_end() -> None:
@@ -237,13 +297,13 @@ def test_a_change_of_cause_before_the_start_was_told_is_no_end() -> None:
     assert entries[0].cause == "not_known"
 
 
-def test_the_told_cause_after_a_change_ends_with_its_own_cause() -> None:
+def test_the_end_tells_the_last_told_cause_not_a_change_not_told_yet() -> None:
     steps = [(0.0, held(ValvesCause.NOT_KNOWN)), (130.0, held(ValvesCause.NOT_KNOWN))]
     steps += [(140.0, held(ValvesCause.TOO_CLOSED)), (300.0, free())]
     _state, entries = play(steps)
     assert entries[-1].kind is Kind.VALVES_HELD_END
-    assert entries[-1].cause == "too_closed"
-    assert entries[-1].duration == pytest.approx(160.0)
+    assert entries[-1].cause == "not_known"  # the change was not told yet: the last told
+    assert entries[-1].duration == pytest.approx(300.0)
 
 
 # --- not known -----------------------------------------------------------------------------
@@ -338,6 +398,57 @@ def test_a_muted_hold_stays_untold_through_a_change_of_cause() -> None:
     steps += [(now + 400.0, held(ValvesCause.NOT_KNOWN)), (now + 500.0, free())]
     _state, entries = play(steps, state)
     assert entries == []
+
+
+def test_the_24th_told_hold_changing_its_cause_tells_no_25th_start_and_the_end_still() -> None:
+    """A change of cause counts toward the 24 a day: at the limit it is not told, the end is, with
+    the cause last told and how long from the first start."""
+    state, _entries, now = swing(0.0, 23)
+    nk = held(ValvesCause.NOT_KNOWN)
+    steps = [(now, held()), (now + 130.0, held()), (now + 200.0, nk), (now + 400.0, nk)]
+    state, more = play([*steps, (now + 500.0, free())], state)
+    assert [e.kind for e in more] == [Kind.VALVES_HELD, Kind.VALVES_HELD_END]
+    assert more[1].cause == "too_closed"
+    assert more[1].duration == pytest.approx(500.0)
+
+
+def test_the_23rd_hold_changing_its_cause_takes_the_24th_start_and_the_next_change_none() -> None:
+    state, _entries, now = swing(0.0, 22)
+    nk, tc = held(ValvesCause.NOT_KNOWN), held(ValvesCause.TOO_CLOSED)
+    steps = [(now, tc), (now + 130.0, tc), (now + 200.0, nk), (now + 330.0, nk)]
+    steps += [(now + 340.0, tc), (now + 470.0, tc), (now + 500.0, free())]
+    _state, more = play(steps, state)
+    assert [e.kind for e in more] == [Kind.VALVES_HELD, Kind.VALVES_HELD, Kind.VALVES_HELD_END]
+    assert more[1].cause == "not_known"
+    assert more[2].cause == "not_known"  # the change back was the 25th start: not told
+
+
+def test_a_stop_after_a_told_change_ends_with_the_new_cause_and_the_day_counts_both() -> None:
+    state, entries, now = swing(0.0, 22)
+    nk = held(ValvesCause.NOT_KNOWN)
+    state, more = play(
+        [(now, held()), (now + 130.0, held()), (now + 200.0, nk), (now + 330.0, nk)], state
+    )
+    assert [e.kind for e in more] == [Kind.VALVES_HELD, Kind.VALVES_HELD]
+    _state, stop = stopped(state, now + 400.0, Cause.RELOAD)
+    end = next(e for e in stop if e.kind is Kind.VALVES_HELD_END)
+    assert (end.cause, end.duration) == ("not_known", pytest.approx(400.0))
+    # The journal after the restart reads 24 starts in the last day: a new hold is not told.
+    kept = [*entries, *more, *stop]
+    restored = [entry_from_stored(entry_to_stored(e)) for e in kept]
+    starts = valve_starts([e for e in restored if e is not None], now + 500.0)
+    assert len(starts) == 24
+    _state, later = play(
+        [(now + 500.0, held()), (now + 640.0, held())], JournalState(valve_starts=starts)
+    )
+    assert later == []
+
+
+def test_a_stop_before_the_change_was_told_ends_with_the_cause_told() -> None:
+    state, _ = play([(0.0, held()), (130.0, held()), (200.0, held(ValvesCause.NOT_KNOWN))])
+    _state, stop = stopped(state, 250.0, Cause.RELOAD)
+    end = next(e for e in stop if e.kind is Kind.VALVES_HELD_END)
+    assert (end.cause, end.duration) == ("too_closed", pytest.approx(250.0))
 
 
 def test_the_day_slides_so_a_hold_after_the_first_start_leaves_the_day_is_told() -> None:
