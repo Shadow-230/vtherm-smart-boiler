@@ -46,7 +46,7 @@ from homeassistant.config_entries import (
     OptionsFlow,
 )
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant, callback, valid_entity_id
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
@@ -184,6 +184,8 @@ from .control_config import (
     TARGET_KEYS,
     VALVE_GUARD,
     VALVE_GUARD_OPENING_MIN,
+    VALVE_GUARD_SMALL_FROST,
+    VALVE_GUARD_SMALL_ROOMS,
     VALVE_GUARD_START,
     VALVE_GUARD_STOP,
     VALVE_GUARD_WAIT_MIN,
@@ -228,6 +230,7 @@ from .control_config import (
     safety_for,
     second_device,
     shown_as,
+    stored_small_rooms,
     vt_helper_valid,
     water_fall_applies,
     with_boiler_inputs,
@@ -271,6 +274,7 @@ from .core.outdoor_cutoff import RETURN_FLOOR_C, STEP, CutoffProblem, cutoff_pro
 from .core.parameters import Estimate, ParameterKey, ParameterSet, Source
 from .core.relay import TIMER_MIN_S, RelayPowerOn, RelayReports, RelayRest, RelayTimer
 from .core.signals import SIGNAL_SPECS, Signal, SignalKind
+from .core.small_rooms import SMALL_FROST_BELOW, SMALL_FROST_RELEASE
 from .core.valve_guard import (
     GAP_PCT,
     OPENING_DEFAULT_MIN,
@@ -1171,6 +1175,56 @@ def guard_placeholders(
     return found
 
 
+def small_room_placeholders(system: str) -> dict[str, str]:
+    """W66: below which temperature the small rooms' tick calls a room near freezing, and from
+    which one no longer, in Home Assistant's unit ``system`` (I14.13)."""
+    return {
+        "small_frost": format_temperature(SMALL_FROST_BELOW, system),
+        "small_release": format_temperature(SMALL_FROST_RELEASE, system),
+    }
+
+
+def _stored_small(options: Mapping[str, Any]) -> list[str]:
+    """The stored small rooms the form can show, each once: what is no entity ID the field would
+    refuse, so a form confirmed unchanged could not be saved."""
+    stored = stored_small_rooms(_mapping(options.get(CONTROL)))
+    return [room for room in stored if valid_entity_id(room)]
+
+
+def _small_offered(
+    options: Mapping[str, Any], given: Mapping[str, Any], view: GuardView
+) -> list[str]:
+    """W66: the rooms that may be marked as too small to heat alone: the boiler's own that tell an
+    opening, and those stored, a room that is gone too, until it is unpicked. None — the field is
+    not shown — unless the running VT asks a decider and heating is held."""
+    if not view.offered or not guard_shown(options, given, view) or not _guard_on(options, given):
+        return []
+    rooms = [r.room_id for r in view.rooms if r.tells and r.room_id not in view.outside]
+    return list(dict.fromkeys([*rooms, *_stored_small(options)]))
+
+
+def _small_picked(options: Mapping[str, Any], given: Mapping[str, Any]) -> list[str]:
+    """The rooms marked as small now: as answered so far, else as stored."""
+    if VALVE_GUARD_SMALL_ROOMS not in given:
+        return _stored_small(options)
+    return list(dict.fromkeys(str(room) for room in _listed(given[VALVE_GUARD_SMALL_ROOMS])))
+
+
+def _small_never(options: Mapping[str, Any], answers: Mapping[str, Any], view: GuardView) -> bool:
+    """W66: whether the rooms marked leave none of the boiler's that tells its opening, so heating
+    could never start. Judged only while VT holds its rooms, and only where the list or the choice
+    of the hold is another than the one stored: a form confirmed unchanged is taken."""
+    if not view.handed_over or not _small_offered(options, answers, view):
+        return False
+    picked = frozenset(_small_picked(options, answers))
+    if _stored_guard_on(options) and picked == frozenset(_stored_small(options)):
+        return False
+    if not picked - view.outside:
+        return False
+    left_out = picked | view.outside
+    return not any(room.tells and room.room_id not in left_out for room in view.rooms)
+
+
 def guard_errors(
     options: Mapping[str, Any], answers: Mapping[str, Any], view: GuardView
 ) -> dict[str, str]:
@@ -1180,7 +1234,8 @@ def guard_errors(
     does, or VT holds no room handed over, as in a first setup or while it reloads, which is told
     apart. Only where the numbers are asked: the guard shown and heating held; hidden, the stored
     ones are kept and never refused. The opening time is asked only where a room has a relay:
-    without one it is taken as its default."""
+    without one it is taken as its default. W66: last, every room that tells its opening marked as
+    too small to heat alone (``_small_never``)."""
     if not guard_shown(options, answers, view) or answers.get(VALVE_GUARD) is not True:
         return {}
     if not _stored_guard_on(options) and not any(room.tells for room in view.rooms):
@@ -1194,7 +1249,8 @@ def guard_errors(
         answers.get(VALVE_GUARD_WAIT_MIN),
     )
     if problem is None:
-        return {}
+        never = _small_never(options, answers, view)
+        return {VALVE_GUARD_SMALL_ROOMS: "valve_guard_small_rooms_never"} if never else {}
     field_name, error = GUARD_ERRORS[problem]
     return {field_name: error}
 
@@ -1205,7 +1261,9 @@ def _guard_fields(
     """The guard's fields where they are shown (``guard_shown``): the choice, the alarm only at
     first, and — while heating is held too — the start sum (%), the stop sum (%), the actuators'
     opening time (min; only where a room has a relay) and the wait before the stop (min), each from
-    the answer so far, else the one stored, else its start value."""
+    the answer so far, else the one stored, else its start value. W66: then the rooms too small to
+    heat alone, where any may be marked (``_small_offered``), and once one is, whether the mark is
+    ignored near freezing, on at first."""
     if not guard_shown(options, given, view):
         return {}
     on = _guard_on(options, given)
@@ -1228,7 +1286,45 @@ def _guard_fields(
     for key, step, unit in asked:
         value = _guard_value(options, given, key, view)
         fields[vol.Required(key, default=value)] = _number(*GUARD_BOUNDS[key], step, unit)
+    offered = _small_offered(options, given, view)
+    if not offered:
+        return fields
+    picked = [room for room in _small_picked(options, given) if room in offered]
+    fields[vol.Optional(VALVE_GUARD_SMALL_ROOMS, default=picked)] = selector.EntitySelector(
+        selector.EntitySelectorConfig(include_entities=offered, multiple=True)
+    )
+    if picked:
+        alone = given.get(VALVE_GUARD_SMALL_FROST, _stored_small_frost(options))
+        fields[vol.Required(VALVE_GUARD_SMALL_FROST, default=alone)] = selector.BooleanSelector()
     return fields
+
+
+def _stored_small_frost(options: Mapping[str, Any]) -> bool:
+    """Whether the mark of a small room is ignored near freezing, as control reads it (S5): only a
+    stored ``False`` is a no."""
+    return _mapping(options.get(CONTROL)).get(VALVE_GUARD_SMALL_FROST) is not False
+
+
+def _apply_small(
+    options: Mapping[str, Any], user_input: Mapping[str, Any], control: dict[str, Any]
+) -> bool:
+    """W66: the small rooms' answers into ``control``, where the form asked them, and whether one
+    was written. Only what differs from what the form showed: an empty list, or the tick left on,
+    where nothing is stored, is not written. With no room marked the tick is not asked, so the one
+    stored stays."""
+    if VALVE_GUARD_SMALL_ROOMS not in user_input:
+        return False
+    changed = False
+    picked = [room for room in _small_picked(options, user_input) if valid_entity_id(room)]
+    if set(picked) != set(_stored_small(options)):
+        control[VALVE_GUARD_SMALL_ROOMS] = picked
+        changed = True
+    if picked and VALVE_GUARD_SMALL_FROST in user_input:
+        alone = user_input[VALVE_GUARD_SMALL_FROST] is True
+        if alone is not _stored_small_frost(options):
+            control[VALVE_GUARD_SMALL_FROST] = alone
+            changed = True
+    return changed
 
 
 def _opening_usable(stored: object) -> bool:
@@ -1245,7 +1341,7 @@ def apply_guard(options: dict[str, Any], user_input: Mapping[str, Any]) -> None:
     as they were: an "off" where nothing is stored is not written. Only the opening time can be
     stored and not shown while the guard is on (no room has a relay): one that cannot be used would
     keep the guard out of use, and its notice up, with nothing to mend in the form, so its default
-    takes its place; a usable one stays."""
+    takes its place; a usable one stays. W66: the small rooms' two likewise (``_apply_small``)."""
     if not cutoff_shown(options, user_input) or VALVE_GUARD not in user_input:
         return
     control = dict(_mapping(options.get(CONTROL)))
@@ -1265,7 +1361,7 @@ def apply_guard(options: dict[str, Any], user_input: Mapping[str, Any]) -> None:
         ):
             if key in user_input:
                 answers[key] = float(user_input[key])
-    changed = False
+    changed = on and _apply_small(options, user_input, control)
     for key, value in answers.items():
         stored = control.get(key)
         if _same_answer(stored, value) or (key == VALVE_GUARD and stored is None and not value):
@@ -1333,7 +1429,13 @@ def guard_notes(
     never = [room for room in silent if room.room_id not in view.outside]
     if never:
         notes.append(("guard_note_never_tells", {"rooms": named(never)}))
-    short = [room for room in callers if room.reach is not None and room.reach < start]
+    # W66: not a room marked as too small to heat alone: a lower sum would not let it call alone.
+    small = frozenset(_small_picked(options, given))
+    short = [
+        room
+        for room in callers
+        if room.reach is not None and room.reach < start and room.room_id not in small
+    ]
     if short:
         notes.append(
             ("guard_note_reach", {"rooms": named(short), "start": f"{number_text(start)} %"})
@@ -6001,6 +6103,7 @@ class _Steps:
                 GUARD_NOTES: await self._async_guard_notes(answers, view),
                 **cutoff_placeholders(self._system_unit()),
                 **guard_placeholders(self.options, answers, view),
+                **small_room_placeholders(self._system_unit()),
                 **pause_placeholders(),
             },
         )
@@ -7606,6 +7709,11 @@ def _hand_back_timeout_default_of(options: Mapping[str, Any]) -> Any:
     return _hand_back_timeout_default(_entity_form(options))
 
 
+def _small_frost_default_of(options: Mapping[str, Any]) -> Any:
+    """W66: the small rooms' tick, on — only where a room is marked; else there is none to tell."""
+    return True if stored_small_rooms(_mapping(options.get(CONTROL))) else None
+
+
 def _flue_gas_default_of(key: str) -> Callable[[Mapping[str, Any]], Any]:
     return lambda _options: getattr(FLUE_GAS_CONDENSING_BAND, key.removeprefix("flue_gas_"))
 
@@ -7801,6 +7909,14 @@ SETTINGS: tuple[Setting, ...] = (
         "mode",
         "min",
         GUARD_DEFAULTS[VALVE_GUARD_WAIT_MIN],
+    ),
+    # W66: the rooms too small to heat alone, none at first, and their tick, on once one is marked.
+    Setting(f"{CONTROL}.{VALVE_GUARD_SMALL_ROOMS}", "mode", "mode", entity=True),
+    Setting(
+        f"{CONTROL}.{VALVE_GUARD_SMALL_FROST}",
+        "mode",
+        "mode",
+        default_of=_small_frost_default_of,
     ),
     # W4: the least pause after heating, off by default.
     Setting(f"{CONTROL}.{LEAST_PAUSE}", "mode", "mode", default=PAUSE_DEFAULTS[LEAST_PAUSE]),
