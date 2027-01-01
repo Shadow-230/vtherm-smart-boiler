@@ -1060,8 +1060,9 @@ oceniany: woda ma drogę.
 
 Gdy sterowanie jest ustawione, czujnik binarny **Grzanie wstrzymane**
 (`binary_sensor.boiler_heating_held` dla wpisu o nazwie „Boiler”) pokazuje, czy sama wtyczka
-wstrzymuje ciepło. Istnieje, gdy włączony jest limit, odcięcie zewnętrzne, najkrótsza przerwa albo
-**Trzymaj ostatnie zawory otwarte do zatrzymania pompy**.
+wstrzymuje ciepło. Jest wszędzie tam, gdzie sterowanie jest ustawione, także gdy nie jest włączona
+żadna opcja, która wstrzymuje ciepło: wtedy jest wyłączony. Może go czytać każda automatyzacja
+i wtyczka ([4.16](#416-dlaczego-nie-ma-ciepła-dla-automatyzacji-i-innych-wtyczek)).
 
 - **Włączony:** gdyby VT teraz zawołał, ciepło by nie przyszło, bo wtyczka je wstrzymuje: najkrótsza
   przerwa, za mało otwartych zaworów, zawór, którego nie da się odczytać, albo odcięcie zewnętrzne.
@@ -1123,8 +1124,7 @@ dały ciepła. W najkrótszej przerwie mówi „nie”, aż do chwili o jedno op
 - **Miejsce zajmuje inna wtyczka:** tak samo; wtyczka wstrzymuje kocioł i nie mówi tego VT. Plik
   diagnostyczny mówi, kto mówi VT.
 - **VT starszy niż 14** nie pyta żadnej wtyczki, więc nic nie jest mu mówione, a limit nie jest tam
-  oferowany. Czujnik **Grzanie wstrzymane** jest także przy takim VT, gdy włączone jest odcięcie
-  zewnętrzne.
+  oferowany. Czujnik **Grzanie wstrzymane** jest także przy takim VT.
 
 #### Najkrótsza przerwa po grzaniu
 
@@ -3847,6 +3847,89 @@ wtedy, gdy się na to zgadzasz.
 **Własny asystent VT.** Własny asystent AI Versatile Thermostat przyjmuje stałą listę nazw
 narzędzi VT, więc na razie nie używa narzędzi wtyczki.
 
+### 4.16 Dlaczego nie ma ciepła: dla automatyzacji i innych wtyczek
+
+O tym, dlaczego ciepło nie przychodzi, mówią trzy czujniki binarne. Każdy podaje powód jako stały kod
+w atrybucie. Może je czytać każdy: automatyzacja, pulpit, inna wtyczka, program spoza Home Assistanta.
+Żaden nie jest zrobiony dla jednej wtyczki. Są wszędzie tam, gdzie sterowanie jest ustawione, przy
+każdej wersji Versatile Thermostat.
+
+| Czujnik | Włączony | Wyłączony | Kod jest w |
+|---|---|---|---|
+| **Grzanie wstrzymane** | wtyczka sama wstrzymuje ciepło: gdyby VT teraz zawołał, nie przyszłoby | wtyczka niczego nie wstrzymuje | `reason`, gdy włączony |
+| **Wezwanie do grzania** | wtyczka wzywa kocioł do grzania | nie wzywa go | `call_reason`, gdy nie jest włączony |
+| **Nie daje ciepła** | pokój woła o ciepło, a kocioł go nie daje | ciepło przychodzi albo żaden pokój nie woła | `reason`, gdy włączony |
+
+**Który czytać.** Żeby wiedzieć, czy wołanie o ciepło coś teraz da, czytaj **Grzanie wstrzymane**: nie
+pyta ono, czy ktoś woła. Żeby pokazać, dlaczego kocioł nie grzeje, czytaj **Wezwanie do grzania**. Żeby
+coś wstrzymać, gdy pokoje nie dostają ciepła, na przykład regulator, który się uczy, czytaj **Nie daje
+ciepła**.
+
+**Kody:**
+
+| Kod | Co znaczy | Grzanie wstrzymane | Wezwanie do grzania | Nie daje ciepła |
+|---|---|---|---|---|
+| `least_pause` | najkrótsza przerwa po grzaniu jeszcze trwa | tak | tak | tak |
+| `valves_not_known` | nie da się odczytać zaworu: grzanie jest zablokowane | tak | tak | tak |
+| `valves_too_closed` | za mało otwartych zaworów | tak | tak | tak |
+| `valves_opening` | zawór jeszcze się otwiera, ciepło zaraz przyjdzie | – | tak | – |
+| `outdoor_cutoff` | na zewnątrz jest cieplej niż próg odcięcia | tak | tak | tak |
+| `only_held_valves` | wołałyby już tylko zawory trzymane otwarte dla pompy | tak | tak | – |
+| `no_demand` | nic nie woła | – | tak | – |
+| `below_threshold` | pokoje wołają, kocioł centralny VT nie | – | tak | – |
+| `vt_not_calling` | to samo, tak nazywa to **Nie daje ciepła** | – | – | tak |
+| `activation_delay` | VT czeka swoje opóźnienie włączenia | – | tak | – |
+| `hot_water` | kocioł grzeje ciepłą wodę | – | – | tak |
+| `boiler_fault` | kocioł zgłasza usterkę | – | tak | tak |
+| `boiler_pause` | kocioł sam robi przerwę, a jego pompa stoi | – | – | tak |
+| `handed_back` | wtyczka nie może ręczyć za ciepło: na przykład kocioł jest oddany albo sterowanie zablokowane | – | – | tak |
+| `not_controlling` | wtyczka nie steruje teraz kotłem | – | tak | – |
+| `waiting_data` | wtyczka jeszcze nie wie | – | tak | – |
+
+**Zasady dla każdego, kto je czyta:**
+
+- **Najpierw patrz na stan, potem na kod.** Włączony to włączony, bez względu na kod.
+- **„Niedostępny” i „nieznany” znaczą „nie wiadomo”, nigdy „wyłączony”.** Tak jest zaraz po starcie
+  i wtedy, gdy wtyczka czeka na dane. Przy wyłączonym sterowaniu **Nie daje ciepła** jest niedostępny,
+  **Wezwanie do grzania** jest nieznane z `not_controlling`, a **Grzanie wstrzymane** jest wyłączone:
+  wtyczka niczego wtedy nie wstrzymuje.
+- **Kody są takie same w każdym języku i nie zmieniają się** z wersji na wersję. Użytkownikowi Home
+  Assistant pokazuje tekst w jego języku. Nowy rodzaj wstrzymania może dodać kod: nieznany traktuj jak
+  „nie ma ciepła z innego powodu”.
+- **Jeden kod naraz.** Gdy jednocześnie działa kilka wstrzymań, **Grzanie wstrzymane** podaje pierwsze
+  z nich w kolejności z tabeli.
+- **Pozwól użytkownikowi wskazać encję:** jej identyfikator można zmienić. Unikalnego identyfikatora
+  zmienić się nie da: to identyfikator wpisu konfiguracji z końcówką `_heating_held`,
+  `_boiler_called` albo `_no_heat`, z integracji `vtherm_smart_boiler`.
+- Niczego nie trzeba rejestrować, a wtyczka nie wie, kto czyta.
+
+Sam Versatile Thermostat słyszy tylko „bez ciepła”, bez powodu: w jego interfejsie dla wtyczek nie ma
+na niego miejsca ([Co jest mówione VT](#co-jest-mówione-vt)).
+
+**Przykład.** Powiedz mi, gdy pokój czeka od godziny, bo wtyczka wstrzymuje ciepło. W miejsce
+`binary_sensor.boiler_gives_no_heat` wpisz swoją encję:
+
+```yaml
+automation:
+  - alias: "Smart Boiler od godziny wstrzymuje ciepło"
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.boiler_gives_no_heat
+        to: "on"
+        for: "01:00:00"
+    conditions:
+      - condition: template
+        value_template: >-
+          {{ state_attr('binary_sensor.boiler_gives_no_heat', 'reason') in
+             ['least_pause', 'valves_too_closed', 'valves_not_known', 'outdoor_cutoff'] }}
+    actions:
+      - action: persistent_notification.create
+        data:
+          title: "Nie ma ciepła"
+          message: >-
+            {{ state_attr_translated('binary_sensor.boiler_gives_no_heat', 'reason') }}
+```
+
 <a id="connecting-the-boiler"></a>
 
 ## 5. Podłączenie kotła
@@ -5032,7 +5115,7 @@ domyślnie wyłączone.
 | Woda z krzywej teraz | woda, jaką daje teraz krzywa wtyczki, przy temperaturze zewnętrznej, której używa krzywa, trzymana między najniższą a najwyższą wodą — także przy wyłączonym sterowaniu, więc możesz ją pokazać na jednym wykresie obok wody, na której kocioł pracuje dziś. Jej atrybuty podają nachylenie, przesunięcie, wygięcie, najniższą i najwyższą wodę (bez najniższej, gdy jej nie wpisano), użytą temperaturę zewnętrzną i jej źródło; rampy ani potrzeby obiegu nie ma w wartości. **Steruje kotłem** jest wyłączone, gdy sterowanie jest wyłączone: wartość jest wtedy tylko podglądem. W odróżnieniu od **Nastawy zasilania ze sterowania** nigdy nie jest tym, co dostał kocioł; nie przy przekaźniku |
 | Wezwanie do grzania | włączone, gdy wtyczka wzywa kocioł do grzania, wyłączone z powodem, gdy nie; przy zmianie wysyłane jest zdarzenie |
 | Odcięcie zewnętrzne | tylko przy włączonym sterowaniu i opcji: włączony, gdy sterowanie wstrzymuje centralne ogrzewanie, bo na zewnątrz jest cieplej niż próg. Atrybuty podają status, od kiedy, próg, pasmo, odczytaną temperaturę zewnętrzną i jej źródło ([Odcięcie zewnętrzne](#odcięcie-zewnętrzne)) |
-| Grzanie wstrzymane | tylko przy ustawionym sterowaniu i włączonym limicie otwartych zaworów, odcięciu zewnętrznym, najkrótszej przerwie albo **Trzymaj ostatnie zawory otwarte do zatrzymania pompy**. Włączone, gdy wtyczka sama wstrzymuje ciepło, niezależnie od tego, czy VT woła: najkrótsza przerwa, za mało otwartych zaworów, zawór, którego nie da się odczytać, odcięcie zewnętrzne albo wołałyby już tylko zawory trzymane otwarte dla pompy. Wyłączone, gdy niczego nie wstrzymuje; niedostępne, gdy nie wie. Atrybuty: `reason`, `may_start`, `start_above`, `stop_below`, `openings_sum` i `openings_not_known` ([4.3](#czujnik-grzanie-wstrzymane)) |
+| Grzanie wstrzymane | włączone, gdy wtyczka sama wstrzymuje ciepło, niezależnie od tego, czy VT woła: najkrótsza przerwa, za mało otwartych zaworów, zawór, którego nie da się odczytać, odcięcie zewnętrzne albo wołałyby już tylko zawory trzymane otwarte dla pompy. Wyłączone, gdy niczego nie wstrzymuje; niedostępne, gdy nie wie. Atrybuty: `reason`, `may_start`, `start_above`, `stop_below`, `openings_sum` i `openings_not_known` ([4.3](#czujnik-grzanie-wstrzymane)) |
 | Zawór trzymany otwarty | tylko przy ustawionym sterowaniu, włączonym **Trzymaj ostatnie zawory otwarte do zatrzymania pompy** i VT 14 lub nowszym. Włączony, gdy zawór pokoju jest trzymany otwarty dla pompy kotła, do chwili, gdy odczyt mówi, że jest zamknięty; wyłączony, odkąd zajmuje się nim alarm **Trzymany zawór się nie zamknął**. Atrybuty: `rooms`, `valves`, `zones` i `since`. Do **Disturbance entity (optional)** w SmartPI ([4.3](#trzymaj-ostatnie-zawory-otwarte-do-zatrzymania-pompy)) |
 | Nie daje ciepła | włączone, gdy pokój woła o ciepło, a kocioł go nie daje, z powodem, także w przerwach, które kocioł robi sam, przy ustawieniu **Licz przerwy, które kocioł robi sam**; niedostępne, gdy sterowanie jest wyłączone — dla algorytmów stref ([Nie daje ciepła](#nie-daje-ciepła)) |
 | Wołające o ciepło | pokoje wołające teraz, które to są i na jakich obiegach |

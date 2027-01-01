@@ -133,12 +133,12 @@ async def test_the_sensor_and_the_alarm_are_made_only_where_valves_can_be_held(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, option: Any, new_enough: bool, there: bool
 ) -> None:
     """A house where no valve can be held — the option off, VT too old, junk in the settings — has
-    no new entity at all."""
+    neither; "Heating held" is there either way."""
     vt_holds(monkeypatch, new_enough)
     house = await open_rooms(rig, hold_last_valves=option)
     assert house.has(SENSOR) is there
     assert house.has(VALVE_ALARM) is there
-    assert house.has("heating_held") is there  # with no other hold of the plugin's on
+    assert house.has("heating_held")
 
 
 async def test_the_sensor_is_off_with_nothing_held(rig: Rig, vt14: None) -> None:
@@ -381,7 +381,7 @@ async def test_a_valve_an_earlier_run_left_open_is_told_with_the_option_off(
     await house.run(3 * STEP)
     assert house.has(VALVE_ALARM)
     assert not house.has(SENSOR)
-    assert not house.has("heating_held")
+    assert house.held().state == "off"
     assert alarm(rig).state == "off"
     hold(rig, "bath", state="closing", stuck=True)
     await house.run(2 * STEP)

@@ -364,7 +364,7 @@ async def test_the_button_stores_only_the_limit_off_and_heating_follows_vt(
     assert house.heats()
     assert house.kinds() == ["start", "end"]
     assert house.issue(LOCK_ISSUE) is None
-    assert not house.has("heating_held") or house.held().state != "on"
+    assert house.held().state == "off"
     await house.run(HOUR, step=30)
     assert house.heats()
     assert rig.entry.options["control"]["valve_guard"] is False

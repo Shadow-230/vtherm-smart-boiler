@@ -69,7 +69,7 @@ class Seen:
     reasons: list[str]
     call: str | None
     no_heat: str
-    held: str | None  # the sensor "Heating held"; ``None``: no such entity
+    held: str  # the sensor "Heating held"
 
 
 @dataclass
@@ -176,7 +176,7 @@ class House:
             list(state.attributes["reasons"]),
             self.call_reason(),
             self.rig.state("binary_sensor", "no_heat").state,
-            self.held().state if self.has("heating_held") else None,
+            self.held().state,
         )
 
     # --- time ---

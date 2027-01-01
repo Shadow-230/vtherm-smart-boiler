@@ -88,14 +88,6 @@ def heating_held(rig: Rig) -> Any:
     return rig.state("binary_sensor", "heating_held")
 
 
-def heating_held_absent(rig: Rig) -> bool:
-    """Whether the entry has no "Heating held" sensor now (it is not made with both options off)."""
-    return not any(
-        state.entity_id.endswith("heating_held")
-        for state in rig.hass.states.async_all("binary_sensor")
-    )
-
-
 # --- the kinds, live --------------------------------------------------------------------------
 
 
@@ -300,7 +292,7 @@ async def test_the_series_is_kept_where_the_guard_or_the_cutoff_is_on_and_not_at
     rig: Rig, guard: bool, cutoff: bool, kept: bool
 ) -> None:
     """Both off: no series at all — nothing is named, every analysis reads as before W61 — and
-    the sensor "Heating held" is not made. One of them on: a sample at each change."""
+    the sensor "Heating held" stays off. One of them on: a sample at each change."""
     rig.zones.give_valves("living", 80)
     await begin(rig, guard=guard, cutoff=cutoff)
     await rig.advance(60)
@@ -309,7 +301,7 @@ async def test_the_series_is_kept_where_the_guard_or_the_cutoff_is_on_and_not_at
     assert not set(kinds(rig)) & ANY_HOLD
     if not kept:
         assert len(history(rig).holds(now() - 3600, now())) == 0
-        assert heating_held_absent(rig)
+        assert heating_held(rig).state == "off"
 
 
 async def test_both_off_records_nothing_even_where_valves_are_shut_and_a_room_calls(
@@ -338,13 +330,16 @@ async def test_the_guard_switched_on_in_the_middle_starts_the_series_and_off_end
     await rig.advance(250)  # heating was on: the limit stops it once the sum stays low for its wait
     assert kinds(rig)[-1] is HoldKind.HELD
     assert history(rig).hold_at(now()) is HoldKind.HELD
+    picked = heating_held(rig).entity_id
     off = with_guard(dict(rig.entry.options), valve_guard=False)
     rig.hass.config_entries.async_update_entry(rig.entry, options=off)
     await rig.hass.async_block_till_done(wait_background_tasks=True)
     await rig.advance(90)
     assert kinds(rig)[-1:] in ([], [HoldKind.NONE], [None])  # the hold does not stand on
     assert not history(rig).held_back(now())
-    assert heating_held_absent(rig)
+    # Whoever picked the sensor keeps it with the last hold switched off.
+    assert heating_held(rig).entity_id == picked
+    assert heating_held(rig).state == "off"
 
 
 async def test_the_cutoff_switched_off_in_the_middle_of_its_hold_does_not_leave_it_standing(

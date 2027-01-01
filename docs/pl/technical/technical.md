@@ -979,8 +979,11 @@ mówi, jak to jest zbudowane.
   („Grzanie wstrzymane”; `binary_sensor.py`) jest włączony, gdy `held` jest ustawione, wyłączony, gdy
   nic nie jest wstrzymane, i niedostępny, gdy `held_known` jest fałszem; obok zapisywany jest tylko
   `reason`, atrybuty `may_start`, `start_above`, `stop_below`, `openings_sum` i `openings_not_known`
-  nie są zapisywane. Istnieje tam, gdzie sterowanie jest ustawione, a limit, odcięcie lub najkrótsza przerwa włączone,
-  albo gdy zawór może być trzymany otwarty (`ControlUnit.holds_valves`). Alarm sterowania `VALVES_NOT_KNOWN` (`alarm_valves_not_known`, atrybuty `rooms`, `valves`,
+  nie są zapisywane. Istnieje wszędzie tam, gdzie sterowanie jest ustawione, a wyłączony jest, gdy żadne
+  wstrzymanie nie jest włączone. Kody `HeldReason`, `CallReason` i `NoHeatReason` oraz unikalne
+  identyfikatory `<entry>_heating_held`, `<entry>_boiler_called` i `<entry>_no_heat` to interfejs, który
+  czytają inne wtyczki: żaden nie zmienia nazwy, a nowy kod trafia do tabeli w przewodniku (4.16),
+  którą `tests/test_docs.py` porównuje z kodem. Alarm sterowania `VALVES_NOT_KNOWN` (`alarm_valves_not_known`, atrybuty `rooms`, `valves`,
   `circuits`; bez reakcji, bez zatrzasku) to alarm blokady; idzie z nim jedno zgłoszenie do
   naprawy, `valves_not_known_<entry>` (do naprawienia: jego przycisk zapisuje `valve_guard: False`,
   „Nie, tylko alarm”, w opcjach, co przeładowuje wpis), którego tekst jest jednym z czterech: `valves_not_known`,

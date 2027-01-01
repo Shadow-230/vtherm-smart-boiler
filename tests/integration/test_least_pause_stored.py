@@ -20,7 +20,6 @@ from typing import Any
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 
 from custom_components.vtherm_smart_boiler import async_remove_entry
@@ -274,10 +273,4 @@ async def test_a_pause_that_cannot_be_used_holds_nothing_back_in_the_sensor(rig:
     await heats(rig)
     await rig.advance(200)
     assert rig.entry is not None
-    found = er.async_get(rig.hass).async_get_entity_id(
-        "binary_sensor", DOMAIN, f"{rig.entry.entry_id}_heating_held"
-    )
-    if found is not None:  # the sensor may exist or not for a pause that is off; never "on"
-        state = rig.hass.states.get(found)
-        assert state is not None
-        assert state.state != "on"
+    assert rig.state("binary_sensor", "heating_held").state == "off"

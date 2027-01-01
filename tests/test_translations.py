@@ -434,6 +434,14 @@ def test_coded_states_and_attributes_are_translated() -> None:
     assert _values(binary["no_heat"], "reason") == {reason.value for reason in NoHeatReason}
 
 
+def test_every_reason_of_heating_held_is_translated() -> None:
+    """Whoever reads the sensor gets the code; the user sees its text."""
+    from custom_components.vtherm_smart_boiler.core.controller import HeldReason
+
+    held = SOURCE["entity"]["binary_sensor"]["heating_held"]
+    assert _values(held, "reason") == {reason.value for reason in HeldReason}
+
+
 def test_every_icon_belongs_to_an_entity() -> None:
     """An icon under a key no entity has would silently never show."""
     import json

@@ -27,8 +27,8 @@ are GitHub pre-releases.
   first.
 - **Heating held**: a sensor that is on while the plugin holds heat back, by the outdoor cut-off,
   the limit of open valves or the least pause, or while only valves held open for the pump would
-  call. It works on any VT version where control is set up and one of the first three is on, and with
-  Versatile Thermostat 14 where valves may be held open.
+  call. It is there wherever control is set up, with any VT version, and gives the reason as a fixed
+  code. Any automation or plugin may read it: the user guide lists every code.
 
 ### Changed
 

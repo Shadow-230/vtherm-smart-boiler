@@ -90,14 +90,12 @@ async def async_setup_entry(
         cutoff = coordinator.control.options.loop.control.outdoor_cutoff
         if cutoff is not None and cutoff.on:
             entities.append(OutdoorCutoffSensor(coordinator))
-        # W61: what the plugin holds back by itself, only where it can: the limit of open valves,
-        # the outdoor cut-off or the least pause after heating (W4) is on, or a valve may be held
-        # open for the boiler's pump (W9), which has a sensor of its own too.
-        guard = coordinator.control.options.loop.control.valve_guard
-        pause = coordinator.control.options.loop.control.least_pause
+        # W61: what the plugin holds back by itself, and why. There wherever control is set up (the
+        # owner, 2027-01-01: whoever wants the reason reads it), also where no hold is switched on:
+        # who picked it keeps it whatever is switched on or off later.
+        entities.append(HeatingHeldSensor(coordinator))
+        # W9: a valve held open for the boiler's pump, only where one may be.
         holds_valves = coordinator.control.holds_valves
-        if holds_valves or any(hold is not None and hold.on for hold in (cutoff, guard, pause)):
-            entities.append(HeatingHeldSensor(coordinator))
         if holds_valves:
             entities.append(HeldValveSensor(coordinator))
         # Each path's own alarms (R15): the relay's only on the relay path, the boiler link's
@@ -528,8 +526,7 @@ class HeatingHeldSensor(ControlEntity, BinarySensorEntity):
     control's first step, after a failed one, while control waits for data —, never off then, as
     other plugins act on it. ``may_start``: whether VT's call would heat the rooms now; the rest
     is the limit of open valves as control acts on it. No device class: a signal for automations,
-    not a problem. It exists only where the limit, the outdoor cut-off or the least pause is on, or
-    a valve may be held open (``ControlUnit.holds_valves``)."""
+    not a problem. It exists wherever control is set up; with no hold switched on it is off."""
 
     _unrecorded_attributes = frozenset(
         {"may_start", "start_above", "stop_below", "openings_sum", "openings_not_known"}
