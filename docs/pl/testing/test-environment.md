@@ -1091,6 +1091,18 @@ i jednej, której nie da się zastąpić atrapą.
   `test_own_way_form.py`); oraz decydent (`test_boiler_decider.py`, `test_vt_asks_decider.py`,
   `test_vendor_asks_decider.py`). Domy budują `tests/integration/guard_support.py` i
   `valve_guard_house.py`.
+- Najkrótsza przerwa po grzaniu (W4) ma własne testy w tych samych dwóch miejscach, z listy planu:
+  sekundę przed jej końcem i po nim; po zatrzymaniu przez VT, przez limit i przez usterkę; zapisana
+  chwila, której brak, która nie jest liczbą, jest w przyszłości albo sprzed roku; jej ostatnie chwile
+  przy opóźnieniu VT 0, 120 i 600 sekund oraz nieznanym; żaden rodzaj grzania nie rusza w przerwie, gdy
+  strona VT odpowiada, odmawia, zgłasza błąd, nigdy nie pyta i obok Zone Boiler Demand; zasobnik
+  zaznaczony i nie; ciepła woda nietknięta; oraz doba z wszystkim wyłączonym, która zapisuje dokładnie
+  to, co przedtem. Ich wspólne przygotowanie jest takie jak limitu, z opóźnieniem VT z atrapy niżej.
+- Alarm braku przepływu i wybór „tylko alarm” albo „blokada i alarm”: czasy alarmu — 3 minuty palenia, 5
+  od zgaśnięcia płomienia, najwyżej 8 — i to, co nie pozwala mu przyjść (`tests/core/test_alarms.py`,
+  `tests/integration/test_low_flow_water_path.py`); blokada po 3 minutach, gdy wszystko zamknięte
+  (`tests/core/test_valve_guard.py`); wybór w formularzu z jego uwagami
+  (`test_valve_guard_settings.py`).
 - Obok nich: liczby i teksty ustawień (`tests/test_valve_guard_config.py`,
   `test_own_way_config.py`, `test_valve_guard_texts*.py` oraz poprawione przy okazji testy wartości
   domyślnych, stałych wartości, tłumaczeń i granicy VT) i testy samej strony
@@ -1113,8 +1125,9 @@ VT 14 słucha „prawdy” (`True`) nawet w „Stopped”, dlatego wtyczka nigdy
 Atrapa zgadza się z planem; nie pokaże, że plan ma rację. Przypięcia (`VT_TESTED`, CI, `vendor/`)
 przechodzą na VT 14 dopiero, gdy jest zwykłym wydaniem, został sprawdzony i właściciel powie tak.
 
-**Scenariusze dla testowego Home Assistanta, niezbudowane.** VG1 do VG6 czekają na VT 14 i na dwie
-rzeczy, których stanowisku brakuje: VT, który pyta decydenta (V14.1), i sposób, by przekaźnik
+**Scenariusze dla testowego Home Assistanta, niezbudowane.** VG1 do VG6 oraz LT1 (najkrótsza przerwa na obu
+drogach, z progiem VT przesuniętym jak w V7 i z VT, który słyszy o jedno opóźnienie wcześniej) czekają
+na VT 14 i na dwie rzeczy, których stanowisku brakuje: VT, który pyta decydenta (V14.1), i sposób, by przekaźnik
 stał się nieczytelny (V14.2). Wszystkie pokoje stanowiska są na przekaźnikach, które otwierają się od
 razu, więc J4 pokazałby, że wtyczka wstrzymuje, zatrzymuje i puszcza, a nie to, do czego limit
 służy. Pokoje pod termostatem VT, który reguluje zawór w procentach — symulowana głowica z liczbą
@@ -1122,6 +1135,25 @@ otwarcia i zamknięcia, której wartości idą za zapisem i którą można uczyn
 — też nie są zbudowane (W9.6 planu); scenariusze z zaworami w procentach czekają na nie. To, co
 J4 by wywołał, a czego nie, jest zapisane w [planie](../../en/development/plans/plan-w61-enough-flow.md),
 część „J4”.
+
+### Ostatnie zawory trzymane otwarte do zatrzymania pompy (W9)
+
+Trzymanie otwartego zaworu pokoju dla pompy kotła jest testowane tylko w procesie, a jeszcze nie na
+testowym Home Assistancie.
+
+- **Zasada** (`tests/core/test_valve_hold.py`, bez Home Assistanta): kiedy trzymanie może się zacząć,
+  wszystko, co je kończy, i kolejność tego, wybieg pompy, zamykanie i zamykanie ponowne, zapisane
+  notatki. Przy danych błędnych, brakujących i pomieszanych zamknięcie nie jest odkładane, a trzymanie
+  się kończy.
+- **Własna strona VT** (`tests/integration/test_vendor_valve_hook.py`, przygotowanie w
+  `valve_hook_bed.py`): działa własny kod VT, a nie atrapa. Termostat z bezpośrednim sterowaniem zaworem
+  pyta menedżera, zanim zapisze zawór, a testy utrwalają, co robi z odpowiedzią. Testy tego pytania
+  idą też na przypiętym VT 13.0.2. Te, które potrzebują tego, co ma tylko VT 14, są tam pomijane, a
+  uruchomiono je na 14.0.0-beta1.
+- **Co jest pokazywane:** odpowiedzi, które czyta strona (`tests/integration/test_zone_held_open.py`),
+  oraz rysunek, widżety i dziennik strony (`frontend/src/held-valves*.test.ts`).
+- **Na testowym Home Assistancie:** żaden scenariusz nie jest zbudowany. Potrzebuje VT 14 i pokoi,
+  których zawór VT reguluje w procentach, a wszystkie pokoje stanowiska są na przekaźnikach (W9.6 planu).
 
 ### Kryterium startów na czterech instancjach
 

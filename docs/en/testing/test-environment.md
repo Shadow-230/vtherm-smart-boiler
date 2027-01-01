@@ -1065,6 +1065,11 @@ stood in for.
   answering, refusing, raising, never asking and beside Zone Boiler Demand; a tank ticked and not;
   hot water untouched; and a day with everything off, which writes exactly what it wrote before.
   Their shared set-up is the limit's, with VT's delay of the stand-in below.
+- The low-flow alarm and the choice "alarm only" or "hold heating and alarm": the alarm's times — 3
+  minutes of burning, 5 from the flame going out, 8 at most — and what keeps it from coming
+  (`tests/core/test_alarms.py`, `tests/integration/test_low_flow_water_path.py`); the hold after 3
+  minutes with everything shut (`tests/core/test_valve_guard.py`); the choice in the form with its
+  notes (`test_valve_guard_settings.py`).
 - Beside them: the settings' numbers and texts (`tests/test_valve_guard_config.py`,
   `test_own_way_config.py`, `test_valve_guard_texts*.py`, and the tests of defaults, of fixed values,
   of translations and of the VT boundary brought along), and the page's own tests
@@ -1097,6 +1102,24 @@ regulates a valve in percent — a simulated head with an opening and a closing 
 values follow what is written and that can be made unavailable or deaf — are not built either
 (the plan's W9.6); the scenarios with valves in percent wait for them. What J4 would bring about
 and what it would not is written in [the plan](../development/plans/plan-w61-enough-flow.md), "J4".
+
+### The last valves kept open until the pump stops (W9)
+
+Holding a room's valve open for the boiler's pump is tested in process only, not yet on the test
+Home Assistant.
+
+- **The rule** (`tests/core/test_valve_hold.py`, no Home Assistant): when a hold may begin, each thing
+  that ends it and their order, the pump's run-on, closing and closing again, the stored notes. With
+  wrong, missing and mixed-up input, a closing is not put off and a hold ends.
+- **VT's own side** (`tests/integration/test_vendor_valve_hook.py`, its set-up `valve_hook_bed.py`):
+  VT's own code is run, not a stand-in. A thermostat with direct valve control asks a manager before
+  it writes its valve, and the tests pin what it does with the answer. The tests of that question run on the
+  pinned VT 13.0.2 too. Those that need what only VT 14 has are skipped there, and were run on
+  14.0.0-beta1.
+- **What is shown:** the answers the page reads (`tests/integration/test_zone_held_open.py`), and the
+  page's drawing, widgets and journal (`frontend/src/held-valves*.test.ts`).
+- **On the test Home Assistant:** no scenario is built. It needs VT 14 and rooms whose valve VT
+  regulates in percent, and the bench's rooms are all relays (the plan's W9.6).
 
 ### The starts criterion on four instances
 
