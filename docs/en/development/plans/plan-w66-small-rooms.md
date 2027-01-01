@@ -6,9 +6,9 @@ Status: where this item stands is on [the board](../plan.md).
 
 W61's limit of open valves counts an open relay as 100 %. So one bathroom radiator on a relay may start
 the boiler alone, a load far too small for it. The user may mark such rooms, with a relay or a valve in
-percent: a marked room counts for the limit only together with others. Near freezing it may heat alone
-after all, unless the user switches that off. Nothing changes where no room is marked. Like the limit,
-it needs a Versatile Thermostat ("VT") that asks a decider (VT 14) and "Yes, hold heating and alarm".
+percent: a marked room counts for the limit only together with others. Near freezing the mark is ignored,
+unless the user switches that off. Nothing changes where no room is marked. Like the limit, it needs a
+Versatile Thermostat ("VT") that asks a decider (VT 14) and "Yes, hold heating and alarm".
 
 ## Where this comes from
 
@@ -19,18 +19,18 @@ it needs a Versatile Thermostat ("VT") that asks a decider (VT 14) and "Yes, hol
 
 ## The owner's decisions
 
-**W66-Q1, answered 2027-01-01, 17:39 UTC: (a), the code is approved.** A mark on a room; near freezing
-such a room may heat alone unless the user switches that off; its frost limit is the temperature of VT's
-frost preset for that room, and where there is none, the plugin's own 5 °C. The low-flow alarm, the lock
-and W9's held valves stay as they are. Not chosen: a weight for each relay, and VT's power threshold
-alone (nearly the same with valves in percent, many alarms with relays alone).
-
+- **W66-Q1, answered 2027-01-01, 17:39 UTC: (a), the code is approved.** A mark on a room, ignored near
+  freezing unless the user switches that off. The low-flow alarm, the lock and W9's held valves stay as
+  they are.
+- **17:50 UTC, simplified:** VT, or Zone Boiler Demand, calls for heat; the plugin only decides whether to
+  give it, and builds no frost protection. So one tick and no limit to set.
+- **17:52 UTC:** near freezing is below 7 °C, not 5. VT's frost preset stands at 7 °C by default, and 5
+  would hold its call back from 7 down to 5. Over at 9 °C: the 2 °C between is ours.
 - **W66-Q2. The texts** in "Texts" below. They can change while the code is built.
-- 🔒 **W66-Q3, for the merge only, not for the code. May the plugin read this one temperature from the
-  attributes the thermostat publishes?** `vtherm_api` 0.15.0 declares no preset temperature. (a) Yes, an
-  exception for this one number. (b) 5 °C for every room until VT's author adds it to the API. (c) A
-  number typed in the plugin. **Recommended, and built: (a).** Without the yes the reader gives `None`:
-  every room's limit is then 5 °C, and the rest stands.
+
+Not chosen: a weight for each relay; VT's power threshold alone (nearly the same with valves in percent,
+many alarms with relays alone); the limit from VT's frost preset: that would be a frost mechanism of our
+own, on a temperature `vtherm_api` does not give.
 
 ## Facts
 
@@ -44,9 +44,9 @@ Verified:
    with the guard free. Rooms outside the boiler on purpose never ask, but their openings count.
 3. `coordinator.py` (`_held_recorded`, `_hold_of`) takes every reason of "Heating held" but the least
    pause, the cut-off and the held valves as the limit's: a new one needs no change there.
-4. `core/limits.py`: `FROST_ALARM_LIMIT` 5 °C, `FROST_ALARM_RELEASE` 7 °C, `room_temperatures` (fresh,
-   from −30 to 45 °C). `core/alarms.py`: `UNKNOWN_HOLD_S`, an hour. `ZoneState.room_sensor_lost`: a
-   thermometer not trusted.
+4. `core/limits.py`: `room_temperatures` (fresh, from −30 to 45 °C). `core/alarms.py`: `UNKNOWN_HOLD_S`, an
+   hour. `ZoneState.room_sensor_lost`: a thermometer not trusted. VT's lowest temperature, where a frost
+   preset never set stands, is 7 °C by default (VT 13.0.2, `config_schema.py`, `number.py`).
 5. `control_config.map_control_entities` follows single entities only: a list needs its own branch.
 6. `diagnostics._named_entities` looks into lists and tuples, not into sets: the new fields are tuples.
 7. `tests/test_valve_guard_config.py` and `_report_valve_guard` (`__init__.py`) count on five `GUARD_KEYS`.
@@ -57,14 +57,9 @@ Verified:
    1.3 K in the worst house, and waited up to 8 hours. With three floors and two bathrooms the
    bathrooms were about 4 K too cold. VT's power threshold gave nearly the same with valves in percent.
 10. The pinned VT 13.0.2 asks no decider; no file of `devenv/j4/` mentions the limit.
-11. VT 13.0.2 and 14.0.0-beta1, `base_thermostat.py`: `update_custom_attributes` publishes
-    `preset_temperatures: {"frost_temp": …}` in Home Assistant's unit, 0 where the thermostat holds no such
-    preset. A preset the user never set is not 0: VT takes the thermostat's lowest temperature for it, 7 °C
-    by default, or its highest with VT's "AC mode" on (`init_presets`, `number.py`). A new value is
-    published at once only while the preset is in use, else at VT's next cycle or change.
 
 Assumed: VT 14's regular release hands rooms and openings over as its beta does (W61's facts). No maker or
-standard was found that gives such a cap: it is ours, provisional. 5 °C and the 2 °C are the alarm's.
+standard was found that gives such a cap: it is ours, provisional.
 
 ## The rules
 
@@ -103,25 +98,23 @@ after it: it stands only where it would stand with no mark, so the marks bring n
   (`unread_ways`). An open relay of a marked room then still lets the house heat. A marked room's own
   valve that cannot be read is no such cause.
 
-**S4. Near freezing,** with the tick on, per marked room. **F** is the larger of the preset's temperature
-(`ZoneState.frost_temp`) and 5 °C; 5 °C where that is `None`. It is judged anew at each step, never
-remembered. "Near" is kept from step to step:
+**S4. Near freezing,** with the tick on, per marked room. The tick only lets a call through that is there;
+it never starts heating. Frost protection stays with VT. The frost alarm keeps its own 5 and 7 °C. "Near"
+is kept from step to step:
 
 | Reading now | Nothing known before | Near before | Not near before |
 |---|---|---|---|
-| below F, trusted or not | near | near | near |
-| F to below F + 2, trusted | near | near | not near |
-| F + 2 or more, trusted | not near | not near | not near |
-| F to below F + 2, not trusted | near | near | not near; the hour runs |
-| F + 2 or more, not trusted; none, not fresh, or outside −30 to 45 °C | still nothing known; the hour runs | near | not near; the hour runs |
+| below 7 °C, trusted or not | near | near | near |
+| 7 to below 9 °C, trusted | near | near | not near |
+| 9 °C or more, trusted | not near | not near | not near |
+| 7 to below 9 °C, not trusted | near | near | not near; the hour runs |
+| 9 °C or more, not trusted; none, not fresh, or outside −30 to 45 °C | still nothing known; the hour runs | near | not near; the hour runs |
 
-- After an hour in the cells where it runs: **near**. So at F = 5 a trusted 6.0 °C after it is near, until
-  7. A room that is near is called exempt below.
-- A room that stands in its frost preset is mostly near, so its mark seldom counts there; VT's own call
-  still ends at the preset's temperature. A high preset has no cap: it only means heat as without a mark.
+- After an hour in the cells where it runs: **near**. So a trusted 8.0 °C after it is near, until 9.
+  A room that is near is called exempt below.
 - The mark of a room that is near does not count, and with the tick off nothing is ever near. "Nothing
   known" counts as marked. W61 still holds for a room near freezing: a valve that opens to 30 % at most
-  does not reach 50 alone. And VT must call: below its thresholds nothing heats, in frost too.
+  does not reach 50 alone.
 - The hour runs from the first step of an unbroken row of such cells; at a start of Home Assistant from
   the first step. The clock set back: from now. The clock set forward may end it early: more heat.
 - Kept in memory only, also while S3 holds the marks off. A saved setting reloads the plugin: judged anew.
@@ -184,20 +177,10 @@ def follow_small_rooms(
 ) -> tuple[tuple[GuardRoom, ...], dict[str, FrostWatch]]: ...
 ```
 
-`frost_limit(frost_temp: float | None) -> float` beside it gives F; F + 2 is F with
-`FROST_ALARM_RELEASE - FROST_ALARM_LIMIT` added, compared with the guard's `_EPSILON` (°F). S3 and S4 are
-judged here, by `GuardRoom.asks`, `tells`, `openings`, `started` and `outside`. It returns
-the rooms with `small` set, and a watch for each marked room while the tick is on. It never raises. The
-same `now` twice gives the same answer. The limit off, or no marks: the rooms as given and `{}`.
-
-**The preset's temperature** (W66-Q3): `ZoneState.frost_temp: float | None = None`, °C, filled in
-`VThermLink.zone()` from the thermostat VT handed over, never from a Home Assistant state:
-`runtime_readings(thermostat, PUBLISHED_MEMBERS)`, with `PUBLISHED_MEMBERS = ("extra_state_attributes",)`
-in `vtherm_attributes.py`, and there the pure parser
-`frost_preset(attributes: object, temperature_unit: object) -> float | None`. Usable: a mapping, in it the
-mapping `preset_temperatures`, in it `frost_temp`, a real number (no bool, no text), finite, above 0 as VT
-gives it, and within `PLAUSIBLE_ROOM` once in °C. Else `None`. Never raises. `frost_away_temp` is not
-used: the mark needs one limit, and the one for home is mostly the higher.
+S3 and S4 are judged here, by `GuardRoom.asks`, `tells`, `openings`, `started` and `outside`, and by the
+module's own `SMALL_FROST_BELOW = 7.0` and `SMALL_FROST_RELEASE = 9.0`. It returns the rooms with `small`
+set, and a watch for each marked room while the tick is on. It never raises. The same `now` twice gives
+the same answer. The limit off, or no marks: the rooms as given and `{}`.
 
 **`core/controller.py`:**
 
@@ -267,17 +250,16 @@ those rooms' names. Else today's text. The text follows when that changes.
 
 ## Texts
 
-Each field's description is at most 240 characters, the placeholders' names counted. `{small_frost}` is
-5 °C (`format_temperature`) and `{small_band}` 2 °C (`format_difference`), in Home Assistant's unit, given
-to the form by `small_room_placeholders(system)`. "Frost" and "Ochrona przed mrozem" are VT's own names of
-the preset, on its card and on the number that sets its temperature.
+Each field's description is at most 240 characters, the placeholders' names counted. `{small_frost}` and
+`{small_release}` are 7 and 9 °C in Home Assistant's unit (`format_temperature`), given to the form by
+`small_room_placeholders(system)`. No text promises protection from freezing.
 
 | Key | English | Polish |
 |---|---|---|
 | list, label | Rooms too small to heat alone | Pokoje za małe na samodzielne grzanie |
 | list, description | For small rooms, such as a bathroom. Alone they do not start the boiler: they wait until other rooms' valves are open, for hours on mild days, and get no heat while the others are off. Not for a room that often calls alone. | Dla małych pokoi, np. łazienki. Same nie uruchomią kotła: czekają na zawory innych pokoi, w łagodne dni godzinami, a gdy inne są wyłączone, nie dostaną ciepła. Nie dla pokoju, który często woła sam. |
-| tick, label | Near freezing such a room may heat alone | Blisko zamarzania taki pokój może grzać sam |
-| tick, description | On at first. Below the temperature of its preset “Frost” in VT, at least {small_frost}, the room counts as any other until it is {small_band} warmer; after an hour with no reading too. VT must still call. Off: its pipes may freeze. | Na początku włączone. Pokój liczy się jak inne poniżej temperatury presetu VT „Ochrona przed mrozem” (co najmniej {small_frost}), aż będzie o {small_band} cieplej, i po godzinie bez odczytu. VT musi wołać. Wyłączone: rury mogą zamarznąć. |
+| tick, label | Ignore the mark near freezing | Ignoruj oznaczenie blisko zamarzania |
+| tick, description | On at first. While VT calls for heat and the room is below {small_frost}, until it is {small_release}, or has had no reading for an hour, it counts as any other room. Off: the mark always holds. Frost protection stays with VT, either way. | Na początku włączone. Gdy VT woła o ciepło, a pokój ma poniżej {small_frost} (aż do {small_release}) albo od godziny nie ma odczytu, liczy się jak inne. Wyłączone: oznaczenie działa zawsze. O ochronę przed mrozem i tak dba VT. |
 | `valve_guard_small_rooms_never` | Leave out at least one room that tells how far its valves are open: otherwise heating would never start. | Zostaw poza listą co najmniej jeden pokój, który podaje otwarcie zaworów: inaczej grzanie nigdy by nie ruszyło. |
 | `small_rooms_wait`, every list | A room too small to heat alone waits for other rooms | Pokój za mały na samodzielne grzanie czeka na inne |
 | repair, title | Rooms have waited an hour for heat: one too small to heat alone waits for others | Pokoje od godziny czekają na ciepło: pokój za mały na samodzielne grzanie czeka na inne |
@@ -292,8 +274,7 @@ the preset, on its card and on the number that sets its temperature.
 
 W66.1 to W66.3 are one coder's, W66.4 may be a second one's; W66.5 and W66.6 the test writers', beside them.
 
-1. **W66.1 Core:** `valve_guard.py`, `small_rooms.py`, `controller.py`, `boiler_call.py`, `journal.py`,
-   `readings.py`; the preset's reading in `vtherm_attributes.py` and `vtherm_link.py`.
+1. **W66.1 Core:** `valve_guard.py`, `small_rooms.py`, `controller.py`, `boiler_call.py`, `journal.py`.
 2. **W66.2 Options and form:** `control_config.py`, `config_flow.py`, the log line in `__init__.py`.
 3. **W66.3 Told:** `control.py`, `journal.py`, `diagnostics.py`, `llm.py`, the docstring of
    `binary_sensor.py`, both `translations/*.json` with the texts above.
@@ -335,11 +316,8 @@ mark: every state equal to today's, field by field.
 
 **`tests/core/test_small_rooms.py`** (new), S3 and S4:
 
-- Every cell of S4's table with F at 5, 7 and 12: F − 0.1, F, F + 1.9 and F + 2, trusted and not, and with
-  none, not fresh, NaN, −31 and 46 °C: the state at 3599 s, near at 3600 s; then a trusted F + 1: near, a
-  trusted F + 2: not. A preset at 3 or `None`: F is 5.
-- The preset raised and lowered, while near and while not: the next step judges by the new F. The
-  thermostat handed over anew, its attributes not there yet: F is 5 until they are.
+- Every cell of S4's table, at 6.9, 7.0, 8.9 and 9.0 °C, trusted and not, and with none, not fresh, NaN,
+  −31 and 46 °C: the state at 3599 s, near at 3600 s; then a trusted 8.0: near, a trusted 9.0: not.
 - A start with no temperature: marked for the hour. VT reloading in between: the same hour goes on.
   The clock set back during the hour; the same `now` twice.
 - The tick off: marked at 3 °C and after the hour. A mark taken off while near: no watch left.
@@ -354,10 +332,10 @@ mark: every state equal to today's, field by field.
   An unmarked room opens to 25: heats in the same step. It shuts in the burn: off after W.
 - The other rooms in "off" mode, their valves shut: the marked one waits with no end, 24 h here.
 - An unmarked room's relay becomes unreadable while it asks: the marked relay alone heats, no lock.
-- At 4.9 °C alone: heats; back at 7.0 °C with nobody else: off after W. The tick off: stays off. At
-  4 °C with VT not calling: stays off, and the reason is VT's own. At 6.5 °C alone: heats with the preset
-  at 7, waits with none.
-- Home Assistant restarts while the room is exempt at 5.5 °C, its thermometer not trusted at first: it
+- At 6.9 °C alone: heats; back at 9.0 °C with nobody else: off after W. The tick off: stays off.
+- The tick never starts heating: VT not calling, the tick on, the room at 4 °C and then an hour without a
+  reading, its relay on: nothing lit at any step, and the reason is VT's own.
+- Home Assistant restarts while the room is exempt at 7.5 °C, its thermometer not trusted at first: it
   goes on heating, and with the thermometer trusted again too.
 - The temperature lost for an hour: heats, and the reason goes. A valve at 30 alone at 4 °C: off,
   `valves_too_closed`.
@@ -368,18 +346,6 @@ mark: every state equal to today's, field by field.
 **`tests/core/test_boiler_call.py`, `tests/core/test_journal_valves.py`:** the code in both orders; S6 at
 29:59 and 30:00, its date, its end at once, no figures; a change to this cause at 29:59 and 30:00, from it
 to another at 2 minutes; a relay that calls in cycles for a day: nothing told.
-
-**The preset's temperature:**
-
-- `tests/test_vtherm_attributes.py`, the parser: no attributes, `None`, not a mapping; the section or the key
-  missing, or the section no mapping; `None`, 0, −5, `True`, "7", NaN and infinity: `None`; 3, 7 and 12 as
-  they are, 46: `None`; 41 and 44.6 °F: 5 and 7; an unknown unit: `None`. The link's tests: an attribute
-  property that raises, and one that is missing: `None`, the room's other values whole.
-- `tests/test_vt_boundary.py`, a rule of its own: `PUBLISHED_MEMBERS` holds that one name, is used in
-  `VThermLink.zone` alone and handed to `frost_preset` alone, which takes those two keys and no other. A
-  planted second key, place and name each fail. `tests/test_vtherm_names.py`: both keys in `VT_NAMES`.
-- `tests/integration/test_vendor.py`, on a real VT 13.0.2: the temperature set for a room is read, a changed
-  one after VT's next cycle at the latest; 0 as none; a preset never set as the thermostat's lowest.
 
 **Options and form** (`tests/test_valve_guard_config.py`, `tests/integration/test_valve_guard_settings.py`):
 
@@ -426,22 +392,21 @@ All by the docs writer but where said; the same headings in both languages.
   start sum; that with the others off, as in summer, a marked bathroom gets no heat).
 - There too, at step 7 ("how VT calls the boiler") and at the power threshold in "Link with Versatile
   Thermostat": a threshold above the small room's power keeps VT from calling for it alone, in frost too,
-  whatever the tick says. With the mark the threshold may stay below that power, and only then can the
-  frost tick help. With relays alone VT calls by number: there the mark is the way.
-- There too: set the preset "Frost" in VT for such a room (never set, it stands as fact 11 says); a high one
-  means the mark seldom counts.
+  whatever the tick says. With the mark the threshold may stay below that power. With relays alone VT calls
+  by number: there the mark is the way.
+- There too: frost protection stays with VT, and VT must call. The tick starts nothing, it only lets that
+  call through; with the tick off a marked room's call waits for the others near freezing too. No line of
+  any document promises protection from freezing.
 - In the guide also: the reasons in 4.3; "Heating held", whose `openings_sum` is the sum that counts (marked
   rooms by their cap, so 0 beside an open relay); the codes in 4.16 after `valves_too_closed`; "Gives no
   heat"; the card, the drawing, the journal and its 30 minutes; the repairs' table; 12.11.
 - `scope.md`: principle 12, exception 8, and §7, the limit: S1 to S4; the reasons in §5; the table of
-  fixed values: at least 5 °C, the 2 °C, the hour, S6's 30 minutes; what is read of VT: the preset.
-- `technical.md`: the limit's part, the reasons, the keys, the journal, the repair's second text, and in the
-  list of what is read of VT the preset's temperature, with why it is an exception.
+  fixed values: 7 and 9 °C, the hour, S6's 30 minutes.
+- `technical.md`: the limit's part, the reasons, the keys, the journal, the repair's second text.
 - `references.md`: W66 in the range of work items. `test-environment.md`: a line under the limit.
 - `CHANGELOG.md`, `[Unreleased]`, inside the item "Start only with enough valves open" (not released yet,
   so no "Before"). The two READMEs only if their line on the limit no longer fits.
-- The main session: `CLAUDE.md`'s rule on VT's data, once the owner gives the exception (W66-Q3); the board;
-  the test report, `unreleased.md` §4, if it lists coverage.
+- The main session: the board; the test report, `unreleased.md` §4, if it lists coverage.
 
 ## Out of scope
 
