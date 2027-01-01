@@ -25,6 +25,7 @@ from custom_components.vtherm_smart_boiler.core.near_freezing import (
     FrostWatch,
     follow_near_freezing,
     lifting_rooms,
+    told_near,
 )
 from custom_components.vtherm_smart_boiler.core.readings import ZoneState
 from custom_components.vtherm_smart_boiler.core.valve_guard import GuardConfig, GuardRoom
@@ -417,3 +418,65 @@ def test_a_room_on_two_circuits_is_named_as_itself() -> None:
 def test_the_same_answer_twice() -> None:
     rooms = rooms_of(("a", {"asks": True}), ("b", {"asks": False}))
     assert lifting(only("a", "b"), rooms) == lifting(only("a", "b"), rooms)
+
+
+# --- a measurement dated later than now ----------------------------------------------------------
+
+
+def test_a_measurement_dated_later_than_now_tells_nothing_where_not_trusted() -> None:
+    """VT measured 6 °C at a time five hours later than now (a clock set back), the thermometer
+    then lost: the measurement is no reading, so nothing is known from nothing, and a room that was
+    near stays near for an hour at most since its last real reading."""
+    future = {"room_sensor_lost": True, "temperature_at": T0 + 5 * HOUR}
+    assert near(follow({}, [zone(6.0, T0, **future)], T0)) is NOT_NEAR
+    watches = follow({}, [zone(3.0, T0)], T0)
+    assert near(watches) is NEAR
+    for passed in (60.0, 30 * MIN, HOUR - 1.0):
+        watches = follow(watches, [zone(6.0, T0 + passed, **future)], T0 + passed)
+        assert near(watches) is NEAR, passed
+    watches = follow(watches, [zone(6.0, T0 + HOUR, **future)], T0 + HOUR)
+    assert near(watches) is NOT_NEAR
+    watches = follow(watches, [zone(6.0, T0 + 2 * HOUR, **future)], T0 + 2 * HOUR)
+    assert near(watches) is NOT_NEAR  # never revived by the dated-later measurement
+
+
+def test_a_measurement_dated_later_than_now_does_not_say_9_either() -> None:
+    future = {"room_sensor_lost": True, "temperature_at": T0 + 5 * HOUR}
+    assert near(follow(only("cold"), [zone(9.5, T0, **future)], T0)) is NEAR
+
+
+# --- told_near: what is told of each room --------------------------------------------------------
+
+
+def test_told_near_tells_near_not_near_and_not_known() -> None:
+    watches = {
+        "cold": FrostWatch(near=True, read_at=T0 - 10 * MIN),
+        "warm": FrostWatch(near=False, read_at=T0 - 10 * MIN),
+        "gone": FrostWatch(near=True, read_at=T0 - 2 * HOUR),
+        "never": FrostWatch(),
+    }
+    assert told_near(watches, T0) == {"cold": True, "warm": False, "gone": None, "never": None}
+
+
+@pytest.mark.parametrize(
+    ("age", "known"),
+    [(0.0, True), (HOUR - 1.0, True), (HOUR, False), (HOUR + 1.0, False), (-5 * HOUR, True)],
+)
+def test_told_near_knows_the_room_for_less_than_an_hour_since_its_last_reading(age, known) -> None:
+    """At exactly an hour it is no longer known (as for the limits); a reading dated later than now
+    counts as now."""
+    assert told_near({"cold": FrostWatch(True, T0 - age)}, T0) == {"cold": True if known else None}
+    assert told_near({"cold": FrostWatch(False, T0 - age)}, T0) == {
+        "cold": False if known else None
+    }
+
+
+@pytest.mark.parametrize("read_at", [None, math.nan])
+def test_told_near_knows_nothing_of_a_wrong_time(read_at) -> None:
+    assert told_near({"cold": FrostWatch(True, read_at)}, T0) == {"cold": None}
+
+
+def test_told_near_of_no_rooms_is_nothing_and_the_same_twice() -> None:
+    assert told_near({}, T0) == {}
+    watches = {"cold": FrostWatch(True, T0 - MIN)}
+    assert told_near(watches, T0) == told_near(watches, T0)

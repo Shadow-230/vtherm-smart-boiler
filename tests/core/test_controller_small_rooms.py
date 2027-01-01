@@ -561,7 +561,14 @@ def test_w61_still_holds_for_a_room_near_freezing_that_keeps_the_limits(
     _state, [decision] = run([one], marked(config, frost_kept=("bath",)))
     assert decision.guard.lifted_by == ()
     if starts:
-        assert burns(decision)
+        # On the list, not marked: the limit's start sum of 50 % is reached, it heats.
+        _state, [plain_kept] = run([one], with_guard(config, frost_kept=("bath",)))
+        assert plain_kept.guard.lifted_by == ()
+        assert burns(plain_kept)
+        # Marked too: the mark counts whole, as without W67 — its valve alone is waited on.
+        assert off(decision)
+        assert decision.held is HeldReason.SMALL_ROOMS_WAIT
+        assert Reason.SMALL_ROOMS_WAIT in decision.reasons
         return
     assert off(decision)
     assert Reason.VALVES_TOO_CLOSED in decision.reasons
@@ -780,8 +787,8 @@ def random_house(rng: random.Random, t: float) -> ControlInputs:
 def test_with_no_room_marked_every_decision_is_the_same(config, seed) -> None:
     """Nothing changes for anybody who marks no room: a mark on a room that is not there, and a
     room that is not there on the list of those that keep the limits near freezing, give the very
-    same commands, reasons and answers, step by step. The bath marked, or on that list, does change
-    them, so the run shows a difference where there is one."""
+    same commands, reasons and answers, step by step. The bath marked does change them, so the run
+    shows a difference where there is one."""
     rng = random.Random(seed)
     steps, t = [], 0.0
     while t < 3 * HOUR:
@@ -804,7 +811,6 @@ def test_with_no_room_marked_every_decision_is_the_same(config, seed) -> None:
     assert told(marked(config, "gone")) == as_ever
     assert told(marked(config, "gone", frost_kept=("gone",))) == as_ever
     assert told(marked(config)) != as_ever
-    assert told(with_guard(config, frost_kept=("bath",))) != as_ever
     assert any(
         command == BoilerCommand(True, command.setpoint) for command, *_ in as_ever if command
     )

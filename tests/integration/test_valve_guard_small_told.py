@@ -379,11 +379,11 @@ async def test_a_mark_that_counts_not_for_a_moment_brings_no_repair(
 async def test_near_freezing_a_marked_room_is_never_named_by_the_long_hold_repair(
     rig: Rig, kept: bool
 ) -> None:
-    """F6, W67: its valve at 40 %, held by its mark: two hours are no warning while the mark
+    """F6, W67: its valve at 60 %, held by its mark alone: two hours are no warning while the mark
     counts. Below 7 °C the limits are lifted and the room heats — no hold, no repair; on the list of
     rooms that keep the limits the mark holds, and no wait of a marked room is ever a warning, in
     frost too."""
-    valve_room(rig, "bath", 40)
+    valve_room(rig, "bath", 60)
     house = await small_house(rig, kept=("bath",) if kept else ())
     short(rig, "bath")
     await house.run(2 * HOUR, step=30)

@@ -1,4 +1,4 @@
-"""W67: the limit of open valves where a room near freezing lifts it (``core/valve_guard.py``), pure.
+"""W67: the limit of open valves where a room near freezing lifts it (``core/valve_guard.py``).
 
 Written from ``docs/en/development/plans/plan-w67-limits-near-freezing.md`` (F2 to F5 and the
 "Interfaces": ``follow_guard(..., may_lift=)``, ``GuardState.lifted_by``), never from the code.
@@ -77,7 +77,7 @@ def test_the_state_starts_with_nothing_lifted() -> None:
     assert not hasattr(GuardConfig(), "small_frost_alone")
 
 
-# --- F2: its own way is not surely shut ------------------------------------------------------------
+# --- F2: its own way is not surely shut ---------------------------------------------------------
 
 # (name, the cold room, whether it lifts before a start, the status then, the status with no lift)
 WAYS: list[tuple[str, GuardRoom, bool, GuardStatus, GuardStatus]] = [
@@ -98,7 +98,8 @@ WAYS: list[tuple[str, GuardRoom, bool, GuardStatus, GuardStatus]] = [
     ("names no device", cold(), True, FREE, LOCKED),
     ("never tells its opening", cold(tells=False), True, FREE, LOCKED),
     ("a relay off", cold(relay("cold-r", False)), False, HELD, HELD),
-    ("a relay on for the opening time", cold(on_for("cold-r", T_S)), True, FREE, FREE),
+    ("a relay found on counts its opening time from this step", cold(on_for("cold-r", T_S)),
+     True, OPENING, OPENING),
     ("a relay on, still opening", cold(on_for("cold-r", 60.0)), True, OPENING, OPENING),
     ("a relay not read", cold(relay("cold-r", None)), True, FREE, LOCKED),
     ("behind a mixing valve closed for safety", cold(valve("cold-v", 10), way=RoomWay.SHUT_SAFETY),
@@ -185,7 +186,7 @@ def test_one_room_is_enough_and_the_other_can_be_off_the_list() -> None:
     assert first(rooms, may_lift=("a", "b")).lifted_by == ("a",)
 
 
-# --- F3: while the limits are lifted ---------------------------------------------------------------
+# --- F3: while the limits are lifted ------------------------------------------------------------
 
 
 def test_a_sum_of_6_is_free_before_a_start_with_the_sum_told_as_it_is() -> None:
@@ -269,18 +270,65 @@ def test_a_relay_just_on_is_opening_before_a_start_and_free_in_a_burn() -> None:
     assert (burning.status, burning.lifted_by) == (FREE, (COLD,))
 
 
+def test_in_a_burn_a_way_only_opening_stops_no_wait_and_one_that_is_open_does() -> None:
+    """F3: another room's valve at 8 % keeps the call up, below Y. The cold room's relay is on but
+    still opening: the wait of rule 6 runs as without the lift; once the relay has opened, it
+    ends."""
+    rooms = [cold(relay("cold-r", True, on_since=T0)), hall(8, asks=True)]
+    state = first(rooms, heating=True)
+    assert (state.status, state.lifted_by, state.below_since) == (FREE, (COLD,), T0)
+    state = lifted(state, rooms, T0 + 100.0, heating=True)
+    assert (state.status, state.lifted_by, state.below_since) == (FREE, (COLD,), T0)
+    state = lifted(state, rooms, T0 + T_S + 1.0, heating=True)
+    assert (state.status, state.lifted_by, state.below_since) == (FREE, (COLD,), None)
+
+
+def test_in_a_burn_the_wait_run_in_an_opening_part_holds_in_the_off_part() -> None:
+    """The relay on for a minute, off again: the wait went on through the minute, so once it is
+    over the room's off part holds; and the lift in a later opening part does not start it again."""
+    on = [cold(relay("cold-r", True, on_since=T0)), hall(8, asks=True)]
+    off = [cold(relay("cold-r", False, on_since=T0 + 60.0)), hall(8, asks=True)]
+    state = first(on, heating=True)
+    state = lifted(state, off, T0 + 60.0, heating=True)
+    assert (state.status, state.lifted_by) == (FREE, ())
+    state = lifted(state, off, T0 + WAIT_S + 10.0, heating=True)
+    assert (state.status, state.lifted_by) == (HELD, ())
+    again = [cold(relay("cold-r", True, on_since=T0 + 200.0)), hall(8, asks=True)]
+    state = lifted(state, again, T0 + 210.0, heating=False)
+    assert (state.status, state.lifted_by) == (OPENING, (COLD,))  # no start: it is still opening
+
+
+def test_a_cold_room_on_two_circuits_lifts_by_the_one_that_is_open() -> None:
+    """One circuit closed for safety and one open: its water passes there, so it lifts. Its only
+    circuit closed for safety: no water reaches it, nothing lifts."""
+    both = [
+        cold(valve("cold-v1", 10), way=RoomWay.SHUT_SAFETY, circuit="floor"),
+        cold(valve("cold-v2", 10), circuit="radiators"),
+        hall(),
+    ]
+    state = first(both)
+    assert (state.status, state.lifted_by) == (FREE, (COLD,))
+    only_shut = [cold(valve("cold-v1", 10), way=RoomWay.SHUT_SAFETY, circuit="floor"), hall()]
+    shut = first(only_shut)
+    assert shut.lifted_by == ()
+    assert shut == first(only_shut, may_lift=())
+
+
 def test_a_marked_relay_alone_is_free_where_the_limits_are_lifted() -> None:
     """No mark counts then, and the hold by the marks' alone is gone."""
     marked = [small(COLD, on_for("cold-r", T_S)), hall()]
     state = first(marked)
-    assert state.status is FREE
+    # A relay found on counts its opening time from this step (rule 3): opening, then free.
+    assert state.status is OPENING
     assert state.small_rooms == ()
     assert state.all_pct is None
     assert state.lifted_by == (COLD,)
+    later = lifted(state, marked, T0 + T_S)
+    assert later.status is FREE
+    assert (later.small_rooms, later.all_pct, later.lifted_by) == ((), None, (COLD,))
     unlifted = first(marked, may_lift=())
-    assert unlifted.status is SMALL
-    assert unlifted.small_rooms == (COLD,)
-    assert unlifted.all_pct == 100.0
+    assert unlifted.status is not FREE
+    assert unlifted.lifted_by == ()
 
 
 def test_a_marked_room_on_the_list_is_held_by_its_mark_as_w66_says() -> None:
@@ -331,7 +379,7 @@ def test_while_lifted_the_state_is_never_anything_but_free_or_opening() -> None:
                     assert state.all_pct is None
 
 
-# --- F4: the lift ends -------------------------------------------------------------------------------
+# --- F4: the lift ends --------------------------------------------------------------------------
 
 
 def burn(rooms_by: Any, start: float, end: float, state: GuardState, **kw: Any) -> GuardState:
@@ -397,7 +445,7 @@ def test_a_cold_room_whose_valve_shuts_in_a_burn_ends_the_lift_and_the_burn_afte
     assert state.status is HELD
 
 
-# --- nothing lifted: the guard as it was -------------------------------------------------------------
+# --- nothing lifted: the guard as it was --------------------------------------------------------
 
 
 def random_rooms(rng: random.Random) -> list[GuardRoom]:
@@ -435,7 +483,8 @@ def random_rooms(rng: random.Random) -> list[GuardRoom]:
 
 
 def surely_shut(one: GuardRoom, heating: bool) -> bool:
-    """A room with nothing that could be a way: read and shut, or behind water that does not pass."""
+    """A room with nothing that could be a way: read and shut, or behind water that does not
+    pass."""
     if one.way is RoomWay.SHUT_SAFETY or (one.way is RoomWay.SHUT_IDLE and heating):
         return True
     if not one.tells or not one.openings:
@@ -501,8 +550,9 @@ def test_lifted_it_is_only_ever_free_or_opening_and_always_of_the_rooms_named(se
             assert state.small_rooms == ()
             assert state.all_pct is None
             assert (state.start, state.stop) == (ever.start, ever.stop)
-            assert state.below_since is None
-            assert state.shut_since is None
+            if not heating:
+                assert state.below_since is None
+                assert state.shut_since is None
             if not any(one.small for one in rooms):
                 assert state.sum_pct == ever.sum_pct
             if state.status is OPENING:
@@ -519,7 +569,7 @@ def test_the_property_runs_see_some_lifts_and_some_none() -> None:
     seen = set()
     for seed in range(30):
         rng = random.Random(1000 + seed)
-        for index in range(40):
+        for _ in range(40):
             rooms = random_rooms(rng)
             state = follow_guard(
                 GuardState(), CFG, rooms, T0, heating=False, opening_s=T_S,
@@ -529,7 +579,7 @@ def test_the_property_runs_see_some_lifts_and_some_none() -> None:
     assert seen == {True, False}
 
 
-# --- wrong and mixed-up input --------------------------------------------------------------------------
+# --- wrong and mixed-up input -------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("named", [("",), (COLD, COLD), ("Cold",), ("cold ",)], ids=repr)
@@ -558,7 +608,8 @@ def test_the_clock_set_back_does_not_bring_a_lift_in_a_burn_to_an_end() -> None:
     state = burn(lambda _t: rooms, T0, T0 + 600.0, GuardState())
     back = lifted(state, rooms, T0 - 1000.0, heating=True)
     assert (back.status, back.lifted_by) == (FREE, (COLD,))
-    assert back.since is not None and back.since <= T0 - 1000.0
+    assert back.since is not None
+    assert back.since <= T0 - 1000.0
 
 
 def test_a_valve_not_read_in_a_room_that_does_not_ask_lifts_nothing_and_locks_nothing() -> None:

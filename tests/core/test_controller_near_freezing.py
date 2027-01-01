@@ -328,7 +328,8 @@ def test_a_relay_just_on_is_an_ordinary_start_and_then_free_in_a_burn(config) ->
         config,
     )
     for t in range(0, 180, 10):
-        assert off(cold[float(t)]) and off(warm[float(t)]), t
+        assert off(cold[float(t)]), t
+        assert off(warm[float(t)]), t
         assert cold[float(t)].guard.status is GuardStatus.OPENING
         assert cold[float(t)].guard.lifted_by == ("cold",)
         assert Reason.VALVES_OPENING in cold[float(t)].reasons
@@ -360,7 +361,7 @@ def test_a_relay_not_read_cannot_tell_its_opening_and_has_a_way(config) -> None:
 def test_a_lock_in_another_room_lifts_with_the_cold_rooms_way_and_stands_without_it(config) -> None:
     """The hall asks and its valve cannot be read: a lock, as ever, where the cold room's own valve
     is surely shut; with it open the cold room is heated and nothing is locked."""
-    blind = dict(hall_valve=None, hall_calls=True)
+    blind = {"hall_valve": None, "hall_calls": True}
     _state, [shut] = run([house(0.0, cold_valve=0.0, **blind)], config)
     assert off(shut)
     assert shut.guard.status is GuardStatus.LOCKED
@@ -381,10 +382,12 @@ def test_the_lock_ends_as_the_lift_begins_also_where_vt_does_not_call(config) ->
     """The limit then keeps nothing back, and that VT does not call is VT's: the guard is free, with
     no lock to tell of."""
     quiet = {"vt_heat": False, "vt_would_call": False, "rooms_decide": True}
-    blind = dict(hall_valve=None, hall_calls=True)
+    blind = {"hall_valve": None, "hall_calls": True}
     found = by_time(
-        [*seq(0.0, 200.0, lambda t: house(t, cold_valve=0.0, **blind, **quiet))]
-        + [house(210.0, **blind, **quiet)],
+        [
+            *seq(0.0, 200.0, lambda t: house(t, cold_valve=0.0, **blind, **quiet)),
+            house(210.0, **blind, **quiet),
+        ],
         config,
     )
     assert found[200.0].guard.status is GuardStatus.LOCKED
@@ -447,7 +450,7 @@ def test_vts_stopped_still_holds_nothing_heats(config) -> None:
     assert decision.guard.lifted_by == ()
 
 
-# --- F1: no reading, the hour -----------------------------------------------------------------------
+# --- F1: no reading, the hour ------------------------------------------------------------------
 
 SILENT = {"temperature": None, "room_sensor_lost": True}
 
@@ -493,7 +496,8 @@ def test_a_reading_that_is_no_room_temperature_lifts_nothing_from_nothing_known(
 
 @PATHS
 def test_a_reading_not_fresh_is_no_reading(config) -> None:
-    """Read 3 °C a quarter of an hour ago and more: nothing known before, no lift; fresh, it lifts."""
+    """Read 3 °C a quarter of an hour ago and more: nothing known before, no lift; fresh, it
+    lifts."""
     cfg = replace(config, zone_max_age_s=900.0)
     one = house(0.0, cold={"temperature": 3.0})
     cold, hall = one.zones
@@ -525,7 +529,7 @@ def test_a_restart_in_a_burn_goes_on_for_a_cold_room_measured_before_it(config, 
     assert all(found[float(t)].guard.lifted_by == () for t in range(0, 1801, 10))
 
 
-# --- the marks: none counts while lifted ---------------------------------------------------------------
+# --- the marks: none counts while lifted --------------------------------------------------------
 
 
 @PATHS
@@ -539,14 +543,82 @@ def test_a_marked_room_heats_alone_while_it_lifts_and_waits_on_the_list(config) 
     found = by_time(seq(0.0, 600.0, bath), marked)
     assert all(heats(found[float(t)]) for t in range(180, 601, 10))
     assert all(found[float(t)].guard.small_rooms == () for t in range(0, 601, 10))
-    kept = with_guard(marked, frost_kept=("cold",))
+    kept = with_guard(config, small_rooms=("cold",), frost_kept=("cold",))
     found = by_time(seq(0.0, 600.0, bath), kept)
     assert not any(heats(d) for d in found.values())
     assert {d.guard.status for d in found.values()} == {GuardStatus.SMALL_ROOMS}
     assert all(Reason.SMALL_ROOMS_WAIT in d.reasons for d in found.values())
 
 
-# --- a list of rooms wrongly given --------------------------------------------------------------------
+# --- a relay that cycles, a way only opening in a burn ------------------------------------------
+
+
+def cycling(t: float, on_s: float, period: float, hall_percent: float, **kw) -> ControlInputs:
+    """The cold room (6 °C, asking) on a relay that is on for the first ``on_s`` seconds of every
+    ``period``; the hall asks with its valve at ``hall_percent``."""
+    phase = t % period
+    on = phase < on_s
+    changed = t - phase + (0.0 if on else on_s)
+    cold = relay_zone(t, True, "cold", temperature=6.0)
+    hall = zone(t, True, "hall", valve_open=hall_percent / 100.0)
+    openings = (
+        guard_room("cold", relay("cold-r", on, changed)),
+        guard_room("hall", valve("hall-v", hall_percent)),
+    )
+    return step(t, zones=(cold, hall), openings=openings, **kw)
+
+
+def cycle_config(config: ControlConfig) -> ControlConfig:
+    return with_guard(config, wait_min=10)
+
+
+@PATHS
+def test_a_relay_on_a_minute_and_a_half_in_five_never_opens_and_the_burn_is_held(config) -> None:
+    """F3: a burn started by the hall's valve at 60 %, then at 8 %, which keeps the call up below
+    Y. The cold room's relay is on 1.5 minutes of every 5, never long enough to open: the wait of
+    10 minutes runs through the on parts, and once it is over the burn is held in an off part, and
+    nothing starts again."""
+
+    def make(t: float) -> ControlInputs:
+        return cycling(t, 90.0, 300.0, 60.0 if t < 100.0 else 8.0)
+
+    found = by_time(seq(0.0, HOUR, make), cycle_config(config))
+    assert all(heats(found[float(t)]) for t in range(0, 700, 10))
+    assert off(found[700.0])
+    assert found[700.0].held is TOO_CLOSED
+    assert found[700.0].may_start is False
+    assert not any(heats(found[float(t)]) for t in range(700, 3601, 10))
+
+
+@PATHS
+def test_a_relay_on_five_minutes_in_ten_opens_and_the_burn_goes_on(config) -> None:
+    """The same house, the relay on 5 of every 10 minutes: it has opened after 3, the wait ends
+    at each opening and the off parts are shorter than the wait: the burn goes on."""
+
+    def make(t: float) -> ControlInputs:
+        return cycling(t, 300.0, 600.0, 60.0 if t < 100.0 else 8.0)
+
+    found = by_time(seq(0.0, HOUR, make), cycle_config(config))
+    assert all(heats(found[float(t)]) for t in range(0, 3601, 10))
+
+
+@PATHS
+def test_a_burn_that_ends_while_the_relay_is_still_opening_is_judged_opening(config) -> None:
+    """The step that ends the burn (VT stops calling) is judged twice, the second time as no burn:
+    the cold room's relay has been on a minute, its way is only opening, the sum is 8: opening."""
+
+    def make(t: float) -> ControlInputs:
+        return cycling(t, 600.0, 1200.0, 60.0 if t < 20.0 else 8.0, vt_heat=t < 70.0)
+
+    found = by_time(seq(0.0, 90.0, make), config)
+    assert heats(found[60.0])
+    assert found[60.0].guard.status is FREE
+    assert off(found[70.0])
+    assert found[70.0].guard.status is GuardStatus.OPENING
+    assert found[70.0].guard.lifted_by == ("cold",)
+
+
+# --- a list of rooms wrongly given --------------------------------------------------------------
 
 
 @PATHS

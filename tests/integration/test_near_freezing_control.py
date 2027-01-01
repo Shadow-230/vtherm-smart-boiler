@@ -57,6 +57,7 @@ async def cold_house(
 ) -> House:
     """``cold`` asks at ``temperature`` with its valve at ``opening``; ``kept``: the rooms on the
     list of those that keep the limits near freezing."""
+    valve_room(rig, "living", 0, asks=False)  # the rig's own room: shut, asking nothing
     valve_room(rig, "cold", opening)
     valve_room(rig, "hall", 0, asks=False)
     asking(rig, "cold", 1.0, current_temperature=temperature, temperature=20.0)
@@ -75,7 +76,7 @@ def held_by_the_limit(house: House, vt: Any | None = None) -> None:
         assert vt.answers[-1] is False
 
 
-# --- a room at 6 °C with its valve at 10 %, VT calling ---------------------------------------------
+# --- a room at 6 °C with its valve at 10 %, VT calling ------------------------------------------
 
 
 @both_paths
@@ -145,9 +146,9 @@ async def test_vt_not_calling_nothing_heats_at_3_degrees(
     """The lift takes no call into its own hands: VT's thresholds not reached, the reason is VT's,
     and it is not the plugin that says "no". Once VT calls, the room heats."""
     vt = obeying_vt(rig)
+    vt.threshold = False  # VT's thresholds are not reached from the start
     house = await cold_house(rig, path, relay, temperature=3.0)
     house.before_step = vt.tick
-    vt.set_threshold(False)
     await house.run(10 * MINUTE)
     assert not house.lit()
     assert house.call_reason() == "below_threshold"
@@ -156,7 +157,7 @@ async def test_vt_not_calling_nothing_heats_at_3_degrees(
     assert await house.heats_within(MINUTE) is not None
 
 
-# --- rooms that do not lift ----------------------------------------------------------------------------
+# --- rooms that do not lift ---------------------------------------------------------------------
 
 
 @both_paths
@@ -185,6 +186,7 @@ async def test_a_room_switched_off_at_3_degrees_lifts_nothing(
 ) -> None:
     """Off in VT it gets no water, so heating with too little flow would not help it: another room
     calls, its valve at 25 %, the cold room's at 10: 35, below X, held."""
+    valve_room(rig, "living", 0, asks=False)
     valve_room(rig, "cold", 10, asks=False)
     valve_room(rig, "hall", 25)
     rig.zones.set(
@@ -206,6 +208,7 @@ async def test_a_room_at_its_setpoint_at_3_degrees_lifts_nothing(
     rig: Rig, relay: FakeRelay, path: str
 ) -> None:
     """It asks nothing (a share of 0): another room calls at 25 % of its valve; 35 is held."""
+    valve_room(rig, "living", 0, asks=False)
     valve_room(rig, "cold", 10, asks=False)
     valve_room(rig, "hall", 25)
     rig.zones.set(
@@ -236,7 +239,7 @@ async def test_all_valves_shut_nothing_starts_at_3_degrees(
     assert await house.heats_within(MINUTE) is not None
 
 
-# --- a relay, just on ----------------------------------------------------------------------------------
+# --- a relay, just on ---------------------------------------------------------------------------
 
 
 @both_paths
@@ -255,7 +258,7 @@ async def test_a_cold_room_on_a_relay_heats_once_the_relay_has_opened(
     assert house.told("limits_lifted_by") == climates(rig, "cold")
 
 
-# --- the lock ------------------------------------------------------------------------------------------
+# --- the lock -----------------------------------------------------------------------------------
 
 
 @both_paths
@@ -266,6 +269,7 @@ async def test_the_lock_lifted_its_alarm_goes_also_where_vt_does_not_call(
     room's own valve is shut: still a lock. It opens, and the room is below 7 °C: the limit keeps
     nothing back, the lock ends, and with it its alarm, though VT does not call."""
     vt = obeying_vt(rig)
+    valve_room(rig, "living", 0, asks=False)
     valve_room(rig, "cold", 0)
     valve_room(rig, "hall", "unavailable")
     asking(rig, "cold", 1.0, current_temperature=15.0, temperature=20.0)
@@ -278,7 +282,9 @@ async def test_the_lock_lifted_its_alarm_goes_also_where_vt_does_not_call(
     assert not house.lit()
     rig.zones.set_valve("cold", 10)
     asking(rig, "cold", 1.0, current_temperature=6.0, temperature=20.0)
-    await house.run(5 * MINUTE)
+    # The alarm ends as a lock's alarm does: once the lock has been away for ten minutes (the hall's
+    # valve still cannot be read), not the moment it ends.
+    await house.run(11 * MINUTE)
     assert house.alarm().state == "off"
     assert house.issue(LOCK_ISSUE) is None
     assert house.kinds() == ["start", "end"]
@@ -293,6 +299,7 @@ async def test_the_lock_stands_where_the_cold_rooms_own_valve_is_shut(
 ) -> None:
     """At 3 °C the cold room's own valve at 5 %: not surely open, so the lock of the other room's
     dead valve goes on, its alarm on."""
+    valve_room(rig, "living", 0, asks=False)
     valve_room(rig, "cold", 5)
     valve_room(rig, "hall", "unavailable")
     asking(rig, "cold", 1.0, current_temperature=3.0, temperature=20.0)
@@ -306,7 +313,7 @@ async def test_the_lock_stands_where_the_cold_rooms_own_valve_is_shut(
     assert house.alarm().state == "off"
 
 
-# --- what stays ----------------------------------------------------------------------------------------
+# --- what stays ---------------------------------------------------------------------------------
 
 
 @both_paths
@@ -327,7 +334,7 @@ async def test_the_least_pause_still_waits(rig: Rig, relay: FakeRelay, path: str
     assert await house.heats_within(2 * MINUTE) is not None
 
 
-# --- no reading: the hour ---------------------------------------------------------------------------
+# --- no reading: the hour -----------------------------------------------------------------------
 
 
 @both_paths
@@ -358,6 +365,7 @@ async def test_a_thermometer_unavailable_from_the_start_is_no_frost(
 ) -> None:
     """Nothing read ever and VT measured it long ago: nothing known, so not near."""
     vt = obeying_vt(rig)
+    valve_room(rig, "living", 0, asks=False)
     valve_room(rig, "cold", 10)
     valve_room(rig, "hall", 0, asks=False)
     asking(rig, "cold", 1.0, current_temperature=3.0, temperature=20.0)
@@ -380,6 +388,7 @@ async def test_a_restart_with_the_room_at_6_measured_before_it(
     its last measurement, less than an hour before, still tells that it is cold: the room lifts the
     limits at the first step. Older than an hour it tells nothing."""
     vt = obeying_vt(rig)
+    valve_room(rig, "living", 0, asks=False)
     valve_room(rig, "cold", 10)
     valve_room(rig, "hall", 0, asks=False)
     asking(rig, "cold", 1.0, current_temperature=6.0, temperature=20.0)
@@ -396,7 +405,7 @@ async def test_a_restart_with_the_room_at_6_measured_before_it(
         held_by_the_limit(house, vt)
 
 
-# --- W66's mark beside the lift -----------------------------------------------------------------------
+# --- W66's mark beside the lift -----------------------------------------------------------------
 
 
 @both_paths

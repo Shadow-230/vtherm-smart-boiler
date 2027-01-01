@@ -364,9 +364,8 @@ def test_the_values_of_the_limits_near_freezing_and_of_a_room_too_small_to_heat_
     room stays as it was for an hour at most; W66: the journal tells the marks' hold after 30
     minutes. The frost alarm keeps its own 5 and 7 °C."""
     from custom_components.vtherm_smart_boiler import journal
-    from custom_components.vtherm_smart_boiler.core import alarms
+    from custom_components.vtherm_smart_boiler.core import alarms, near_freezing, small_rooms
     from custom_components.vtherm_smart_boiler.core import journal as core_journal
-    from custom_components.vtherm_smart_boiler.core import near_freezing, small_rooms
 
     assert (near_freezing.FROST_BELOW, near_freezing.FROST_RELEASE) == (7.0, 9.0)
     assert alarms.UNKNOWN_HOLD_S == 3600.0  # the hour of F1 is the alarms' own

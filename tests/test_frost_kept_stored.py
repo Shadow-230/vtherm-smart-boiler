@@ -50,7 +50,7 @@ def left_out(**keys: Any) -> bool:
     return bool(control_config.unusable_small_rooms(OTGW | keys))
 
 
-# --- the key and what is gone ----------------------------------------------------------------------
+# --- the key and what is gone -------------------------------------------------------------------
 
 
 def test_the_key_is_its_own_and_the_old_tick_is_gone() -> None:
@@ -68,7 +68,7 @@ def test_the_list_is_no_advanced_key_and_keeps_control_at_a_save() -> None:
             assert FROST_KEPT not in fixed_keys(path, owed=owed)
 
 
-# --- missing: none, every room lifts ---------------------------------------------------------------
+# --- missing: none, every room lifts ------------------------------------------------------------
 
 
 def test_an_entry_that_stores_no_list_keeps_no_room() -> None:
@@ -97,7 +97,7 @@ def test_the_list_is_read_whether_the_guard_is_on_or_not_asked() -> None:
     assert stored_frost_kept({VALVE_GUARD: False, FROST_KEPT: [BATH]}) == (BATH,)
 
 
-# --- wrong: no list, junk entries, never the limit --------------------------------------------------
+# --- wrong: no list, junk entries, never the limit ----------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -236,7 +236,7 @@ def test_the_old_tick_is_no_longer_read() -> None:
     assert parsed(**on(**{FROST_KEPT: False})).frost_kept == ()
 
 
-# --- the list is used: one read back ----------------------------------------------------------------
+# --- the list is used: one read back ------------------------------------------------------------
 
 
 def test_a_room_read_from_the_list_is_not_named_to_lift() -> None:
@@ -251,7 +251,7 @@ def test_a_room_read_from_the_list_is_not_named_to_lift() -> None:
     assert lifting_rooms(watches, parsed(**on()), rooms) == (BATH, GARAGE)
 
 
-# --- a rename is followed while the hold is on ------------------------------------------------------
+# --- a rename is followed while the hold is on --------------------------------------------------
 
 
 def test_a_rename_is_followed_in_the_list_while_the_hold_is_on() -> None:
