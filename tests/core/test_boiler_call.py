@@ -763,6 +763,17 @@ def test_the_guards_reasons_have_their_texts() -> None:
     assert "valves_opening" not in {reason.value for reason in NoHeatReason}
 
 
+@pytest.mark.parametrize("calling", [0, 1])
+def test_held_valves_alone_are_the_calls_reason_and_keep_heat_from_nobody(calling: int) -> None:
+    """W9 (R40): only valves held open for the pump are left: "Heat call" says so, and "Gives no
+    heat" is off, as no room calls, whatever it said before."""
+    only = Reason("only_held_valves")
+    expected = BoilerCall(False, CallReason("only_held_valves"))
+    assert boiler_call(ControlMode.IDLE, (only,), calling) == expected
+    for previous in (NO_HEAT_UNKNOWN, GIVEN, ON_BEFORE, HOLD_TOO_CLOSED):
+        assert no_heat(ControlMode.IDLE, (only,), previous, rooms_calling=False).on is False
+
+
 def test_the_gap_is_off_by_default() -> None:
     assert NoHeat(True, NoHeatReason.VT_NOT_CALLING).gap is False
     assert NoHeat(False).gap is False

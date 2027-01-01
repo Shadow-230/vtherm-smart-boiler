@@ -445,3 +445,55 @@ def test_r27_a_share_that_is_not_a_usable_number_never_raises(junk: float) -> No
     assert isinstance(zone_wants_heat(z), bool)
     assert isinstance(zone_calls(z), bool)
     assert isinstance(boiler_demand([z], NOW, AGE, True), Demand)
+
+
+# --- W9: a room whose valve the plugin only holds open for the pump ------------------------------
+
+
+def held_room(zid: str = "z", **kw) -> ZoneState:
+    """A warm room whose valve the plugin holds open: VT still shows its device at work."""
+    kw.setdefault("device_active", True)
+    kw.setdefault("valve_open", 0.3)
+    return zone(zid, valve_held=True, **kw)
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        held_room(),
+        held_room(valve_open=1.0),
+        held_room(valve_open=None, on_percent=0.8),
+        held_room(valve_open=None, device_active=None, calling=True),
+        held_room(valve_regulated=True, on_percent=0.4),
+        held_room(valve_regulated=True, device_active=False, calling=True, on_percent=0.4),
+        held_room(auto_mode=True, calling=True),
+    ],
+)
+def test_w9_a_room_held_open_for_the_pump_wants_and_calls_nothing(state: ZoneState) -> None:
+    """Whatever VT shows of it, a valve open only for the pump is no call; the same room calls the
+    moment its valve is no longer held."""
+    assert zone_wants_heat(state) is False
+    assert zone_calls(state) is False
+    assert zone_calls(replace(state, valve_held=False)) is True
+
+
+def test_w9_the_counts_leave_out_the_held_rooms_and_keep_them_known() -> None:
+    """Three rooms, one held: two of them call, all three are known, and VT's own word stands."""
+    zones = [held_room("held"), zone("a", valve_open=0.5), zone("b", valve_open=0.2)]
+    result = boiler_demand(zones, NOW, AGE, True)
+    assert (result.wanted, result.zones_wanting, result.zones_calling) == (True, 2, 2)
+    assert result.fresh_zones == 3
+
+
+def test_w9_a_held_room_that_falls_silent_is_remembered_as_not_calling() -> None:
+    """The held room's thermostat drops out of VT: its last word is that of a held room."""
+    gone = ZoneState("z")
+    assert boiler_demand([gone], NOW, AGE, True, memory={"z": held_room()}) == Demand(
+        True, 0, 1, (), 0
+    )
+
+
+def test_w9_a_room_is_not_held_unless_told_so() -> None:
+    """A room of which nothing is said of a hold calls as it always did."""
+    assert ZoneState("z").valve_held is False
+    assert zone_calls(zone(valve_open=0.3)) is True
