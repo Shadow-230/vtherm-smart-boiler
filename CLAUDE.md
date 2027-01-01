@@ -538,9 +538,9 @@ Each topic lives only in its file; do not copy it here.
   has no language setting of its own (the user's rule, 2026-09-24).
 - Every user option has a cautious default and a translated description of what it does and what
   it risks (`docs/en/specification/scope.md` §3, principle 11). Two exceptions are on by default,
-  and principle 11 says why: the outdoor cut-off (W33, the owner's decision of 2026-12-18), and for
-  each room, inside the limit of open valves, which is off at first, "Ignore the limits below 7 °C"
-  (W67, 2027-01-01, told to the owner).
+  and principle 11 says why: the outdoor cut-off (W33, the owner's decision of 2026-12-18), and each
+  room's switch "Ignore the limits below 7 °C" (W67, 2027-01-01, told to the owner), which works only
+  where the user has switched the limit of open valves on.
 - Test layers: `docs/en/development/plan.md`, section "Test environment".
 
 ## Verified facts
