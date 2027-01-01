@@ -876,12 +876,12 @@ tabela stałych wartości w zakresie.
   7 minut (3 do 10), „wystarczy, jeśli temperatura na wylocie nie rośnie o więcej niż 5 °F po zatrzymaniu pompy”.
   Jeden użytkownik ATAG widział około 15 minut (relacja, nie producent: zgłoszenie 74 w
   `diyless/opentherm-thermostat` na GitHubie); użytkownik VT widział około 3 minut (zgłoszenie 2345
-  i dyskusje 2368 i 2369 w repozytorium VT). Co z tego wzięto: ostrzeżenie o małym przepływie
+  i dyskusje 2368 i 2369 w repozytorium VT). Co z tego wzięto: alarm braku przepływu
   przychodzi 5 minut po zgaśnięciu płomienia, czyli po najczęstszym wybiegu, więc wybieg ustawiony na
   dłużej, na zamknięte zawory, ostrzega. Ostatnie zawory trzymane otwarte dla pompy (W9) zamykają się
   5 minut po palniku, gdy sygnałowi pompy nie można wierzyć, a najpóźniej 20 minut po końcu grzania,
   czyli po czasie dłuższym niż najdłuższy znaleziony wybieg.
-- 3 minuty ostrzeżenia o małym przepływie podczas palenia opierają się na czasie przesuwu siłowników
+- 3 minuty alarmu braku przepływu podczas palenia opierają się na czasie przesuwu siłowników
   termicznych, wyżej: zawór, który dostał polecenie zamknięcia, gdy palnik się zapala, przepuszcza
   wodę jeszcze mniej więcej tak długo. Żadne źródło nie podaje czasu, po którym takie palenie szkodzi
   kotłowi.

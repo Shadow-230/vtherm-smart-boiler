@@ -596,9 +596,10 @@ The third pull request: the sooner alarm and W9, 2027-01-01.
 35. **R40 acts only where every room is known** and none calls or wants heat; not in the recognition period, nor while VT's helper is unknown.
 36. **The sensor and the alarm exist** where the option is on with a VT that lets valves be held, and where an earlier run left a note; also with a bypass ticked, though nothing is held there.
 37. **While VT reloads** neither the guard nor W9 can be switched on in the settings: the form says to try again in a moment.
-38. **A valve that does not close in 10 minutes** is the alarm's from then on: its room counts as held no longer, for the boiler's call (R40, "20 minutes at most") nor for the sensor, which SmartPI may use as a disturbance.
+38. **A valve that does not close in 10 minutes** is the alarm's from then on: its room counts as held no longer, for the boiler's call (R40) nor for the sensor, which SmartPI may use as a disturbance. So held valves alone keep heating off for 20 minutes after it at most where the valve obeys, and for about 30 where it does not.
 39. **A thermostat that regulates the noted valve no more** (its kind changed, another valve picked) ends the note: SB never writes a valve VT does not regulate; where it does not read closed, a notice says so. The same notice comes for a valve gone for 10 minutes, and where no control runs to tell the alarm.
 40. **VT's one decider place** is asked for only where SB may have something to answer: not for W9 alone beside a bypass.
+41. **W9 as it was built, in the simulator** (192 runs, 2027-01-01, `sim-w9/`; fact 39 is the trial of the rules before the code): with every valve in percent the pump's time against shut valves falls from 4 to 6 minutes a day (17 at worst) to 0, with and without the guard; mixed with relays from 3.1 to 1.5 and from 14.4 to 11.1 with the guard. At most one start a day more and 0.02 K on the day's highest temperature.
 
 ## Steps
 
