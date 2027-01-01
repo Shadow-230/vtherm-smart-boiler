@@ -668,9 +668,19 @@ async def test_nothing_is_said_of_a_house_nothing_applies_to_and_the_same_with_t
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Only what applies now; nothing with the guard off: a house with a room that cannot reach X,
-    a plain room and a bypass says nothing with the switch off — the text is the clean house's."""
+    a plain room and a bypass says nothing with the switch off — the text is the clean house's.
+    The clean house has its pump signal mapped: with none, the form says the alarm cannot come."""
+    from custom_components.vtherm_smart_boiler.core.signals import Signal
+
+    from .harness import BOILER_ENTITIES
+
     clean_house(rig, monkeypatch)
     entry = await running(rig)
+    mapped = copy.deepcopy(dict(entry.options))
+    mapped["signals"][Signal.PUMP_RUNNING.value] = BOILER_ENTITIES[Signal.PUMP_RUNNING]
+    rig.hass.states.async_set(BOILER_ENTITIES[Signal.PUMP_RUNNING], "on")
+    rig.hass.config_entries.async_update_entry(entry, options=mapped)
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
     quiet = await notes(rig)
     plain_room(rig)
     rig.zones.configure("living", max_opening_degrees="10")

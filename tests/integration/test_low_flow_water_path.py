@@ -183,6 +183,24 @@ async def test_a_flame_that_is_never_known_gives_five_minutes(rig: Rig) -> None:
     assert low_flow(rig).active is True
 
 
+@pytest.mark.parametrize("reading", ["abc", "nan", "1.5", "maybe", "-3", "unavailable", "unknown"])
+async def test_a_flame_reading_that_is_no_on_or_off_gives_five_minutes_not_three(
+    rig: Rig, reading: str
+) -> None:
+    """The flame's entity says something that is neither on nor off: not known, so the 5 minutes
+    of the rule — the warning is not early on a guess that the burner burns."""
+
+    def junk(rig: Rig, _entities: list[str]) -> None:
+        rig.flame_reported = False  # the rig's own reports leave the flame's entity alone
+        rig.hass.states.async_set(BOILER_ENTITIES[Signal.FLAME], reading)
+
+    await closed_house(rig, junk)
+    await run(rig, 4.5 * MINUTE)
+    assert low_flow(rig).active is False
+    await run(rig, MINUTE)
+    assert low_flow(rig).active is True
+
+
 async def test_a_flame_that_lights_after_a_run_on_gets_three_minutes_from_the_light(
     rig: Rig,
 ) -> None:

@@ -2078,17 +2078,17 @@ def test_a_device_two_rooms_name_is_shut_where_any_of_its_readings_is() -> None:
     assert hold_after(agree, cfg_w(10)) is None
 
 
-def test_before_every_device_was_read_nothing_is_counted_shut() -> None:
-    """Rule 9 as for W: while a room VT has not started names no opening, not everything was read
-    yet — 10 minutes at most: no shut moment before, so no hold at 3 minutes; it begins with the
-    reading, 10 minutes after the first step, and holds 3 minutes later."""
+def test_a_room_vt_has_not_started_that_names_no_device_leaves_w_alone() -> None:
+    """Rule 9 and 6b: a room VT has not started names no opening — not everything was read yet,
+    and its radiator may be open: no shut moment at all, so no hold at 3 minutes. W counts from
+    the 10 minutes after which everything is taken as read, and holds 10 minutes later."""
     rooms = [room("a", valve("v", 0.0)), GuardRoom("b", started=False, asks=False)]
     st = burning(rooms, cfg_w(10))
     assert (st.all_read, st.shut_since, st.below_since) == (False, None, None)
-    for t in (60.0, 300.0, SHUT_S + 10.0, READ_ALL_S - 1.0):
+    for t in (60.0, 300.0, SHUT_S + 10.0, READ_ALL_S - 1.0, READ_ALL_S + SHUT_S + 10.0):
         st = step(st, rooms, T0 + t, heating=True, config=cfg_w(10))
         assert (st.status, st.shut_since) == (FREE, None)
-    assert hold_after(rooms, cfg_w(10)) == READ_ALL_S + SHUT_S
+    assert hold_after(rooms, cfg_w(10)) == READ_ALL_S + 600.0
 
 
 def test_a_step_that_reads_everything_begins_the_three_minutes_at_once() -> None:
@@ -2172,27 +2172,18 @@ def test_with_no_device_at_all_the_rule_never_applies() -> None:
 
 
 @pytest.mark.parametrize("wait", [2, 10])
-def test_a_plain_head_that_asks_beside_the_shut_valves_locks_at_the_hold(wait: int) -> None:
-    """The status after the hold is the code's own: a room that asks and can never tell its opening
-    makes it a lock, as at W."""
+def test_a_plain_head_beside_the_shut_valves_leaves_w_alone(wait: int) -> None:
+    """A room that can never tell its opening (a plain head) or names no device: its radiator may
+    be open, as the low-flow alarm does not judge such a house either — rule 6b does not apply,
+    W counts alone, and the hold is the lock as at W (asking) or a plain hold (not asking)."""
     rooms = [room("a", valve("v", 0.0)), room("p", tells=False)]
-    st = step(
-        burning(rooms, cfg_w(wait)),
-        rooms,
-        T0 + min(wait * MIN, SHUT_S),
-        heating=True,
-        config=cfg_w(wait),
-    )
-    assert (st.status, st.lock_rooms) == (LOCKED, ("p",))
+    assert hold_after(rooms, cfg_w(wait)) == wait * MIN
+    st = step(burning(rooms, cfg_w(wait)), rooms, T0 + wait * MIN, heating=True, config=cfg_w(wait))
+    assert (st.status, st.lock_rooms, st.shut_since) == (LOCKED, ("p",), None)
     quiet = [room("a", valve("v", 0.0)), room("p", tells=False, asks=False)]
-    st = step(
-        burning(quiet, cfg_w(wait)),
-        quiet,
-        T0 + min(wait * MIN, SHUT_S),
-        heating=True,
-        config=cfg_w(wait),
-    )
-    assert (st.status, st.lock_rooms) == (HELD, ())
+    assert hold_after(quiet, cfg_w(wait)) == wait * MIN
+    none_named = [room("a", valve("v", 0.0)), room("n", asks=False)]
+    assert hold_after(none_named, cfg_w(wait)) == wait * MIN
 
 
 def test_a_way_that_cannot_be_read_locks_the_hold_of_everything_shut() -> None:

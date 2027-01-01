@@ -983,6 +983,11 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
         flow.GuardView(offered=True, rooms=(relay_room,)),
     )
     fields["mode"] |= {str(m) for m in guarded.schema}
+    # W9: the guard's field is a choice of two words, its own selector.
+    for validator in guarded.schema.values():
+        config = getattr(validator, "config", {})
+        if config.get("translation_key"):
+            selectors.setdefault(config["translation_key"], set()).update(config["options"])
     # I28.1: a mixing valve the plugin runs — a fixed water through a controller's target, a
     # curve through a valve's position, a floor on it with its safety limiter.
     for mixing in (
@@ -1146,6 +1151,12 @@ def _guard_notes(flow: Any) -> set[str]:
         answers = {"valve_guard": True, "valve_guard_wait_min": 1, "valve_guard_opening_min": field}
         view = flow.GuardView(offered=True, rooms=rooms, vt_delay_s=delay)
         found |= {key for key, _words in flow.guard_notes(options, answers, view)}
+    # W9: no pump signal mapped and no bypass: the alarm cannot come, with either choice.
+    bare = {key: value for key, value in options.items() if key != "boiler"} | {
+        "boiler": {"connection": "opentherm_gw", "class": "flow_setpoint", "control_mode": "full"}
+    }
+    view = flow.GuardView(offered=True, rooms=rooms, vt_delay_s=None)
+    found |= {key for key, _w in flow.guard_notes(bare, {"valve_guard": False}, view)}
     return found
 
 

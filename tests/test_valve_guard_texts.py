@@ -25,19 +25,19 @@ PLACEHOLDER = re.compile(r"\{(\w+)\}")
 LIMIT = 240
 FLOWS = ("config", "options")
 
-# (step, field): (English label, English description, Polish label, Polish description); a
-# description given as ``None`` is checked by its words (``WORDS``) and its length only.
-PLAN: dict[tuple[str, str], tuple[str, str | None, str, str | None]] = {
+# (step, field): (English label, English description, Polish label, Polish description).
+PLAN: dict[tuple[str, str], tuple[str, str, str, str]] = {
     # 2027-01-01: the field is a choice of "alarm only" or "hold heating and alarm". The English
-    # words are the owner's; the Polish ones are shortened to the 240 characters (they were 260),
-    # so the Polish help is checked by its words (``WORDS``), not letter by letter.
+    # words are the owner's; the Polish ones are shortened to the 240 characters (they were 260).
     ("mode", "valve_guard"): (
         "Start only with enough valves open",
         "The alarm comes when the pump pushes against shut valves. Hold: the boiler heats only with"
         " the valves open enough. It replaces no bypass. A room that calls alone and opens too"
         " little, or cannot be read, gets no heat, in frost too.",
         "Start dopiero przy otwartych zaworach",
-        None,
+        "Alarm przychodzi, gdy pompa tłoczy w zamknięte zawory. Blokada: kocioł grzeje tylko przy"
+        " dość otwartych zaworach. Nie zastępuje obejścia. Pokój, który woła sam, a otwiera się za"
+        " mało lub nie da się odczytać, nie dostanie ciepła, też w mróz.",
     ),
     ("mode", "valve_guard_start"): (
         "Start from a sum of",
@@ -67,9 +67,13 @@ PLAN: dict[tuple[str, str], tuple[str, str | None, str, str | None]] = {
     ),
     ("mode", "valve_guard_wait_min"): (
         "Wait before the stop",
-        None,  # the old words with "with everything shut it is 3 minutes at most" added: WORDS
+        "How long the sum may stay below the second number before heating stops; with everything"
+        " shut, 3 minutes at most. With relays 10 minutes: a shorter wait means many more starts."
+        " With valves in percent 2 minutes are enough.",
         "Czekanie przed zatrzymaniem",
-        None,
+        "Jak długo suma może być poniżej drugiej liczby, zanim grzanie stanie; gdy wszystko"
+        " zamknięte, najwyżej 3 minuty. Przy przekaźnikach 10 minut: krócej to dużo więcej startów."
+        " Przy zaworach w procentach wystarczą 2 minuty.",
     ),
     ("circuit", "own_way"): (
         "Has its own way for the water",
@@ -93,17 +97,12 @@ PLAN: dict[tuple[str, str], tuple[str, str | None, str, str | None]] = {
     ),
 }
 
-# Words the descriptions given as ``None`` must hold, by language (lower case).
-WORDS: dict[tuple[str, str], dict[str, tuple[str, ...]]] = {
-    ("mode", "valve_guard"): {
-        "en.json": ("alarm", "hold", "bypass", "frost"),
-        "pl.json": ("alarm", "blokada", "obejś", "mróz"),
-    },
-    # With everything shut the wait is 3 minutes at most (rule 6b).
-    ("mode", "valve_guard_wait_min"): {
-        "en.json": ("3 minutes",),
-        "pl.json": ("3 min",),
-    },
+# The form note of the guard's field (mode_note), by language: no pump signal, no alarm.
+NOTE_NO_ALARM = {
+    "en.json": "The alarm needs the signal “Pump running” or “Heating active”: as long as neither is"
+    " set under “Heating”, it cannot come.",
+    "pl.json": "Alarm potrzebuje sygnału „Pompa pracuje” albo „C.o. aktywne”: dopóki żadnego nie"
+    " ustawiono w „Ogrzewaniu”, nie przyjdzie.",
 }
 
 NEW_REASONS = {
@@ -140,11 +139,7 @@ def test_the_guards_and_the_ticks_texts_are_the_plans(
     )
     found = step_of(language, flow, step)
     assert found["data"][field] == label, (flow, step, field)
-    if description is None:
-        held = found["data_description"][field].lower()
-        assert all(word in held for word in WORDS[(step, field)][language]), (flow, step, field)
-    else:
-        assert found["data_description"][field] == description, (flow, step, field)
+    assert found["data_description"][field] == description, (flow, step, field)
 
 
 @pytest.mark.parametrize("flow", FLOWS)
@@ -158,8 +153,8 @@ def test_the_plans_texts_fit_the_limit(language: str, flow: str) -> None:
         chosen = (
             (english_label, english_text) if language == "en.json" else (polish_label, polish_text)
         )
-        described = chosen[1] or step_of(language, flow, step)["data_description"][field]
-        assert all(0 < len(text) <= LIMIT for text in (chosen[0], described)), chosen
+        described = step_of(language, flow, step)["data_description"][field]
+        assert all(0 < len(text) <= LIMIT for text in (chosen[0], chosen[1], described)), chosen
 
 
 @pytest.mark.parametrize("flow", FLOWS)
@@ -192,6 +187,26 @@ def test_the_unusable_stored_guard_has_a_repair_text(language: str) -> None:
     assert issue["title"].strip()
     assert issue["description"].strip()
     assert "fix_flow" not in issue  # not fixable: the user corrects the numbers in the settings
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_note_on_a_missing_pump_signal_says_what_it_needs(language: str) -> None:
+    """The form note shown where neither "pump running" nor "central heating active" is mapped:
+    its exact words, no placeholder, and the mode_note list holds it."""
+    note = texts(language)["selector"]["mode_note"]["options"]["guard_note_no_alarm"]
+    assert note == NOTE_NO_ALARM[language]
+    assert not PLACEHOLDER.findall(note)
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_the_two_choices_of_the_guard_are_worded_in_the_selector(language: str) -> None:
+    options = texts(language)["selector"]["valve_guard"]["options"]
+    assert set(options) == {"alarm_only", "hold_and_alarm"}
+    expected = {
+        "en.json": ("No, alarm only", "Yes, hold heating and alarm"),
+        "pl.json": ("Nie, tylko alarm", "Tak, blokada i alarm"),
+    }[language]
+    assert (options["alarm_only"], options["hold_and_alarm"]) == expected
 
 
 def test_the_repair_texts_of_both_languages_use_the_same_placeholders() -> None:
