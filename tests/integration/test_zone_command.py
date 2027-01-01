@@ -91,6 +91,7 @@ async def test_a_room_that_calls_and_lacks_most(rig: Rig, hass_ws_client: Any) -
         "role": ThermostatRole.ROOM.value,
         "entity_id": living,
         "calling": True,
+        "held_open": False,  # W9: no valve of it is held open for the boiler's pump
         "circuits": [
             {
                 "id": "main",
@@ -164,6 +165,7 @@ async def test_a_thermostat_outside_the_central_boiler(rig: Rig, hass_ws_client:
         "role": ThermostatRole.OUTSIDE.value,
         "entity_id": garage,
         "calling": None,
+        "held_open": False,
         "circuits": [],
         "critical": None,
         "deficit": None,
