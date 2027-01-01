@@ -66,10 +66,10 @@ Order of precedence, checked on every tick:
    mixes itself included, and only such a circuit still sets the water. VT's "on" counts as never
    applied, so no hold of VT's "off" follows. Too closed or locked ends the claims on the water
    and VT's holds at once, as at "Stopped"; a relay still opening leaves the claims, but beside such
-   a circuit: that is an ordinary start, as VT's activation delay is. The comfort correction is
-   frozen while the guard holds, as while the cut-off does (8). In the recognition period a
-   "heat" kept goes on until the guard is too closed or locked; then it is "off" to the period's
-   end.
+   a circuit: that is an ordinary start, as VT's activation delay is. While the guard holds the
+   comfort correction only steps back towards 0. In the recognition period a "heat" kept goes on
+   until the guard is too closed or locked; then it is "off" to the period's end, but for a circuit
+   that passes, or may once its entities are read.
 8. The outdoor cut-off (W33, the owner's decisions of 2026-12-16 and 2026-12-18;
    ``core.outdoor_cutoff``, ``ControlConfig.outdoor_cutoff`` — off in ``core`` unless given):
    after the boiler's fault, the recognition period and decision 3, before VT's call. Its state is
@@ -2549,9 +2549,9 @@ def _correction(
     """The comfort correction for this water decision, within its firm band (bounded learning),
     the rises and the trims within the last day, and rule 3's baseline. ``held``: a cap or a
     clip holds the setpoint — no rise and no deeper trim; ``floored``: a lower limit does — no
-    deeper trim. Frozen — no move either way — while hot water runs, or the outdoor cut-off (W33) or
-    the guard of open valves (W61) holds; no move away from 0 while the weather is extreme or
-    unknown (rule 5), while every step back towards 0 passes — the rooms satisfied or too warm, a
+    deeper trim. Frozen — no move either way — while hot water runs or the outdoor cut-off holds
+    (W33); no move away from 0 while the weather is extreme or unknown (rule 5) or the guard of open
+    valves holds (W61), while every step back towards 0 passes — the rooms satisfied or too warm, a
     room short or 70 % open below the curve, rule 3's step back —, the cautious side (M1 of the
     part-2 check); moving away from 0 only while the starts are known and do not rise, stepping
     back while they do (rule 3). From 0 the rise comes first; with no rise, the trim (I13.3)."""
@@ -2560,15 +2560,16 @@ def _correction(
     if not config.comfort_correction:
         return 0.0, rises, trims, None
     baseline = state.starts_baseline
-    if inputs.dhw is True or state.cutoff.holding or state.guard.holding:
-        # Frozen while hot water runs, and while the outdoor cut-off (W33) or the guard of open
-        # valves (W61) holds heating off: rooms short then say nothing of the curve.
+    if inputs.dhw is True or state.cutoff.holding:
+        # Frozen while hot water runs, and while the outdoor cut-off holds heating off (W33):
+        # rooms short then say nothing of the curve.
         return state.correction, rises, trims, baseline
     extreme = extreme_weather(
         state.outdoor_seen, _outdoor_reading(inputs), now, config.curve.design_outdoor
     )
     baseline = follow_baseline(baseline, state.correction, now)
     starts = inputs.starts
+    steady = not extreme and not state.guard.holding  # rule 5, and the plugin's own hold (W61)
     known = _counted(inputs, config)
     judged = _judged(inputs, config)  # a room's temperature only where it is trusted
     found = _Found(
@@ -2576,7 +2577,7 @@ def _correction(
         judged,
         short=any(is_short(z) for z in judged),
         rose=starts is not None and baseline is not None and starts_rose(baseline, starts, now),
-        may_move=not extreme and starts is not None and may_rise(baseline, starts, now),
+        may_move=steady and starts is not None and may_rise(baseline, starts, now),
         rise_s=rise_seconds((z.cycle_s for z in known), CORRECTION_RISE_S),
     )
     began = state.correction
