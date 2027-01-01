@@ -9,7 +9,7 @@ Status: where these items stand is on [the board](../plan.md).
 - **What the boiler gets,** worst house of our trials, burning against nearly shut valves, minutes a day: valves in percent 39 → 2, with truer valves 508 → 6; relays with a 10-minute cycle 47 → 5; floor heating
   35 → 13; relays and percent mixed 30 → 15.
 - **What it costs:** in the worst house heating is held for 5 to 12 hours of the day (1 to 4½ hours on average), the worst room up to 0.14 K colder; with relays cycling every
-  5 minutes up to 16 hours and 0.28 K. A room that calls alone and does not open far enough stays cold, in frost too.
+  5 minutes up to 16 hours and 0.28 K; with VT's delay set to 3 to 5 minutes and a 10-minute cycle up to 0.3 K, with a 5-minute one up to 17 hours and 0.5 K. A room that calls alone and does not open far enough stays cold, in frost too.
 - **A valve that cannot be read counts as shut. If no other valve is open enough, heating is locked, with an alarm,** for as long as it lasts, in frost too. The user can switch the
   guard off, from the alarm itself.
 - **Relays:** a relay counts as an open valve once its actuator had the time to open: VT's activation delay for the boiler, or SB's own field where VT has none set. The wait before the stop is a field of SB's.
@@ -77,7 +77,7 @@ Four things followed from the answers and were put to the owner in words of thei
    freeze. The way out is the user's: a button in the alarm's repair switches the guard off. It never switches off by itself.
 2. **The relays' two numbers.** Opening time: VT's activation delay for its boiler where it is set, up to 5 minutes of it, else SB's field, 3 minutes at first (R2). Wait before the stop: VT has none, so SB's field, 10 minutes at first where a room has a relay, 2 where all valves are in percent. With 10 minutes the
    guard adds hardly any starts in houses with 10- and 15-minute cycles (at worst 1 a day); with 2 it added up to 93. What stays: with 5-minute cycles up to 12.5 more starts a day and the worst room 0.28 K
-   colder; with an opening time of 5 minutes up to 9.5 more starts. The cost of the long wait: after the last valve shuts the boiler may heat on for up to 10 minutes; in the worst mixed house with truer valves 73 minutes
+   colder; with an opening time of 5 minutes up to 9.5 more starts. Those hold for VT's delay at 0; with the delay at 3 / 5 minutes the worst room was 0.22 / 0.32 K colder (10-minute cycle), 0.26 / 0.52 K (5-minute). The cost of the long wait: after the last valve shuts the boiler may heat on for up to 10 minutes; in the worst mixed house with truer valves 73 minutes
    a day against nearly shut valves, where a wait of 2 minutes left 1.5 (with no guard 461).
 3. **The tick at the circuit.** "Has its own way for the water", off at first, and an optional entity "Its way is open". Without the tick a tank stays cold while the rooms' valves are shut, all
    summer; with a wrong tick the boiler heats against a shut valve, and only its own protection helps.
@@ -161,7 +161,7 @@ Assistant's `config_entries.py`. VT's code was read, not run.
 30. **No product was found with such a guard,** or with a valve held through the overrun (MAK Q5). The nearest (search extracts): KNX actuators start the pump once a valve's command passes a limit, with
     hysteresis (Feller); Loxone by the average opening (users: 30 %). Makers ask for a bypass (Worcester TB 0159).
 31. **What the boiler does by itself** with too little flow: lowers its power, stops, waits 5 to 10 minutes, starts again (MAK Q3). Its frost guard protects itself, not the house's pipes.
-32. **Too hot.** Makers stop 3 to 6 K above the setpoint (Weil-McLain, read; NREL) (MAK Q6).
+32. (Was the least burn's.)
 33. **Pause:** from the factory 2.5 to 5 minutes (Intergas 5, read; Ariston 2.5), Vaillant ecoTEC 20, 2 to 60 (read) (MAK Q6). **Pump overrun:** mostly 5 (Vaillant, Worcester/Buderus, IBC; Wolf 4; Raypak 7,
     3 to 10); one ATAG user saw about 15 (MAK Q4).
 
@@ -212,7 +212,7 @@ Assistant's `config_entries.py`. VT's code was read, not run.
 ### Assumed, or not found
 
 - That a regular VT 14 will be as 14.0.0-beta1 in what is used here, and when it comes. Facts 19 to 22 are to be tried with the real VT before W9 is written (W9.1).
-- That a switch VT drives in an `over_switch` room is an actuator with an opening time. SB cannot tell a thermal one from a motor; the setting is the user's.
+- That a switch VT drives in an `over_switch` room is an actuator with an opening time. SB cannot tell a thermal one from a motor; VT's delay and SB's field are the user's. That VT's delay was set for the valves, as VT's guide advises, and for nothing else.
 - That an entity still showing an old opening is right: steady values are not reported again over MQTT and ESPHome, so an age limit does not help. The same for reading a closing back: some heads show the command, not
   the valve (VT's issue 2418).
 - Not found: a flow by opening; a pump's time to damage; a published trial of a least burn or pause; whether a head keeps a held opening while it idles.
@@ -228,7 +228,8 @@ Assistant's `config_entries.py`. VT's code was read, not run.
 
 - **R1. The sum.** Every single valve counts in percent points: two valves at 20 % are 40. A device two rooms name counts once. See "Which openings count".
 - **R2. A relay** counts as 100 once it has been on for T, before a start and in a burn alike; off is 0 at once. **T comes from VT** (the owner, 2027-01-01): the activation delay of VT's boiler (fact 13a) where it is above 0, **at most 5 minutes of it;** SB's own field where it is 0 or
-  VT tells none. The 5 minutes are ours: about the longest opening time found (fact 27); more of it only makes the rooms colder, and VT waits its whole delay before a start anyway (R12). Read at each step; while VT reloads, as last told.
+  VT tells none. The 5 minutes are ours: about the longest opening time found (fact 27); more of it only makes the rooms colder, and VT waits its whole delay before a start anyway (R12); only where SB's "no" did not reach VT (another decider, ZBD without the sensor) its helper is
+  on already, and the start comes after the 5 minutes. Read at each step; while VT reloads, as last told.
 - **R3. Start and stop.** While SB does not heat for the rooms, it starts only with a sum at X or above, so also after any stop with a sum between Y and X. While it heats, it goes on down to Y, the boiler's own relights
   included; a sum below Y for W without a break turns heating off.
 - **R4. An opening not known counts as 0,** at once (the owner). No "last known value": in a burn a dropout shorter than W changes nothing.
@@ -551,7 +552,7 @@ One agent a step, core first. Sizes are our estimates in changed lines, code / t
 | Names the coder and the test writer both use | |
 |---|---|
 | `core/valve_guard.py` | `GuardConfig` (X, Y, T, W), `GuardState`, `Opening` (percent, relay, on since, mixed, held, room asks), `guard_problem`, `follow_guard` |
-| `core/least_times.py` | `LeastTimes`, `times_problem`, the pause and the burn; pure |
+| `core/least_times.py` | `PauseConfig`, `pause_problem`, the pause; pure |
 | `core/valve_hold.py`, `valve_writer.py` | W9's rule, pure; the hook, the note, the writes: the one module that writes a room's valve |
 | `core/controller.py` | `Reason.VALVES_TOO_CLOSED`, `VALVES_NOT_KNOWN`, `VALVES_OPENING`, `LEAST_PAUSE`, `ONLY_HELD_VALVES`; `ControlInputs.openings` |
 | `boiler_decider.py` | the one module that registers with VT |
@@ -612,8 +613,8 @@ The test writer works from this plan. Negative cases sit at every place data ent
 - **The sum:** two valves of a room add up; a device named twice counts once; 49.9 / 50 / 50.1 at X; 25 / 24.9 at Y. A valve's reading: text, NaN, below 0, above its maximum, a maximum of 0 or missing, a bool: 0 or the 100 of W62's rule, never an error.
 - **Shut:** 5 and 5.1 %; `max_closing_degree` 90 with a valve at 10 and 10.1 %; six rooms at 10 % make 0; the setting missing, a text, NaN, below 0, above 100: as 100; 0: the valve never counts, as in VT.
 - **Start and stop:** in a burn at 30 %, with the boiler's own relight: goes on. VT's "off" at 30 % and its call back: held until X. W 1, 2, 10 and 15: one second before W below Y and back: nothing; at W: off; a break starts it anew.
-- **Relays:** T 0, 3 and 10: on for one second less and for T, before a start and in a burn; off for one step; unavailable; inverted; a time later than now. T equal to the cycle: counts only when on through. **T from VT:** its delay 0, 10, 180, 300, 310 and 600 s, missing, a text, NaN, below 0, a bool; changed while a relay opens, longer and
-  shorter; VT reloading, and gone since the start; the field at 0 and 10 beside each. 10- and 15-minute cycles over a day with T 3 and W 10:
+- **Relays:** T 0, 3 and 10: on for one second less and for T, before a start and in a burn; off for one step; unavailable; inverted; a time later than now. T equal to the cycle: counts only when on through. **T from VT:** its delay 0, 10, 180, 300, 310 and 600 s, missing, a text, NaN, below 0, a bool; changed while a relay opens and in a burn, longer and
+  shorter: an open relay that counts 0 again stops the boiler only after W; VT reloading, and gone since the start; the field at 0 and 10 beside each. 10- and 15-minute cycles over a day with T 3 and W 10:
   no more starts against "no guard" than fact 36 gives for the worst house.
 - **The lock:** one lost beside enough others: no lock; one lost that is the only one asking; all lost; a plain head alone, and beside a valve at 40 and at 50 %; the lost room off or satisfied: no lock; 12 h: still locked; back: starts at X. In a burn a loss
   shorter than W changes nothing. One reading in every two minutes: no alarm, no crash. A room asks with its share missing, NaN, 0.
