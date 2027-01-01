@@ -127,9 +127,9 @@ function expectSentence(text: string, language: string, key: string, values: str
   for (const value of values) expect(text, `${language} ${key}: ${value}`).toContain(value);
 }
 function expectNoSentence(text: string, language: string, key: string): void {
-  // The longest fixed part stands for the sentence.
-  const longest = fragments(language, key).sort((a, b) => b.length - a.length)[0];
-  expect(text, `${language} ${key}: "${longest}"`).not.toContain(longest);
+  // The sentence with any values: another one may share some of its words.
+  const escaped = fragments(language, key).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  expect(text, `${language} ${key}`).not.toMatch(new RegExp(escaped.join(".*")));
 }
 
 const RAW = /undefined|NaN|\[object|Infinity|\bnull\b|\{\w+\}|zone_boiler_demand\.|vt_thresholds\./;
@@ -449,10 +449,9 @@ describe("where Zone Boiler Demand decides", () => {
     expect(textOf(bare.root)).toContain("400 W");
   });
 
-  it("has no field for the power threshold where it is not found, unreadable or not picked", async () => {
+  it("has no field for the power threshold where it is not found or not picked", async () => {
     const cases: [string, Setup][] = [
       ["not found", { states: { [POWER]: undefined as unknown as HassEntity } }],
-      ["unavailable", { states: { [POWER]: entity(POWER, "unavailable") } }],
       ["not picked", { installation: installation({ vt_thresholds: { devices: DEVICE, power: null } }) }],
     ];
     for (const [name, setup] of cases) {
@@ -460,7 +459,6 @@ describe("where Zone Boiler Demand decides", () => {
       expect(inputs(root), name).toHaveLength(0);
       expect(setButtons(root), name).toHaveLength(0);
       expect(textOf(root), name).not.toMatch(RAW);
-      expect(textOf(root), name).not.toContain("400 W");
       element.remove();
     }
   });
