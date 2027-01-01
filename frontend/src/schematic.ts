@@ -220,6 +220,9 @@ export interface Label {
   /** W32: the boiler's water is set or held for this circuit now: a line of its own under
    * `detail`, its whole words in the tooltip. */
   waterNow?: WaterNow;
+  /** W9: no room on this circuit calls, and a valve there is held open for the boiler's pump, in
+   * words: a line of its own under `detail`. */
+  heldOpen?: string;
 }
 
 export interface Schematic {
@@ -323,6 +326,8 @@ export function circuitWords(state: CircuitState): string {
       return "schematic.rooms_unknown";
     case "heat_unknown":
       return "schematic.heat_unknown";
+    case "held_open":
+      return "schematic.held_open";
     default:
       return "schematic.no_heat";
   }
@@ -334,6 +339,7 @@ const HELD_VALVES: Record<ValveReason, string> = {
   valves_not_known: "schematic.held_locked",
   valves_opening: "schematic.held_opening",
   least_pause: "schematic.held_pause", // W4: the least pause after heating, the plugin's other hold
+  only_held_valves: "schematic.held_only", // W9: no room calls but those with a valve held open
 };
 
 /** R5: the boiler's words inside the drawing, by what the burner does and the call. W45: "burning ·
@@ -696,8 +702,9 @@ export function drawSchematic(
       const outerRight = floorRight - 3.5;
       const radEnd = radRight - 3.5;
       // The tee, then a branch each way from it: to the radiator's top, to the floor's.
-      const radHeated = on && radiatorOpen;
-      const floorHeated = on && floorOpen;
+      // W9: a branch open only for a valve held for the pump moves, and takes no heat.
+      const radHeated = on && radiatorOpen && !water?.heldOpen?.radiator;
+      const floorHeated = on && floorOpen && !water?.heldOpen?.floor;
       const radMoving = moving && radiatorOpen;
       const floorMoving = moving && floorOpen;
       p[supply] += circle(sx, TEE_Y, 3);
@@ -865,6 +872,7 @@ export function schematicView(inputs: LiveInputs): Schematic {
       ...(crowded ? { small: true } : {}),
       ...(c.mixing?.live && !crowded ? { full: [c.mixing.fed, ...c.mixing.parts].join(" · ") } : {}),
       ...(c.waterNow ? { waterNow: c.waterNow } : {}),
+      ...(c.state === "held_open" ? { heldOpen: t(circuitWords(c.state)) } : {}),
     });
     if (c.mixing?.live && !crowded) {
       // I28.5: the mixed water at its valve, right of it, between the supply pipe and the

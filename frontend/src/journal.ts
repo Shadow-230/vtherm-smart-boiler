@@ -59,6 +59,10 @@ export type Kind =
   // (percent); an end's `duration`, seconds.
   | "valves_held"
   | "valves_held_end"
+  // W9: a room's valve began to be held open for the boiler's pump, or is held no longer —
+  // `subject` the room's thermostat, an end's `cause` why (`core/valve_hold.py`, `Cause`).
+  | "valve_hold"
+  | "valve_hold_end"
   // W32: a warmer water asked for once — the boiler's own lowest water found, `value` it and
   // `previous` what control asks for (°C); or the boiler did not follow, `value` what it showed
   // and `previous` the warmer water asked for.
@@ -158,6 +162,9 @@ const GROUP_OF: Record<Kind, Group> = {
   // W61: the limit of open valves holds VT's call off from the boiler, as the cut-off does.
   valves_held: "call",
   valves_held_end: "call",
+  // W9: a room's valve held open and then closed by the plugin itself: its own act.
+  valve_hold: "control",
+  valve_hold_end: "control",
   // W32: the boiler's own water; a boiler that did not follow ends control's hold of it.
   lowest_water_found: "water",
   probe_not_followed: "control",

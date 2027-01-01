@@ -537,18 +537,18 @@ export class SmartBoilerStatus extends LitElement {
 
   /** W61: the limit of open valves in words — holding heating off (too few valves open), locked (a
    * valve cannot be read), not holding, held by the outdoor cut-off or (W4) the least pause
-   * instead, or not known —, with
-   * the openings together now, the sums it starts from and stops below, how many valves cannot be
-   * read, and whether heating would start were VT to call. Nothing where the limit is off
-   * (`start_above` is no number); a figure the entity does not give is left out. */
+   * instead, (W9) only held valves that would call, or not known —, with the openings together
+   * now, the sums it starts from and stops below, how many valves cannot be read, and whether
+   * heating would start were VT to call. Nothing where the limit is off (`start_above` is no
+   * number); a figure the entity does not give is left out. */
   private valvesCard(): TemplateResult | typeof nothing {
     const guard = valveGuard(this.entity("heating_held"));
     if (!guard) return nothing;
     // "Heating held" is on whenever the openings are below the start sum, whoever calls: the card
     // says "waits" only while the Heat call's own reason is one of the limit's (W4: not the least
-    // pause's, which the card names instead).
+    // pause's, W9: nor held valves alone, which the card names instead).
     const callReason = valveReason(heatCallReason(this.entity("boiler_called"), this.entity("control_state")));
-    const asked = callReason != null && callReason !== "least_pause";
+    const asked = callReason != null && callReason !== "least_pause" && callReason !== "only_held_valves";
     // A lock with no valve that cannot be read: a plain head that never tells its opening, or a
     // circuit whose way cannot be read. "Valves that cannot be read: 0" is no fact to tell then.
     const unread = guard.held === true && guard.reason === "valves_not_known" && guard.notKnown === 0;
@@ -569,7 +569,9 @@ export class SmartBoilerStatus extends LitElement {
                 ? "cutoff"
                 : guard.reason === "least_pause"
                   ? "pause"
-                  : "unknown";
+                  : guard.reason === "only_held_valves"
+                    ? "only_held"
+                    : "unknown";
     const percent = (value: number) => this.number(value, 0);
     const facts = [
       guard.sum == null ? "" : this.t("checks.valves_sum", { value: percent(guard.sum) }),
