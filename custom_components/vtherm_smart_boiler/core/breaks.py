@@ -93,7 +93,7 @@ from itertools import pairwise
 from typing import Any
 
 from .cycles import ClassifiedBurn
-from .history import History, HoldKind, ZoneSeries
+from .history import HELD_BY_LIMIT, History, HoldKind, ZoneSeries
 from .interface_restart import made_the_stop
 from .metrics import DHW_KINDS
 from .season import BAND_K, band_of
@@ -440,7 +440,7 @@ def look_at_breaks(
             return True
         if found.cause is BreakCause.REST:
             return False  # a rest by its time outside the holds: the call is not known in them
-        held = duration_where(holds, found.start, found.end, lambda kind: kind == HoldKind.HELD)
+        held = duration_where(holds, found.start, found.end, lambda kind: kind in HELD_BY_LIMIT)
         return held > 0.0
 
     def bands(rooms: Iterable[ZoneSeries], holder: str | None) -> BreakBands:

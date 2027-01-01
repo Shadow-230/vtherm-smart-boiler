@@ -444,10 +444,12 @@ def zones_call_view(
     """I16.3: VT's thresholds as read now — the device count, the power in watts; ``None`` where
     not known — and each room's answer, with its name (a thermostat under a parent by both,
     I14.8), and its wait over the last day and week in seconds, VT's activation delay
-    (``activation_delay_s``; ``None`` where not known) left out of each wait. Information only."""
+    (``activation_delay_s``; ``None`` where not known) left out of each wait. ``marked`` (W66): the
+    user marked it as too small to heat alone and the mark holds (``small_rooms``); the answer
+    beside it stays VT's own. Information only."""
     now = dt_util.utcnow().timestamp()
     thresholds, views = coordinator.zones_call(picked, now)
-    link = coordinator.link
+    link, marked = coordinator.link, coordinator.small_rooms
     zones = []
     for view in views:
         room, own = link.zone_name(view.zone_id), link.thermostat_name(view.zone_id)
@@ -462,6 +464,7 @@ def zones_call_view(
                 else math.ceil(round(call.from_demand * 100, 6)),
                 "decided_by": call.decided_by,
                 "partial": call.partial,
+                "marked": view.zone_id in marked,
                 "day": None if view.day is None else asdict(view.day),
                 "week": None if view.week is None else asdict(view.week),
             }

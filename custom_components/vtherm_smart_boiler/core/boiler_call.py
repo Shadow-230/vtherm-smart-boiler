@@ -35,8 +35,10 @@ class CallReason(StrEnum):
     OUTDOOR_CUTOFF = "outdoor_cutoff"
     LEAST_PAUSE = "least_pause"  # W4: the least pause after heating keeps the call waiting
     # W61 (R17): the guard of open valves holds heating off — the valves are too closed; a valve
-    # that cannot be read locks it; a relay is still opening before a start.
+    # that cannot be read locks it; a relay is still opening before a start. W66: a room too small
+    # to heat alone waits for others.
     VALVES_TOO_CLOSED = "valves_too_closed"
+    SMALL_ROOMS_WAIT = "small_rooms_wait"
     VALVES_NOT_KNOWN = "valves_not_known"
     VALVES_OPENING = "valves_opening"
     # W9 (R40): VT would call, but only for valves the plugin holds open for the boiler's pump.
@@ -67,6 +69,7 @@ _HOLD_CALL = (
     (Reason.LEAST_PAUSE, CallReason.LEAST_PAUSE),
     (Reason.VALVES_NOT_KNOWN, CallReason.VALVES_NOT_KNOWN),
     (Reason.VALVES_TOO_CLOSED, CallReason.VALVES_TOO_CLOSED),
+    (Reason.SMALL_ROOMS_WAIT, CallReason.SMALL_ROOMS_WAIT),
     (Reason.VALVES_OPENING, CallReason.VALVES_OPENING),
 )
 
@@ -75,12 +78,13 @@ def boiler_call(mode: ControlMode, reasons: Collection[Reason], calling: int) ->
     """The call from the control state: its ``mode``, its ``reasons`` and how many zones call
     now (``calling``). Heating and the fallback setpoint call — the recognition period's held
     command too; a fault, the least pause after heating while anyone calls (W4), the guard of open
-    valves holding (W61: the lock first, then the valves too closed, then a relay still opening),
-    the outdoor cut-off holding while VT calls (W33), VT calling for held valves alone (W9), VT's
-    activation delay, rooms calling while VT's central boiler does not, and nothing calling do not,
-    in that order; the recognition period holding "off", and every zone or VT's decision unknown,
-    cannot be told. The cut-off and VT's activation delay never meet: the controller gives
-    ``outdoor_cutoff`` only with VT's helper on, and ``activation_delay`` only with it off."""
+    valves holding (W61: the lock first, then the valves too closed, then a room too small to heat
+    alone waiting for others, W66, then a relay still opening), the outdoor cut-off holding while
+    VT calls (W33), VT calling for held valves alone (W9), VT's activation delay, rooms calling
+    while VT's central boiler does not, and nothing calling do not, in that order; the recognition
+    period holding "off", and every zone or VT's decision unknown, cannot be told. The cut-off and
+    VT's activation delay never meet: the controller gives ``outdoor_cutoff`` only with VT's helper
+    on, and ``activation_delay`` only with it off."""
     if mode in _NOT_CONTROLLING:
         return BoilerCall(None, CallReason.NOT_CONTROLLING)
     if mode is ControlMode.WAITING_DATA:
@@ -121,8 +125,9 @@ class NoHeatReason(StrEnum):
     # W4 (R19): the plugin's own least pause after heating keeps the call waiting.
     LEAST_PAUSE = "least_pause"
     # W61 (R19): the guard of open valves holds heating off — the valves are too closed, or one
-    # that cannot be read locks it.
+    # that cannot be read locks it. W66: a room too small to heat alone waits for others.
     VALVES_TOO_CLOSED = "valves_too_closed"
+    SMALL_ROOMS_WAIT = "small_rooms_wait"
     VALVES_NOT_KNOWN = "valves_not_known"
 
 
@@ -146,6 +151,7 @@ _HOLD_NO_HEAT = (
     (Reason.LEAST_PAUSE, NoHeatReason.LEAST_PAUSE),
     (Reason.VALVES_NOT_KNOWN, NoHeatReason.VALVES_NOT_KNOWN),
     (Reason.VALVES_TOO_CLOSED, NoHeatReason.VALVES_TOO_CLOSED),
+    (Reason.SMALL_ROOMS_WAIT, NoHeatReason.SMALL_ROOMS_WAIT),
 )
 _NOT_VOUCHED = frozenset({ControlMode.NOT_ALLOWED, ControlMode.HANDED_BACK})
 # Told at once even while a start's blockers alone stand: each is its own, a hand-back or the

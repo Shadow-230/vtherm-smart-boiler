@@ -440,15 +440,24 @@ async def test_a_shown_hold_is_held_where_vts_helper_was_on_and_idle_where_nobod
         ({"reason": 7}, "shown"),
         ({"reason": "least_pause"}, "shown_pause"),  # W4: a hold as well, told apart
         ({"reason": "valves_too_closed", "may_start": "maybe", "openings_sum": "many"}, "shown"),
+        ({"reason": "small_rooms_wait", "openings_sum": 0}, "shown_small"),  # W66: told apart
     ],
-    ids=["missing", "none", "unknown", "number", "the_least_pause", "odd_attributes"],
+    ids=[
+        "missing",
+        "none",
+        "unknown",
+        "number",
+        "the_least_pause",
+        "odd_attributes",
+        "a_small_room",
+    ],
 )
 async def test_the_reason_attribute_changes_nothing_the_state_decides(
     rig: Rig, recorded: Recorder, attributes: dict[str, Any], kind: str
 ) -> None:
     """A reason that is missing, unknown, of a later version or contradicts the state: ``on`` is
     a hold all the same, ``off`` is none; the state is what was recorded. Only the least pause's
-    reason says which hold it was."""
+    reason and a small room's wait say which hold it was."""
     entity = await registered(rig)
     t0 = now()
     row(recorded, entity, t0 - 4 * HOUR, "on", attributes)

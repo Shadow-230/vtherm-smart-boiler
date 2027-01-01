@@ -1758,14 +1758,23 @@ def _report_valve_guard(hass: HomeAssistant, entry: ConfigEntry, config: EntryCo
     """W61 (R9), at each setup: the stored guard of open valves that cannot be used — its issue
     raised while it cannot, where control is set up and not monitoring only; the guard holds
     nothing meanwhile and control runs —, else deleted, so a value fixed and saved clears it at
-    the save's reload. Nothing is raised for a guard that is off: its numbers are not judged."""
+    the save's reload. Nothing is raised for a guard that is off: its numbers are not judged.
+    W66 (S5): what the list of small rooms holds that names no room is left out and only logged."""
     from homeassistant.helpers import issue_registry as ir
 
-    from .control_config import GUARD_KEYS, cutoff_controlled
+    from .control_config import GUARD_KEYS, cutoff_controlled, unusable_small_rooms
 
     issue_id = f"{VALVE_GUARD_INVALID_ISSUE}_{entry.entry_id}"
     problem = config.control.valve_guard_problem
-    if not cutoff_controlled(entry.options) or not config.control.configured or problem is None:
+    controls = cutoff_controlled(entry.options) and config.control.configured
+    section = entry.options.get(CONTROL)
+    stored = section if isinstance(section, Mapping) else {}
+    if controls and unusable_small_rooms(stored):
+        logging.getLogger(__name__).warning(
+            "The stored list of rooms too small to heat alone holds something that names no room; "
+            "it is left out, and the limit of open valves goes on"
+        )
+    if not controls or problem is None:
         ir.async_delete_issue(hass, DOMAIN, issue_id)
         return
     # The raw reason goes to the log, not into a translated text (U9); the issue names the values
@@ -1774,8 +1783,6 @@ def _report_valve_guard(hass: HomeAssistant, entry: ConfigEntry, config: EntryCo
         "The stored guard of open valves cannot be used (%s), so it holds nothing; control runs",
         problem,
     )
-    section = entry.options.get(CONTROL)
-    stored = section if isinstance(section, Mapping) else {}
     switch, start, stop, opening, wait = (
         "-" if stored.get(key) is None else str(stored.get(key)) for key in GUARD_KEYS
     )

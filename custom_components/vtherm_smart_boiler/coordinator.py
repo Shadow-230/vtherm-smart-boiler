@@ -61,7 +61,7 @@ import logging
 import math
 import time as monotonic_clock
 import uuid
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, time, timedelta
 from typing import TYPE_CHECKING, Any
@@ -335,8 +335,9 @@ from .core.vt_safety import OutdoorSilence
 from .core.water import direct_cap
 from .core.water_bands import WaterBands
 from .core.water_source import DEVICE_WATER, MAIN_GROUP, ONE_WATER, HouseWaters
-from .core.why import MAIN_CURVE, Why
+from .core.why import MAIN_CURVE, Row, Why
 from .core.zone_call import (
+    CallAnswer,
     CannotCallRoom,
     VtThresholds,
     ZoneCallView,
@@ -632,6 +633,8 @@ WEATHER_RHYTHM = "weather"
 MONITOR_REFRESH = "The monitor refresh"  # the quick path, as its failure and recovery are logged
 # I22.17: the check of the rooms that cannot call the boiler alone, as its failure is logged.
 CANNOT_CALL_JOB = "The check of the rooms that cannot start the boiler alone"
+# W66: the answer told of a room marked as too small to heat alone ("why.answer_marked").
+ANSWER_MARKED = "marked"
 # W21: the look at VT's outdoor clocks, and the notice that follows it, as their failures are
 # logged; either failing leaves every other alarm and control as they are.
 OUTDOOR_SILENT_JOB = "The look at the outdoor sensor's silence"
@@ -2489,13 +2492,16 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         """W61: a recorded state of "Heating held" as the holds' series takes it; ``None``, not
         known, for anything but "on" and "off". W4: an "on" whose ``reason`` is the least pause is
         that, never the limit's hold; without a reason recorded, where the pause is on and the limit
-        of open valves off. W9: one for valves held open alone is a hold nobody wanted heat in."""
+        of open valves off. W9: one for valves held open alone is a hold nobody wanted heat in.
+        W66: one for a room too small to heat alone is told apart."""
         kind = None if state is None else _HELD_SHOWN.get(state.state)
         if state is None or kind is not HoldKind.SHOWN:
             return kind
         reason = state.attributes.get("reason")
         if reason == HeldReason.ONLY_HELD_VALVES:
             return HoldKind.IDLE
+        if reason == HeldReason.SMALL_ROOMS_WAIT:
+            return HoldKind.SHOWN_SMALL
         if reason is None and self.control is not None:
             control = self.control.options.loop.control
             guard, pause = control.valve_guard, control.least_pause
@@ -2884,7 +2890,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         """The evidence of frequent starts (``core.starts.starts_why``): VT's two thresholds as
         read from the entities the user picked — the owner's exception, for the analyses and
         the advice only (I16.3) — its activation delay, each room's load and answer. With Zone
-        Boiler Demand set up the thresholds are not read, so no room is judged by them."""
+        Boiler Demand set up the thresholds are not read, so no room is judged by them. W66: a
+        room marked as too small to heat alone is told so in place of the thresholds' answer
+        (``_answers_marked``)."""
         thresholds = VtThresholds()
         if not zone_boiler_demand_set_up(self.hass):
             picked = picked_vt_thresholds(self.config_entry.options) or {}
@@ -2895,7 +2903,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         setup = VtSetup(thresholds, self.link.activation_delay(), rooms)
         zones = {room.zone_id for start in look.starts for room in start.rooms} | set(rooms)
         options = self.config.monitor.monitor
-        return starts_why(
+        why = starts_why(
             look.starts,
             look.window_s,
             setup=setup,
@@ -2905,6 +2913,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             short_s=options.short_burn_s,
             cause=look.cause,
         )
+        return _answers_marked(why, self.small_rooms)
 
     def _follow_windows(self, zones: Mapping[str, ZoneState], now: float) -> set[str]:
         """I12.10: each room's readings kept and its window followed at every look (the critical
@@ -3932,7 +3941,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         (``core.zone_call.rooms_cannot_call``). While VT's two thresholds are not both known the
         issues are left as they are; a room named that VT has not handed over yet keeps its
         issue as it is. Where Zone Boiler Demand is set up nothing is checked and the issues go
-        (the owner, 2026-12-27). Information only: the plugin changes nothing in VT, and control
+        (the owner, 2026-12-27). W66: a room the user marked as too small to heat alone is not
+        checked while the limit of open valves holds heating, and its issue goes: it is not meant
+        to start the boiler alone. Information only: the plugin changes nothing in VT, and control
         does not read it. A failure leaves the issues as they are and never stops the analysis."""
         from .repairs import room_labels
 
@@ -3943,7 +3954,11 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 return
             picked = picked_vt_thresholds(self.config_entry.options) or {}
             thresholds, views = self.zones_call(picked, now)
-            loads = self.link.zone_loads()
+            marked = self.small_rooms
+            loads = [load for load in self.link.zone_loads() if load.zone_id not in marked]
+            for subject in self.advice.raised(ROOM_CANNOT_CALL):
+                if subject is not None and room_of_key(self.hass, subject) in marked:
+                    self.advice.drop(ROOM_CANNOT_CALL, subject)
             named = self._cannot_call_named()
             given = {load.zone_id for load in loads}
             # I24.4: a room named that the plugin does not know now — not handed over again yet
@@ -3967,6 +3982,12 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             self._job_failed(CANNOT_CALL_JOB)
             return
         self._job_works(CANNOT_CALL_JOB)
+
+    @property
+    def small_rooms(self) -> frozenset[str]:
+        """W66: the rooms the user marked as too small to heat alone, while the limit of open
+        valves holds heating (``ControlUnit.small_rooms``); none without control."""
+        return frozenset() if self.control is None else self.control.small_rooms
 
     def _cannot_call_named(self) -> list[CannotCallRoom]:
         """The rooms the issues name now, each under the entity its key names now (a renamed
@@ -5053,6 +5074,28 @@ def _emitters(installation: Installation) -> dict[str, str]:
     return {zone.zone_id: zone.emitter.value for zone in installation.zones}
 
 
+def _answers_marked(why: Why | None, marked: Collection[str]) -> Why | None:
+    """W66: the evidence of frequent starts with each ``marked`` room, too small to heat alone,
+    told as starting the boiler only with others (``ANSWER_MARKED``) in place of what VT's
+    thresholds give — yes, from or above its share, never —, and without that share. An answer not
+    known stays; with no room marked, the evidence as it is."""
+    if why is None or not marked:
+        return why
+
+    def told(row: Row) -> Row:
+        answer = next((fact.value for fact in row.facts if fact.key == "answer"), None)
+        if row.key not in marked or answer in (None, CallAnswer.UNKNOWN.value):
+            return row
+        shown: dict[str, str | None] = {"answer": ANSWER_MARKED, "from": None}
+        facts = (
+            replace(fact, value=shown[fact.key]) if fact.key in shown else fact
+            for fact in row.facts
+        )
+        return replace(row, facts=tuple(facts))
+
+    return replace(why, rows=tuple(told(row) for row in why.rows))
+
+
 def _hold_of(status: ControlStatus) -> HoldKind | None:
     """W61: what the plugin held back at this control step, as the history keeps it: nothing with
     control off, handed back, beside another controller or under the boiler's own fault
@@ -5061,19 +5104,21 @@ def _hold_of(status: ControlStatus) -> HoldKind | None:
     of steps, told as without the pause (``ControlStatus.without_pause``): the one that ended the
     burn, whose hold, the limit's say, is what ended it — with none ``IDLE`` where nobody wants
     heat, else ``NONE`` —, any while the outdoor cut-off holds, whose rules stand there, and any at
-    which the limit keeps wanted heat back as well."""
+    which the limit keeps wanted heat back as well. W66: a hold of the limit for a room too small to
+    heat alone is told apart (``small``)."""
     acts = status.may_start is not None and status.mode is not ControlMode.BOILER_FAULT
     opening = acts and status.guard is not None and status.guard.status is GuardStatus.OPENING
+    small = acts and status.guard is not None and status.guard.status is GuardStatus.SMALL_ROOMS
     pausing = acts and status.pause_until is not None
     held = status.held is not None if status.held_known else None
     wanted = status.heat_wanted is True
     plain = status.without_pause if pausing and held is not None else None
     if plain is not None and (plain.began or status.cutoff_holds or (plain.held and plain.wanted)):
-        kind = hold_kind(plain.held, plain.wanted, opening)
+        kind = hold_kind(plain.held, plain.wanted, opening, small=small)
         if kind in KEPT_BACK or status.cutoff_holds:
             return kind
         return HoldKind.NONE if wanted else HoldKind.IDLE
-    return hold_kind(held, wanted, opening, pausing)
+    return hold_kind(held, wanted, opening, pausing, small)
 
 
 def _accepting_older_copy(raw: object, fingerprint: dict[str, Any]) -> dict[str, Any]:

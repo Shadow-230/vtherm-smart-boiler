@@ -42,6 +42,16 @@ rules, by ``docs/en/development/plans/plan-w61-enough-flow.md`` (the owner's yes
     the lock alone (rule 8), never here: it claims no water.
 11. Nothing of the guard's state is stored. A time later than now — the wall clock set back —
     counts from now, so no wait grows longer than set.
+12. Rooms the user marked as too small to heat alone (W66; ``GuardRoom.small``, as
+    ``core.small_rooms`` judges the marks at each step) count only together with others: their
+    openings at most as much as those of the unmarked rooms, and the sum is 0 while one of theirs
+    is open and none of the others (``_capped``; S1). So heating does not start for them alone, and
+    a burn goes on for the wait, then stops. The rest stands as without a mark: an open marked
+    valve is a way for the water (rule 6b), and for W9 (``open_sum``). The hold is the marks' alone
+    (``small_rooms``; S2) where the sum without them would reach X and the sum with them would not:
+    judged after rule 7 and before rule 8. For that question only, every relay that is on counts in
+    full, and a relay of a marked room that asks whether it is on or off (``_as_called``): VT may
+    call on through its off part, and without the mark the burn would go on through it.
 
 Pure: no Home Assistant import.
 """
@@ -109,6 +119,7 @@ class GuardStatus(StrEnum):
     OPENING = "opening"  # before a start: only a relay's opening time is missing
     HELD = "held"  # the valves are too closed
     LOCKED = "locked"  # held, and an opening or a way that matters cannot be read
+    SMALL_ROOMS = "small_rooms"  # held by the marks alone (rule 12): without them X is reached
 
 
 class RoomWay(StrEnum):
@@ -124,13 +135,16 @@ class GuardConfig:
     """The option as control reads it: the sum a start needs (X) and the one heating stops below
     (Y), percent points; the actuators' opening time, which counts where VT's activation delay is
     not longer (``opening_time_s``), and the wait before the stop, minutes. Never raises: a value
-    that cannot be used is kept as it is, and ``guard_problem`` names it."""
+    that cannot be used is kept as it is, and ``guard_problem`` names it. W66: the rooms marked as
+    too small to heat alone (sorted, once each), and whether one may all the same near freezing."""
 
     on: bool = True
     start: float | None = START_DEFAULT_PCT
     stop: float | None = STOP_DEFAULT_PCT
     opening_min: float | None = OPENING_DEFAULT_MIN
     wait_min: float | None = WAIT_DEFAULT_MIN
+    small_rooms: tuple[str, ...] = ()
+    small_frost_alone: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -153,7 +167,10 @@ class Opening:
 class GuardRoom:
     """A room as the guard sees it: its devices; whether its type can tell an opening at all
     (``tells``; a plain over_climate cannot); whether it asks for heat (``room_asks``); the way to
-    it, with its circuit, which ``RoomWay.SHUT_IDLE`` looks at; and whether VT has started it."""
+    it, with its circuit, which ``RoomWay.SHUT_IDLE`` looks at; and whether VT has started it. W66:
+    whether it is outside the boiler on purpose (``outside``), and whether its mark as too small
+    to heat alone counts at this step (``small``, from ``core.small_rooms``; never with
+    ``outside``)."""
 
     room_id: str
     openings: tuple[Opening, ...] = ()
@@ -162,16 +179,20 @@ class GuardRoom:
     way: RoomWay = RoomWay.OPEN
     circuit: str | None = None
     started: bool = True
+    outside: bool = False
+    small: bool = False
 
 
 @dataclass(frozen=True, slots=True)
 class GuardState:
     """The guard after a step: its status and since when (never later than the step); the sum as
     it counts now, and X and Y acted on (``None`` while off or unusable); the devices counted 0
-    because they cannot be read, and, while locked, the rooms that ask and cannot tell. The rest
-    is what the next step needs: since when the sum is below Y in a burn and since when everything
-    is shut in it (rule 6b), the first step followed, whether every device was read since then
-    (rule 9), and from when each relay that is on counts its opening time."""
+    because they cannot be read, and, while locked, the rooms that ask and cannot tell. W66: the
+    rooms whose mark as too small to heat alone counts now, whatever the status, and the sum as it
+    would count with no mark (``all_pct``; ``None`` where no mark counts). The rest is what the
+    next step needs: since when the sum is below Y in a burn and since when everything is shut in
+    it (rule 6b), the first step followed, whether every device was read since then (rule 9), and
+    from when each relay that is on counts its opening time."""
 
     status: GuardStatus = GuardStatus.OFF
     since: float | None = None
@@ -185,11 +206,29 @@ class GuardState:
     all_read: bool = False
     relays_on: tuple[tuple[str, float], ...] = ()
     shut_since: float | None = None
+    small_rooms: tuple[str, ...] = ()
+    all_pct: float | None = None
+
+    @property
+    def told_pct(self) -> float | None:
+        """The sum a user is shown; control acts on ``sum_pct``. Where the valves are too closed,
+        or an opening cannot be read, with the marks or without (W66), the sum with no mark: else
+        an open valve of a marked room would stand beside "0 %"."""
+        too_little = self.status in (GuardStatus.HELD, GuardStatus.LOCKED)
+        if too_little and self.all_pct is not None:
+            return self.all_pct
+        return self.sum_pct
 
     @property
     def holding(self) -> bool:
-        """No heat for the rooms: too closed, locked, or a relay still opening before a start."""
-        return self.status in (GuardStatus.OPENING, GuardStatus.HELD, GuardStatus.LOCKED)
+        """No heat for the rooms: too closed, locked, the marks of rooms too small to heat alone
+        (W66), or a relay still opening before a start."""
+        return self.status in (
+            GuardStatus.OPENING,
+            GuardStatus.HELD,
+            GuardStatus.LOCKED,
+            GuardStatus.SMALL_ROOMS,
+        )
 
 
 def _finite(value: object) -> float | None:
@@ -255,6 +294,13 @@ def guard_problem(
     return None
 
 
+def option_works(config: GuardConfig) -> bool:
+    """Whether the option is on, with four numbers that can be used (rule 1)."""
+    return config.on and (
+        guard_problem(config.start, config.stop, config.opening_min, config.wait_min) is None
+    )
+
+
 def opening_time_s(vt_delay_s: object, own_min: object) -> float:
     """R2: the opening time of a relay's actuator, seconds: the longer of VT's activation delay
     for the boiler, at most ``VT_OPENING_MAX_S`` of it, and the plugin's own field (the owner's
@@ -288,6 +334,23 @@ def _readable(opening: Opening) -> bool:
         return isinstance(opening.on, bool)
     percent = _finite(opening.percent)
     return percent is not None and 0.0 <= percent <= OPEN_PCT
+
+
+def unread_devices(rooms: Sequence[GuardRoom]) -> frozenset[str]:
+    """The devices that cannot be read, in one of their readings at least."""
+    return frozenset(
+        opening.device_id for room in rooms for opening in room.openings if not _readable(opening)
+    )
+
+
+def locks_heating(room: GuardRoom, lost: Collection[str]) -> bool:
+    """Rule 8: the room asks and cannot tell how far it is open: its type never tells, it names no
+    device, or one of its devices cannot be read (``lost``, from ``unread_devices``)."""
+    return room.asks and (
+        not room.tells
+        or not room.openings
+        or any(opening.device_id in lost for opening in room.openings)
+    )
 
 
 def _points(opening: Opening, relay_open: bool) -> float:
@@ -349,6 +412,57 @@ def _total(
         )
         points += min(_points(o, relay_open) if passes else 0.0 for o, passes in seen)
     return points
+
+
+def _named_by(rooms: Iterable[GuardRoom]) -> set[str]:
+    return {opening.device_id for room in rooms for opening in room.openings}
+
+
+def _unmarked(rooms: Sequence[GuardRoom]) -> set[str]:
+    """Rule 12: the devices a room of the boiler names whose mark does not count, or has none."""
+    return _named_by(room for room in rooms if not room.outside and not room.small)
+
+
+def _as_called(rooms: Sequence[GuardRoom], devices: _Devices) -> _Devices:
+    """Rule 12, whether heating could start without the marks: the devices, each relay of a marked
+    room that asks as if it were on, but for one an unmarked room names too: no mark caps that.
+    One that cannot be read, or that the water does not reach, still counts 0."""
+    called = _named_by(room for room in rooms if room.small and room.asks) - _unmarked(rooms)
+    return {
+        key: [
+            (replace(o, on=True) if key in called and o.relay and _readable(o) else o, passes)
+            for o, passes in seen
+        ]
+        for key, seen in devices.items()
+    }
+
+
+def _capped(
+    rooms: Sequence[GuardRoom],
+    devices: _Devices,
+    relays: Mapping[str, float] | None,
+    now: float,
+    opening_time: float,
+) -> float:
+    """Rule 12: the sum (``_total``, with its ``relays``) where the marks of rooms too small to
+    heat alone count. A device an unmarked room names counts as ever. Those only marked rooms name
+    count together at most as much as all of these. One that only rooms outside the boiler on
+    purpose name counts whole, but lifts no cap: such a room never calls. With a marked device open
+    — a relay from the moment it is on — and no unmarked one, the sum is 0."""
+
+    def part(device_ids: Collection[str], on_since: Mapping[str, float] | None) -> float:
+        taken = {key: seen for key, seen in devices.items() if key in device_ids}
+        return _total(taken, on_since, now, opening_time)
+
+    unmarked = _unmarked(rooms)
+    marked = _named_by(room for room in rooms if room.small) - unmarked
+    if part(marked, None) <= 0.0:
+        return _total(devices, relays, now, opening_time)  # nothing to cap
+    others = part(unmarked, relays)
+    if others <= 0.0:
+        return 0.0
+    outside = part(devices.keys() - unmarked - marked, relays)
+    return others + min(part(marked, relays), others) + outside
 
 
 def _all_shut(rooms: Sequence[GuardRoom], devices: _Devices) -> bool:
@@ -416,11 +530,22 @@ def follow_guard(
         return GuardState(status=GuardStatus.INVALID, since=since(GuardStatus.INVALID))
     opening_time = _opening_time(opening_s)
     devices = _by_device(rooms, heating)
-    not_known = tuple(
-        sorted(key for key, seen in devices.items() if not all(_readable(o) for o, _ in seen))
-    )
+    lost = unread_devices(rooms)
+    not_known = tuple(sorted(lost))
     relays = _relays_on(previous.relays_on, devices, now)
-    counted = _total(devices, relays, now, opening_time)
+    # Each sum as the openings count now, and with every relay that is on counted in full.
+    counted = with_no_mark = _total(devices, relays, now, opening_time)
+    in_full = _total(devices, None, now, opening_time)
+    small_rooms = tuple(sorted({room.room_id for room in rooms if room.small}))
+    by_marks_alone = False
+    if small_rooms:
+        called = _as_called(rooms, devices)
+        by_marks_alone = (
+            _total(called, None, now, opening_time) >= start - _EPSILON
+            and _capped(rooms, called, None, now, opening_time) < start - _EPSILON
+        )
+        counted = _capped(rooms, devices, relays, now, opening_time)
+        in_full = _capped(rooms, devices, None, now, opening_time)
     started_at = _kept(previous.started_at, now)
     handed_over = all(room.started or room.openings for room in rooms)
     all_read = (
@@ -446,24 +571,12 @@ def follow_guard(
     lock_rooms: tuple[str, ...] = ()
     if free:
         status = GuardStatus.FREE
-    elif _total(devices, None, now, opening_time) >= start - _EPSILON:
+    elif in_full >= start - _EPSILON:
         status = GuardStatus.OPENING
+    elif by_marks_alone:
+        status = GuardStatus.SMALL_ROOMS
     else:
-        lost = frozenset(not_known)
-        lock_rooms = tuple(
-            sorted(
-                {
-                    room.room_id
-                    for room in rooms
-                    if room.asks
-                    and (
-                        not room.tells
-                        or not room.openings
-                        or any(o.device_id in lost for o in room.openings)
-                    )
-                }
-            )
-        )
+        lock_rooms = tuple(sorted({room.room_id for room in rooms if locks_heating(room, lost)}))
         status = GuardStatus.LOCKED if lock_rooms or unread_ways else GuardStatus.HELD
     return GuardState(
         status=status,
@@ -478,6 +591,8 @@ def follow_guard(
         all_read=all_read,
         relays_on=tuple(sorted(relays.items())),
         shut_since=shut_since,
+        small_rooms=small_rooms,
+        all_pct=with_no_mark if small_rooms else None,
     )
 
 

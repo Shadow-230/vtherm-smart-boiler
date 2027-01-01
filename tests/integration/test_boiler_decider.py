@@ -1495,6 +1495,20 @@ async def test_the_guard_and_the_cutoff_are_the_two_things_that_make_it_wanted(
         assert decider.state is DeciderState.OFF
 
 
+@pytest.mark.parametrize("marks", [["climate.fake_living"], "climate.fake_living", None], ids=repr)
+@pytest.mark.parametrize("guard", ["off", "on"])
+async def test_a_list_of_small_rooms_makes_it_wanted_only_through_the_limit(
+    rig: Rig, guard: str, marks: Any
+):
+    """W66: the marks are a part of the limit: with it off they want nothing, and a list that
+    cannot be used does not take VT's answer away with it on."""
+    api = install_vt(rig.hass)
+    section = CUTOFF["off"] | GUARD[guard] | {"valve_guard_small_rooms": marks}
+    await set_up(rig, add_current_entry(rig, options(rig.zones, **section)))
+    held = api.get_central_boiler_decider()
+    assert held is (entry_decider(rig) if guard == "on" else None)
+
+
 async def test_without_control_there_is_no_decider_and_the_place_stays_free(rig: Rig):
     api = install_vt(rig.hass)
     stored = options(rig.zones)

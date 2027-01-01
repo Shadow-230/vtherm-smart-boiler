@@ -20,13 +20,13 @@ W33: the outdoor cut-off beginning to hold heating off, and ending, are journale
 cut-off only "would hold" and the journal says nothing of it.
 
 W61: the limit of open valves keeping wanted heat back (``valves_held``, ``valves_held_end``),
-from control's status: the guard holds — too few valves open, or a valve that matters cannot be
-read; a relay still opening is none — while someone wants the heat (``ControlStatus.heat_wanted``).
-While control does not set the boiler's heating by its mode — off, handed back, also after an
-error in its step — the guard holds nothing, so the hold ends; while it waits for data, or after a
-step that failed without a hand-back, the journal does not know and keeps what it had. A hold
-is dated when it began, which is earlier than the look that tells it: it is put in its place by
-time.
+from control's status: the guard holds — too few valves open, a room too small to heat alone that
+waits for others (W66), or a valve that matters cannot be read; a relay still opening is none —
+while someone wants the heat (``ControlStatus.heat_wanted``). While control does not set
+the boiler's heating by its mode — off, handed back, also after an error in its step — the guard
+holds nothing, so the hold ends; while it waits for data, or after a step that failed without a
+hand-back, the journal does not know and keeps what it had. A hold is dated when it began, which is
+earlier than the look that tells it: it is put in its place by time.
 
 W34: a reset of a measured building value, and its undo, are journaled (``building_reset``,
 ``building_restored``) with who pressed — the Home Assistant user's ID, none for an automation —
@@ -192,6 +192,7 @@ def observed(coordinator: SmartBoilerCoordinator) -> Observed:
 
 _VALVES_CAUSE = {
     HeldReason.VALVES_TOO_CLOSED: ValvesCause.TOO_CLOSED,
+    HeldReason.SMALL_ROOMS_WAIT: ValvesCause.SMALL_ROOMS,
     HeldReason.VALVES_NOT_KNOWN: ValvesCause.NOT_KNOWN,
 }
 
@@ -204,7 +205,8 @@ def _valves_told(status: ControlStatus, controlling: bool) -> tuple[ValvesHeld |
     wanted (``heat_wanted``), with the sum and the sum a start needs in whole percent. Not known —
     ``held_known`` false: a step that failed without a hand-back, control waiting for data — or
     heat wanted not known: none is told, and the journal keeps what it had. Otherwise known, and
-    none."""
+    none. W66: a hold for the rooms too small to heat alone has no figures: "together 0 %" beside
+    an open relay would puzzle."""
     if not controlling:
         return None, True
     if not status.held_known:
@@ -217,9 +219,9 @@ def _valves_told(status: ControlStatus, controlling: bool) -> tuple[ValvesHeld |
     if not status.heat_wanted:
         return None, True
     guard = status.guard
-    if guard is None:
+    if guard is None or cause is ValvesCause.SMALL_ROOMS:
         return ValvesHeld(cause), True
-    total = shown_sum(guard.sum_pct)  # as the sensor shows it: rounded down
+    total = shown_sum(guard.told_pct)  # as the sensor shows it: rounded down
     return ValvesHeld(cause, None if total is None else float(total), _percent(guard.start)), True
 
 

@@ -65,18 +65,21 @@ def a_room(calling: list[tuple[float, bool]]) -> dict[str, ZoneSeries]:
 
 
 def test_the_kinds_of_a_hold_are_the_plans() -> None:
-    """Seven texts, as the recorder keeps them: nothing held; held while nobody wanted heat; held
+    """Nine texts, as the recorder keeps them: nothing held; held while nobody wanted heat; held
     while heat was wanted; only a relay's opening waited for; the least pause after heating (W4)
-    that kept wanted heat waiting; and the sensor "Heating held" as the recorder shows it, when
-    who wanted heat is not recorded — by any hold, and by the least pause."""
+    that kept wanted heat waiting; a room too small to heat alone waiting (W66); and the sensor
+    "Heating held" as the recorder shows it, when who wanted heat is not recorded — by any hold, by
+    the least pause, and by a small room's wait."""
     assert [kind.value for kind in HoldKind] == [
         "none",
         "idle",
         "held",
         "opening",
         "pause",
+        "small",
         "shown",
         "shown_pause",
+        "shown_small",
     ]
     assert HoldKind("held") is HoldKind.HELD
     assert HoldKind.HELD == "held"  # a text series holds the plain texts

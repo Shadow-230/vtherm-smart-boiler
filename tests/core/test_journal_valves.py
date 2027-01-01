@@ -178,7 +178,7 @@ def test_a_hold_begun_again_after_its_end_is_told_anew() -> None:
     assert [e.at for e in entries] == [0.0, 140.0, 200.0, 400.0]
 
 
-@pytest.mark.parametrize("cause", list(ValvesCause))
+@pytest.mark.parametrize("cause", [ValvesCause.TOO_CLOSED, ValvesCause.NOT_KNOWN])
 def test_both_causes_are_told_as_themselves(cause: ValvesCause) -> None:
     _state, entries = play([(0.0, held(cause)), (130.0, held(cause)), (140.0, free())])
     assert [e.cause for e in entries] == [cause.value, cause.value]
@@ -304,6 +304,177 @@ def test_the_end_tells_the_last_told_cause_not_a_change_not_told_yet() -> None:
     assert entries[-1].kind is Kind.VALVES_HELD_END
     assert entries[-1].cause == "not_known"  # the change was not told yet: the last told
     assert entries[-1].duration == pytest.approx(300.0)
+
+
+# --- W66 (S6): a room too small to heat alone waits for others ------------------------------------
+
+HALF_HOUR = 1800.0
+DAY_OF_CYCLES_S = 600.0
+
+
+def small() -> Observed:
+    """A look where the marks hold: no figures, as "together 0 %" beside an open relay would
+    puzzle."""
+    return held(ValvesCause.SMALL_ROOMS, total=None)
+
+
+def test_a_small_rooms_wait_is_told_after_30_minutes_dated_when_it_began() -> None:
+    """S6: not at 29:59, at 30:00 yes, with its cause and no figures; its end at once, with how
+    long it held."""
+    assert ValvesCause.SMALL_ROOMS.value == "small_rooms"
+    steps = [(0.0, free()), (10.0, small()), (10.0 + HALF_HOUR - 1.0, small())]
+    _state, entries = play(steps)
+    assert entries == []
+    _state, entries = play([*steps, (10.0 + HALF_HOUR, small()), (2000.0, free())])
+    start, end = entries
+    assert (start.kind, start.at, start.cause) == (Kind.VALVES_HELD, 10.0, "small_rooms")
+    assert (start.value, start.threshold) == (None, None)
+    assert (end.kind, end.at, end.cause) == (Kind.VALVES_HELD_END, 2000.0, "small_rooms")
+    assert (end.value, end.threshold) == (None, None)
+    assert end.duration == pytest.approx(1990.0)
+    for entry in entries:
+        assert entry_from_stored(entry_to_stored(entry)) == entry
+
+
+def test_a_marked_relay_that_calls_in_cycles_for_a_day_tells_nothing() -> None:
+    """S6: the reason for the 30 minutes: on for half of each ten-minute cycle. Too closed for the
+    same time it is told."""
+    for look, told in ((small(), False), (held(), True)):
+        steps: list[tuple[float, Observed]] = []
+        for cycle in range(144):
+            start = cycle * DAY_OF_CYCLES_S
+            steps += [(start + 30.0 * k, look) for k in range(10)]
+            steps += [(start + 300.0 + 30.0 * k, free()) for k in range(10)]
+        _state, entries = play(steps)
+        assert bool(entries) is told
+
+
+@pytest.mark.parametrize("first", [ValvesCause.TOO_CLOSED, ValvesCause.NOT_KNOWN])
+def test_a_told_hold_that_becomes_a_small_rooms_wait_tells_it_after_30_minutes(first) -> None:
+    """S6: one more start, dated from the change, and one end."""
+    steps = [(0.0, held(first)), (120.0, held(first)), (200.0, small())]
+    steps += [(200.0 + HALF_HOUR - 1.0, small())]
+    _state, entries = play(steps)
+    assert [e.cause for e in entries] == [first.value]
+    _state, entries = play([*steps, (200.0 + HALF_HOUR, small()), (3000.0, free())])
+    assert [(e.kind, e.at, e.cause) for e in entries] == [
+        (Kind.VALVES_HELD, 0.0, first.value),
+        (Kind.VALVES_HELD, 200.0, "small_rooms"),
+        (Kind.VALVES_HELD_END, 3000.0, "small_rooms"),
+    ]
+    assert entries[1].value is None
+    assert entries[2].duration == pytest.approx(3000.0)
+
+
+@pytest.mark.parametrize("then", [ValvesCause.TOO_CLOSED, ValvesCause.NOT_KNOWN])
+def test_a_told_small_rooms_wait_tells_another_cause_after_two_minutes(then) -> None:
+    steps = [(0.0, small()), (HALF_HOUR, small()), (2000.0, held(then)), (2119.0, held(then))]
+    _state, entries = play(steps)
+    assert [e.cause for e in entries] == ["small_rooms"]
+    _state, entries = play([*steps, (2120.0, held(then))])
+    assert [(e.at, e.cause) for e in entries] == [(0.0, "small_rooms"), (2000.0, then.value)]
+
+
+@pytest.mark.parametrize("then", [ValvesCause.TOO_CLOSED, ValvesCause.NOT_KNOWN])
+def test_an_untold_small_rooms_wait_that_changes_counts_from_the_change(then) -> None:
+    """S6: a bath alone for 20 minutes, then another cause: the 20 minutes are not that cause's. It
+    is told after two minutes of its own, dated from the change."""
+    steps = [(0.0, small()), (1190.0, small()), (1200.0, held(then)), (1319.0, held(then))]
+    _state, entries = play(steps)
+    assert entries == []
+    _state, entries = play([*steps, (1320.0, held(then)), (1400.0, free())])
+    start, end = entries
+    assert (start.kind, start.at, start.cause) == (Kind.VALVES_HELD, 1200.0, then.value)
+    assert (end.cause, end.duration) == (then.value, pytest.approx(200.0))
+
+
+def test_an_untold_hold_that_becomes_a_small_rooms_wait_is_told_30_minutes_from_its_start() -> None:
+    """S6: every other change before the telling as today: one hold, dated when it began."""
+    steps = [(0.0, held()), (60.0, small()), (HALF_HOUR - 1.0, small())]
+    _state, entries = play(steps)
+    assert entries == []
+    _state, entries = play([*steps, (HALF_HOUR, small())])
+    assert [(e.at, e.cause) for e in entries] == [(0.0, "small_rooms")]
+
+
+def test_a_small_rooms_wait_swinging_with_another_cause_each_minute() -> None:
+    """Negative: neither cause stands long enough, for 29 minutes: nothing is told."""
+    steps = [(60.0 * k, held() if k % 2 else small()) for k in range(30)]
+    _state, entries = play(steps)
+    assert entries == []
+
+
+@pytest.mark.parametrize("total", [None, 0.0, 12.0])
+def test_the_end_of_too_closed_keeps_its_figures_through_a_small_rooms_wait_untold(total) -> None:
+    """Told as too closed at 35 %, then a small room waits for 20 minutes, too short to be told:
+    the end tells too closed with 35 %, not with the small room's figures."""
+    waiting = held(ValvesCause.SMALL_ROOMS, total=total)
+    steps = [(0.0, held(total=30.0)), (200.0, held(total=35.0)), (300.0, waiting)]
+    _state, entries = play([*steps, (1500.0, waiting), (1510.0, free())])
+    assert [e.cause for e in entries] == ["too_closed", "too_closed"]
+    assert (entries[1].kind, entries[1].value) == (Kind.VALVES_HELD_END, 35.0)
+    assert entries[1].threshold == 50.0
+
+
+def test_the_end_of_a_small_rooms_wait_keeps_its_own_through_too_closed_untold() -> None:
+    """The other way round: a minute of too closed before the end lends it no figures."""
+    steps = [(0.0, small()), (HALF_HOUR, small()), (2000.0, held(total=30.0))]
+    _state, entries = play([*steps, (2060.0, free())])
+    assert [(e.kind, e.cause, e.value) for e in entries] == [
+        (Kind.VALVES_HELD, "small_rooms", None),
+        (Kind.VALVES_HELD_END, "small_rooms", None),
+    ]
+
+
+def test_back_to_the_told_cause_its_figures_are_followed_again() -> None:
+    """Too closed, a small room's wait, too closed again: the end tells the last sum of its own."""
+    steps = [(0.0, held(total=30.0)), (200.0, held(total=35.0)), (300.0, small())]
+    _state, entries = play([*steps, (400.0, held(total=45.0)), (410.0, free())])
+    assert [(e.cause, e.value) for e in entries][-1] == ("too_closed", 45.0)
+
+
+def test_once_the_new_cause_is_told_the_end_has_its_figures() -> None:
+    steps = [(0.0, small()), (HALF_HOUR, small()), (2000.0, held(total=30.0))]
+    steps += [(2120.0, held(total=32.0)), (2200.0, held(total=33.0)), (2300.0, free())]
+    _state, entries = play(steps)
+    assert [(e.kind, e.cause) for e in entries] == [
+        (Kind.VALVES_HELD, "small_rooms"),
+        (Kind.VALVES_HELD, "too_closed"),
+        (Kind.VALVES_HELD_END, "too_closed"),
+    ]
+    assert entries[1].value in (30.0, 32.0)
+    assert entries[2].value == 33.0
+
+
+def test_between_the_two_older_causes_the_figures_are_followed_as_before() -> None:
+    """Point 6 is for a small room's wait alone: what a look of the other cause shows is what the
+    end tells, as it was."""
+    not_known = held(ValvesCause.NOT_KNOWN, total=None)
+    _state, entries = play([(0.0, held()), (130.0, held()), (200.0, not_known), (210.0, free())])
+    assert [(e.cause, e.value) for e in entries] == [("too_closed", 30.0), ("too_closed", None)]
+
+
+def test_a_look_not_known_does_not_restart_the_30_minutes() -> None:
+    steps = [(0.0, small()), (900.0, unknown()), (HALF_HOUR, small())]
+    _state, entries = play(steps)
+    assert [(e.at, e.cause) for e in entries] == [(0.0, "small_rooms")]
+
+
+def test_the_clock_set_back_in_a_small_rooms_wait_tells_nothing_from_the_future() -> None:
+    steps = [(5000.0, small()), (6000.0, small()), (1000.0, small()), (2799.0, small())]
+    _state, entries = play(steps)
+    assert entries == []
+    _state, entries = play([*steps, (2800.0, small())])
+    assert [e.at for e in entries] == [1000.0]
+
+
+def test_a_stop_in_a_small_rooms_wait_ends_it_only_where_it_was_told() -> None:
+    state, _ = play([(0.0, small()), (HALF_HOUR - 1.0, small())])
+    _state, entries = stopped(state, HALF_HOUR, Cause.RELOAD)
+    assert [e.kind for e in entries] == [Kind.STOPPED]
+    state, _ = play([(0.0, small()), (HALF_HOUR, small())])
+    _state, entries = stopped(state, HALF_HOUR + 10.0, Cause.RELOAD)
+    assert (entries[0].kind, entries[0].cause) == (Kind.VALVES_HELD_END, "small_rooms")
 
 
 # --- not known -----------------------------------------------------------------------------

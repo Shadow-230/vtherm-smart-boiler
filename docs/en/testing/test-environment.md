@@ -1070,6 +1070,9 @@ stood in for.
   (`tests/core/test_alarms.py`, `tests/integration/test_low_flow_water_path.py`); the hold after 3
   minutes with everything shut (`tests/core/test_valve_guard.py`); the choice in the form with its
   notes (`test_valve_guard_settings.py`).
+- The rooms too small to heat alone (W66): the cap, the marks near freezing, and what is written and
+  told while such a room waits, in process only. VT 13.0.2 asks no decider, so no scenario of the test
+  Home Assistant can bring it about; VG1 is to get a second part with its room marked.
 - Beside them: the settings' numbers and texts (`tests/test_valve_guard_config.py`,
   `test_own_way_config.py`, `test_valve_guard_texts*.py`, and the tests of defaults, of fixed values,
   of translations and of the VT boundary brought along), and the page's own tests

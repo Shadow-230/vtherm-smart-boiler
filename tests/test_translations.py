@@ -449,6 +449,7 @@ CODES_PROMISED = {
         "least_pause",
         "only_held_valves",
         "outdoor_cutoff",
+        "small_rooms_wait",
         "valves_not_known",
         "valves_too_closed",
     },
@@ -461,6 +462,7 @@ CODES_PROMISED = {
         "not_controlling",
         "only_held_valves",
         "outdoor_cutoff",
+        "small_rooms_wait",
         "valves_not_known",
         "valves_opening",
         "valves_too_closed",
@@ -473,6 +475,7 @@ CODES_PROMISED = {
         "hot_water",
         "least_pause",
         "outdoor_cutoff",
+        "small_rooms_wait",
         "valves_not_known",
         "valves_too_closed",
         "vt_not_calling",
@@ -1029,12 +1032,12 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
     relay_room = RoomOpenings("climate.a", True, (Opening("switch.x", relay=True, on=True),), 100.0)
     # W4: and, at the advanced level, the least pause after heating switched on (its length). W9:
     # and the last valves held open, with a VT that lets them be held and a room whose valve it
-    # regulates.
+    # regulates. W66: and a room marked as too small to heat alone, which brings its tick.
     regulated_room = RoomOpenings("climate.b", True, regulated=True)
     guarded = flow.mode_schema(
         {**full, "level": "advanced"},
         None,
-        {"valve_guard": True, "least_pause": True},
+        {"valve_guard": True, "least_pause": True, "valve_guard_small_rooms": ["climate.a"]},
         flow.GuardView(offered=True, holds_valves=True, rooms=(relay_room, regulated_room)),
     )
     fields["mode"] |= {str(m) for m in guarded.schema}

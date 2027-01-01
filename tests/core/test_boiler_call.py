@@ -15,7 +15,11 @@ from custom_components.vtherm_smart_boiler.core.boiler_call import (
     boiler_call,
     no_heat,
 )
-from custom_components.vtherm_smart_boiler.core.controller import ControlMode, Reason
+from custom_components.vtherm_smart_boiler.core.controller import (
+    ControlMode,
+    HeldReason,
+    Reason,
+)
 
 CALLED = BoilerCall(True, None)
 WAITING = BoilerCall(None, CallReason.WAITING_DATA)
@@ -735,7 +739,9 @@ def test_the_pause_flags_off_change_nothing() -> None:
 TOO_CLOSED = Reason.VALVES_TOO_CLOSED
 NOT_KNOWN = Reason.VALVES_NOT_KNOWN
 OPENING = Reason.VALVES_OPENING
-ALL_GUARD = (TOO_CLOSED, NOT_KNOWN, OPENING)
+# W66: a room too small to heat alone waits; its code takes the place of "too closed" in every rule.
+SMALL = Reason.SMALL_ROOMS_WAIT
+ALL_GUARD = (TOO_CLOSED, SMALL, NOT_KNOWN, OPENING)
 DELAY = (Reason.NO_DEMAND, Reason.ACTIVATION_DELAY)
 NOT_CALLING = (Reason.NO_DEMAND,)
 
@@ -746,6 +752,7 @@ def gap_on(reason: NoHeatReason) -> NoHeat:
 
 
 HOLD_TOO_CLOSED = gap_on(NoHeatReason.VALVES_TOO_CLOSED)
+HOLD_SMALL = gap_on(NoHeatReason.SMALL_ROOMS_WAIT)
 HOLD_NOT_KNOWN = gap_on(NoHeatReason.VALVES_NOT_KNOWN)
 HOLD_CUTOFF = gap_on(NoHeatReason.OUTDOOR_CUTOFF)
 
@@ -760,6 +767,8 @@ def test_the_guards_reasons_have_their_texts() -> None:
     assert CallReason("valves_opening") is CallReason.VALVES_OPENING
     assert NoHeatReason("valves_too_closed") is NoHeatReason.VALVES_TOO_CLOSED
     assert NoHeatReason("valves_not_known") is NoHeatReason.VALVES_NOT_KNOWN
+    for codes in (Reason, CallReason, NoHeatReason, HeldReason):  # W66
+        assert codes("small_rooms_wait") is codes.SMALL_ROOMS_WAIT
     assert "valves_opening" not in {reason.value for reason in NoHeatReason}
 
 
@@ -788,6 +797,7 @@ def test_the_gap_is_off_by_default() -> None:
     ("reason", "expected"),
     [
         (TOO_CLOSED, CallReason.VALVES_TOO_CLOSED),
+        (SMALL, CallReason.SMALL_ROOMS_WAIT),
         (NOT_KNOWN, CallReason.VALVES_NOT_KNOWN),
         (OPENING, CallReason.VALVES_OPENING),
     ],
@@ -846,8 +856,8 @@ def test_a_circuit_that_passes_the_guard_is_a_call_whatever_the_reason_says(
 @pytest.mark.parametrize("hot_water", [None, False, True])
 @pytest.mark.parametrize(
     ("reason", "expected"),
-    [(TOO_CLOSED, HOLD_TOO_CLOSED), (NOT_KNOWN, HOLD_NOT_KNOWN)],
-    ids=["too_closed", "not_known"],
+    [(TOO_CLOSED, HOLD_TOO_CLOSED), (SMALL, HOLD_SMALL), (NOT_KNOWN, HOLD_NOT_KNOWN)],
+    ids=["too_closed", "small_rooms", "not_known"],
 )
 def test_a_hold_of_the_guard_gives_no_heat_and_begins_a_gap(
     reason: Reason,
@@ -890,6 +900,11 @@ def test_no_room_calling_is_off_under_every_hold(reason: Reason, previous: NoHea
         (TOO_CLOSED, OPENING),
         (TOO_CLOSED, Reason.ACTIVATION_DELAY),
         (TOO_CLOSED, Reason.OUTDOOR_CUTOFF),
+        (Reason.LEAST_PAUSE, SMALL),
+        (NOT_KNOWN, SMALL),
+        (SMALL, OPENING),
+        (SMALL, Reason.ACTIVATION_DELAY),
+        (SMALL, Reason.OUTDOOR_CUTOFF),
         (OPENING, Reason.ACTIVATION_DELAY),
         (OPENING, Reason.OUTDOOR_CUTOFF),
         (Reason.ACTIVATION_DELAY, Reason.OUTDOOR_CUTOFF),
@@ -905,6 +920,28 @@ def test_the_order_of_what_no_heat_tells(upper: Reason, lower: Reason) -> None:
     assert together == alone
     reversed_order = no_heat(ControlMode.IDLE, (upper, lower), previous, rooms_calling=True)
     assert reversed_order == alone
+
+
+@pytest.mark.parametrize("upper", [Reason.LEAST_PAUSE, NOT_KNOWN])
+def test_the_pause_and_the_lock_are_the_calls_reason_before_a_small_room(upper: Reason) -> None:
+    """W66: as before "too closed", in both orders; before an opening the small room's stands."""
+    expected = BoilerCall(False, CallReason(upper.value))
+    assert boiler_call(ControlMode.IDLE, (upper, SMALL), 1) == expected
+    assert boiler_call(ControlMode.IDLE, (SMALL, upper), 1) == expected
+    small = BoilerCall(False, CallReason.SMALL_ROOMS_WAIT)
+    assert boiler_call(ControlMode.IDLE, (SMALL, OPENING), 1) == small
+    assert boiler_call(ControlMode.IDLE, (OPENING, SMALL), 1) == small
+
+
+def test_a_small_rooms_wait_then_an_opening_and_vts_delay_are_one_on() -> None:
+    """W66, R20: the other room's relay opens after the wait and VT's delay runs: no "off" between,
+    the reason kept until heat comes."""
+    value = no_heat(ControlMode.IDLE, (SMALL,), GIVEN, rooms_calling=True)
+    assert value == HOLD_SMALL
+    for reasons in ((OPENING,), DELAY):
+        value = no_heat(ControlMode.IDLE, reasons, value, rooms_calling=True)
+        assert value == HOLD_SMALL
+    assert no_heat(ControlMode.HEATING, (Reason.DEMAND,), value, rooms_calling=True) == GIVEN
 
 
 def test_the_cutoff_beats_vt_not_calling_and_the_lock_beats_both() -> None:
@@ -1139,6 +1176,7 @@ def test_the_gap_is_never_on_without_an_on() -> None:
         DELAY,
         (Reason.OUTDOOR_CUTOFF,),
         (TOO_CLOSED,),
+        (SMALL,),
         (NOT_KNOWN,),
         (OPENING,),
         (NOT_KNOWN, TOO_CLOSED, OPENING, Reason.ACTIVATION_DELAY),

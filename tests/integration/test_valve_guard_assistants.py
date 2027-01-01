@@ -64,6 +64,8 @@ KEYS = {
     "locked_rooms",
     "locked_rooms_count",
     "locked_circuits",
+    "small_rooms",
+    "small_rooms_count",
     "heat_wanted",
 }
 VALVE = "number.fake_living_valve_0"

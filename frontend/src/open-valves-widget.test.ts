@@ -163,6 +163,27 @@ describe("the Boiler now widget and the limit of open valves (W61.11)", () => {
     expect(shown.text).not.toMatch(NO_CALL);
   });
 
+  it("says a room too small to heat alone waits for others, with no figure, in both languages (W66)", async () => {
+    const LINE = {
+      en: "Heating waits: a room too small to heat alone waits for other rooms",
+      pl: "Grzanie czeka: pokój za mały na samodzielne grzanie czeka na inne",
+    };
+    for (const language of ["en", "pl"] as const) {
+      for (const attributes of [{ openings_sum: 0 }, { openings_sum: 48 }, { openings_sum: "x", start_above: null }]) {
+        const shown = await show(held("small_rooms_wait", attributes), language);
+        expect(shown.text, language).toContain(LINE[language]);
+        expect(shown.text, language).not.toMatch(/%/);
+        expect(shown.text, language).not.toMatch(NO_CALL);
+        expect(shown.text, language).not.toMatch(/burner is not lit/i);
+        expect(shown.whole, language).not.toMatch(NEVER);
+        expect(shown.whole, language).not.toMatch(/small_rooms/);
+        expect(shown.flame, language).not.toContain("called");
+        expect(shown.flame, language).not.toContain("burning");
+        expect(shown.pills.every((p) => !p.on), language).toBe(true);
+      }
+    }
+  });
+
   it("says it in Polish, in plain words, with no raw key", async () => {
     for (const reason of ["valves_too_closed", "valves_not_known", "valves_opening"]) {
       const pl = await show(held(reason), "pl");

@@ -122,12 +122,15 @@ def _valve_guard(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:
     when, the sum of the openings, the sums a start needs and heating stops below, since when the
     sum is below the stop in a burn and since when everything is shut in it, the valves and relays
     it counts as closed because they cannot be read, the rooms it cannot serve, the relays on with
-    since when), what the plugin holds back and whether that is known, whether VT's call would
-    heat the rooms, whether anyone wants the heat a hold keeps back, the lock's alarm (what it
-    names, by entity ID, and the figures it told; never a name) and who tells VT whether its boiler
-    may heat (``boiler_decider``) with what VT's thresholds would say. Valves, relays and rooms by
-    entity ID, for the redaction to replace. ``None`` without control. A part that cannot be read
-    fails the section, never the file: it says ``failed`` (the decider's part, on its own)."""
+    since when; W66: the rooms whose mark "too small to heat alone" counts now, the sum without
+    any mark, ``None`` where none counts, and the marked rooms whose mark is ignored near
+    freezing), what the plugin holds back and whether that is known, whether VT's call would heat
+    the rooms, whether anyone wants the heat a hold keeps back, the lock's alarm (what it names, by
+    entity ID, and the figures it told; never a name) and who tells VT whether its boiler may heat
+    (``boiler_decider``) with what VT's thresholds would say. Valves, relays and rooms by entity
+    ID, for the redaction to replace.
+    ``None`` without control. A part that cannot be read fails the section, never the file: it
+    says ``failed`` (the decider's part, on its own)."""
     try:
         return _read_valve_guard(coordinator)
     except Exception:  # the diagnostics still answer, with what could be read
@@ -188,6 +191,9 @@ def _read_valve_guard(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | N
             "not_known": list(guard.not_known),
             "locked_rooms": list(guard.lock_rooms),
             "relays_on": {device: _moment(since) for device, since in guard.relays_on},
+            "small_rooms": list(guard.small_rooms),
+            "all_pct": guard.all_pct,
+            "small_near_freezing": list(control.small_near_freezing),
         },
         "held": None if status.held is None else status.held.value,
         "held_known": status.held_known,
@@ -446,12 +452,15 @@ def _zones_call(coordinator: SmartBoilerCoordinator, entry: ConfigEntry) -> dict
     if picked is None:
         return None
     thresholds, views = coordinator.zones_call(picked, dt_util.utcnow().timestamp())
+    marked = coordinator.small_rooms
     return {
         "thresholds": asdict(thresholds),
         "activation_delay_s": coordinator.link.activation_delay(),  # left out of each wait
         "zones": {
             view.zone_id: {
                 "call": asdict(view.call),
+                # W66: the user's mark "too small to heat alone" holds; ``call`` stays VT's own.
+                "marked": view.zone_id in marked,
                 "day": None if view.day is None else asdict(view.day),
                 "week": None if view.week is None else asdict(view.week),
             }

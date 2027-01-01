@@ -14,6 +14,8 @@ not from the code:
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from custom_components.vtherm_smart_boiler.control import guard_rooms
@@ -30,7 +32,7 @@ from custom_components.vtherm_smart_boiler.core.valve_guard import GuardStatus, 
 from custom_components.vtherm_smart_boiler.vtherm_link import RoomOpenings
 from tests.core.test_controller_mixing import step as mixed_step
 from tests.core.test_controller_valve_guard_restart import MIXED
-from tests.core.valve_guard_support import heats, off, run, valve
+from tests.core.valve_guard_support import GUARD, heats, off, run, valve
 
 BOILER = Boiler(BoilerClass.FLOW_SETPOINT)
 
@@ -221,6 +223,35 @@ def test_a_device_nobody_lists_counts_by_the_circuit_that_gives_less_way() -> No
     assert decision.guard.sum_pct == pytest.approx(10.0)
     assert decision.guard.status is GuardStatus.HELD
     assert off(decision)
+
+
+@pytest.mark.parametrize(
+    ("living", "total", "starts"), [(0.0, 0.0, False), (20.0, 40.0, False), (25.0, 50.0, True)]
+)
+def test_a_small_room_on_two_circuits_is_marked_on_both_with_one_cap(
+    living: float, total: float, starts: bool
+) -> None:
+    """W66, S1: the bath, fed by both circuits, is marked too small to heat alone: each of its
+    devices counts under the one cap, as much as the living room is open, not once per circuit."""
+    inst = house(
+        Circuit("main"),
+        Circuit("floor", control=CircuitControl.MIXING_VALVE),
+        zones=(
+            Zone("living", "main"),
+            Zone("bath", "main", devices=frozenset({"straight"})),
+            Zone("bath", "floor", devices=frozenset({"loop"})),
+        ),
+    )
+    readings = [opened("living", ("l", living)), opened("bath", ("straight", 60.0), ("loop", 80.0))]
+    inputs = mixed_step(0.0, living=False, bath=True, openings=guard_rooms(inst, readings))
+    marked = replace(MIXED, valve_guard=replace(GUARD, small_rooms=("bath",)))
+    _state, [decision] = run([inputs], marked)
+    assert decision.guard.sum_pct == pytest.approx(total)
+    assert decision.guard.small_rooms == ("bath",)
+    assert heats(decision) is starts
+    if not starts:
+        assert decision.guard.status is GuardStatus("small_rooms")
+        assert off(decision)
 
 
 def test_a_device_nobody_lists_counts_in_full_where_no_way_is_closed() -> None:

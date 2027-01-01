@@ -16,6 +16,7 @@ import math
 from typing import Any
 
 import pytest
+from homeassistant.core import valid_entity_id
 
 from custom_components.vtherm_smart_boiler import control_config
 from custom_components.vtherm_smart_boiler.config_flow import CONTROL_ADVANCED_KEYS
@@ -397,3 +398,193 @@ def test_the_bounds_are_the_plans() -> None:
     assert bounds[VALVE_GUARD_STOP][0] == 5
     assert tuple(bounds[VALVE_GUARD_OPENING_MIN]) == (0, 10)
     assert tuple(bounds[VALVE_GUARD_WAIT_MIN]) == (1, 15)
+
+
+# --- the rooms too small to heat alone (W66) ---------------------------------------------------
+# ``docs/en/development/plans/plan-w66-small-rooms.md``, S5: a bad list or tick never puts the limit
+# itself out of use: losing the boiler's protection for it would be worse.
+
+SMALL_ROOMS, SMALL_FROST = "valve_guard_small_rooms", "valve_guard_small_frost"
+BATH, WC = "climate.bath", "climate.wc"
+
+
+def left_out(**keys: Any) -> bool:
+    """Whether the setup tells in the log that a part of the list was left out."""
+    return control_config.unusable_small_rooms(OTGW | keys)
+
+
+def test_the_two_small_rooms_keys_are_their_own() -> None:
+    """The five keys, their defaults and bounds stay as they are; the two are beside them."""
+    assert control_config.VALVE_GUARD_SMALL_ROOMS == SMALL_ROOMS
+    assert control_config.VALVE_GUARD_SMALL_FROST == SMALL_FROST
+    assert not {SMALL_ROOMS, SMALL_FROST} & set(GUARD_KEYS)
+    assert set(GUARD_DEFAULTS) == set(GUARD_KEYS)
+
+
+def test_an_entry_that_stores_neither_has_no_marks_and_the_tick_on() -> None:
+    """No migration: an entry from before W66 reads as today."""
+    guard = parsed(**on())
+    assert guard.small_rooms == ()
+    assert guard.small_frost_alone is True
+    assert guard == GuardConfig()
+    assert not left_out(**on())
+
+
+def test_a_stored_list_and_tick_are_read() -> None:
+    guard = parsed(**on(**{SMALL_ROOMS: [WC, BATH], SMALL_FROST: False}))
+    assert guard.small_rooms == (BATH, WC)  # sorted
+    assert guard.small_frost_alone is False
+    assert problem_of(**on(**{SMALL_ROOMS: [WC, BATH], SMALL_FROST: False})) is None
+    assert not left_out(**on(**{SMALL_ROOMS: [WC, BATH], SMALL_FROST: False}))
+
+
+@pytest.mark.parametrize(
+    ("stored", "rooms", "told"),
+    [
+        (None, (), False),  # as a key never written
+        ([], (), False),
+        ("climate.bath", (), True),  # a text is no list, though it names a room
+        ("", (), True),
+        (7, (), True),
+        (True, (), True),
+        (math.nan, (), True),
+        ({BATH: True}, (), True),
+        ([None, BATH], (BATH,), True),
+        ([7, BATH, 3.5, True], (BATH,), True),
+        (["", "  ", BATH], (BATH,), True),
+        ([[BATH]], (), True),
+        ([{"entity_id": BATH}, WC], (WC,), True),
+        ([None, 7, ""], (), True),
+        ([BATH, BATH], (BATH,), False),  # twice: once, and nothing was left out
+        ([WC, BATH, WC], (BATH, WC), False),
+        (["sensor.bath", WC], (WC, "sensor.bath"), False),  # no room's: its mark does nothing
+    ],
+    ids=repr,
+)
+def test_a_bad_list_loses_its_marks_and_never_the_limit(
+    stored: Any, rooms: tuple[str, ...], told: bool
+) -> None:
+    """S5: no list, no marks; an entry that is no text or blank is left out and the rest counts;
+    the same twice counts once. The limit goes on with its numbers, and no problem is named."""
+    keys = on(**{SMALL_ROOMS: stored, VALVE_GUARD_START: 60, VALVE_GUARD_STOP: 30})
+    guard = parsed(**keys)
+    assert isinstance(guard, GuardConfig)
+    assert guard.on is True
+    assert (guard.start, guard.stop) == (60, 30)
+    assert guard.small_rooms == rooms
+    assert isinstance(guard.small_rooms, tuple)  # the diagnostics redact lists and tuples
+    assert problem_of(**keys) is None
+    assert status(**keys) is not GuardStatus.INVALID
+    assert left_out(**keys) is told
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "",
+        " ",
+        "Bathroom",
+        "bathroom",  # no dot
+        "Climate.bath",
+        "climate.Bath",
+        " climate.bath",
+        "climate.bath ",
+        "climate.bath\n",
+        "climate.small bath",
+        "climate.small-bath",
+        "climate.small__bath",
+        "cli__mate.bath",
+        "climate._bath",
+        "climate.bath_",
+        "_climate.bath",
+        "climate.",
+        ".bath",
+        "climate.bath.two",
+        "climate.łazienka",
+        "climate.bath\N{SUPERSCRIPT TWO}",
+        7,
+        None,
+        True,
+        math.nan,
+        ["climate.bath"],
+    ],
+    ids=repr,
+)
+def test_an_entry_home_assistant_takes_for_no_entity_id_is_left_out(entry: Any) -> None:
+    """It can name no room, and the form's field would refuse it, so a form confirmed unchanged
+    could not be saved. The others count; that something was left out is told."""
+    assert not (isinstance(entry, str) and valid_entity_id(entry))  # the row itself
+    keys = on(**{SMALL_ROOMS: [entry, WC]})
+    assert parsed(**keys).small_rooms == (WC,)
+    assert problem_of(**keys) is None
+    assert left_out(**keys)
+    assert parsed(**on(**{SMALL_ROOMS: [entry]})).small_rooms == ()
+
+
+@pytest.mark.parametrize(
+    "entry", ["climate.b", "climate.1", "climate.bath_2", "climate.small_bath_room", "my_hvac.x"]
+)
+def test_an_entry_home_assistant_takes_for_an_entity_id_counts(entry: str) -> None:
+    assert valid_entity_id(entry)
+    keys = on(**{SMALL_ROOMS: [entry]})
+    assert parsed(**keys).small_rooms == (entry,)
+    assert not left_out(**keys)
+
+
+@pytest.mark.parametrize(
+    ("stored", "alone"),
+    [
+        (True, True),
+        (None, True),
+        ("off", True),
+        ("false", True),
+        ("", True),
+        (0, True),
+        (0.0, True),
+        (math.nan, True),
+        ([], True),
+        ({}, True),
+        (False, False),
+    ],
+    ids=repr,
+)
+def test_only_a_stored_false_switches_the_tick_off(stored: Any, alone: bool) -> None:
+    """S5: anything else leaves the room its heat near freezing, and the limit goes on."""
+    keys = on(**{SMALL_ROOMS: [BATH], SMALL_FROST: stored})
+    guard = parsed(**keys)
+    assert guard.small_frost_alone is alone
+    assert guard.small_rooms == (BATH,)
+    assert problem_of(**keys) is None
+    assert not left_out(**keys)  # said of the list alone
+
+
+@pytest.mark.parametrize("switch", [None, False])
+@pytest.mark.parametrize("stored", [[BATH], "climate.bath", [None, 7]], ids=repr)
+def test_with_the_limit_off_neither_is_read(switch: Any, stored: Any) -> None:
+    keys = {VALVE_GUARD: switch, SMALL_ROOMS: stored, SMALL_FROST: "off"}
+    assert parsed(**keys) is None
+    assert parse_valve_guard(keys) == (None, None)
+    assert not left_out(**keys)
+
+
+def test_a_good_list_does_not_save_a_number_that_cannot_be_used() -> None:
+    """Mixed up: the list is whole, the sums are not: the limit is invalid, as today."""
+    keys = on(**{SMALL_ROOMS: [BATH], VALVE_GUARD_START: 30, VALVE_GUARD_STOP: 45})
+    assert status(**keys) is GuardStatus.INVALID
+    assert problem_of(**keys) is not None
+
+
+def test_the_list_and_the_tick_swapped_lose_the_marks_alone() -> None:
+    """Each under the other's key: no marks, the tick on, the limit as it was."""
+    keys = on(**{SMALL_ROOMS: False, SMALL_FROST: [BATH]})
+    guard = parsed(**keys)
+    assert (guard.small_rooms, guard.small_frost_alone) == ((), True)
+    assert problem_of(**keys) is None
+
+
+def test_the_small_rooms_are_no_advanced_keys_and_keep_control_at_a_save() -> None:
+    """As the limit's own five: not reset by "restore defaults", no hand-back at a save."""
+    assert not {SMALL_ROOMS, SMALL_FROST} & set(CONTROL_ADVANCED_KEYS)
+    for path in WritePath:
+        for owed in (False, True):
+            assert not {SMALL_ROOMS, SMALL_FROST} & set(fixed_keys(path, owed=owed))

@@ -55,8 +55,8 @@ export type Kind =
   | "cutoff_start"
   | "cutoff_end"
   // W61: the plugin's limit of open valves began to hold wanted heat back, or let go — `cause`
-  // "too_closed" or "not_known", `value` the openings together and `threshold` the sum needed
-  // (percent); an end's `duration`, seconds.
+  // "too_closed", "small_rooms" (W66, no figures) or "not_known", `value` the openings together and
+  // `threshold` the sum needed (percent); an end's `duration`, seconds.
   | "valves_held"
   | "valves_held_end"
   // W9: a room's valve began to be held open for the boiler's pump, or is held no longer —

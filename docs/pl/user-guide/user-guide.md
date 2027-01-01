@@ -143,8 +143,9 @@ Może istnieć tylko jeden wpis integracji: obsługuje jeden kocioł.
    Przełącznik) i ustaw kocioł centralny VT w konfiguracji centralnej VT: jego progi i
    opóźnienie włączenia oraz oba polecenia na pomocniku
    (`input_boolean.twoj_pomocnik/input_boolean.turn_on` i `…/input_boolean.turn_off`). Ustaw co
-   najmniej jeden próg powyżej 0, na przykład liczbę urządzeń na 1: oba mają domyślnie 0, a próg
-   0 jest wyłączony, więc VT nigdy nie przełączyłby pomocnika. Nigdy nie kieruj poleceń VT na sam
+   najmniej jeden próg powyżej 0 (który pasuje do twoich zaworów:
+   [4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)): oba mają domyślnie 0, a próg 0 jest wyłączony,
+   więc VT nigdy nie przełączyłby pomocnika. Nigdy nie kieruj poleceń VT na sam
    kocioł: dwa sterowniki nigdy nie mogą sterować tym samym kotłem. Monitorowanie działa i bez
    tego; sterowanie na to czeka.
 2. **Utwórz wpis.** Ustawienia → Urządzenia i usługi → Dodaj integrację → **Smart Boiler for
@@ -526,10 +527,16 @@ przy własnym sterowaniu albo przy swoim termostacie.
   wł./wył. (`input_boolean`), którego tworzysz — nigdy na samym kotle.
 - Co najmniej jeden próg musi być powyżej 0: oba mają domyślnie 0, a próg 0 jest wyłączony,
   więc VT nigdy nie przełącza pomocnika i nic nie grzeje.
-- **Przy pokojach na przekaźnikach niech VT woła według liczby urządzeń, a nie ich mocy:** ustaw próg
-  urządzeń, a próg mocy zostaw na 0. Moc pokoju VT liczy jako średnią z cyklu. Według mocy woła więc
-  dalej także wtedy, gdy przekaźnik jest wyłączony, a zawór zamknięty, i pompa kotła tłoczy na
-  zamknięte zawory ([niżej](#start-dopiero-przy-otwartych-zaworach)).
+- **Który próg ustawić, zależy od zaworów w pokojach.** Od tego zależy, jak często pompa kotła
+  tłoczy na zamknięte zawory:
+  - **Wszystkie pokoje na przekaźnikach:** niech VT woła według liczby urządzeń. Ustaw próg
+    urządzeń, a próg mocy zostaw na 0. Moc pokoju VT liczy jako średnią z cyklu. Według mocy woła
+    więc dalej także wtedy, gdy przekaźnik jest wyłączony, a zawór zamknięty.
+  - **Pokoje z zaworami w procentach, także gdy część jest na przekaźnikach:** niech VT woła według
+    mocy, a próg urządzeń zostaw na 0. Według liczby zawór woła, gdy tylko jest choć trochę otwarty,
+    także przy 5 % lub mniej, a taki zawór ta wtyczka liczy jako zamknięty. Próg mocy ustaw powyżej
+    mocy małych pokoi, ale poniżej mocy pokoju, który ma umieć ogrzać się sam. Liczby i to, co
+    traci pokój słabszy niż próg, są [niżej](#start-dopiero-przy-otwartych-zaworach), w kroku 7.
 - Potem wybierz tego pomocnika w **Połączeniu z Versatile Thermostat** wtyczki.
 - W tej samej pozycji możesz wybrać dwa progi VT: wtyczka podpowiada encje VT, a ty je zostawiasz
   albo wybierasz inne.
@@ -669,6 +676,8 @@ przy własnym sterowaniu albo przy swoim termostacie.
       - za mało otwartych zaworów (`valves_too_closed`), nie da się odczytać zaworu i grzanie jest
         zablokowane (`valves_not_known`) albo zawór jeszcze się otwiera (`valves_opening`)
         ([Start dopiero przy otwartych zaworach](#start-dopiero-przy-otwartych-zaworach));
+      - pokój za mały na samodzielne grzanie czeka na inne (`small_rooms_wait`)
+        ([Pokoje za małe na samodzielne grzanie](#pokoje-za-małe-na-samodzielne-grzanie));
       - wołałyby już tylko zawory trzymane otwarte dla pompy (`only_held_valves`)
         ([Trzymaj ostatnie zawory otwarte do zatrzymania pompy](#trzymaj-ostatnie-zawory-otwarte-do-zatrzymania-pompy)).
     - Nieznane, gdy nie steruje kotłem (sterowanie wyłączone, zablokowane, kocioł oddany) albo
@@ -713,6 +722,11 @@ tylko informacja: wtyczka niczego nie zmienia. Co zmienić, jest w VT: obniżyć
 urządzenie) albo pozwolić takim pokojom grzać razem z innymi. Wtyczka czyta moc, jednostkę mocy i
 urządzenia każdego pokoju z ustawień VT; limit wypełnienia VT ustawiony w jego YAML nie jest
 widoczny.
+
+**Pokój z Twoim oznaczeniem.** Gdy wybrane jest **Tak, blokada i alarm**, kafelek przy pokoju
+oznaczonym jako [za mały na samodzielne grzanie](#pokoje-za-małe-na-samodzielne-grzanie) mówi **tylko z
+innymi (Twoje oznaczenie)**. Taki pokój nie dostaje zgłoszenia, o którym mowa niżej. Tam, gdzie strona
+mówi, skąd częste starty, **Samo uruchamia kocioł** podaje przy nim to samo.
 
 **Zgłoszenie dla każdego pokoju.** Gdy taki pokój czekał przy pełnym zapotrzebowaniu 3 godziny w
 ostatnich 7 dniach, bez opóźnienia aktywacji VT, dostaje własne zgłoszenie w Naprawach, **Pokój …
@@ -759,7 +773,9 @@ Gdy starty są zbyt częste, wtyczka mówi, co wywołało każdy z nich, w ostat
   przerwa VT krótsza niż 2 minuty, domyślne przytrzymanie, liczy się jako wezwanie);
 - **po zwolnieniu przez limit otwartych zaworów** (`hold`) — start przyszedł tuż po końcu
   wstrzymania przez **Start dopiero przy otwartych zaworach**
-  ([Start dopiero przy otwartych zaworach](#start-dopiero-przy-otwartych-zaworach));
+  ([Start dopiero przy otwartych zaworach](#start-dopiero-przy-otwartych-zaworach)). Czekanie pokoju
+  [za małego na samodzielne grzanie](#pokoje-za-małe-na-samodzielne-grzanie) się tu nie liczy: kocioł
+  uruchomiło wezwanie innego pokoju;
 - **po najkrótszej przerwie** (`pause`) — start przyszedł tuż po tym, jak ciepło czekało na
   koniec opcji **Najkrótsza przerwa po grzaniu**, a poprzedniego grzania nie zakończył limit
   otwartych zaworów ([Najkrótsza przerwa po grzaniu](#najkrótsza-przerwa-po-grzaniu));
@@ -779,7 +795,7 @@ Wyzwalacz z ponad połową startów nazywa prawdopodobną przyczynę i mówi, na
 | Woda cieplejsza, niż biorą pokoje | krzywa grzewcza może być ustawiona za wysoko |
 | Własne restarty kotła, obciążenie nieznane | jedno z dwóch powyższych; rozstrzygnie to strata ciepła domu, gdy będzie znana |
 | Tuż po ciepłej wodzie | nic do zmiany dla ogrzewania |
-| Limit otwartych zaworów wstrzymuje grzanie i znów je zwalnia | wydłuż **Czekanie przed zatrzymaniem** albo obniż **Start od sumy** w **Trybie sterowania**; przy przekaźnikach czekaj co najmniej jeden cykl i niech VT woła według liczby urządzeń. Gdy wszystko zamknięte, grzanie staje najpóźniej po 3 minutach, także przy dłuższym czekaniu |
+| Limit otwartych zaworów wstrzymuje grzanie i znów je zwalnia | wydłuż **Czekanie przed zatrzymaniem** albo obniż **Start od sumy** w **Trybie sterowania**; przy przekaźnikach czekaj co najmniej jeden cykl i sprawdź, jak ma wołać VT ([krok 7](#start-dopiero-przy-otwartych-zaworach)). Gdy wszystko zamknięte, grzanie staje najpóźniej po 3 minutach, także przy dłuższym czekaniu |
 | Kocioł rusza znów, gdy tylko skończy się najkrótsza przerwa | VT wzywa prawie bez przerwy: wydłuż **Długość przerwy** i spójrz na progi oraz opóźnienie włączenia kotła centralnego VT albo, jeśli używasz Zone Boiler Demand, na jej ustawienia |
 | Interfejs kotła się restartuje | w VT ani w kotle nie ma czego zmieniać: sprawdź zasilanie i połączenie interfejsu |
 
@@ -798,7 +814,7 @@ zrobić:
 | **Tak, blokada i alarm** | ten sam alarm, a kocioł grzeje tylko, gdy zawory wszystkich pokoi razem są dość otwarte. Ten przewodnik nazywa to **limitem otwartych zaworów**, krótko limitem | pokoje mogą dłużej czekać na ciepło. Pokój, który woła sam i otwiera się za mało albo którego zaworu nie da się odczytać, nie dostanie ciepła, także w mróz |
 
 **Jak wybrać.** Zacznij od samego alarmu. Gdy wraca raz po raz, usuń najpierw przyczynę: zawór,
-obejście, próg VT przy przekaźnikach: licz urządzenia, nie moc
+obejście albo to, jak woła VT: według liczby urządzeń czy mocy
 ([Kiedy grzanie się włącza i wyłącza](#43-kiedy-grzanie-się-włącza-i-wyłącza)).
 Blokadę wybierz tam, gdzie kocioł nadal pali przy zamkniętych zaworach, obejścia nie da się założyć,
 a czekający pokój nie jest kłopotem. Przy VT starszym niż 14 nie ma wyboru, a alarm działa sam.
@@ -897,6 +913,8 @@ wybierz **Tak, blokada i alarm**. Pokażą się wtedy pola limitu:
 | **Stop poniżej sumy** | 25 % | od 5 % do 10 poniżej sumy startu, co 5 | Za dużo: kocioł staje, gdy pokój jeszcze potrzebuje ciepła, i startuje znowu. Za mało: pracuje dalej przy prawie zamkniętych zaworach. |
 | **Czas otwierania siłownika przekaźnika** (tylko gdy pokój ma przekaźnik) | 3 min | 0 do 10 min, co 1 | Za krótki: przekaźnik liczy się jako otwarty, zanim zawór jest. Za długi: pokoje dłużej czekają na kocioł. |
 | **Czekanie przed zatrzymaniem** | 10 min, gdy pokój ma przekaźnik, inaczej 2 min | 1 do 15 min, co 1 | Za krótkie przy przekaźnikach: dużo więcej startów. Za długie: kocioł pracuje jeszcze chwilę przy prawie zamkniętych zaworach. Gdy wszystko jest zamknięte, są to najwyżej 3 minuty. |
+| **Pokoje za małe na samodzielne grzanie** | żaden | pokoje, które podają otwarcie; co najmniej jeden musi zostać poza listą | Oznaczony pokój czeka na inne, w łagodne dni godzinami, a gdy są wyłączone, nie dostaje ciepła ([Pokoje za małe na samodzielne grzanie](#pokoje-za-małe-na-samodzielne-grzanie)). |
+| **Ignoruj oznaczenie blisko zamarzania** (tylko gdy jakiś pokój jest oznaczony) | włączone | włączone albo wyłączone | Wyłączone: wezwanie VT dla oznaczonego pokoju czeka na inne także blisko zamarzania. Włączone: tylko przepuszcza wezwanie VT; o ochronę przed mrozem dba VT. |
 
 Formularz odmawia liczby spoza zakresu i sumy stopu mniej niż 10 poniżej sumy startu. Tylko ostrzega,
 gdy czekanie jest za krótkie dla przekaźników: poniżej 10 minut albo poniżej czasu otwierania i 7 minut
@@ -948,17 +966,32 @@ potrzebuje 60 %.
    ponownie liczy się przez ten czas jako zamknięty, a za krótkie czekanie zatrzymuje kocioł, choć
    pokoje jeszcze wołają.
 6. Przy samych przekaźnikach suma startu nie ma znaczenia: jeden otwarty przekaźnik to 100, więc
-   jeden przekaźnik spełnia każdą sumę startu od 20 do 100 %. Liczy się czas. Ustaw **czas
+   jeden przekaźnik spełnia każdą sumę startu od 20 do 100 %. Przekaźnik pokoju
+   [oznaczonego jako za mały](#pokoje-za-małe-na-samodzielne-grzanie) sam tego nie zrobi. Liczy się czas. Ustaw **czas
    otwierania** na tyle, ile potrzebuje najwolniejszy siłownik w domu: termiczne 3 do 5 minut. 0
    albo 1 wystarcza tylko tam, gdzie każdy przekaźnik steruje napędem, który otwiera w kilka sekund.
    Opóźnienia włączenia w VT nie trzeba do tego ustawiać, ale dłuższe się liczy. Cykle VT powinny
    mieć 10 minut lub więcej.
-
-   **Niech VT woła kocioł według liczby urządzeń, a nie ich mocy.** Według mocy VT woła dalej, gdy
-   przekaźnik jest wyłączony, a wszystkie zawory zamknięte. Alarm przychodzi wtedy często i limit
-   często wstrzymuje. W naszych symulacjach alarm przychodził według mocy jakieś 10 do 30 razy
-   dziennie, a według liczby od 0 do 4 razy. Ustaw więc VT tak samo także przy samym alarmie.
-7. Zapisz i przez kilka dni patrz na wynik: czujnik **Grzanie wstrzymane**
+7. Ustaw, **jak VT woła kocioł**. Ma to znaczenie także przy samym alarmie.
+   - **Wszystkie pokoje na przekaźnikach: według liczby urządzeń.** Według mocy VT woła dalej, gdy
+     przekaźnik jest wyłączony, a wszystkie zawory zamknięte. Alarm przychodzi wtedy często i limit
+     często wstrzymuje. W naszych symulacjach alarm przychodził przy progu mocy od 350 do 1000 W
+     średnio 6 do 20 razy dziennie, a według liczby rzadziej niż raz dziennie.
+   - **W domu są zawory w procentach, same albo obok przekaźników: według mocy.** Według liczby alarm
+     przychodził średnio 1 do 6 razy dziennie, a w najgorszej próbie 20 razy. Według mocy zależy to od
+     progu. Przy bardzo niskim, 350 W, przychodził mniej więcej raz dziennie lub rzadziej w domach
+     z pięcioma i więcej pokojami, a 5 do 18 razy w domach z trzema. Przy 2000 W, czyli około 15 %
+     mocy wszystkich pokoi w tych domach, nie było go prawie wcale.
+   - **Jak wysoki próg mocy:** powyżej mocy małych pokoi, ale poniżej mocy pokoju, który ma umieć
+     ogrzać się sam. Gdy pokoje wołały razem, przy 2000 W były tak samo ciepłe. Mały pokój, który ma
+     być cieplejszy od reszty, już nie. Łazience ustawionej na 24 °C brakowało średnio około 0,6 °C
+     zamiast 0,2 °C. W łagodne dni czekała na inne pokoje nawet 8 godzin. Sam taki pokój nie dostanie
+     ciepła wcale, także w mróz. Gdy limit jest włączony, możesz zamiast tego oznaczyć taki pokój, a
+     próg zostawić poniżej jego mocy
+     ([Pokoje za małe na samodzielne grzanie](#pokoje-za-małe-na-samodzielne-grzanie)).
+   - **Gdy decyduje Zone Boiler Demand** (wymaga VT 13.1 lub nowszego), progi VT znaczą mniej:
+     w symulacjach alarmu wtedy prawie nie było.
+8. Zapisz i przez kilka dni patrz na wynik: czujnik **Grzanie wstrzymane**
    ([niżej](#czujnik-grzanie-wstrzymane)), dziennik i to, czy jakiś pokój czeka na ciepło.
 
 Przykład z wymyślonymi liczbami: mieszkanie ma pięć pokoi z zaworami w procentach i SmartPI w
@@ -973,6 +1006,116 @@ wymienia taki pokój.
 Wołania przeciwmrozowe też są wstrzymywane: pokój blisko zera, który nigdy nie osiągnie sumy
 startu, nie dostanie ciepła od tego kotła, więc trzymaj sumę w granicach tego, co taki pokój może
 otworzyć. Niska suma chroni mniej, a wysoka może zostawić mały pokój bez ciepła.
+
+#### Pokoje za małe na samodzielne grzanie
+
+Otwarty przekaźnik liczy się jako 100, więc sam osiąga każdą sumę startu. Jeden grzejnik w łazience na
+przekaźniku może wtedy sam uruchomić kocioł, choć odbiera dużo mniej ciepła, niż kocioł daje. Taki pokój
+możesz oznaczyć, na przekaźniku albo z zaworem w procentach. Kocioł nie grzeje wtedy dla niego samego:
+czeka, aż otwarte będą też inne pokoje.
+
+**Gdzie to się ustawia.** W **Trybie sterowania**, pod **Czekanie przed zatrzymaniem**, gdy wybrane jest
+**Tak, blokada i alarm**. Potrzebny jest więc Versatile Thermostat 14:
+
+- **Pokoje za małe na samodzielne grzanie** — lista tych pokoi, na początku pusta. Gdy nie ma na niej
+  żadnego pokoju, nic się nie zmienia. Do wyboru są pokoje, które podają otwarcie zaworów, oprócz tych
+  poza kotłem celowo. Formularz odrzuca listę, która nie zostawia żadnego innego takiego pokoju:
+  grzanie nigdy by nie ruszyło.
+- **Ignoruj oznaczenie blisko zamarzania** — pokazuje się, gdy na liście jest pokój, na początku
+  włączone (niżej).
+
+**Co robi oznaczenie.** Oznaczone pokoje razem liczą się najwyżej tyle, ile wszystkie pozostałe pokoje
+razem. Gdy żaden inny pokój nie jest otwarty, liczą się 0.
+
+- **Aby ruszyć**, inne pokoje muszą być otwarte co najmniej na połowę **Start od sumy**. Resztę mogą
+  dodać pokoje oznaczone, o ile są dość otwarte.
+- **Gdy kocioł grzeje**, oznaczony pokój dostaje ciepło razem z innymi. Gdy otwarcie innych pokoi spadnie
+  poniżej połowy **Stop poniżej sumy**, oznaczony pokój sam nie utrzyma grzania. Grzanie staje po czasie z
+  **Czekanie przed zatrzymaniem**. Nie staje wtedy po 3 minutach: otwarty zawór oznaczonego pokoju
+  to droga dla wody.
+
+Przykład z wymyślonymi liczbami: suma startu to 50, suma stopu 25, a czekanie 10 minut. Łazienka jest na
+przekaźniku i jest oznaczona, a czas otwierania przekaźnika już minął. Salon ma zawór w procentach.
+
+| Łazienka | Salon | Suma | Kocioł |
+|---|---|---|---|
+| woła, jej przekaźnik jest włączony | zamknięty | 0 | czeka |
+| jej przekaźnik jest włączony | otwarty na 10 % | 10 + 10 = 20 | czeka |
+| jej przekaźnik jest włączony | otwarty na 25 % | 25 + 25 = 50 | rusza i oba pokoje dostają ciepło |
+| jej przekaźnik jest nadal włączony | przymyka się do 12 % | 12 + 12 = 24 | staje po 10 minutach |
+
+Przekaźnik łazienki to 100, ale liczy się tylko tyle, na ile otwarty jest salon: przy 25 % jest to 25, a
+25 + 25 = 50. Łazienka czeka więc na salon. Bez oznaczenia liczyłaby się jako 100 i sama uruchomiłaby kocioł.
+
+**Komu to pomaga i co kosztuje.** To opcja dla małego pokoju, który rzadko woła sam, bo zwykle wołają też
+inne. Liczby pochodzą z naszych symulacji wymyślonych domów, a nie z prawdziwych:
+
+- W domach z zaworami w procentach i jedną lub dwiema łazienkami na przekaźnikach kocioł nie palił już
+  dla samej łazienki. Bez oznaczenia robił to średnio przez 6 do 11 minut dziennie. Liczba startów prawie
+  się nie zmieniła.
+- Łazience brakowało średnio 0,5 °C zamiast 0,2 °C, a w najgorszym domu 1,3 °C. W łagodne dni czekała
+  nawet 8 godzin.
+- W domu z trzema pokojami z ogrzewaniem podłogowym i dwiema łazienkami, które wołały przez dużą część
+  dnia, obu oznaczonym łazienkom brakowało około 4 °C. **Nie oznaczaj pokoju, który często woła sam.**
+- **Gdy inne pokoje są wyłączone, na przykład latem, oznaczona łazienka nie dostaje ciepła wcale.** Nie ma
+  na to limitu czasu.
+
+**Blisko zamarzania.** Gdy **Ignoruj oznaczenie blisko zamarzania** jest włączone, oznaczony pokój liczy
+się jak każdy inny:
+
+- od chwili, gdy spadnie poniżej 7 °C, aż wróci do 9 °C;
+- po godzinie bez odczytu, któremu wtyczka może ufać.
+
+Preset mrozu w VT to domyślnie 7 °C. Gdy ustawisz w nim inną wartość, opcja nadal działa przy 7 i 9 °C.
+
+Ta opcja tylko przepuszcza wezwanie, które już jest, od VT albo od Zone Boiler Demand. Nigdy sama nie
+uruchamia grzania. **Smart Boiler nie chroni przed zamarznięciem; o to dba Versatile Thermostat.** Gdy nikt
+nie woła, opcja nic nie robi. Każde inne wstrzymanie zostaje: pokój, którego zawór otwiera się za mało
+albo nie da się odczytać, sam nadal nie dostanie ciepła, a nikt go nie dostanie w czasie odcięcia
+zewnętrznego, najkrótszej przerwy i w trybie VT „Zatrzymany”. Gdy opcja jest wyłączona, wezwanie VT dla
+oznaczonego pokoju czeka na inne pokoje także blisko zamarzania.
+
+**Kiedy oznaczenie się nie liczy.** Limit działa wtedy tak, jakby żaden pokój nie był oznaczony:
+
+- nie został żaden inny pokój, który podaje otwarcie, na przykład dlatego, że takie pokoje usunięto.
+  Nie czeka się też na pokój, którego VT nie uruchomił albo który jest w VT wyłączony jako encja. Tylko
+  przez pierwsze 10 minut po starcie wtyczki jeszcze się na niego czeka;
+- inny pokój prosi o ciepło, a jego zaworu nie da się odczytać albo nigdy nie podaje on otwarcia, albo nie
+  da się odczytać drogi obiegu. Inaczej zablokowany byłby cały dom, choć oznaczony pokój jest otwarty.
+
+**Co widać, gdy pokój czeka.**
+
+- **Stan sterowania**, **Wezwanie do grzania**, **Nie daje ciepła** i **Grzanie wstrzymane** podają powód
+  **Pokój za mały na samodzielne grzanie czeka na inne** (`small_rooms_wait`), gdy grzanie
+  wstrzymuje samo oznaczenie. Gdy i bez oznaczenia otwarte jest za mało albo wszystko jest zamknięte,
+  powodem jest **Za mało otwartych zaworów**.
+- W **Grzanie wstrzymane** `openings_sum` wynosi 0, gdy otwarte są tylko oznaczone pokoje, także obok
+  włączonego przekaźnika. To nie usterka. Przy powodzie **Za mało otwartych zaworów**, a także gdy nie da się odczytać zaworu, oznaczone pokoje
+  liczą się w niej w pełni.
+- Na stronie Smart Boiler mówią to słowami, bez liczb, wiersz stanu, rysunek i karta **Otwarte zawory**.
+- Dziennik mówi o tym dopiero po 30 minutach. Taki pokój woła i przestaje w każdym cyklu VT i zapełniłby
+  dziennik. Krótsze czekanie widać w historii **Grzanie wstrzymane**.
+- Po 12 godzinach czekania, gdy oznaczonemu pokojowi brakuje 1 K lub więcej, przychodzi zgłoszenie naprawy
+  **Pokoje długo czekają na ciepło: pokój za mały na samodzielne grzanie czeka na inne**. Wymienia pokoje i
+  mówi, które z nich są oznaczone. Każdy inny pokój jest wymieniany po godzinie, tak samo jak
+  oznaczony, gdy opcja ignoruje jego oznaczenie blisko zamarzania.
+
+**Co wtedy zrobić.** Nic, jeśli pokój może poczekać: ciepło przyjdzie, gdy otworzą się inne pokoje. Jeśli
+czeka za często albo za długo, usuń go z listy. Będzie wtedy znowu mógł sam uruchomić kocioł.
+
+**Oznaczenie czy próg mocy VT?** Próg VT potrafi prawie to samo
+([krok 7](#start-dopiero-przy-otwartych-zaworach)):
+
+- **Próg wystarcza**, gdy VT woła według mocy, a próg jest powyżej mocy małego pokoju. VT nie woła wtedy
+  dla samego tego pokoju. W symulacjach wynik był prawie taki sam. Nie trzeba do tego ani VT 14, ani
+  blokady. Co to kosztuje, mówi krok 7. Opcja nic tu nie zmienia: VT nie wysyła wezwania, które mogłaby
+  przepuścić.
+- **Oznaczenie jest właściwe**, gdy wszystkie pokoje są na przekaźnikach, bo VT woła wtedy według liczby.
+  Z oznaczeniem próg VT może też zostać poniżej mocy małego pokoju: VT wtedy woła dla niego, a blisko
+  zamarzania opcja przepuszcza to wezwanie. To nie jest ochrona przed mrozem, ta zostaje przy VT.
+
+**Czego oznaczenie nie zmienia.** Alarm braku przepływu przychodzi tak jak przedtem, blokada przy
+nieczytelnym zaworze też. Wtyczka nie zapisuje z tego powodu niczego innego do kotła ani do zaworu.
 
 #### Blokada: nie da się odczytać zaworu
 
@@ -1011,9 +1154,12 @@ przekaźnik jeszcze się otwiera, a start tylko czeka.
   ciepło i jest o 1 K lub więcej poniżej wartości zadanej. Zgłoszenie naprawy **Pokoje od godziny
   czekają na ciepło: za mało otwartych zaworów** wymienia wtedy te pokoje. Mówi, co pomaga: najpierw
   zająć się zaworem, którego nie da się odczytać, albo obniżyć sumę startu, albo dać pokojowi większe
-  otwarcie w VT, albo wybrać **Nie, tylko alarm**. Wtyczka wykrywająca awarię grzania pokoju czyta udział i
-  temperaturę pokoju, nie to wstrzymanie: może uznać długo wstrzymywany pokój za zepsuty, a VT
-  zatrzyma wtedy tam Auto-TPI.
+  otwarcie w VT, albo wybrać **Nie, tylko alarm**. Pokój oznaczony jako za mały na samodzielne
+  grzanie jest wymieniany dopiero po 12 godzinach (blisko zamarzania po jednej). Gdy czeka na inne, zgłoszenie ma osobny tytuł i osobne
+  słowa
+  ([Pokoje za małe na samodzielne grzanie](#pokoje-za-małe-na-samodzielne-grzanie)).
+  Wtyczka wykrywająca awarię grzania pokoju czyta udział i temperaturę pokoju,
+  nie to wstrzymanie: może uznać długo wstrzymywany pokój za zepsuty, a VT zatrzyma wtedy tam Auto-TPI.
 - **Gdy wtyczka zostanie wyładowana albo usunięta,** jej wstrzymanie kończy się, a kocioł jest
   oddawany. Termostat albo własne sterowanie kotła może wtedy grzać przy zamkniętych zaworach.
 - **Włącz „dostępność”.** Zawór radiowy, który zamilkł, często zachowuje w Home Assistancie ostatnią
@@ -1065,9 +1211,9 @@ wstrzymuje ciepło. Jest wszędzie tam, gdzie sterowanie jest ustawione, także 
 i wtyczka ([4.16](#416-dlaczego-nie-ma-ciepła-dla-automatyzacji-i-innych-wtyczek)).
 
 - **Włączony:** gdyby VT teraz zawołał, ciepło by nie przyszło, bo wtyczka je wstrzymuje: najkrótsza
-  przerwa, za mało otwartych zaworów, zawór, którego nie da się odczytać, albo odcięcie zewnętrzne.
-  Także wtedy, gdy wołałyby już tylko zawory trzymane otwarte dla pompy. Nie patrzy, czy VT woła, ani
-  na płomień.
+  przerwa, za mało otwartych zaworów, pokój za mały na samodzielne grzanie, który czeka na inne, zawór,
+  którego nie da się odczytać, albo odcięcie zewnętrzne. Także wtedy, gdy wołałyby już tylko zawory
+  trzymane otwarte dla pompy. Nie patrzy, czy VT woła, ani na płomień.
 - **Wyłączony:** nic nie jest wstrzymywane. Także gdy tylko przekaźnik jeszcze się otwiera, gdy
   kocioł grzeje z sumą między sumą stopu a sumą startu, przy sterowaniu wyłączonym albo oddanym
   kotle i przy usterce kotła.
@@ -1076,21 +1222,24 @@ i wtyczka ([4.16](#416-dlaczego-nie-ma-ciepła-dla-automatyzacji-i-innych-wtycze
 
 Atrybuty:
 
-- `reason`: `least_pause`, `valves_too_closed`, `valves_not_known` dla blokady,
+- `reason`: `least_pause`, `valves_too_closed`, `small_rooms_wait`, `valves_not_known` dla blokady,
   `outdoor_cutoff` albo `only_held_valves`; brak przy wyłączonym;
 - `may_start`: czy grzanie ruszyłoby teraz, gdyby VT zawołał; `false` także przy usterce kotła, gdy
   przekaźnik jeszcze się otwiera i do końca najkrótszej przerwy; brak przy sterowaniu wyłączonym albo oddanym kotle;
 - `start_above` i `stop_below`: obie sumy; brak, gdy limit jest wyłączony;
 - `openings_sum`: suma teraz, zaokrąglona w dół, więc nigdy nie wygląda jak suma startu, gdy
-  wtyczka jeszcze czeka;
+  wtyczka jeszcze czeka. Przy `small_rooms_wait` oznaczone pokoje liczą się w niej tylko tyle, ile
+  pozostałe, więc może wynosić 0 obok włączonego przekaźnika. Przy `valves_too_closed` i
+  `valves_not_known` liczą się w pełni;
 - `openings_not_known`: ile zaworów liczy się jako 0, bo nie da się ich odczytać.
 
 Czujnik to nie „kocioł może ruszyć”: gdy kocioł grzeje z sumą między obiema, pracuje dalej.
 
-**Nie daje ciepła** jest włączony podczas wstrzymania, gdy pokój woła albo prosi, z powodami
+**Nie daje ciepła** jest włączony podczas wstrzymania, gdy pokój woła albo prosi. Jego powody to
 **Najkrótsza przerwa po grzaniu: kocioł czeka** (`least_pause`), **Za
-mało otwartych zaworów** (`valves_too_closed`) albo **Nie da się odczytać zaworu: grzanie
-zablokowane** (`valves_not_known`), bo ciepło nie przychodzi. Wyłączony sprawiłby, że SmartPI
+mało otwartych zaworów** (`valves_too_closed`), **Pokój za mały na samodzielne grzanie czeka na inne**
+(`small_rooms_wait`) albo **Nie da się odczytać zaworu: grzanie
+zablokowane** (`valves_not_known`). Ciepło wtedy nie przychodzi. Wyłączony sprawiłby, że SmartPI
 uczyłby się z ciepła, które nie przyszło ([Nie daje ciepła](#nie-daje-ciepła)). Cena: SmartPI
 poprawia się trochę wolniej, a sam pokój osiąga sumę startu później. Nie włącza się, gdy tylko
 przekaźnik jeszcze się otwiera: czas otwierania jest częścią każdego startu. Zaraz po
@@ -1100,8 +1249,9 @@ wstrzymaniu zostaje włączony przez opóźnienie włączenia w VT, aż ciepło 
 **Wezwanie do grzania** podaje jako powód wyłączenia **Najkrótsza przerwa po grzaniu: kocioł
 czeka**, **Za mało otwartych zaworów**, **Nie da się
 odczytać zaworu: grzanie zablokowane**, **Zawór jeszcze się otwiera** albo **Wołają już tylko zawory
-trzymane otwarte dla pompy**. Wstrzymanie wtyczki
-jest nazwane, gdy VT by wołał albo prosi wstrzymany obieg. Blokada jest nazwana zawsze.
+trzymane otwarte dla pompy**. Przy oznaczonych pokojach podaje **Pokój za mały na samodzielne grzanie
+czeka na inne**. Wstrzymanie wtyczki jest nazwane, gdy VT by wołał albo prosi wstrzymany obieg. Blokada jest
+nazwana zawsze.
 
 #### Co jest mówione VT
 
@@ -1678,10 +1828,14 @@ nie grzeje, także zimnego pokoju. Gdy sterowanie nie trzyma kotła i nic innego
 „oddane, a w pomieszczeniu grozi mróz” mówi o pokoju poniżej 5 °C
 ([Bezpieczeństwo i oddanie sterowania](#6-bezpieczeństwo-i-oddanie-sterowania)). Powyżej progu
 odcięcia zewnętrznego wezwania przeciwmrozowe VT są wstrzymane tak samo
-([Odcięcie zewnętrzne](#odcięcie-zewnętrzne)). To samo dotyczy limitu otwartych
-zaworów, gdy wybrana jest blokada: pokój blisko zera, który nie może dość otworzyć zaworu, nie dostaje
-ciepła, a zawór, którego nie da się odczytać, blokuje grzanie także w mróz
-([Start dopiero przy otwartych zaworach](#start-dopiero-przy-otwartych-zaworach)).
+([Odcięcie zewnętrzne](#odcięcie-zewnętrzne)).
+
+To samo dotyczy limitu otwartych zaworów, gdy wybrana jest blokada: pokój blisko zera, który nie może
+dość otworzyć zaworu, nie dostaje ciepła, a zawór, którego nie da się odczytać, blokuje grzanie także w mróz
+([Start dopiero przy otwartych zaworach](#start-dopiero-przy-otwartych-zaworach)). Wezwanie VT dla pokoju
+oznaczonego jako za mały na samodzielne grzanie przechodzi blisko zamarzania tylko przy włączonym
+**Ignoruj oznaczenie blisko zamarzania**. Ta opcja sama o ciepło nie woła
+([Pokoje za małe na samodzielne grzanie](#pokoje-za-małe-na-samodzielne-grzanie)).
 
 #### Odcięcie zewnętrzne
 
@@ -2609,6 +2763,9 @@ się z postoju. Jego atrybut `reason` mówi, dlaczego jest włączony:
   zablokowane** (`valves_not_known`) — pokój woła albo prosi, a wtyczka wstrzymuje grzanie przez
   **Start dopiero przy otwartych zaworach**
   ([Start dopiero przy otwartych zaworach](#start-dopiero-przy-otwartych-zaworach));
+- **Pokój za mały na samodzielne grzanie czeka na inne** (`small_rooms_wait`) — pokój woła albo prosi, a
+  otwarte są tylko oznaczone pokoje albo inne otwarte są za mało
+  ([Pokoje za małe na samodzielne grzanie](#pokoje-za-małe-na-samodzielne-grzanie));
 - **Wtyczka nie może ręczyć za ciepło** (`handed_back`) — oddała kocioł (alarm, utracone
   połączenie z kotłem), sterowanie jest zablokowane, kocioł ma inny sterownik albo decyzja VT nie
   jest znana;
@@ -3080,7 +3237,8 @@ Dziennik pokazuje:
 - każdy początek i koniec wstrzymywania grzania przez limit otwartych zaworów — za mało otwartych
   zaworów albo zawór, którego nie da się odczytać — z otwarciami razem, potrzebną sumą i, na
   końcu, z tym, jak długo trwało. Wstrzymanie, którego przyczyna się zmienia, to jedno
-  wstrzymanie: jeden dodatkowy początek z nową przyczyną po 2 minutach i jeden koniec;
+  wstrzymanie: jeden dodatkowy początek z nową przyczyną po 2 minutach i jeden koniec. Gdy pokój za mały
+  na samodzielne grzanie czeka na inne, dziennik mówi o tym dopiero po 30 minutach i bez sum;
 - każdy początek i koniec trzymania otwartego zaworu pokoju dla pompy kotła, z nazwą pokoju i
   powodem;
 - zapisaną nastawę wody (zmiany o 1 °C i więcej);
@@ -3139,7 +3297,7 @@ diagnostyce.
   wołałyby już tylko zawory trzymane otwarte dla pompy, mówi, że grzanie czeka, aż zawoła jakiś
   pokój. Pokazuje otwarcia razem,
   sumy startu i stopu, liczbę zaworów, których nie da się odczytać, i to, czy grzanie ruszyłoby
-  teraz, gdyby VT zawołał.
+  teraz, gdyby VT zawołał. Gdy pokój za mały na samodzielne grzanie czeka na inne, mówi to i pomija sumy.
 - Wszystkie alarmy, najpierw aktywne, każdy otwiera swoją historię. Ten, którego nie da się ocenić,
   mówi dlaczego, a trend, ile ma odczytów i ile potrzeba. Ten, który tu nie ma zastosowania — dryf
   histerezy, gdy palenia kończą się z wezwaniem VT, albo zbyt gorąca woda w obiegu, gdy żaden
@@ -3200,7 +3358,8 @@ diagnostyce.
 - Gdy limit otwartych zaworów wstrzymuje grzanie, a VT albo pokój woła, wiersz też to mówi. Brzmi
   **Grzanie czeka: otwarcia razem 30 %, do startu potrzeba 50 %**, albo **Grzanie jest zablokowane:
   nie da się odczytać zaworu** (z nazwami zaworów, gdzie nazywa je alarm), albo **Grzanie ruszy,
-  gdy zawór będzie otwarty**. Alarm **Grzanie zablokowane: nie da się odczytać zaworu** pokazuje te same
+  gdy zawór będzie otwarty**. Przy oznaczonych pokojach brzmi **Grzanie czeka: pokój za mały na
+  samodzielne grzanie czeka na inne**. Alarm **Grzanie zablokowane: nie da się odczytać zaworu** pokazuje te same
   nazwy w widżecie alarmów VTherm Dashboard
   ([Start dopiero przy otwartych zaworach](#start-dopiero-przy-otwartych-zaworach)).
 - Kafelki z zadaną temperaturą wody, zasilaniem, powrotem, temperaturą zewnętrzną, płomieniem
@@ -3252,7 +3411,7 @@ diagnostyce.
   przerwa po grzaniu**.
 - Gdy limit otwartych zaworów wstrzymuje grzanie, kocioł na rysunku mówi **grzanie czeka · za mało
   otwartych zaworów**, **grzanie zablokowane · nie da się odczytać zaworu** albo **grzanie ruszy,
-  gdy zawór się otworzy**.
+  gdy zawór się otworzy**. Przy oznaczonych pokojach mówi **grzanie czeka · mały pokój czeka na inne**.
 - Gdy nie woła żaden pokój, a tylko zawór trzymany otwarty dla pompy, kocioł na rysunku mówi **wołają
   już tylko zawory trzymane otwarte dla pompy**.
 - Gdy kocioł grzeje ciepłą wodę, obiegi stoją i są szare, bo woda idzie do zasobnika: kocioł
@@ -3791,8 +3950,10 @@ wartość nadaje się do użycia, minuty, czy teraz wstrzymuje ciepło i kiedy s
 Narzędzie Boiler status podaje też limit otwartych zaworów (`valve_guard`): czy wtyczka teraz
 wstrzymuje ciepło pokoi, powód i to, czy grzanie ruszyłoby, gdyby VT zawołał. Przy **Nie, tylko
 alarm** jego `on` to false. Podaje sumę otwarć, sumy startu i stopu oraz zawory, których nie da się
-odczytać. Pokoje i obiegi bez ciepła nazywa tylko tam, gdzie są udostępnione asystentowi. Narzędzie
-Boiler settings podaje też stan limitu i sumę.
+odczytać. Pokoje i obiegi bez ciepła nazywa tylko tam, gdzie są udostępnione asystentowi. Podaje też
+pokoje oznaczone jako za małe na samodzielne grzanie, których oznaczenie teraz się liczy: ich liczbę i
+nazwy tych, które są udostępnione asystentowi. Narzędzie Boiler settings podaje też stan limitu i sumę
+oraz listę oznaczonych pokoi z jej opcją.
 
 Narzędzie Boiler status podaje też **Trzymaj ostatnie zawory otwarte do zatrzymania pompy**
 (`hold_last_valves`): czy opcja jest włączona i może tu działać. Jeśli nie może, `cannot_act_because`
@@ -3876,6 +4037,7 @@ każdej wersji Versatile Thermostat.
 | `least_pause` | najkrótsza przerwa po grzaniu jeszcze trwa | tak | tak | tak |
 | `valves_not_known` | nie da się odczytać zaworu: grzanie jest zablokowane | tak | tak | tak |
 | `valves_too_closed` | za mało otwartych zaworów | tak | tak | tak |
+| `small_rooms_wait` | pokój za mały na samodzielne grzanie czeka na inne | tak | tak | tak |
 | `valves_opening` | zawór jeszcze się otwiera, ciepło zaraz przyjdzie | – | tak | – |
 | `outdoor_cutoff` | na zewnątrz jest cieplej niż próg odcięcia | tak | tak | tak |
 | `only_held_valves` | wołałyby już tylko zawory trzymane otwarte dla pompy | tak | tak | – |
@@ -3940,7 +4102,7 @@ automation:
       - condition: template
         value_template: >-
           {{ state_attr('binary_sensor.boiler_gives_no_heat', 'reason') in
-             ['valves_too_closed', 'valves_not_known', 'outdoor_cutoff'] }}
+             ['valves_too_closed', 'small_rooms_wait', 'valves_not_known', 'outdoor_cutoff'] }}
     actions:
       - action: persistent_notification.create
         data:
@@ -4716,7 +4878,7 @@ Alarmy monitora. Informują; wtyczka dalej grzeje.
 | Częste starty | alarm: więcej startów w ostatniej godzinie niż limit — 12 albo 60 ÷ (czas blokady taktowania kotła + 2 min), gdy podasz ten czas, nigdy powyżej 12; ostrzeżenie: ponad 6 na godzinę przez ostatnie 3 godziny. Nazywa wyzwalacz startów i prawdopodobną przyczynę ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)) | sprawdź cykl w VT (10–15 min dla gazu, co najmniej 20 dla oleju), progi i opóźnienie aktywacji VT, krzywą i limity — zgodnie z przyczyną |
 | Niestabilny zapłon | 3 lub więcej paleń na ogrzewanie gaśnie w ciągu minuty od zapłonu w jednym wezwaniu do grzania (w ciągu 15 minut, gdy wezwanie nie jest znane), bez poborów ciepłej wody. Dowody dla tej reguły są słabe. Gdy wskazano liczniki kotła nieudanych startów albo za słabego sygnału płomienia (zaawansowane, Sygnały kotła), reguła zamiast tego używa tych liczników. Daje wtedy alarm przy wzroście o 3 lub więcej na którymkolwiek w ciągu doby — albo o liczbę prób zapłonu kotła, gdy ją podasz. Przy tych licznikach ostrzega też przy wzroście w 2 lub więcej z ostatnich 7 dni | zleć sprawdzenie |
 | Dryf histerezy c.o. | pasmo wł./wył. kotła z czasem się przesuwa: o więcej niż 3 °C od ostatniego dnia do dni 4–8 wcześniej (usterka). Albo przesuwa się w ciągu tygodni — mediany dzienne z ostatniego tygodnia wobec tych z 3 tygodni kończących się 3 tygodnie wcześniej, o więcej niż 3 °C albo dwa razy zwykły rozrzut z dnia na dzień. To powolny dryf: widać już około 1 °C na tydzień. Jego atrybut mówi, które. Mierzy się go na przerwach, które palnik robi sam w trakcie wezwania ciepła; gdy palenia kończą się z wezwaniem VT — jak przy sterowaniu wtyczki — takich przerw prawie nie ma i pokazuje „nie dotyczy”, zamiast zostać nieznanym. Dopóki nie da się go ocenić, mówi, ile przerw ma, a ile potrzeba | zleć sprawdzenie |
-| Brak przepływu: zawory zamknięte, pompa pracuje | pompa pracuje, a droga dla wody w każdym pokoju jest zamknięta (otwarcie 5 % lub mniej): przez 3 minuty z palącym się palnikiem albo przez 5 minut od zgaśnięcia płomienia, łącznie najwyżej 8 minut. Płomień nieznany liczy się jak zgaszony. Raz dane, ostrzeżenie zostaje do końca swojego odcinka. Samo niczego nie zatrzymuje. Zawór trzymany otwarty dla pompy liczy się jako otwarty, a pokój na przekaźniku jest zamknięty, gdy przekaźnik jest wyłączony. Gdy któregoś pokoju nie da się odczytać, ostrzeżenie kasuje inny, otwarty pokój albo zatrzymanie pompy; w przeciwnym razie trzyma ono ostatni stan przez godzinę, a potem jest nieznane. Nie jest oceniane, gdy kocioł grzeje ciepłą wodę. Co jeszcze nie pozwala mu przyjść: [4.3](#start-dopiero-przy-otwartych-zaworach) | sprawdź zawory albo obejście (bypass); gdzie woda ma inną drogę, zaznacz **Bypass lub sprzęgło hydrauliczne**. Przy pokojach na przekaźnikach niech VT woła według liczby urządzeń, a nie ich mocy. Z VT 14: **Trzymaj ostatnie zawory otwarte do zatrzymania pompy** albo wybór **Tak, blokada i alarm** |
+| Brak przepływu: zawory zamknięte, pompa pracuje | pompa pracuje, a droga dla wody w każdym pokoju jest zamknięta (otwarcie 5 % lub mniej): przez 3 minuty z palącym się palnikiem albo przez 5 minut od zgaśnięcia płomienia, łącznie najwyżej 8 minut. Płomień nieznany liczy się jak zgaszony. Raz dane, ostrzeżenie zostaje do końca swojego odcinka. Samo niczego nie zatrzymuje. Zawór trzymany otwarty dla pompy liczy się jako otwarty, a pokój na przekaźniku jest zamknięty, gdy przekaźnik jest wyłączony. Gdy któregoś pokoju nie da się odczytać, ostrzeżenie kasuje inny, otwarty pokój albo zatrzymanie pompy; w przeciwnym razie trzyma ono ostatni stan przez godzinę, a potem jest nieznane. Nie jest oceniane, gdy kocioł grzeje ciepłą wodę. Co jeszcze nie pozwala mu przyjść: [4.3](#start-dopiero-przy-otwartych-zaworach) | sprawdź zawory albo obejście (bypass); gdzie woda ma inną drogę, zaznacz **Bypass lub sprzęgło hydrauliczne**. Jak ma wołać VT, według liczby czy mocy: [4.3](#start-dopiero-przy-otwartych-zaworach). Z VT 14: **Trzymaj ostatnie zawory otwarte do zatrzymania pompy** albo wybór **Tak, blokada i alarm** |
 | Za gorąca woda w obiegu | zasilanie powyżej temperatury alarmowej obiegu przez jego czas (obieg prosto z kotła: nie podczas grzania ciepłej wody). Alarm i jego tekst wymieniają obieg | sprawdź jego maksimum |
 | Długie palenie bez nagrzewania | palnik pracuje 3 h — razem z przerwami do 30 min, więc liczy się też kocioł, który ciągle gaśnie i startuje — a pomieszczenia się nie nagrzewają. Opis w całości pod tabelą. | woda za chłodna: podnieś krzywą; jeden pokój: ten pokój; za ciepła: obniż ją — krzywą, a w kotle wł./wył. jego własną nastawę wody |
 | Pokoje wciąż wołają | pokój woła 6 h, a kocioł ani razu nie ma postoju — te same pokoje przez cały ten czas poniżej nastaw o 0,5 °C lub więcej — więcej niż zwykłe wahanie regulatora pokoju — albo przy pełnym zapotrzebowaniu w VT. Pokoje wołające na zmianę się nie liczą. Kocioł ma postój, gdy nic nie prosi o ciepło dłużej niż jeden okres regulacji pokoi: najdłuższy z najdłuższego cyklu VT, 10 minut (jeden cykl przy 6 na godzinę, BRE 2017) i czasu blokady taktowania Twojego kotła, jeśli go podasz. Przerwa, gdy ciepło jest nadal wołane, to taktowanie kotła, a nie postój. Atrybuty wymieniają pokoje, a wpis w dzienniku pokazuje każdy pokój i od kiedy wołał, a także pokój, którego termometr milczy — ostatni pomiar w VT starszy niż opóźnienie bezpieczeństwa jego termostatu — i od jak dawna (**Dlaczego**) | woda dla nich za chłodna albo ich własne regulatory; zobacz przyczynę długiego palenia |
@@ -4814,6 +4976,7 @@ Zgłoszenia w Naprawach dotyczące sterowania:
 | Grzanie zablokowane, a w pokoju jest blisko zera (2 warianty, te same dwa) | to samo, przy pokoju blisko zera: działaj od razu, rury mogą zamarznąć. Otwórz zawór ręcznie, jeśli możesz |
 | Nie da się odczytać zaworu | zaworu albo przekaźnika nie da się odczytać od 10 minut, niezależnie od tego, czy jego pokój prosi o ciepło. Limit liczy go jako zamknięty, więc grzanie może ruszyć później, a gdy taki pokój woła sam, wcale. Gaśnie, gdy da się go odczytać |
 | Pokoje od godziny czekają na ciepło: za mało otwartych zaworów | od godziny limit wstrzymuje grzanie, a wymienione pokoje są o 1 K lub więcej poniżej wartości zadanej albo ich termometru nie można ufać. Najpierw zajmij się zaworem, którego nie da się odczytać; potem obniż sumę startu, daj pokojowi większe otwarcie w VT albo wybierz **Nie, tylko alarm** |
+| Pokoje długo czekają na ciepło: pokój za mały na samodzielne grzanie czeka na inne | to samo zgłoszenie, gdy jeden z wymienionych pokoi jest oznaczony jako za mały na samodzielne grzanie i czeka na inne. Mówi, który. Oznaczony pokój jest wymieniany po 12 godzinach, każdy inny po jednej, tak jak oznaczony, gdy jego oznaczenie jest ignorowane blisko zamarzania. Taki pokój dostaje ciepło tylko wtedy, gdy otwarte są też zawory innych pokoi, a gdy tamte są wyłączone, wcale. Niech poczeka albo usuń go z listy **Pokoje za małe na samodzielne grzanie** w **Trybie sterowania** ([4.3](#pokoje-za-małe-na-samodzielne-grzanie)) |
 | Zawór trzymany otwarty dla pompy kotła się nie zamknął | 10 minut po tym, jak wtyczka kazała zaworowi się zamknąć, odczyt nadal nie mówi, że jest zamknięty. Wtyczka próbuje dalej. Sprawdź zasilanie zaworu i jego łącze radiowe albo zamknij go ręcznie. Znika, gdy zawór się zamknie albo poruszy go VT ([4.3](#trzymaj-ostatnie-zawory-otwarte-do-zatrzymania-pompy)) |
 | Spóźnione polecenie mogło zamknąć zawór | polecenie zamknięcia od wtyczki mogło dotrzeć do zaworu już po tym, jak VT znów go otworzył. Pokój może zostać zimny, dopóki VT znów nie ruszy zaworu. Podnieś temperaturę zadaną w pokoju, aż zawór się otworzy, a potem ustaw ją z powrotem. Znika, gdy zawór się poruszy |
 | Zawór mógł pozostać otwarty | wtyczka trzymała zawór otwarty, potem odczyt nie mówił, że się zamknął, a wtyczka nie ma już jak tego dopilnować. W tym czasie ją wyłączono albo usunięto, zawór zniknął z Home Assistanta, VT już go nie reguluje albo sterowanie nie działa. Grzejnik może zostać ciepły. Zamknij zawór ręcznie. Gdy nadal reguluje go VT, możesz też podnieść temperaturę zadaną w pokoju, aż zawór się ruszy, a potem ustawić ją z powrotem: VT wtedy go zamknie. Przycisk potwierdzenia tylko zamyka zgłoszenie, niczego nie rusza. Każdy zawór ma własne zgłoszenie. Zostaje ono także po usunięciu wtyczki. Znika samo, gdy 2 minuty później odczyt mówi, że zawór jest zamknięty, albo gdy wtyczka znów działa i zobaczy, że zawór się zamknął lub poruszył |
@@ -5134,7 +5297,7 @@ domyślnie wyłączone.
 | Woda z krzywej teraz | woda, jaką daje teraz krzywa wtyczki, przy temperaturze zewnętrznej, której używa krzywa, trzymana między najniższą a najwyższą wodą — także przy wyłączonym sterowaniu, więc możesz ją pokazać na jednym wykresie obok wody, na której kocioł pracuje dziś. Jej atrybuty podają nachylenie, przesunięcie, wygięcie, najniższą i najwyższą wodę (bez najniższej, gdy jej nie wpisano), użytą temperaturę zewnętrzną i jej źródło; rampy ani potrzeby obiegu nie ma w wartości. **Steruje kotłem** jest wyłączone, gdy sterowanie jest wyłączone: wartość jest wtedy tylko podglądem. W odróżnieniu od **Nastawy zasilania ze sterowania** nigdy nie jest tym, co dostał kocioł; nie przy przekaźniku |
 | Wezwanie do grzania | włączone, gdy wtyczka wzywa kocioł do grzania, wyłączone z powodem, gdy nie; przy zmianie wysyłane jest zdarzenie |
 | Odcięcie zewnętrzne | tylko przy włączonym sterowaniu i opcji: włączony, gdy sterowanie wstrzymuje centralne ogrzewanie, bo na zewnątrz jest cieplej niż próg. Atrybuty podają status, od kiedy, próg, pasmo, odczytaną temperaturę zewnętrzną i jej źródło ([Odcięcie zewnętrzne](#odcięcie-zewnętrzne)) |
-| Grzanie wstrzymane | włączone, gdy wtyczka sama wstrzymuje ciepło, niezależnie od tego, czy VT woła: najkrótsza przerwa, za mało otwartych zaworów, zawór, którego nie da się odczytać, odcięcie zewnętrzne albo wołałyby już tylko zawory trzymane otwarte dla pompy. Wyłączone, gdy niczego nie wstrzymuje; niedostępne, gdy nie wie. Atrybuty: `reason`, `may_start`, `start_above`, `stop_below`, `openings_sum` i `openings_not_known` ([4.3](#czujnik-grzanie-wstrzymane)) |
+| Grzanie wstrzymane | włączone, gdy wtyczka sama wstrzymuje ciepło, niezależnie od tego, czy VT woła. Przyczyną jest najkrótsza przerwa, za mało otwartych zaworów, pokój za mały na samodzielne grzanie, który czeka na inne, zawór, którego nie da się odczytać, odcięcie zewnętrzne albo wołałyby już tylko zawory trzymane otwarte dla pompy. Wyłączone, gdy niczego nie wstrzymuje; niedostępne, gdy nie wie. Atrybuty: `reason`, `may_start`, `start_above`, `stop_below`, `openings_sum` i `openings_not_known` ([4.3](#czujnik-grzanie-wstrzymane)) |
 | Zawór trzymany otwarty | tylko przy ustawionym sterowaniu, włączonym **Trzymaj ostatnie zawory otwarte do zatrzymania pompy** i VT 14 lub nowszym. Włączony, gdy zawór pokoju jest trzymany otwarty dla pompy kotła, do chwili, gdy odczyt mówi, że jest zamknięty; wyłączony, odkąd zajmuje się nim alarm **Trzymany zawór się nie zamknął**. Atrybuty: `rooms`, `valves`, `zones` i `since`. Do **Disturbance entity (optional)** w SmartPI ([4.3](#trzymaj-ostatnie-zawory-otwarte-do-zatrzymania-pompy)) |
 | Nie daje ciepła | włączone, gdy pokój woła o ciepło, a kocioł go nie daje, z powodem, także w przerwach, które kocioł robi sam, przy ustawieniu **Licz przerwy, które kocioł robi sam**; niedostępne, gdy sterowanie jest wyłączone — dla algorytmów stref ([Nie daje ciepła](#nie-daje-ciepła)) |
 | Wołające o ciepło | pokoje wołające teraz, które to są i na jakich obiegach |
@@ -5599,12 +5762,20 @@ Przekaźnik ([5.4](#54-przekaźnik-kocioł-włwył)):
     otwarte. Potem pracuje, dopóki nie zostaną poniżej niższej sumy przez czas czekania albo przez 3
     minuty, gdy wszystko jest zamknięte. Zawór, którego nie da się odczytać, liczy się jako zamknięty i
     blokuje grzanie bez limitu czasu, także w mróz. Ryzyko: pokój, który woła sam i za mało się
-    otwiera, nie dostaje ciepła; zbyt niska suma chroni niewiele. Cztery pola niżej pokazują się tylko
-    przy tym wyborze.
+    otwiera, nie dostaje ciepła; zbyt niska suma chroni niewiele. Pola niżej, aż do **Ignoruj
+    oznaczenie blisko zamarzania**, pokazują się tylko przy tym wyborze.
 - **Start od sumy**, **Stop poniżej sumy**, **Czas otwierania siłownika przekaźnika** i
   **Czekanie przed zatrzymaniem** — ich wartości domyślne, zakresy i ryzyka są w tabeli w 4.3. Czas
   otwierania pokazuje się, gdy pokój ma przekaźnik. Gdy opóźnienie włączenia kotła w VT, najwyżej
   5 minut z niego, jest dłuższe, liczy się ono.
+- **Pokoje za małe na samodzielne grzanie** — na początku pusta. Pokój z tej listy sam nie uruchamia
+  kotła: czeka, aż otwarte będą zawory innych pokoi. Ryzyko: w łagodne dni może czekać godzinami, a gdy
+  inne pokoje są wyłączone, nie dostaje ciepła. Nie dla pokoju, który często woła sam
+  ([Pokoje za małe na samodzielne grzanie](#pokoje-za-małe-na-samodzielne-grzanie)).
+- **Ignoruj oznaczenie blisko zamarzania** — na początku włączone, pokazuje się, gdy na liście jest
+  pokój. Oznaczony pokój liczy się jak każdy inny od chwili, gdy spadnie poniżej 7 °C, aż wróci do 9 °C, i
+  po godzinie bez odczytu. Wyłączone: blisko zamarzania wezwanie VT też czeka na inne pokoje. O ochronę przed mrozem
+  dba VT: ta opcja tylko przepuszcza jego wezwanie.
 - **Najkrótsza przerwa po grzaniu** — domyślnie wyłączona, poziom zaawansowany, oferowana z VT 14
   lub nowszym. Po zatrzymaniu grzania nic nie rusza, dopóki przerwa się nie skończy, także
   zasobnik i wezwania w mróz. Ryzyko: pokoje dłużej czekają na ciepło. Z nią **Długość przerwy** —
@@ -6142,8 +6313,11 @@ automatyzacją na prośbę, której akcją jest `script.turn_on` z Twoim skrypte
   albo **Najkrótsza przerwa po grzaniu**, spójrz na **Grzanie wstrzymane** i jego
   atrybuty. `reason`, `openings_sum` i `start_above` mówią, czy przerwa jeszcze trwa, czy zawory są
   dość otwarte, czy któregoś nie da się odczytać ([4.3](#czujnik-grzanie-wstrzymane)).
+  `small_rooms_wait` znaczy, że oznaczony pokój czeka na inne
+  ([4.3](#pokoje-za-małe-na-samodzielne-grzanie)).
 - **Alarm braku przepływu przychodzi często.** Kocioł pali albo jego pompa ma wybieg przy zamkniętych
-  zaworach. Przy pokojach na przekaźnikach niech VT woła według liczby urządzeń, a nie ich mocy
+  zaworach. Sprawdź, jak woła VT: według liczby urządzeń, gdy wszystkie pokoje są na przekaźnikach,
+  a w innych domach według mocy, z progiem powyżej mocy małych pokoi
   ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)). Gdy alarm przychodzi już po zgaśnięciu palnika,
   wybieg pompy jest długi: pomaga obejście, a z VT 14 opcja **Trzymaj ostatnie zawory otwarte do
   zatrzymania pompy**.

@@ -39,6 +39,9 @@ over elsewhere: ``History.zone_calling``) and each room's demand — each heatin
   the rooms soon called again. Where the limit of open valves held in it too — ended the burn the
   pause follows, or went on after it — the start is ``HOLD``'s. Kept: the pause.
 
+Where only rooms the user marked as too small to heat alone waited (W66), the start after it is the
+other room's call, which ended the wait, not the limit letting go: it is told as with no hold.
+
 Where the outdoor cut-off held heating off while VT called (W33-D14), no heat was asked: the call
 is ``History.zone_calling``'s, which reads VT's call through ``History.heat_asked``, so those
 spans start nothing and break no call held — the call comes back, and a start after it is VT's,
@@ -233,7 +236,12 @@ def _hold_ends(parts: Iterable[Segment[str]]) -> list[tuple[float, Trigger]]:
     back without a break, ``HELD_WANTED`` for ``HOLD_TOLD_S`` or more of it, a relay's opening
     after it its last part. ``PAUSE`` where it was the least pause after heating (W4) alone: no
     ``HELD`` in it, nor before it since the plugin last held nothing — the step at which the limit
-    of open valves ended the burn, say, nobody wanting heat for a while after it."""
+    of open valves ended the burn, say, nobody wanting heat for a while after it.
+
+    W66: the time rooms too small to heat alone waited (``SMALL``) never counts. A hold with such a
+    wait in it is the limit's only where its ``HELD`` parts alone last ``HOLD_TOLD_S``: a step or
+    two of it, as another room's valve opens, is that room's call. Else it is the least pause's
+    where it ends in that, by the pause's own time, and tells nothing otherwise."""
     ends = []
     limit = False
     for kept, group in groupby(parts, lambda part: part.value in KEPT_BACK):
@@ -242,7 +250,17 @@ def _hold_ends(parts: Iterable[Segment[str]]) -> list[tuple[float, Trigger]]:
         if not kept:
             limit = limit and all(holds_any(part.value) for part in hold)
             continue
-        limit = limit or any(part.value == HoldKind.HELD for part in held)
+        of_limit = [part for part in held if part.value == HoldKind.HELD]
+        by_limit = bool(of_limit)
+        if any(part.value == HoldKind.SMALL for part in held):
+            by_limit = sum(part.duration for part in of_limit) >= HOLD_TOLD_S
+            if by_limit:
+                held = of_limit
+            elif held[-1].value == HoldKind.PAUSE:
+                held = [part for part in held if part.value == HoldKind.PAUSE]
+            else:
+                continue
+        limit = limit or by_limit
         if sum(part.duration for part in held) >= HOLD_TOLD_S:
             ends.append((hold[-1].end, Trigger.HOLD if limit else Trigger.PAUSE))
     return ends

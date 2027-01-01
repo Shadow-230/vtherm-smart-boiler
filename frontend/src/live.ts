@@ -227,6 +227,8 @@ function valvesWords(inputs: LiveInputs, now: BoilerNow): { text: string; skip: 
   if (valves.reason === "least_pause") return { text: t("status.least_pause"), skip };
   // W9: nobody calls but the rooms whose valves are held open for the boiler's pump.
   if (valves.reason === "only_held_valves") return { text: t("status.only_held_valves"), skip };
+  // W66: rooms too small to heat alone are what keeps heating off; no figures are told.
+  if (valves.reason === "small_rooms_wait") return { text: t("status.small_rooms_wait"), skip };
   if (valves.reason === "valves_not_known") {
     const names = namesShort(t, valves.valves);
     // No valve cannot be read (a head that never tells its opening, a circuit whose way is not

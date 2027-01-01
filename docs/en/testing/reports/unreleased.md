@@ -30,6 +30,10 @@ all (VT's "off" and delay, its threshold moved as in V7). Its new scenario LT1 (
 paths, VT told one delay early) is not written either: it waits for the same two things. Nothing of
 the pause has been run on the test Home Assistant.
 
+The rooms too small to heat alone (W66) change the same sum. No scenario marks a room, so none can show
+it yet; VG1 gets a second part for it: the calling room marked, nothing lit until another one opens,
+then heat.
+
 The new scenarios VG1 to VG6 (the limit with relays and a gateway, a restart in a hold, the lock, the
 registration through VT's reload, the limit beside a mixing valve the plugin runs, a circuit's own
 way) are not written: they wait for VT 14 as a regular release and for two things the bench lacks, a

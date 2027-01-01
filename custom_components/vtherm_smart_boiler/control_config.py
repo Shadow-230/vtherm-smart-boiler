@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import logging
 import math
+import re
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
@@ -310,6 +311,15 @@ GUARD_BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
 # Why a stored guard cannot be used, beside ``GuardProblem``'s numbers: a switch that is no yes or
 # no.
 GUARD_SWITCH_PROBLEM = "switch"
+# W66 (the owner's yes of 2027-01-01): the rooms too small to heat alone — a list of their
+# thermostats, none at first — and whether that mark is ignored near freezing, on unless a
+# ``False`` is stored. Apart from ``GUARD_KEYS``: a bad value here never puts the guard out of use
+# (S5), and no repair issue names it.
+VALVE_GUARD_SMALL_ROOMS = "valve_guard_small_rooms"
+VALVE_GUARD_SMALL_FROST = "valve_guard_small_frost"
+# An entity ID as Home Assistant accepts it (``homeassistant.core.valid_entity_id``): small
+# letters, digits and "_", in either part no "_" first or last, nor two together.
+_ENTITY_ID = re.compile(r"[a-z0-9]+(?:_[a-z0-9]+)*\.[a-z0-9]+(?:_[a-z0-9]+)*")
 # W4 (the owner's yes of 2027-01-01, R15, R16): the least pause after heating — after the plugin
 # turns heating off, nothing starts for this many minutes — in the control section, beside the
 # guard: its switch and its length. Off by default, so no migration and no notice. The bounds and
@@ -1746,13 +1756,20 @@ def map_control_entities(
     section: Mapping[str, Any], visit: Callable[[str, str], str]
 ) -> dict[str, Any]:
     """A control section — the options' own, or one stored with the control state ("taken
-    with") — rebuilt with ``visit(key, entity)`` for every entity it names (``ENTITY_KEYS``);
-    everything else as it is."""
+    with") — rebuilt with ``visit(key, entity)`` for every entity it names (``ENTITY_KEYS``, and
+    W66: each room of the list of those too small to heat alone, while the guard of open valves is
+    on; kept hidden with it off, the list names nothing: not followed, not missed); everything
+    else as it is, an entry of that list that is no entity ID too."""
     result = dict(section)
     for key in ENTITY_KEYS:
         entity = section.get(key)
         if isinstance(entity, str) and entity:
             result[key] = visit(key, entity)
+    small = section.get(VALVE_GUARD_SMALL_ROOMS)
+    if section.get(VALVE_GUARD) is True and isinstance(small, list):
+        result[VALVE_GUARD_SMALL_ROOMS] = [
+            visit(VALVE_GUARD_SMALL_ROOMS, room) if names_room(room) else room for room in small
+        ]
     return result
 
 
@@ -1850,6 +1867,30 @@ def parse_outdoor_cutoff(data: Mapping[str, Any]) -> tuple[CutoffConfig, str | N
     return config, None if problem is None else problem.value
 
 
+def names_room(entry: object) -> bool:
+    """W66 (S5): an entry of the list of small rooms that can name one: an entity ID Home Assistant
+    accepts. The form's check too: what its field would refuse could not be saved unchanged."""
+    return isinstance(entry, str) and _ENTITY_ID.fullmatch(entry) is not None
+
+
+def stored_small_rooms(data: Mapping[str, Any]) -> tuple[str, ...]:
+    """W66 (S5): the rooms stored as too small to heat alone, sorted, each once; what cannot name a
+    room is left out, and anything but a list names none. Whether the guard is on is not asked."""
+    stored = data.get(VALVE_GUARD_SMALL_ROOMS)
+    if not isinstance(stored, list):
+        return ()
+    return tuple(sorted({entry for entry in stored if names_room(entry)}))
+
+
+def unusable_small_rooms(data: Mapping[str, Any]) -> bool:
+    """W66 (S5): whether the stored list of small rooms holds anything left out: it is no list, or
+    an entry names no room. Never with the guard off, which reads no list."""
+    stored = data.get(VALVE_GUARD_SMALL_ROOMS)
+    if data.get(VALVE_GUARD) is not True or stored is None:
+        return False
+    return not isinstance(stored, list) or not all(names_room(entry) for entry in stored)
+
+
 def parse_valve_guard(data: Mapping[str, Any]) -> tuple[ValveGuardConfig | None, str | None]:
     """W61 (R9): the stored guard of open valves as control reads it, and why it cannot be used
     (``None`` where it can, or is off). Never raises, so it never leaves control out:
@@ -1859,7 +1900,9 @@ def parse_valve_guard(data: Mapping[str, Any]) -> tuple[ValveGuardConfig | None,
     - a switch that is no yes or no, or numbers ``guard_problem`` finds unusable — the wrong type,
       NaN, out of range, a stop closer than the gap to the start (a value off the form's step
       counts as usable): a configuration ``follow_guard`` reports ``invalid`` (holds nothing),
-      with the problem for its repair issue."""
+      with the problem for its repair issue;
+    - W66 (S5): the small rooms' list and tick never make it unusable: what names no room is left
+      out (``stored_small_rooms``), and only a stored ``False`` switches the tick off."""
 
     def stored(key: str) -> Any:
         raw = data.get(key)
@@ -1881,6 +1924,8 @@ def parse_valve_guard(data: Mapping[str, Any]) -> tuple[ValveGuardConfig | None,
         stop=_kept_number(stop),
         opening_min=_kept_number(opening),
         wait_min=_kept_number(wait),
+        small_rooms=stored_small_rooms(data),
+        small_frost_alone=data.get(VALVE_GUARD_SMALL_FROST) is not False,
     )
     return config, None if found is None else found.value
 

@@ -518,15 +518,19 @@ def _finite(value: float | None) -> float | None:
 
 class HeatingHeldSensor(ControlEntity, BinarySensorEntity):
     """W61: "Heating held" — on while the plugin itself keeps the rooms' heat back, whether or not
-    VT calls: the least pause after heating (W4), too few open valves, a valve that cannot be read,
-    the outdoor cut-off, or only valves held open for the boiler's pump left to call (W9)
-    (``reason``). Off while it holds nothing, one of VT's activation delays before a pause ends
-    (``may_start`` stays false until then), and while it does not set the boiler's heating: switched
+    VT calls: the least pause after heating (W4), too few open valves, a room too small to heat
+    alone that waits for others (W66), a valve that cannot be read, the outdoor cut-off, or only
+    valves held open for the boiler's pump left to call (W9) (``reason``). Off while it holds
+    nothing, one of VT's activation delays before a pause ends (``may_start`` stays false until
+    then), and while it does not set the boiler's heating: switched
     off, handed back, latched, the boiler's own fault. Unavailable while it does not know — before
     control's first step, after a failed one, while control waits for data —, never off then, as
     other plugins act on it. ``may_start``: whether VT's call would heat the rooms now; the rest
-    is the limit of open valves as control acts on it. No device class: a signal for automations,
-    not a problem. It exists wherever control is set up; with no hold switched on it is off."""
+    is the limit of open valves as control acts on it: ``openings_sum`` is the sum that counts, so
+    0 where only rooms too small to heat alone are open, but while too few valves are open whatever
+    the marks, the sum with those rooms in full (``GuardState.told_pct``). No device class: a signal
+    for automations, not a problem. It exists wherever control is set up; with no hold switched on
+    it is off."""
 
     _unrecorded_attributes = frozenset(
         {"may_start", "start_above", "stop_below", "openings_sum", "openings_not_known"}
@@ -554,7 +558,7 @@ class HeatingHeldSensor(ControlEntity, BinarySensorEntity):
             "may_start": status.may_start,
             "start_above": None if guard is None else _finite(guard.start),
             "stop_below": None if guard is None else _finite(guard.stop),
-            "openings_sum": None if guard is None else shown_sum(guard.sum_pct),
+            "openings_sum": None if guard is None else shown_sum(guard.told_pct),
             "openings_not_known": len(guard.not_known) if guard is not None and followed else None,
         }
 
