@@ -516,9 +516,9 @@ Each topic lives only in its file; do not copy it here.
 - VT integration goes only through `vtherm_api`, with no fallback for what the API has (the
   user's rule, 2026-11-24/25). Read from Home Assistant, as none of VT's data: VT's version and
   whether it is loaded, the user's own devices VT names through `entry_infos` (the room
-  thermometer, the window sensor; the rooms' valves and relays, for the low-flow warning, W62, and
-  for the limit of open valves, which holds the boiler's heating: off by default, the owner's word of
-  2026-12-31 and 2027-01-01, W61 — read, never written, but for one thing: the closing VT asked for
+  thermometer, the window sensor; the rooms' valves and relays, for the low-flow alarm, W62, and
+  for the limit of open valves, a choice of "alarm only", at first, or "hold heating and alarm", which
+  holds the boiler's heating, the owner's word of 2026-12-31 and 2027-01-01, W61 — read, never written, but for one thing: the closing VT asked for
   and the plugin put off until the boiler's pump stops, W9, off by default, the owner's word of
   2027-01-01; `valve_writer.py` is the only module that writes a room's valve, never wider than it
   stands; the outdoor sensor, for the warning that

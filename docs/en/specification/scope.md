@@ -170,7 +170,7 @@ stages"), and sends what it reads to the AI provider the user chose.
        (exception 6). With the limit of open valves on
        (exception 8) it waits for the rooms' valves, unless the user ticked that it has its own way
        for the water.
-    8. The limit of open valves (W61), **the user's choice, off by default**: "Start only with
+    8. The limit of open valves (W61), **the user's choice, the hold off at first**: "Start only with
        enough valves open" offers "No, alarm only", set at first, and "Yes, hold heating and alarm",
        which is this limit. The openings of the rooms' valves are added up in percent; a relay that
        is on counts 100 once its actuator had the time to open. Heating starts only once the sum
@@ -582,7 +582,7 @@ What the plugin can do depends on what the integration can write:
   does not call. A room left outside the boiler on purpose never calls; its valve still counts for
   the limit of open valves (§7), as water does flow there. A room on two circuits
   calls for both. A room whose valve the plugin only holds open for the pump (W9, §7) does not call
-  and claims no water; the open valve still counts for the limit.
+  and claims no water, and the limit counts its open valve for nothing.
 - **The hold** (W32, R5): a group keeps its claim for 15 minutes after its last call, or one VT
   cycle of its slowest room, where that is longer (the owner, 2026-12-24, after the simulator;
   it replaces 30 minutes or two cycles). The water falls once the higher claim has expired,
@@ -872,7 +872,7 @@ takes the emitter types of its zones (S-33); the burner is shared.
 - Core uses VT's data only, through `vtherm_api` (I12.7): the duty cycle and valve opening VT's
   power hook reports, the room temperature against its target, whether a device is on. One
   exception: the rooms' valves and relays are the user's own devices, which VT names in
-  `entry_infos`; their state is read from Home Assistant, for the low-flow warning and, where the
+  `entry_infos`; their state is read from Home Assistant, for the low-flow alarm and, where the
   user chose them, for the limit of open valves (W61, §7) and for the last valves held open (W9, §7).
   There it is read for control: the openings decide whether heating may start, and which valve is
   held. The plugin writes none of these devices, with one exception: a valve it holds open for the
@@ -1307,7 +1307,7 @@ How control decides (principle 12):
 - **The limit of open valves** (W61, the owner's yes of 2027-01-01; principle 12, exception 8). The
   option "Start only with enough valves open" is in "Control mode" at both levels of detail, hidden
   in monitoring only. It is a choice of two: "No, alarm only", set at first, leaves heating alone and
-  only the low-flow warning tells of water with no way; "Yes, hold heating and alarm" switches this
+  only the low-flow alarm tells of water with no way; "Yes, hold heating and alarm" switches this
   limit on beside it. The warning comes with either answer, where its signals allow it, and the form
   says where it cannot come. The choice is shown only where VT asks plugins about its boiler (from
   VT 14); with an older VT the warning works alone. A limit already stored stays shown and goes on
@@ -1474,7 +1474,8 @@ How control decides (principle 12):
   - *The boiler does not burn for held valves.* A held room calls for nothing and claims no water.
     Where no other room calls, VT's call counts as its "off" (principle 12, exception 10).
   - *The price.* A held room gets a little of the last heat: in the simulator at most 0.02 K more on
-    the day's highest temperature, with the same use of heat and at most one start a day more.
+    the day's highest temperature, with the same use of heat and at most one start a day more. An earlier trial of these rules, with more
+    kinds of houses, had 0.37 K in the held room and 2.5 starts a day more at worst.
   - *What it gains*, in the same simulator, in minutes a day of the pump running against shut valves:
     with every valve in percent, 4 to 6 on average and 17 at worst fell to 0, whatever the limit's
     choice. Mixed with relays it helps only in part: with the limit on, 3.1 fell to 1.5 or 14.4 to 11.1
@@ -2033,7 +2034,7 @@ Which alarms may hand back (decision 7):
 - Every other alarm informs. Stopping heating for a boiler fault follows the boiler's own logic
   (boiler protection, above); high pressure and hot flue gas get a notification saying what to do.
   The alarm "Heating locked: a valve cannot be read" informs too: what holds heating off is the limit
-  of open valves the user chose, with no hand-back. So do the low-flow warning and "A held valve did
+  of open valves the user chose, with no hand-back. So do the low-flow alarm and "A held valve did
   not close" (W9): neither touches heating.
 - Only a known reading at the alarm level, held for 5 min, counts; unknown values never do. An
   alarm whose input is unknown or cannot be judged holds its state for 60 min, then shows
@@ -2109,7 +2110,7 @@ in K, as stored; shown in Home Assistant's unit, I14.13):
   a room has a relay; VT's activation delay, at most 5 minutes of it, where that is longer) and the wait before the
   stop; and, at a circuit run by other automation that asks by an entity, "Has its own way for the
   water" and "Its way is open" (risks: above, and principle 12, exception 8).
-- Low-flow warning when every way for the water has been closed while the pump runs: after 3 minutes
+- Low-flow alarm when every way for the water has been closed while the pump runs: after 3 minutes
   of the burner burning without a break, after 5 minutes from the flame going out or where the flame
   was never known, and after 8 minutes of the whole stretch at the latest. A burn of 3 minutes or more
   that has just ended is told at once. An ordinary pump overrun of up to 5 minutes does not warn; a
@@ -2249,8 +2250,8 @@ own, not found in any publication: the claim's hold (30 minutes then, 15 minutes
 | A zone takes heat above 5 % open, saturated at 95 % — for the learning, the alarms and the history; whether a zone calls follows VT's rule instead (above 0, 2026-10-14) | `core/readings.py` | existing |
 | Heat available: the flow 2 K above the return, or 3 K above the room without a return; 1 K hysteresis | `core/heat.py` | provisional (I8, decision C1) |
 | Plausible room reading −30 to 45 °C, one rule for every room reading | `core/limits.py` | a narrower range would hide a cold room from the alarm "handed back in frost" and the critical zone (S-06; provisional) |
-| Low-flow warning after 3 min of the burner burning without a break (`LOW_FLOW_BURNING_S`), 5 min from the flame going out or with the flame never known (`LOW_FLOW_HOLD_S`), 8 min of the whole stretch at the latest (`LOW_FLOW_LONGEST_S`); once given, it stays to the end of the stretch | `core/alarms.py`, `core/water_path.py` | decided (the owner, 2027-01-01; 5 min, and 10 with the flame out, before): 3 min, as the plugin's own hold of VT's "off" lasts 3 min at most and a thermal actuator takes about 3 to shut; 5 min, the makers' commonest pump overrun (Vaillant, Worcester, Buderus); 8 min, the two together, so that a flame that comes and goes cannot put it off for good. In a trial on 24 simulated houses 0.1 warnings a day while burning and 0.6 with the flame out; reads each valve's own opening and each relay's state |
-| The limit of open valves: a valve at or below 5 % counts shut; at most 5 min of VT's activation delay count as an actuator's opening time; the form advises a wait of at least that time + 7 min with relays, 10 to 15 min; after a start the wait before the stop begins once every device was read, at the latest after 10 min; with every device read and shut without a break it holds after 3 min, where the set wait is longer (`SHUT_HOLD_S`) | `core/valve_guard.py` | W61, the plugin's own, provisional: 3 min, the low-flow warning's, so that the hold never comes later than the warning; 5 %, the low-flow warning's limit — no source gives one, and users saw valves that pass no water up to 11–22 %; 5 min, about the longest opening time found; 7 min, what the start values leave between the two (10 and 3); 10 min, the recognition period's |
+| Low-flow alarm after 3 min of the burner burning without a break (`LOW_FLOW_BURNING_S`), 5 min from the flame going out or with the flame never known (`LOW_FLOW_HOLD_S`), 8 min of the whole stretch at the latest (`LOW_FLOW_LONGEST_S`); once given, it stays to the end of the stretch | `core/alarms.py`, `core/water_path.py` | decided (the owner, 2027-01-01; 5 min, and 10 with the flame out, before): 3 min, as the plugin's own hold of VT's "off" lasts 3 min at most and a thermal actuator takes about 3 to shut; 5 min, the makers' commonest pump overrun (Vaillant, Worcester, Buderus); 8 min, the two together, so that a flame that comes and goes cannot put it off for good. In a trial on 24 simulated houses 0.1 warnings a day while burning and 0.6 with the flame out; reads each valve's own opening and each relay's state |
+| The limit of open valves: a valve at or below 5 % counts shut; at most 5 min of VT's activation delay count as an actuator's opening time; the form advises a wait of at least that time + 7 min with relays, 10 to 15 min; after a start the wait before the stop begins once every device was read, at the latest after 10 min; with every device read and shut without a break it holds after 3 min, where the set wait is longer (`SHUT_HOLD_S`) | `core/valve_guard.py` | W61, the plugin's own, provisional: 3 min, the low-flow alarm's, so that the hold never comes later than the warning; 5 %, the low-flow alarm's limit — no source gives one, and users saw valves that pass no water up to 11–22 %; 5 min, about the longest opening time found; 7 min, what the start values leave between the two (10 and 3); 10 min, the recognition period's |
 | The lock's alarm after 2 min of the lock, not before 10 min after a start; cleared after 2 min with everything it names readable, or 10 min without the lock; the warning for an opening lost after 10 min; the one for rooms held after 1 h without heat, 1 K or more short or the temperature not trusted | `core/valve_watch.py` | W61, the plugin's own, provisional: a head or a relay that comes and goes with each cycle gives one alarm, not one a cycle |
 | VT's activation delay counts as the same gap in heat where it begins within 60 s of the end of a hold | `control.py` (`HOLD_BRIDGE_S`) | W61, the plugin's own, provisional |
 | A hold in the analyses: a day on which wanted heat was held for over 6 h in all is left out of the heat-loss fit; a burn counts as ended by a hold that began in it at most 2 min before the flame went out, or 10 s after; a start belongs to a hold of 2 min or more; the journal tells a hold after 2 min, at most 24 a day | `core/building.py`, `core/history.py`, `core/starts.py`, `core/journal.py` | W61, the plugin's own, provisional: leaving out each day with a short hold would leave no fit |
@@ -2637,7 +2638,7 @@ Starts per hour count the hours with heating.
   own way for the water. **No minimum burn:** it would mean forcing the heating, VT's call and the
   valves open, with the boiler's own automation on top. The least pause after heating stays: off by
   default, 3 to 10 minutes from the step that stops heating, never stopping a burn. The low-flow
-  warning after 3 minutes of burning and 5 from the flame going out (10 before), with one setting for
+  alarm after 3 minutes of burning and 5 from the flame going out (10 before), with one setting for
   it, "alarm only" or "hold heating and alarm". The last valves held open until the pump stops (W9),
   off by default, built on VT 14 while that was still a pre-release; the plugin then writes a room's
   valve, only to close it as VT asked (§9).

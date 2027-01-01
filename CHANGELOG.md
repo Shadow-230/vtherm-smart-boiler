@@ -13,8 +13,9 @@ are GitHub pre-releases.
 - **Start only with enough valves open** (needs Versatile Thermostat 14): a choice beside the
   low-flow alarm. At first it is "No, alarm only", and nothing is held back. With "Yes, hold heating
   and alarm" the boiler starts only once the rooms' valves are together open enough, 50 % by default,
-  and stops below 25 %. A valve that cannot be read then counts as closed and can lock heating with
-  no time limit, in frost too: read the user guide before you choose it.
+  and stops below 25 %, or after 3 minutes at the latest with every valve shut. A valve that cannot
+  be read then counts as closed and can lock heating with no time limit, in frost too: read the user
+  guide before you choose it.
 - **Keep the last valves open until the pump stops** (needs Versatile Thermostat 14, off by default,
   advanced level): the last valves stay open until the boiler's pump stops, 20 minutes after heating
   at most, and then the plugin closes them. Only valves VT regulates in percent can have it. If Home
@@ -26,7 +27,8 @@ are GitHub pre-releases.
   first.
 - **Heating held**: a sensor that is on while the plugin holds heat back, by the outdoor cut-off,
   the limit of open valves or the least pause, or while only valves held open for the pump would
-  call. It works on any VT version where control is set up and one of the four is on.
+  call. It works on any VT version where control is set up and one of the first three is on, and with
+  Versatile Thermostat 14 where valves may be held open.
 
 ### Changed
 

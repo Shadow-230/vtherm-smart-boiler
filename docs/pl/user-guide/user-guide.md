@@ -798,7 +798,8 @@ zrobić:
 | **Tak, blokada i alarm** | ten sam alarm, a kocioł grzeje tylko, gdy zawory wszystkich pokoi razem są dość otwarte. Ten przewodnik nazywa to **limitem otwartych zaworów**, krótko limitem | pokoje mogą dłużej czekać na ciepło. Pokój, który woła sam i otwiera się za mało albo którego zaworu nie da się odczytać, nie dostanie ciepła, także w mróz |
 
 **Jak wybrać.** Zacznij od samego alarmu. Gdy wraca raz po raz, usuń najpierw przyczynę: zawór,
-obejście, próg VT przy przekaźnikach ([krok 6 niżej](#start-dopiero-przy-otwartych-zaworach)).
+obejście, próg VT przy przekaźnikach: licz urządzenia, nie moc
+([Kiedy grzanie się włącza i wyłącza](#43-kiedy-grzanie-się-włącza-i-wyłącza)).
 Blokadę wybierz tam, gdzie kocioł nadal pali przy zamkniętych zaworach, obejścia nie da się założyć,
 a czekający pokój nie jest kłopotem. Przy VT starszym niż 14 nie ma wyboru, a alarm działa sam.
 
@@ -897,10 +898,10 @@ wybierz **Tak, blokada i alarm**. Pokażą się wtedy pola limitu:
 | **Czas otwierania siłownika przekaźnika** (tylko gdy pokój ma przekaźnik) | 3 min | 0 do 10 min, co 1 | Za krótki: przekaźnik liczy się jako otwarty, zanim zawór jest. Za długi: pokoje dłużej czekają na kocioł. |
 | **Czekanie przed zatrzymaniem** | 10 min, gdy pokój ma przekaźnik, inaczej 2 min | 1 do 15 min, co 1 | Za krótkie przy przekaźnikach: dużo więcej startów. Za długie: kocioł pracuje jeszcze chwilę przy prawie zamkniętych zaworach. Gdy wszystko jest zamknięte, są to najwyżej 3 minuty. |
 
-Formularz odmawia sumy startu spoza zakresu, sumy stopu mniej niż 10 poniżej niej i czasu spoza
-zakresu. Ostrzega, bez odmowy, przed czekaniem za krótkim dla przekaźników — poniżej 10 minut albo
-poniżej czasu otwierania i 7 minut więcej, do 15 — oraz przed liczącym się czasem otwierania
-krótszym niż 2 minuty. Wymienia też, bez odmowy:
+Formularz odmawia liczby spoza zakresu i sumy stopu mniej niż 10 poniżej sumy startu. Tylko ostrzega,
+gdy czekanie jest za krótkie dla przekaźników: poniżej 10 minut albo poniżej czasu otwierania i 7 minut
+więcej, do 15. Ostrzega też, gdy czas otwierania liczy się jako krótszy niż 2 minuty. Wymienia też, bez
+odmowy:
 
 - pokoje, których zawory razem nie osiągną sumy startu, i pokoje, których największego otwarcia
   nie udało się odczytać: liczą się jako w pełni otwarte;
@@ -1168,6 +1169,11 @@ właśnie wtedy zamykają się ostatnie zawory w pokojach. Pompa tłoczy wtedy n
 opcją ostatnie zawory zostają otwarte, aż pompa stanie, a potem zamyka je Smart Boiler. Jest
 domyślnie wyłączona. Tylko w tym przypadku Smart Boiler zapisuje coś do zaworu pokoju.
 
+**Czy jest potrzebna?** Tylko gdy kocioł nie ma obejścia, a jego pompa pracuje jeszcze przy wszystkich
+zaworach zamkniętych. Może być wtedy słychać pompę albo rury. Albo po zgaśnięciu płomienia przychodzi
+alarm **Brak przepływu: zawory zamknięte, pompa pracuje**. Jeśli nic z tego się nie dzieje, zostaw ją
+wyłączoną.
+
 **Co się dzieje, krok po kroku:**
 
 1. VT chce zamknąć jeden z ostatnich otwartych zaworów, gdy palnik pali dla pokoi albo trwa wybieg
@@ -1234,10 +1240,11 @@ liczyć jako trzymany: od tej chwili zajmuje się nim alarm, a grzanie nie jest 
 już za zamknięty.
 
 - **Gdy Home Assistant w tym czasie nagle padnie, zawór zostaje otwarty** do następnego startu. Wtedy
-  Smart Boiler go zamyka, chyba że VT go w międzyczasie otworzył.
+  Smart Boiler go zamyka, chyba że VT go w międzyczasie otworzył. Jeśli do tego startu znikną pliki
+  wtyczki, nikt nie zamknie zaworu i nic o tym nie powie: po awarii obejrzyj grzejniki.
 - **Gdy wtyczka zostanie w tym czasie wyłączona albo usunięta,** najpierw zamyka zawór. Gdy zawór nie
-  odpowiada albo wtyczkę usunięto po awarii, zawór zostaje otwarty, aż poruszy go VT albo ktoś go
-  zamknie. Zgłoszenie naprawy podaje jego nazwę.
+  odpowiada, zostaje otwarty, aż poruszy go VT albo ktoś go zamknie, a zgłoszenie naprawy podaje jego
+  nazwę.
 - Do tego czasu grzejnik jest ciepły, gdy tylko kocioł grzeje, a w pokoju robi się trochę cieplej.
   Przy zwykłym trzymaniu pokój też dostaje trochę ostatniego ciepła.
 - **Wtyczka przestaje pilnować zaworu**, którego od 10 minut nie ma w Home Assistancie, bo zmieniono mu
@@ -1251,8 +1258,8 @@ już za zamknięty.
 **Jak to włączyć.** W ustawieniach, **Tryb sterowania**, na poziomie zaawansowanym, zaznacz **Trzymaj
 ostatnie zawory otwarte do zatrzymania pompy**. Opcja pokazuje się tylko, gdy może działać w co
 najmniej jednym pokoju. Przy pierwszej konfiguracji i podczas przeładowania VT pokoje nie są jeszcze
-przekazane: formularz odmawia wtedy zaznaczenia, więc włącz opcję później. Włączona jest z VT 14 zawsze
-widoczna, żeby dało się ją wyłączyć. Gdy nie może nic zrobić, bo jest obejście albo żaden pokój nie ma
+przekazane: formularz odmawia wtedy zaznaczenia, więc włącz opcję później. Gdy jest
+włączona, a VT ma wersję 14 lub nowszą, widać ją zawsze, żeby dało się ją wyłączyć. Gdy nie może nic zrobić, bo jest obejście albo żaden pokój nie ma
 pasującego zaworu, uwaga mówi dlaczego. Potem przez kilka dni patrz na czujnik i dziennik.
 
 **Co widać:**
@@ -1268,14 +1275,14 @@ pasującego zaworu, uwaga mówi dlaczego. Potem przez kilka dni patrz na czujnik
   zamknął**, **Spóźnione polecenie mogło zamknąć zawór** i **Zawór mógł pozostać otwarty**.
 - Dziennik: **Zawór trzymany otwarty dla pompy kotła** z nazwą pokoju i **Zawór nie jest już trzymany
   otwarty dla pompy kotła** z powodem. To na przykład „Pompa się zatrzymała.”, „Inne zawory są
-  wystarczająco otwarte.” albo „Minęło 20 minut od końca grzania”. Pokój z kilkoma trzymanymi zaworami
+  wystarczająco otwarte.” albo „Minęło 20 minut od końca grzania.” Pokój z kilkoma trzymanymi zaworami
   ma jedną taką parę wpisów, od pierwszego trzymanego zaworu do ostatniego puszczonego. Dziennik
   zachowuje najwyżej 24 pary na dobę.
 - Na stronie Smart Boiler obieg mówi **otwarty dla pompy** zamiast tego, że bierze ciepło, a w VTherm
   Dashboard mówi to też pokój.
 
 **Nie każde zamknięcie jest odkładane.** Pierwsze zamknięcie zaworu po starcie Home Assistanta, VT
-albo wtyczki zawsze przechodzi, bo zamyka to, co mogła zostawić otwarte awaria. Tak samo, gdy zawór
+albo wtyczki zawsze przechodzi, bo tak zamyka się to, co po awarii mogło zostać otwarte. Tak samo, gdy zawór
 jest już prawie zamknięty. Zawór, którego zamknięcia nie odłożono, VT musi najpierw znów otworzyć,
 zanim będzie mógł być trzymany.
 
@@ -2223,7 +2230,7 @@ pominięte celowo i wtyczka je rozróżnia:
   naprawa pyta: **Napraw** oznacza wybrane jako celowo poza kotłem, w ich obiegu. Taka strefa
   dostaje wodę obiegu i nigdy nie prosi o ciepło. Nie jest pokojem, więc nie bierze udziału
   w „Nie daje ciepła” ani sprawdzeniach pokoi. Jej zawór lub przekaźnik, gdy wtyczka potrafi go
-  odczytać, liczy się jako droga dla wody w ostrzeżeniu o małym przepływie. Zaznacz więc tylko
+  odczytać, liczy się jako droga dla wody w alarmie braku przepływu. Zaznacz więc tylko
   termostat, przez którego grzejnik naprawdę płynie woda obiegu: zaznaczony tu grzejnik elektryczny
   mógłby ukryć prawdziwe ostrzeżenie. Termostatu niezaznaczonego wtyczka nie sprawdza: gdy jego
   grzejnik jest otwarty, a wszystkie pokoje zamknięte, ostrzeżenie byłoby fałszywe. Formularz
@@ -2895,13 +2902,13 @@ wartości, bo w każdym kotle jest inna. Pułapki:
 - **Gniazdko, które rzadko podaje pomiar,** pokazuje starą moc. Użyj tylko takiego, które podaje
   każdą zmianę o kilka watów albo pomiar co około 10 sekund.
 - **Ochrona przed zamarzaniem** i pompa ćwiczona według harmonogramu uruchamiają pompę bez
-  wezwania: to nie wpływa na ten czujnik, ale ostrzeżenie o małym przepływie może się pojawić, gdy
+  wezwania: to nie wpływa na ten czujnik, ale alarm braku przepływu może się pojawić, gdy
   wszystkie zawory są zamknięte.
 - **Inne urządzenie w tym samym gniazdku,** na przykład pompa obiegu, psuje odczyt.
 - **Nigdy nie wyłączaj kotła tym gniazdkiem:** odcięłoby to dobieg pompy i ochronę przed
   zamarzaniem. Zablokuj jego przełącznik.
 - Gdy moc z gniazdka jest niedostępna albo nieznana, pomocnik jest nieznany i przerwa się kończy.
-- Po wskazaniu ten sam sygnał czyta też ostrzeżenie o małym przepływie, rysunek i trend ciśnienia.
+- Po wskazaniu ten sam sygnał czyta też alarm braku przepływu, rysunek i trend ciśnienia.
   Zły limit psuje je wszystkie.
 
 ### 4.12 Strona „Smart Boiler” i karty
@@ -5212,10 +5219,10 @@ bramki nic nie ma, a moc elektryczna kotła tylko przy przekaźniku.
   trzymany dla niej otwarty zamyka się wkrótce po jej zatrzymaniu.
 - **Bypass lub sprzęgło hydrauliczne** — tylko na poziomie zaawansowanym, gdy wskazana jest
   pompa albo sygnał aktywnego ogrzewania. Zaznacz przy automatycznym zaworze bypassu albo sprzęgle
-  hydraulicznym: zamknięte zawory nie zatrzymają tam przepływu, więc ostrzeżenie o małym
-  przepływie jest wyłączone i żaden zawór nie jest trzymany otwarty dla pompy. Zaznacz też tam,
-  gdzie woda ma drogę, której wtyczka nie widzi, na przykład grzejnik poza VT: ostrzeżenie liczy
-  tylko zawory i przekaźniki pokoi. Domyślnie niezaznaczone. Zły wybór daje fałszywe ostrzeżenia albo przemilcza prawdziwe.
+  hydraulicznym: zamknięte zawory nie zatrzymają tam przepływu, więc alarm braku
+  przepływu jest wyłączony i żaden zawór nie jest trzymany otwarty dla pompy. Zaznacz też tam,
+  gdzie woda ma drogę, której wtyczka nie widzi, na przykład grzejnik poza VT: alarm liczy
+  tylko zawory i przekaźniki pokoi. Domyślnie niezaznaczone. Zły wybór daje fałszywe alarmy albo przemilcza prawdziwe.
 - **Licz przerwy, które kocioł robi sam** — tylko na poziomie zaawansowanym, pokazane, gdy
   sterowanie jest ustawione, wskazane są **Płomień** i **Pompa pracuje**, a wyłączenie ciepłej
   wody wynika z jej sygnału albo kocioł jej nie grzeje. Włącza **Nie daje ciepła** także

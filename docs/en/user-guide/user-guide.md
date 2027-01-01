@@ -761,7 +761,8 @@ it:
 | **Yes, hold heating and alarm** | the same alarm, and the boiler heats only while the valves of all rooms together are open enough. This guide calls that **the limit of open valves**, or the limit | rooms may wait longer for heat. A room that calls alone and opens too little, or whose valve cannot be read, gets no heat, in frost too |
 
 **How to choose.** Start with the alarm only. If it comes again and again, first put the cause right:
-a valve, a bypass, VT's threshold with relays ([step 6 below](#start-only-with-enough-valves-open)).
+a valve, a bypass, VT's threshold with relays: count devices, not power
+([When heating goes on and off](#43-when-heating-goes-on-and-off)).
 Choose the hold where the boiler still burns against shut valves, no bypass can be fitted, and you
 can live with a room that waits. With a VT older than 14 there is no choice, and the alarm works
 alone.
@@ -855,9 +856,10 @@ choose **Yes, hold heating and alarm**. Its fields then show:
 | **Opening time of a relay's actuator** (only where a room has a relay) | 3 min | 0 to 10 min, in steps of 1 | Too short: a relay counts as open before the valve is. Too long: the rooms wait longer for the boiler. |
 | **Wait before the stop** | 10 min where a room has a relay, else 2 min | 1 to 15 min, in steps of 1 | Too short with relays: many more starts. Too long: the boiler goes on a while against nearly shut valves. With everything shut it is 3 minutes at most. |
 
-The form refuses a start sum outside its range, a stop sum less than 10 below it, and a time outside
-its range. It warns, without refusing, of a wait too short for relays — under 10 minutes, or under
-the opening time and 7 minutes more, up to 15 — and of an opening time that counts under 2 minutes. It also names, and does not refuse:
+The form refuses a number outside its range, and a stop sum less than 10 below the start sum. It only
+warns where the wait is too short for relays: under 10 minutes, or under the opening time and 7 minutes
+more, up to 15. It warns too where an opening time counts under 2 minutes. It also names, and does not
+refuse:
 
 - rooms whose valves together cannot reach the start sum, and rooms whose largest opening could
   not be read, which count as fully open;
@@ -1112,6 +1114,10 @@ Often that is just when the rooms' last valves shut. The pump then pushes agains
 this option the last valves stay open until the pump stops, and then Smart Boiler closes them. It
 is off by default. It is the only case in which Smart Boiler writes to a room's valve.
 
+**Do you need it?** Only if the boiler has no bypass and its pump runs on with every valve shut. You may
+hear the pump or the pipes then. Or the alarm **Low flow: valves closed, pump running** comes after the
+flame went out. If neither happens, leave it off.
+
 **What happens, step by step:**
 
 1. VT wants to close one of the last open valves, while the burner burns for the rooms or the pump
@@ -1177,10 +1183,10 @@ as held: from then on it is the alarm's, and holds no heating back.
 closed.
 
 - **If Home Assistant crashes meanwhile, the valve stays open** until the next start. Then Smart
-  Boiler closes it, unless VT has opened it since.
+  Boiler closes it, unless VT has opened it since. If the plugin's files are gone by that start, nobody
+  closes the valve and nothing tells you: after a crash look at the radiators.
 - **If the plugin is disabled or removed meanwhile,** it closes the valve first. If the valve does not
-  answer, or the plugin was removed after a crash, the valve stays open until VT moves it or somebody
-  closes it. A repair issue names it.
+  answer, it stays open until VT moves it or somebody closes it, and a repair issue names it.
 - Until then the radiator warms whenever the boiler heats, and the room gets a little warmer. In an
   ordinary hold the room gets a little of the last heat, too.
 - **The plugin stops looking after a valve** that is gone from Home Assistant for 10 minutes, renamed or
@@ -2136,7 +2142,7 @@ kinds are left out on purpose, and the plugin tells them apart:
   marks the ones you pick as outside the boiler on purpose, on their circuit. Such a zone gets
   the circuit's water and never asks for heat. It is no room, so it plays no part in "Gives no
   heat" or the rooms' checks. Its valve or relay, where the plugin can read it, counts as a
-  way for the water in the low-flow warning. So mark only a thermostat the circuit's water really
+  way for the water in the low-flow alarm. So mark only a thermostat the circuit's water really
   flows through: an electric heater marked here could hide a real warning. A thermostat left
   unmarked is not looked at: with its radiator open and every room closed, the warning would be
   false. The circuit's form (**Outside the boiler on purpose**) shows and undoes the choice.
@@ -2790,12 +2796,12 @@ alone. This guide gives no value: it differs from boiler to boiler. The pitfalls
 - **A plug that reports rarely** shows an old power. Use only one that reports each change of a
   few watts, or every 10 seconds or so.
 - **Frost protection** and a pump exercised on a schedule run the pump with no call: no effect on
-  this sensor, but the low-flow warning may come if every valve is closed.
+  this sensor, but the low-flow alarm may come if every valve is closed.
 - **Another device on the same plug,** a circuit's pump say, spoils the reading.
 - **Never switch the boiler off by the plug:** that would cut the pump's run-on and the frost
   protection. Lock the plug's switch.
 - When the plug's power is unavailable or unknown, the helper is unknown and the pause ends.
-- Once picked, the same signal is also read by the low-flow warning, the drawing and the
+- Once picked, the same signal is also read by the low-flow alarm, the drawing and the
   pressure's trend. A wrong limit is wrong in all of them.
 
 ### 4.12 The Smart Boiler page and cards
@@ -5045,7 +5051,7 @@ terminals hold nothing, the boiler's electric power only for a relay.
   pump closes soon after the pump stops.
 - **Bypass or low-loss header** — at the advanced level, once the pump or the central heating
   active signal is mapped. Tick it with an automatic bypass valve or a low-loss header: closed
-  valves cannot stop the flow there, so the low-flow warning is off and no valve is held open for
+  valves cannot stop the flow there, so the low-flow alarm is off and no valve is held open for
   the pump. Tick it also where water has
   a way the plugin does not see, such as a radiator outside VT: the warning counts the rooms'
   valves and relays only. Default: not ticked. A wrong tick gives false warnings or misses a

@@ -125,7 +125,7 @@ cykli, które nie mogą grzać (część 3, „Limit otwartych zaworów”).
   (`restart_entity_no_restart`), chyba że jego klasa urządzenia to czas albo czas trwania, albo
   jest liczbą w jednostce czasu, albo liczbą bez jednostki i bez klasy stanu `measurement`.
   Zapisanego nie ocenia.
-- **Droga dla wody, tylko dla ostrzeżenia o małym przepływie.** `ZoneState.water_path` (od 0 do 1,
+- **Droga dla wody, tylko dla alarmu braku przepływu.** `ZoneState.water_path` (od 0 do 1,
   `None`, gdy nieznana) mówi, jak otwarta jest droga wody pokoju; `ZoneState.water_path_told` mówi,
   czy pokój w ogóle potrafi to powiedzieć — po typie termostatu i encjach, które wskazują jego
   ustawienia, nigdy po chwilowym odczycie. Zawór jest czytany z własnej encji (stan względem jej

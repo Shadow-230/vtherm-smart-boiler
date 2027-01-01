@@ -64,7 +64,7 @@ o tym sygnał pompy.
   zatrzymaniu grzania nic nie rusza przez ustawiony czas.
 - **Trzymaj ostatnie zawory otwarte do zatrzymania pompy** (domyślnie wyłączone, wymaga Versatile
   Thermostat 14): po grzaniu pompa nie tłoczy na zamknięte zawory, a potem wtyczka je zamyka. Tylko dla
-  zaworów, które VT reguluje w procentach, i nigdy zamiast bypassu, którego wymaga producent kotła.
+  zaworów, które VT reguluje w procentach, i nigdy zamiast obejścia, którego wymaga producent kotła.
 - **Czujnik „Nie daje ciepła”:** mówi algorytmom pokoi, na przykład SmartPI, że kocioł nie daje
   ciepła. Liczenie także własnych postojów kotła jest domyślnie wyłączone.
 

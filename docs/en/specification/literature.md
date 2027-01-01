@@ -845,11 +845,11 @@ source is on its line; where no source gives a number, the scope's table of fixe
   (3 to 10), "adequate if the outlet does not rise more than 5 °F after the pump stops". An ATAG
   user saw about 15 minutes (a report, not a maker: issue 74 of `diyless/opentherm-thermostat` on
   GitHub); a VT user saw about 3 minutes (VT's issue 2345 and discussions 2368 and 2369). Taken
-  from it: the low-flow warning comes 5 minutes after the flame goes out, the commonest overrun, so an
+  from it: the low-flow alarm comes 5 minutes after the flame goes out, the commonest overrun, so an
   overrun set longer than that against shut valves does warn. The last valves held open for the pump
   (W9) close 5 minutes after the burner where the pump's signal cannot be believed, and 20 minutes
   after heating at the latest, above the longest overrun found.
-- The low-flow warning's 3 minutes while the burner burns rest on the thermal actuators' travel time,
+- The low-flow alarm's 3 minutes while the burner burns rest on the thermal actuators' travel time,
   above: a valve told to shut as the burner lights still lets water through for about that long. No
   source gives a time after which such a burn harms a boiler.
 - Lost input: Honeywell. *HC60NG / CM900* and *Lyric T4M* (search extract), the parameter "LC

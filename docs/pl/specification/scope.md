@@ -175,7 +175,7 @@ użytkownik ustawi w Home Assistancie, może czytać dane wtyczki przez jej narz
        zewnętrznego (wyjątek 6). Przy włączonym limicie
        otwartych zaworów (wyjątek 8) czeka na zawory pokoi, chyba że użytkownik zaznaczył, że ten
        obieg ma własną drogę dla wody.
-    8. Limit otwartych zaworów (W61), **wybór użytkownika, domyślnie wyłączony**: „Start dopiero przy
+    8. Limit otwartych zaworów (W61), **wybór użytkownika, na początku bez blokady**: „Start dopiero przy
        otwartych zaworach” daje dwie odpowiedzi: „Nie, tylko alarm”, ustawioną na początku, i „Tak,
        blokada i alarm”, czyli ten limit. Otwarcia zaworów w pokojach są sumowane w procentach; włączony przekaźnik
        liczy się jako 100, gdy jego siłownik miał czas się otworzyć. Grzanie rusza dopiero, gdy suma
@@ -611,7 +611,7 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
   wzywa. Pokój zostawiony na zewnątrz kotła celowo nigdy nie wzywa; jego zawór i tak liczy się do
   limitu otwartych zaworów (§7), bo woda tam płynie. Pokój na dwóch obiegach wzywa
   dla obu. Pokój, którego zawór wtyczka tylko trzyma otwarty dla pompy (W9, §7), nie wzywa i nie prosi
-  o wodę; otwarty zawór i tak liczy się do limitu.
+  o wodę, a limit liczy jego otwarty zawór jak zero.
 - **Trzymanie wody** (W32, R5): grupa zachowuje roszczenie przez 15 minut po ostatnim wezwaniu
   albo przez jeden cykl VT swojego najwolniejszego pokoju, gdy to dłużej (właściciel, 2026-12-24,
   po symulatorze; zastępuje 30 minut albo dwa cykle). Woda opada dopiero, gdy wyższe roszczenie
@@ -910,7 +910,7 @@ oraz przyjmuje typy odbiorników ciepła swoich stref (S-33); palnik jest wspól
 - Rdzeń używa tylko danych VT, przez `vtherm_api` (I12.7): cyklu pracy i otwarcia zaworu, które
   podaje hak mocy VT, temperatury pokojowej względem celu i tego, czy urządzenie działa. Jeden
   wyjątek: zawory i przekaźniki pokoi to własne urządzenia użytkownika, które VT wskazuje
-  w `entry_infos`; ich stan jest czytany z Home Assistanta, dla ostrzeżenia o małym przepływie i,
+  w `entry_infos`; ich stan jest czytany z Home Assistanta, dla alarmu braku przepływu i,
   gdy użytkownik je wybrał, dla limitu otwartych zaworów (W61, §7) i dla ostatnich zaworów trzymanych
   otwartych (W9, §7). Tam jest czytany dla sterowania: od otwarć zależy, czy grzanie może ruszyć
   i który zawór jest trzymany. Wtyczka nic do tych urządzeń nie zapisuje, z jednym wyjątkiem: do
@@ -1367,7 +1367,7 @@ Jak sterowanie podejmuje decyzje (zasada 12):
 - **Limit otwartych zaworów** (W61, zgoda właściciela z 2027-01-01; zasada 12, wyjątek 8). Opcja
   „Start dopiero przy otwartych zaworach” jest w „Trybie sterowania” na obu poziomach szczegółowości,
   ukryta przy samym monitorowaniu. To wybór jednej z dwóch odpowiedzi: „Nie, tylko alarm”, ustawiona
-  na początku, nie rusza grzania i tylko ostrzeżenie o małym przepływie mówi o wodzie bez drogi;
+  na początku, nie rusza grzania i tylko alarm braku przepływu mówi o wodzie bez drogi;
   „Tak, blokada i alarm” włącza obok niego ten limit. Ostrzeżenie przychodzi przy obu odpowiedziach,
   tam, gdzie pozwalają na to jego sygnały, a formularz mówi, gdzie przyjść nie może. Wybór jest
   pokazany tylko tam, gdzie VT pyta wtyczki o swój kocioł (od VT 14); przy starszym VT ostrzeżenie
@@ -1545,7 +1545,8 @@ Jak sterowanie podejmuje decyzje (zasada 12):
     żaden inny pokój nie woła, wezwanie VT liczy się jako jego „wyłącz” (zasada 12, wyjątek 10).
   - *Cena.* Trzymany pokój dostaje trochę ostatniego ciepła: w symulatorze najwyżej o 0,02 K więcej
     w najwyższej temperaturze dnia, przy tym samym zużyciu ciepła i najwyżej jednym starcie na dobę
-    więcej.
+    więcej. Wcześniejsza próba tych zasad, na większej liczbie rodzajów domów, dała w trzymanym pokoju
+    0,37 K i w najgorszym razie 2,5 startu na dobę więcej.
   - *Co to daje*, w tym samym symulatorze, w minutach na dobę pracy pompy na zamknięte zawory: przy
     wszystkich zaworach w procentach średnio 4 do 6, a najwyżej 17, spadło do 0, niezależnie od wyboru
     w limicie. W domu mieszanym z przekaźnikami pomaga tylko częściowo: przy włączonym limicie średnio
@@ -2154,8 +2155,8 @@ Które alarmy mogą oddać sterowanie (decyzja 7):
 - Każdy inny alarm informuje. Zatrzymanie grzania przy usterce kotła podlega własnej logice kotła
   (ochrona kotła, wyżej); wysokie ciśnienie i gorące spaliny dają powiadomienie z informacją, co
   zrobić. Alarm „Grzanie zablokowane: nie da się odczytać zaworu” też informuje: grzanie wstrzymuje
-  limit otwartych zaworów, który wybrał użytkownik, bez oddania sterowania. Tak samo ostrzeżenie
-  o małym przepływie i „Trzymany zawór się nie zamknął” (W9): żadne nie rusza grzania.
+  limit otwartych zaworów, który wybrał użytkownik, bez oddania sterowania. Tak samo alarm
+  braku przepływu i „Trzymany zawór się nie zamknął” (W9): żadne nie rusza grzania.
 - Liczy się tylko znany odczyt na poziomie alarmu, utrzymany przez 5 min; wartości nieznane nigdy.
   Alarm, którego wejście jest nieznane lub nie da się go ocenić, trzyma swój stan przez 60 min,
   potem pokazuje „nieznane”. Powiadomienie zamyka się po 60 min z powrotem w normalnym zakresie
@@ -2235,7 +2236,7 @@ jak zapisane; pokazywane w jednostce Home Assistanta, I14.13):
   z niego, gdy jest dłuższe) i czekaniem przed zatrzymaniem; oraz, przy obiegu prowadzonym przez inną
   automatykę, który prosi przez encję, „Ma własną drogę dla wody” i „Jego droga jest otwarta”
   (ryzyko: wyżej oraz zasada 12, wyjątek 8).
-- Ostrzeżenie o małym przepływie, gdy wszystkie drogi dla wody są zamknięte, a pompa pracuje: po
+- Alarm braku przepływu, gdy wszystkie drogi dla wody są zamknięte, a pompa pracuje: po
   3 minutach palenia bez przerwy, po 5 minutach od zgaśnięcia płomienia albo gdy płomień nigdy nie był
   znany, a najpóźniej po 8 minutach całego odcinka. Palenie trwające 3 minuty lub dłużej, które
   właśnie się skończyło, jest zgłaszane od razu. Zwykły wybieg pompy do 5 minut nie ostrzega, dłuższy
@@ -2377,9 +2378,9 @@ trzymanie roszczenia (wtedy 30 minut, od W32 15 minut albo jeden cykl), granice 
 | Strefa pobiera ciepło przy otwarciu powyżej 5 %, nasycona przy 95 % — dla nauki, alarmów i historii; to, czy strefa woła, wynika zamiast tego z reguły VT (powyżej 0, 2026-10-14) | `core/readings.py` | istniejące |
 | Ciepło dostępne: zasilanie 2 K powyżej powrotu albo 3 K powyżej temperatury pokoju, gdy nie ma powrotu; histereza 1 K | `core/heat.py` | tymczasowe (I8, decyzja C1) |
 | Wiarygodny odczyt pokoju od −30 do 45 °C, jedna reguła dla każdego odczytu pokoju | `core/limits.py` | węższy zakres ukryłby zimny pokój przed alarmem „oddane przy mrozie” i strefą krytyczną (S-06; tymczasowe) |
-| Ostrzeżenie o małym przepływie po 3 min palenia bez przerwy (`LOW_FLOW_BURNING_S`), 5 min od zgaśnięcia płomienia albo gdy płomień nigdy nie był znany (`LOW_FLOW_HOLD_S`), najpóźniej po 8 min całego odcinka (`LOW_FLOW_LONGEST_S`); raz dane, trwa do końca odcinka | `core/alarms.py`, `core/water_path.py` | postanowione (właściciel, 2027-01-01; wcześniej 5 min, a 10 przy zgaszonym płomieniu): 3 min, bo własne przytrzymanie „wyłącz” VT trwa we wtyczce najwyżej 3 min, a siłownik termiczny zamyka się około 3; 5 min, najczęstszy wybieg pompy u producentów (Vaillant, Worcester, Buderus); 8 min, jedno i drugie razem, żeby płomień, który gaśnie i wraca, nie odkładał ostrzeżenia bez końca. W próbie na 24 symulowanych domach 0,1 ostrzeżenia na dobę podczas palenia i 0,6 przy zgaszonym płomieniu; czyta własne otwarcie każdego zaworu i stan każdego przekaźnika |
+| Alarm braku przepływu po 3 min palenia bez przerwy (`LOW_FLOW_BURNING_S`), 5 min od zgaśnięcia płomienia albo gdy płomień nigdy nie był znany (`LOW_FLOW_HOLD_S`), najpóźniej po 8 min całego odcinka (`LOW_FLOW_LONGEST_S`); raz dane, trwa do końca odcinka | `core/alarms.py`, `core/water_path.py` | postanowione (właściciel, 2027-01-01; wcześniej 5 min, a 10 przy zgaszonym płomieniu): 3 min, bo własne przytrzymanie „wyłącz” VT trwa we wtyczce najwyżej 3 min, a siłownik termiczny zamyka się około 3; 5 min, najczęstszy wybieg pompy u producentów (Vaillant, Worcester, Buderus); 8 min, jedno i drugie razem, żeby płomień, który gaśnie i wraca, nie odkładał ostrzeżenia bez końca. W próbie na 24 symulowanych domach 0,1 ostrzeżenia na dobę podczas palenia i 0,6 przy zgaszonym płomieniu; czyta własne otwarcie każdego zaworu i stan każdego przekaźnika |
 | Najkrótsza przerwa po grzaniu: 3 do 10 minut, 5 po włączeniu; domyślnie wyłączona | `core/least_times.py` | wybór wtyczki, tymczasowy: własne czekanie większości producentów po paleniu to fabrycznie 2,5 do 5 minut ([literatura](literature.md)); góra pozwala klimakonwektorom, które stygną w parę minut, pozostać znośnymi; żadna liczba zaoszczędzonych startów nie jest obiecywana |
-| Limit otwartych zaworów: zawór otwarty na 5 % lub mniej liczy się jako zamknięty; z opóźnienia włączenia w VT jako czas otwierania siłownika liczy się najwyżej 5 min; formularz doradza przy przekaźnikach czekanie co najmniej tego czasu + 7 min, od 10 do 15 min; po starcie czekanie przed zatrzymaniem zaczyna się, gdy odczytano każde urządzenie, najpóźniej po 10 min; gdy każde urządzenie jest odczytane i zamknięte bez przerwy, wstrzymuje po 3 min, jeśli ustawiony czas czekania jest dłuższy (`SHUT_HOLD_S`) | `core/valve_guard.py` | W61, własne wtyczki, tymczasowe: 3 min jak w ostrzeżeniu o małym przepływie, żeby blokada nigdy nie przychodziła później niż ono; 5 % to granica ostrzeżenia o małym przepływie — żadne źródło jej nie podaje, a użytkownicy widzieli zawory, które nie przepuszczają wody aż do 11–22 %; 5 min to mniej więcej najdłuższy znaleziony czas otwierania; 7 min to tyle, ile zostawiają między nimi wartości początkowe (10 i 3); 10 min jak w okresie rozpoznania |
+| Limit otwartych zaworów: zawór otwarty na 5 % lub mniej liczy się jako zamknięty; z opóźnienia włączenia w VT jako czas otwierania siłownika liczy się najwyżej 5 min; formularz doradza przy przekaźnikach czekanie co najmniej tego czasu + 7 min, od 10 do 15 min; po starcie czekanie przed zatrzymaniem zaczyna się, gdy odczytano każde urządzenie, najpóźniej po 10 min; gdy każde urządzenie jest odczytane i zamknięte bez przerwy, wstrzymuje po 3 min, jeśli ustawiony czas czekania jest dłuższy (`SHUT_HOLD_S`) | `core/valve_guard.py` | W61, własne wtyczki, tymczasowe: 3 min jak w alarmie braku przepływu, żeby blokada nigdy nie przychodziła później niż ono; 5 % to granica ostrzeżenia o małym przepływie — żadne źródło jej nie podaje, a użytkownicy widzieli zawory, które nie przepuszczają wody aż do 11–22 %; 5 min to mniej więcej najdłuższy znaleziony czas otwierania; 7 min to tyle, ile zostawiają między nimi wartości początkowe (10 i 3); 10 min jak w okresie rozpoznania |
 | Alarm o zablokowaniu po 2 min zablokowania, nie wcześniej niż 10 min po starcie; kasowany po 2 min, w których da się odczytać wszystko, co wymienia, albo po 10 min bez zablokowania; ostrzeżenie o utraconym odczycie otwarcia po 10 min; to o wstrzymanych pokojach po 1 h bez ciepła, gdy brakuje 1 K lub więcej albo temperatura jest niewiarygodna | `core/valve_watch.py` | W61, własne wtyczki, tymczasowe: głowica lub przekaźnik, które znikają i wracają w każdym cyklu, dają jeden alarm, a nie jeden na cykl |
 | Opóźnienie włączenia VT należy do tej samej przerwy w cieple, gdy zaczyna się do 60 s po końcu wstrzymania | `control.py` (`HOLD_BRIDGE_S`) | W61, własne wtyczki, tymczasowe |
 | Wstrzymanie w analizach: dzień, w którym chciane ciepło było wstrzymane łącznie ponad 6 h, nie wchodzi do dopasowania strat ciepła; palenie liczy się jako zakończone przez wstrzymanie, które zaczęło się w jego trakcie najwyżej 2 min przed zgaśnięciem płomienia albo do 10 s po nim; start należy do wstrzymania trwającego 2 min lub dłużej; dziennik podaje wstrzymanie po 2 min, najwyżej 24 na dobę | `core/building.py`, `core/history.py`, `core/starts.py`, `core/journal.py` | W61, własne wtyczki, tymczasowe: pominięcie każdego dnia z krótkim wstrzymaniem nie zostawiłoby żadnego dopasowania |
@@ -2779,7 +2780,7 @@ było ogrzewanie.
   zaznaczenie dla obiegu z własną drogą dla wody. **Bez najkrótszego czasu palenia:** oznaczałby
   wymuszanie grzania, wezwania VT i otwartych zaworów, a do tego dochodzi własna automatyka kotła.
   Najkrótsza przerwa po grzaniu zostaje: domyślnie wyłączona, 3 do 10 minut od kroku, który
-  zatrzymuje grzanie, nigdy nie przerywa palenia. Ostrzeżenie o małym przepływie po 3 minutach palenia
+  zatrzymuje grzanie, nigdy nie przerywa palenia. Alarm braku przepływu po 3 minutach palenia
   i 5 od zgaśnięcia płomienia (wcześniej 10), z jednym ustawieniem: „tylko alarm” albo „blokada
   i alarm”. Ostatnie zawory trzymane otwarte do zatrzymania pompy (W9), domyślnie wyłączone, zbudowane
   na VT 14, gdy był on jeszcze wydaniem wstępnym; wtyczka zapisuje wtedy zawór pokoju, tylko po to, by

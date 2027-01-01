@@ -122,7 +122,7 @@ so that VT does not learn from cycles that cannot heat (section 3, "The limit of
   it (`restart_entity_no_restart`) unless its device class is a time or a duration, or it is a
   number in a unit of time, or a number with no unit and no state class `measurement`. A stored one
   is not judged.
-- **The way for the water, for the low-flow warning only.** `ZoneState.water_path` (0 to 1, `None`
+- **The way for the water, for the low-flow alarm only.** `ZoneState.water_path` (0 to 1, `None`
   where not known) says how open a room's way for the water is; `ZoneState.water_path_told` says
   whether the room can tell at all, by its thermostat's type and the entities its settings name,
   never by the reading of the moment. A valve is read from its own entity (state over its `max`
@@ -953,7 +953,7 @@ how it is built.
   text is one of four: `valves_not_known`, `valves_never_told` (only rooms that never tell an
   opening are named), each also with `_frost` where a room is near freezing; and the event `vtherm_smart_boiler_valve_lock`. The warnings `valve_opening_lost` and
   `rooms_held_long` are repairs that cannot be fixed. The Heat call's and Control state's reasons
-  add `valves_too_closed`, `valves_not_known` and `valves_opening`. The low-flow warning
+  add `valves_too_closed`, `valves_not_known` and `valves_opening`. The low-flow alarm
   (`core/alarms.low_flow`) has clocks of its own, apart from the limit's: 3 minutes of the flame on
   without a break (`LOW_FLOW_BURNING_S`), 5 from its going out or with it never known
   (`LOW_FLOW_HOLD_S`), 8 of the whole stretch whatever the flame does (`LOW_FLOW_LONGEST_S`). The
