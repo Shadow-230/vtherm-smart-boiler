@@ -54,7 +54,7 @@ import { profileZone, userLocale } from "./time";
 import type { HassEntity, HomeAssistant, Installation } from "./types";
 import { attributeCelsius, differenceFromShown, entityCelsius, temperatureUnit } from "./units";
 import { secondAlone, secondAloneText } from "./second-circuit";
-import { heatCallReason, LOCK_ALARM, valveGuard, valveLockLines, valveReason } from "./valves";
+import { heatCallReason, LOCK_ALARM, namesShort, valveGuard, valveLockLines, valveReason } from "./valves";
 import { waterSource, waterSourceNames, waterSourceText } from "./water-source";
 import { momentLabel } from "./why";
 
@@ -147,6 +147,13 @@ export class SmartBoilerStatus extends LitElement {
   private nameOf(platform: "sensor" | "binary_sensor" | "button", key: string): string {
     const friendly = this.entity(key)?.attributes.friendly_name;
     return entityText(this.texts, platform, key, "name", typeof friendly === "string" ? friendly : key);
+  }
+
+  /** A room's name as the plugin gives it, else its thermostat's in Home Assistant, else its ID. */
+  private roomName(id: string): string {
+    const friendly = this.hass?.states[id]?.attributes?.friendly_name;
+    const names = [this.installation?.room_names?.[id], friendly];
+    return names.find((name): name is string => typeof name === "string" && name.trim() !== "") ?? id;
   }
 
   private moreInfo(entityId: string | undefined): void {
@@ -544,6 +551,23 @@ export class SmartBoilerStatus extends LitElement {
   private valvesCard(): TemplateResult | typeof nothing {
     const guard = valveGuard(this.entity("heating_held"));
     if (!guard) return nothing;
+    // W67: near freezing, rooms that ask for heat lift the limits: one line, whatever else the
+    // entity says — no start or stop sum beside it, as none holds.
+    if (guard.liftedBy.length > 0) {
+      const rooms = namesShort(
+        (key, values) => this.t(key, values),
+        guard.liftedBy.map((id) => this.roomName(id)),
+      );
+      const text =
+        guard.sum == null
+          ? this.t("checks.valves_lifted_plain", { rooms })
+          : this.t("checks.valves_lifted", { sum: this.number(guard.sum, 0), rooms });
+      return html`<section class="card" data-card="valves">
+        <div class="head"><h3>${this.t("checks.valves_title")}</h3></div>
+        <p>${text}</p>
+        <p class="muted small">${this.t("checks.valves_hint")}</p>
+      </section>`;
+    }
     // "Heating held" is on whenever the openings are below the start sum, whoever calls: the card
     // says "waits" only while the Heat call's own reason is one of the limit's (W4: not the least
     // pause's, W9: nor held valves alone, which the card names instead).
