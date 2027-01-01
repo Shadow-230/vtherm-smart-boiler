@@ -1275,15 +1275,24 @@ def guard_notes(
     options: Mapping[str, Any], answers: Mapping[str, Any] | None, view: GuardView
 ) -> list[tuple[str, dict[str, str]]]:
     """W61: what the guard's form names without refusing — each a ``mode_note`` text's key with the
-    words put in it — only what applies now, and nothing with the guard off or hidden: a house
-    with a bypass or a low-loss header; circuits that ask by an entity and are not ticked; rooms
-    that never tell their opening, and rooms whose valves together cannot reach the start sum (or
-    whose largest opening could not be read) — only rooms that can call, not those outside the
-    boiler on purpose —; with a relay, which opening time counts now and the rooms whose VT cycle
-    is not longer than it, and a wait under 10 minutes."""
+    words put in it — only what applies now, and nothing with the guard hidden. With either choice:
+    neither signal of a running pump mapped, so the low-flow alarm cannot come (not said with a
+    bypass or a low-loss header, which needs no alarm). With heating held: a house with a bypass
+    or a low-loss header; circuits that ask by an entity and are not ticked; rooms that never tell
+    their opening, and rooms whose valves together cannot reach the start sum (or whose largest
+    opening could not be read) — only rooms that can call, not those outside the boiler on
+    purpose —; with a relay, which opening time counts now and the rooms whose VT cycle is not
+    longer than it, and a wait under 10 minutes."""
     given = answers or {}
-    if not guard_shown(options, given, view) or not _guard_on(options, given):
+    if not guard_shown(options, given, view):
         return []
+    notes: list[tuple[str, dict[str, str]]] = []
+    bypass = _stored_boiler(options).get("bypass") is True
+    signals = _stored_signals(options)
+    if not bypass and not any(signals.get(s) for s in (Signal.PUMP_RUNNING, Signal.CH_ACTIVE)):
+        notes.append(("guard_note_no_alarm", {}))
+    if not _guard_on(options, given):
+        return notes
     start = _guard_value(options, given, VALVE_GUARD_START, view)
     wait = _guard_value(options, given, VALVE_GUARD_WAIT_MIN, view)
     own = _guard_value(options, given, VALVE_GUARD_OPENING_MIN, view)
@@ -1292,8 +1301,7 @@ def guard_notes(
         return ", ".join(view.names.get(room.room_id, room.room_id) for room in rooms_)
 
     callers = [room for room in view.rooms if room.room_id not in view.outside]
-    notes: list[tuple[str, dict[str, str]]] = []
-    if _stored_boiler(options).get("bypass") is True:
+    if bypass:
         notes.append(("guard_note_bypass", {}))
     labels = [
         circuit_label(item, index)
