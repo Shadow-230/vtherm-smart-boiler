@@ -120,7 +120,8 @@ def circuits_awaited(
     ways: Mapping[str, bool | None],
 ) -> bool:
     """R8, after a restart, while none passes: whether a ticked circuit may still turn out to pass,
-    its request not read yet, or its way while it asks. Not once one asks with its way shut."""
+    its request not read yet, or its way while it asks. One whose way reads shut could not pass,
+    whatever its request; once one asks so, none is awaited."""
     awaited = False
     for circuit in circuits:
         cid = circuit.circuit_id
@@ -128,5 +129,6 @@ def circuits_awaited(
         way = ways.get(cid) if circuit.way_told else True
         if request is True and way is False:
             return False
-        awaited = awaited or request is None or (request is True and way is None)
+        unread = request is None or (request is True and way is None)
+        awaited = awaited or (unread and way is not False)
     return awaited
