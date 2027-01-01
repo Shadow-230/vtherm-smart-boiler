@@ -708,22 +708,35 @@ def test_a_kept_heat_with_no_flag_is_a_burn_a_relay_opening_does_not_stop(config
 
 
 @PATHS
-@pytest.mark.parametrize(("told", "expected"), [(120.0, 120.0), (300.0, 300.0), (900.0, 300.0)])
-def test_the_delay_last_told_is_the_opening_time_while_vt_tells_none_now(
-    config, told, expected
+@pytest.mark.parametrize(
+    ("told", "own_min", "expected"),
+    [
+        (120.0, 0, 120.0),  # the field at 0: the delay last told is the time
+        (120.0, 3, 180.0),  # the field's 3 minutes are the longer
+        (240.0, 3, 240.0),  # the delay last told is the longer
+        (300.0, 3, 300.0),
+        (900.0, 3, 300.0),  # at most 5 minutes of it count
+        (900.0, 8, 480.0),  # the field above 5 minutes counts whole
+    ],
+)
+def test_the_delay_last_told_counts_with_the_field_while_vt_tells_none_now(
+    config, told, own_min, expected
 ) -> None:
-    """R2: VT holds no thermostat (its delay now: none), the delay last told was 2 or 5 minutes, or
-    more (at most 5 minutes count): the relay's start comes then, not at the field's 3 minutes."""
-    cfg = with_guard(config, opening_min=3)
+    """R2: VT holds no thermostat (its delay now: none), the delay last told counts as VT's: the
+    relay's start comes at the longer of it (at most 5 minutes) and the field."""
+    cfg = with_guard(config, opening_min=own_min)
     steps = [relay_step(t, 0.0, vt_delay_s=None, vt_delay_told_s=told) for t in times_to(expected)]
     assert first_heat(steps, cfg) == expected
 
 
 @PATHS
 def test_the_delay_vt_tells_now_goes_before_the_one_last_told(config) -> None:
-    """Both given: the delay told now is the opening time; the older one is not looked at."""
+    """Both given: the delay told now counts with the field; the older one is not looked at."""
+    steps = [relay_step(t, 0.0, vt_delay_s=120.0, vt_delay_told_s=300.0) for t in times_to(180.0)]
+    assert first_heat(steps, config) == 180.0  # the field's 3 minutes are the longer
+    zero = with_guard(config, opening_min=0)
     steps = [relay_step(t, 0.0, vt_delay_s=120.0, vt_delay_told_s=300.0) for t in times_to(120.0)]
-    assert first_heat(steps, config) == 120.0
+    assert first_heat(steps, zero) == 120.0  # not the 300 s told before
 
 
 @PATHS

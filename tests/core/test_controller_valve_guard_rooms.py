@@ -87,11 +87,11 @@ def first_heat(steps, config) -> float | None:
 def test_the_start_comes_at_the_later_of_the_opening_time_and_vts_delay(
     config, own_min, delay
 ) -> None:
-    """R2, R12: one relay room calling alone. T is VT's activation delay where it is above 0 (at
-    most 5 minutes of it) and SB's own field where it is 0; VT waits its delay as well, so the
-    start comes at the later of the two — never at their sum —, and one second less starts
-    nothing."""
-    expected = delay if delay > 0 else own_min * 60.0
+    """R2, R12: one relay room calling alone. T is the longer of VT's activation delay (at most
+    5 minutes of it) and SB's own field; VT waits its delay as well (uncapped), so the start
+    comes at the later of the two — never at their sum —, and one second less starts nothing."""
+    opening = max(min(delay, 300.0), own_min * 60.0)
+    expected = max(delay, opening)
     steps = [relay_step(t, delay) for t in times_to(expected)]
     start = first_heat(steps, with_guard(config, opening_min=own_min))
     assert start == expected
@@ -104,11 +104,91 @@ def test_the_start_comes_at_the_later_of_the_opening_time_and_vts_delay(
 )
 def test_only_five_minutes_of_vts_delay_count_as_the_opening_time(config, told, expected) -> None:
     """R2: where VT's helper is on already (another decider, ZBD without the sensor) the start
-    comes after T alone, and at most 5 minutes of VT's delay count — the field, 10 minutes, does
-    not."""
-    cfg = with_guard(config, opening_min=10)
+    comes after T alone, and at most 5 minutes of VT's delay count. The field at 0 leaves VT's
+    delay alone, whatever the field's default would be."""
+    cfg = with_guard(config, opening_min=0)
     steps = [relay_step(t, 0.0, vt_delay_s=told) for t in times_to(expected)]
     assert first_heat(steps, cfg) == expected
+
+
+@PATHS
+@pytest.mark.parametrize(
+    ("told", "own_min", "expected"),
+    [
+        (60.0, 3, 180.0),  # VT's is shorter: the field counts, never VT's short one
+        (180.0, 3, 180.0),
+        (240.0, 3, 240.0),  # VT's is longer: it counts
+        (600.0, 3, 300.0),  # capped at 5 minutes
+        (600.0, 8, 480.0),  # the field above 5 minutes counts whole
+        (120.0, 10, 600.0),
+        (0.0, 0, 0.0),  # neither: a relay that is on is open
+    ],
+)
+def test_the_opening_time_is_the_longer_of_vts_delay_and_the_field(
+    config, told, own_min, expected
+) -> None:
+    """R2, the decision of the opening time, on both paths, VT's helper on all along: a start no
+    sooner than the time that counts, none later."""
+    cfg = with_guard(config, opening_min=own_min)
+    steps = [relay_step(t, 0.0, vt_delay_s=told) for t in times_to(expected)]
+    assert first_heat(steps, cfg) == expected
+
+
+@PATHS
+def test_vts_short_delay_never_starts_heating_before_the_field_is_over(config) -> None:
+    """VT's delay 60 s, the field 3 minutes, VT's helper on: nothing heats before 3 minutes, and
+    every step before it says a valve is still opening — also in the seconds after VT's delay."""
+    steps = [relay_step(t, 0.0, vt_delay_s=60.0) for t in range(0, 180, 5)]
+    _state, decisions = run(steps, config)
+    for decision in decisions:
+        assert off(decision)
+        assert decision.guard.status is GuardStatus.OPENING
+        assert decision.may_start is False
+    _state, [started] = run([relay_step(180.0, 0.0, vt_delay_s=60.0)], config, _state)
+    assert heats(started)
+
+
+@PATHS
+def test_with_the_field_at_zero_vts_delay_is_the_time(config) -> None:
+    cfg = with_guard(config, opening_min=0)
+    steps = [relay_step(float(t), 0.0, vt_delay_s=90.0) for t in range(0, 90, 5)]
+    _state, decisions = run(steps, cfg)
+    assert not any(heats(d) for d in decisions)
+    assert first_heat([*steps, relay_step(90.0, 0.0, vt_delay_s=90.0)], cfg) == 90.0
+
+
+HUGE = 10**400
+
+
+def _id(value: object) -> str:
+    return f"{type(value).__name__}-{str(value)[:8]}"
+
+
+@PATHS
+@pytest.mark.parametrize(
+    "told", [HUGE, -HUGE, float("nan"), float("inf"), float("-inf"), "240", [], {}], ids=_id
+)
+def test_a_wrong_vt_delay_never_crashes_and_never_starts_early(config, told) -> None:
+    """Wrong VT delay: no step fails, nothing heats before the field's 3 minutes, and the start
+    comes — never held for ever, never at once. A huge whole number as VT's delay may read as a
+    long one (5 minutes at most count)."""
+    steps = [relay_step(t, 0.0, vt_delay_s=told) for t in times_to(300.0)]
+    start = first_heat(steps, config)
+    assert start is not None
+    assert 180.0 <= start <= 300.0
+
+
+@PATHS
+@pytest.mark.parametrize("told", [None, 0.0, 240.0, HUGE, float("nan")], ids=_id)
+@pytest.mark.parametrize("own_min", [HUGE, float("nan"), "3", True, -1, 11], ids=_id)
+def test_a_wrong_field_beside_any_vt_delay_never_crashes_and_holds_nothing_for_ever(
+    config, told, own_min
+) -> None:
+    """A field that cannot be used (stored, it switches the guard off with a repair): no step
+    fails whatever VT says, and a relay that is on is never held for ever — the boiler heats."""
+    cfg = with_guard(config, opening_min=own_min)
+    steps = [relay_step(t, 0.0, vt_delay_s=told) for t in times_to(300.0)]
+    assert first_heat(steps, cfg) is not None
 
 
 @PATHS
@@ -190,13 +270,27 @@ def test_a_ten_minute_wait_goes_through_the_off_part_of_the_cycle(config) -> Non
 
 @PATHS
 def test_a_change_of_vts_delay_acts_at_once_on_a_relay_that_is_opening(config) -> None:
-    """R2: read at each step. A relay on for 100 s, T told 180: opening; VT's delay now 60 s:
-    counted at once. The other way, VT's delay 600 s (5 minutes of it count): opening until 300."""
+    """R2: read at each step. A relay on for 100 s, T told 180 (the field): opening; VT's delay
+    now 60 s: shorter than the field, so nothing changes — still opening until 180. With the
+    field at 0, VT's delay is the time: 60 s counted at once. The other way, VT's delay 600 s
+    (5 minutes of it count): opening until 300, as long as it is told."""
     before = [relay_step(float(t), 0.0, vt_delay_s=0.0) for t in range(0, 100, 10)]
-    shorter = [relay_step(100.0, 0.0, vt_delay_s=60.0)]
+    shorter = [relay_step(float(t), 0.0, vt_delay_s=60.0) for t in range(100, 180, 10)]
     _state, decisions = run([*before, *shorter], config)
-    assert not any(heats(d) for d in decisions[:-1])
-    assert heats(decisions[-1])
+    assert not any(heats(d) for d in decisions)
+    assert first_heat([*before, *shorter, relay_step(180.0, 0.0, vt_delay_s=60.0)], config) == 180.0
+    # VT's delay 240 s told at first, then no longer told at 100 s: T falls back to the field's
+    # 180 s — no start before it, none held for ever.
+    told_then_gone = [
+        relay_step(float(t), 0.0, vt_delay_s=240.0 if t < 100 else None) for t in range(0, 200, 10)
+    ]
+    assert first_heat(told_then_gone, config) == 180.0
+    # The same with the field at 0: VT's delay is the only time, and once it is gone no time is
+    # left — a relay that is on is open.
+    gone_at_zero = [
+        relay_step(float(t), 0.0, vt_delay_s=240.0 if t < 100 else None) for t in range(0, 200, 10)
+    ]
+    assert first_heat(gone_at_zero, with_guard(config, opening_min=0)) == 100.0
     longer = [
         relay_step(float(t), 0.0, vt_delay_s=0.0 if t < 100 else 600.0) for t in range(0, 300, 10)
     ]

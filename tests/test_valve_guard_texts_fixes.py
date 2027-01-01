@@ -107,15 +107,19 @@ def test_a_repair_that_names_the_option_names_it_as_the_form_does(language: str,
     assert all(name == FORM_NAME[language] for name in named), (language, key, named)
 
 
-def test_the_note_on_a_relays_opening_time_says_it_is_taken_as_set_where_vt_tells_no_delay() -> (
-    None
-):
-    notes = json.dumps(texts("en"), ensure_ascii=False)
-    assert (
-        "VT's activation delay for the boiler is 0 or not known, so a relay counts as open" in notes
+def test_the_note_on_the_field_says_it_counts_where_vts_delay_is_not_longer() -> None:
+    """The decision of the opening time (the longer of VT's delay and the field): the note that
+    shows the field says so where VT's delay is not longer, or not known."""
+    notes = texts("en")["selector"]["mode_note"]["options"]["guard_note_time_own"]
+    assert notes == (
+        "A relay counts as open once on for {minutes} min, as set here: VT's activation delay for"
+        " the boiler is not longer, or not known."
     )
-    polish = json.dumps(texts("pl"), ensure_ascii=False)
-    assert "Opóźnienie włączenia kotła w VT to 0 albo nie jest znane" in polish
+    polish = texts("pl")["selector"]["mode_note"]["options"]["guard_note_time_own"]
+    assert polish == (
+        "Przekaźnik liczy się jako otwarty, gdy jest włączony przez {minutes} min, jak ustawiono"
+        " tutaj: opóźnienie włączenia kotła w VT nie jest dłuższe albo nie jest znane."
+    )
 
 
 @pytest.mark.parametrize("language", LANGUAGES)

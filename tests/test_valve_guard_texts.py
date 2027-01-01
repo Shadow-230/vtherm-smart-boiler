@@ -55,13 +55,13 @@ PLAN: dict[tuple[str, str], tuple[str, str, str, str]] = {
     ),
     ("mode", "valve_guard_opening_min"): (
         "Opening time of a relay's actuator",
-        "A relay counts as an open valve only once on this long. Used only where Versatile"
-        " Thermostat's activation delay for the boiler is 0; else that delay counts, up to 5"
-        " minutes. Thermal actuators: 3 to 5 minutes.",
+        "A relay counts as an open valve only once on this long. Where Versatile Thermostat's"
+        " activation delay for the boiler is longer, that delay counts, up to 5 minutes of it."
+        " Thermal actuators: 3 to 5 minutes.",
         "Czas otwierania siłownika przekaźnika",
-        "Przekaźnik to otwarty zawór dopiero po takim czasie od włączenia. Używany tylko, gdy"
-        " opóźnienie włączenia kotła w Versatile Thermostat to 0; inaczej liczy się tamto, do 5"
-        " minut. Siłowniki termiczne: 3 do 5 minut.",
+        "Przekaźnik to otwarty zawór dopiero po takim czasie od włączenia. Gdy opóźnienie"
+        " włączenia kotła w Versatile Thermostat jest dłuższe, liczy się ono, najwyżej 5 minut."
+        " Siłowniki termiczne: 3 do 5 minut.",
     ),
     ("mode", "valve_guard_wait_min"): (
         "Wait before the stop",
