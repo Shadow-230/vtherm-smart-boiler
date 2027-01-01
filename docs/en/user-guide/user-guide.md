@@ -612,7 +612,8 @@ boiler stays with its own control or its thermostat.
     as VT calls for it).
     - Off while it controls the boiler and does not call it, with the reason:
       - nothing calls;
-      - rooms call but VT's central boiler does not;
+      - rooms call but VT's central boiler does not (where Zone Boiler Demand decides, the page
+        says "Rooms call, Zone Boiler Demand does not ask for heat yet");
       - VT's central boiler waits its activation delay;
       - the boiler reports a fault;
       - VT calls but the outdoor cut-off holds heating off
@@ -681,6 +682,16 @@ installed and enabled, it decides which room calls the boiler, not VT's threshol
 then checks none of this: no list and no repair issue, and those there were go within 5 minutes.
 It also does not advise raising VT's thresholds when starts are frequent.
 
+While Zone Boiler Demand decides, the **VT thresholds** tile becomes **Zone Boiler Demand**. It
+shows its answer (**Heat** or **No heat**) and why, in its own words. It shows the power the zones
+that call by power ask for together, against the power from which they start the boiler (or below
+which their call ends). It lists the zones that count now. It keeps VT's power threshold, with its field
+for an administrator, because it still starts those zones. VT's device threshold is one sentence:
+a reserve, for when Zone Boiler Demand gives no answer. While it does not decide (it waits, VT
+cannot ask it, or it gives no answer), or its answer cannot be read, the tile shows VT's two
+thresholds as before, under a note that says so. The tile only shows: the plugin never reads it
+to control, and writes nothing to Zone Boiler Demand.
+
 #### Frequent starts, and what started them
 
 When starts come too often, the plugin says what started each one, over the last 3 hours (the
@@ -707,13 +718,13 @@ A trigger with more than half of the starts names the likely cause, with what to
 | Cause | What to look at |
 |---|---|
 | VT's set-up: short calls from one or two rooms (a call under 10 minutes) | raise VT's device or power threshold, set its activation delay, or lengthen the rooms' cycle; see the **VT thresholds** tile |
-| VT's frequent calls (more rooms, or longer; with Zone Boiler Demand, any) | VT's activation delay and the rooms' cycle |
+| VT's frequent calls (more rooms, or longer; with Zone Boiler Demand, any) | VT's activation delay and the rooms' cycle; with Zone Boiler Demand, a higher threshold or a larger hysteresis in its settings |
 | The boiler's smallest flame is above the house's need | nothing to change in VT: the boiler can only switch on and off in this weather |
 | The water warmer than the rooms take | the heating curve may be set too high |
 | The boiler's own restarts, the load not known | either of the two above; the house's heat loss, once known, tells which |
 | Right after hot water | nothing to change for heating |
 | The limit of open valves stops heating and lets go again | lengthen **Wait before the stop**, or lower **Start from a sum of**, in **Control mode**; with relays wait one cycle or more |
-| The boiler starts again as soon as the least pause is over | VT calls almost without a break: lengthen **How long the pause lasts**, and look at the thresholds and activation delay of VT's central boiler |
+| The boiler starts again as soon as the least pause is over | VT calls almost without a break: lengthen **How long the pause lasts**, and look at the thresholds and activation delay of VT's central boiler, or at Zone Boiler Demand's settings if you use it |
 | The boiler's interface restarts | nothing to change in VT or the boiler: look at the interface's power supply and connection |
 
 The journal's entry for the warning or the alarm shows it under **Why** ([4.12](#412-the-smart-boiler-page-and-cards)),
@@ -2878,7 +2889,8 @@ evidence is kept at the event only, on the newest 100 entries, and is in the dia
   **on**, **off: no heat for this circuit now**, **its device is out of reach**, **being given
   back** or **given back**.
 - **Whose water the boiler gives**, in a house where any circuit has water of its own:
-  - **Boiler water set by: …** with the circuits or **main curve** and the rooms calling now.
+  - **Boiler water set by: …** with the circuits or **main curve** and the rooms calling now on
+    that water.
   - **the water is held after the last call from: …** while no room calls but the hold runs.
   - **No call sets the boiler's water now; it waits** where nobody calls.
   - **The boiler heats only the circuit it mixes itself: …** with its setpoint, where only the rooms
@@ -3028,6 +3040,9 @@ evidence is kept at the event only, on the newest 100 entries, and is in the dia
   `number.set_value`. Under them the tile lists the rooms that cannot start the boiler alone and
   waited for it, the others folded under **Show all**
   ([4.3](#43-when-heating-goes-on-and-off)). A threshold of 0 shows as off.
+- Where Zone Boiler Demand decides, the tile is **Zone Boiler Demand** instead: its answer, why,
+  the power its zones ask for against the power that starts the boiler, and VT's power
+  threshold; VT's device threshold only as a reserve ([4.3](#43-when-heating-goes-on-and-off)).
 - With a device threshold of 1, a single valve held slightly open at its setpoint keeps the boiler
   running.
 
@@ -3426,6 +3441,11 @@ For each circuit behind a mixing valve, it tells its water now, the mixed water,
 was last told (°C or %) and the drive's state. It also tells which of the six rules holds a valve
 run by position (`rule`, as in Control state), and whether the valve is closed for safety or does
 not close.
+
+Where Zone Boiler Demand is set up, the Boiler status tool also tells what it says
+(`zone_boiler_demand`): whether it decides, its answer and reason, and how many zones count. It
+also tells the power its zones that call by power ask for, the power from which they start the
+boiler and the power below which their call ends. It names no zone.
 
 The Boiler settings tool tells the least pause (`least_pause`): whether it is on, whether the value
 can be used, the minutes, whether it holds heat back now and when it ends.
