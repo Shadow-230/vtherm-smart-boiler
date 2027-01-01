@@ -8,6 +8,7 @@
     "role": "unknown",
     "entity_id": null,
     "calling": null,
+    "held_open": false,
     "circuits": [],
     "critical": null,
     "deficit": null,

@@ -281,6 +281,38 @@ def test_the_journal_tells_the_hold_of_vts_off_moving(language: str) -> None:
 
 
 @pytest.mark.parametrize("language", ["en", "pl"])
+def test_the_journal_tells_a_valve_held_open_and_every_cause_that_ends_it(language: str) -> None:
+    """W9 (R41): the journal's two entries of a valve held open for the boiler's pump have their
+    titles, one put with control each, and every cause that can end a hold has words of its own —
+    no two the same. Only a cause for which a hold never begins (R33 to R35) needs none; a cause
+    added to ``Cause`` fails here until it has its words or is named among those."""
+    from custom_components.vtherm_smart_boiler.core.journal import Kind
+    from custom_components.vtherm_smart_boiler.core.valve_hold import Cause
+
+    never_begun = {
+        Cause.NOT_REGULATION,
+        Cause.NOT_CLOSING,
+        Cause.STILL_CLOSING,
+        Cause.FIRST_WRITING,
+        Cause.NO_READING,
+        Cause.OUT_OF_RANGE,
+        Cause.NEARLY_SHUT,
+        Cause.NO_RUN,
+    }
+    found = texts(language)
+    page = (ROOT / "frontend" / "src" / "journal.ts").read_text(encoding="utf-8")
+    for kind in (Kind.VALVE_HOLD.value, Kind.VALVE_HOLD_END.value):
+        assert found[f"journal.{kind}"].strip(), kind
+        assert f'{kind}: "control"' in page, kind
+    prefix = f"journal.{Kind.VALVE_HOLD_END.value}_"
+    told = {key.removeprefix(prefix): words for key, words in found.items() if prefix in key}
+    assert set(told) == {cause.value for cause in Cause if cause not in never_begun}
+    assert all(words.strip() for words in told.values())
+    assert len(set(told.values())) == len(told)
+    assert not [cause for cause, words in told.items() if "{" in words or "_" in words]
+
+
+@pytest.mark.parametrize("language", ["en", "pl"])
 def test_the_page_tells_every_mixing_valve_state_and_its_journal(language: str) -> None:
     """I28.5: every state a mixing valve's drive can be in and every cause of its safety close
     has the page's words, and the page knows them, and how the valve is driven; the journal's
