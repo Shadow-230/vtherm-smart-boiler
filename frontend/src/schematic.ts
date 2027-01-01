@@ -337,6 +337,7 @@ export function circuitWords(state: CircuitState): string {
 const HELD_VALVES: Record<ValveReason, string> = {
   valves_too_closed: "schematic.held_valves",
   valves_not_known: "schematic.held_locked",
+  small_rooms_wait: "schematic.held_small", // W66: a room too small to heat alone waits for others
   valves_opening: "schematic.held_opening",
   least_pause: "schematic.held_pause", // W4: the least pause after heating, the plugin's other hold
   only_held_valves: "schematic.held_only", // W9: no room calls but those with a valve held open
