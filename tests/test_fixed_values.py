@@ -348,6 +348,7 @@ ROWS: list[tuple[str, Any, Any]] = [
     ("held valves: one writing at most 8 s", valve_writer.WRITE_S, 8.0),
     ("held valves: control silent for 60 s knows nothing", valve_writer.SILENT_S, 60.0),
     ("held valves: a valve without a state for 10 min is gone", valve_writer.GONE_S, 600.0),
+    ("held valves: one told as left is read again after 2 min", valve_writer.LOOK_AGAIN_S, 120.0),
     # 2027-01-01 (rule 6b): with every device read and shut it holds at 3 minutes, not at W.
     ("valve guard: all shut holds after 3 min", valve_guard.SHUT_HOLD_S, 180.0),
 ]
