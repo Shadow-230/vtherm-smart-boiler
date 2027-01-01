@@ -1351,7 +1351,13 @@ def test_a_last_command_round_trips_with_its_setpoint() -> None:
     """V3: the setpoint written is stored under its own key and read back, so the next start gives
     the same command again."""
     command = LastCommand(True, 45.5, 12.5)
-    assert command.as_dict() == {"heating": True, "setpoint": 45.5, "at": 12.5, "rooms": None}
+    assert command.as_dict() == {
+        "heating": True,
+        "setpoint": 45.5,
+        "at": 12.5,
+        "rooms": None,
+        "stopped_at": None,  # W4: when heating was last turned off, for the least pause
+    }
     assert parse_last_command(command.as_dict()) == command
 
 

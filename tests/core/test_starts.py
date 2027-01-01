@@ -462,7 +462,8 @@ def test_the_split_kept_and_read_back() -> None:
         "unknown": 0,
         "short_calls": 3,
         "interface_restart": 1,
-        "hold": 0,  # W61: the starts after Smart Boiler's own holds, last
+        "hold": 0,  # W61: the starts after Smart Boiler's own holds
+        "pause": 0,  # W4: the starts after the least pause, last
     }
     assert StartSplit.from_dict(split.to_dict()) == split
     with pytest.raises((KeyError, TypeError, ValueError)):

@@ -6684,6 +6684,7 @@ async def test_the_last_command_is_stored_at_once(
         "setpoint": pytest.approx(EXPECTED, abs=0.05),
         "at": at,
         "rooms": True,  # W61: the room called, so the burn was for the rooms
+        "stopped_at": None,  # W4: heating is on, so no stop to count a pause from
     }
 
     # Colder outside: the outdoor average, and with it the setpoint, rises by small steps.
@@ -15093,6 +15094,7 @@ async def test_the_diagnosis_reasons_come_with_their_text(
             "short_calls": 40,
             "interface_restart": 0,  # I22.19
             "hold": 0,  # W61
+            "pause": 0,  # W4
         },
         "cause": "vt_setup",
     }
