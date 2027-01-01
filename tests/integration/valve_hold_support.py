@@ -30,7 +30,8 @@ TEXTS = Path(__file__).parents[2] / "custom_components/vtherm_smart_boiler/trans
 SWITCH = "hold_last_valves"
 NO_ROOMS_YET = "hold_last_valves_no_rooms_yet"
 NO_FLAME, SELDOM, LEFT_OUT = "hold_note_no_flame", "hold_note_seldom", "hold_note_left_out"
-NOTES = (NO_FLAME, SELDOM, LEFT_OUT)
+BYPASS, NO_ROOM = "hold_note_bypass", "hold_note_no_room"  # a stored yes that does nothing now
+NOTES = (NO_FLAME, SELDOM, LEFT_OUT, BYPASS, NO_ROOM)
 REGULATED = "over_climate_valve"  # a head whose valve VT regulates in percent
 VALVE = "number.fake_living_valve_0"
 ROOM = "climate.fake_living"
@@ -124,12 +125,12 @@ async def shown(rig: Rig) -> tuple[bool, str]:
 
 
 def notes_in(text: str, language: str = "en") -> set[str]:
-    """Which of the option's three notes stand in ``text``, by what each says before its words."""
+    """Which of the option's notes stand in ``text``, by what each says before its words."""
     return {key for key in NOTES if note(key, language).split("{")[0] in text}
 
 
 async def notes(rig: Rig) -> set[str]:
-    """Which of the option's three notes the form names now."""
+    """Which of the option's notes the form names now."""
     return notes_in((await shown(rig))[1])
 
 

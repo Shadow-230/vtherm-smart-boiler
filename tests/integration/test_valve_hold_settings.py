@@ -5,10 +5,12 @@ pump stops" in "Control mode", and the notes under it.
 Written from the plan and the contract, not from the code. One tick, off by default, at the
 advanced level, last in the form, shown only where it can act: VT 14 or newer, no bypass or
 low-loss header, and a room with a valve VT regulates on a circuit whose water goes straight there.
-One stored on is shown at the simple level too, where it can act. Hidden, what is stored stays and
-does nothing. While VT has told no room the tick is shown, and refused if newly set. Three notes
-name, without refusing, what keeps it from acting. Only a stored yes is one: with anything else the
-form opens, the tick is off, and control holds no valve.
+With VT 14 one stored on is always shown, at the simple level too and where it does nothing now,
+with a note that says why, so that it can be switched off. Hidden, what is stored stays and does
+nothing. While VT holds no room the tick is shown, and refused if newly set. Notes name, without
+refusing, what keeps it from acting; what nobody can know yet — the signals before their forms were
+answered, the rooms before VT has told any — is not named. Only a stored yes is one: with anything
+else the form opens, the tick is off, and control holds no valve.
 """
 
 # The control tests' ``rig`` fixture is imported by name: each test's parameter of that name is
@@ -58,8 +60,10 @@ from .test_outdoor_cutoff_settings import setup_at_mode
 from .valve_hold_support import (
     ASKS,
     BAD,
+    BYPASS,
     LEFT_OUT,
     NO_FLAME,
+    NO_ROOM,
     NO_ROOMS_YET,
     NOTES,
     REGULATED,
@@ -207,12 +211,16 @@ async def test_with_an_older_vt_or_one_not_known_it_is_hidden_though_stored_on(
     await hidden_and_left_alone(rig)
 
 
-@pytest.mark.parametrize("value", [None, True])
-async def test_with_a_bypass_or_a_low_loss_header_it_is_hidden(
-    rig: Rig, value: bool | None
+# Nothing stored, a clear no, and what is no yes.
+NOT_ON: list[dict[str, Any]] = [{}, {SWITCH: False}, {SWITCH: "yes"}, {SWITCH: 1}]
+
+
+@pytest.mark.parametrize("given", NOT_ON, ids=repr)
+async def test_with_a_bypass_or_a_low_loss_header_it_is_hidden_unless_stored_on(
+    rig: Rig, given: dict[str, Any]
 ) -> None:
     regulated(rig)
-    await running(rig, boiler={"bypass": True}, **{} if value is None else {SWITCH: value})
+    await running(rig, boiler={"bypass": True}, **given)
     await hidden_and_left_alone(rig)
 
 
@@ -222,17 +230,22 @@ async def test_with_the_bypass_answered_no_it_is_shown(rig: Rig) -> None:
     assert await tick(rig) is False
 
 
-@pytest.mark.parametrize("value", [None, True])
-@pytest.mark.parametrize("kind", ["over_valve", "relay", "plain head"])
-async def test_with_no_room_whose_valve_vt_regulates_it_is_hidden(
-    rig: Rig, kind: str, value: bool | None
-) -> None:
-    """An ``over_valve``, a relay, a head that tells no opening: none of them can be held."""
+def unfit(rig: Rig, kind: str) -> None:
+    """The one room with a device of a kind that is never held."""
     if kind == "over_valve":
         rig.zones.give_valves("living", 60, kind="over_valve")
     elif kind == "relay":
         rig.zones.give_relays("living", ["on"])
-    await running(rig, **{} if value is None else {SWITCH: value})
+
+
+@pytest.mark.parametrize("given", NOT_ON, ids=repr)
+@pytest.mark.parametrize("kind", ["over_valve", "relay", "plain head"])
+async def test_with_no_room_whose_valve_vt_regulates_it_is_hidden_unless_stored_on(
+    rig: Rig, kind: str, given: dict[str, Any]
+) -> None:
+    """An ``over_valve``, a relay, a head that tells no opening: none of them can be held."""
+    unfit(rig, kind)
+    await running(rig, **given)
     await hidden_and_left_alone(rig)
 
 
@@ -282,15 +295,14 @@ async def test_a_room_straight_from_the_boiler_or_behind_a_fixed_valve_shows_it(
     assert await notes(rig) == set()
 
 
-@pytest.mark.parametrize("value", [None, True])
+@pytest.mark.parametrize("given", NOT_ON, ids=repr)
 @pytest.mark.parametrize("kind", ["mixing valve", "other automation"])
-async def test_rooms_only_behind_a_mixing_valve_or_on_other_automation_hide_it(
-    rig: Rig, kind: str, value: bool | None
+async def test_rooms_only_behind_a_mixing_valve_or_on_other_automation_hide_it_unless_stored_on(
+    rig: Rig, kind: str, given: dict[str, Any]
 ) -> None:
     """R32: there no valve is held, though VT regulates it."""
     regulated(rig)
     rig.hass.states.async_set(MIXED, "29.0", {"unit_of_measurement": "°C"})
-    given = {} if value is None else {SWITCH: value}
     entry = await running(rig, circuits=[circuit(kind)], **given)
     assert entry.state is ConfigEntryState.LOADED
     await hidden_and_left_alone(rig)
@@ -357,6 +369,161 @@ def test_a_bypass_stored_as_no_yes_or_no_hides_nothing(odd: Any) -> None:
     """Negative: only a clear yes is a bypass, as the limit's own note reads it."""
     found = house_by_hand([STRAIGHT_CIRCUIT], bypass=odd)
     assert flow.hold_shown(found, {}, view_of(FITS)) is True
+
+
+# --- stored on, and doing nothing now ------------------------------------------------------------
+
+UNFIT = ("over_valve", "relay", "plain head", "mixing valve", "other automation", "outside")
+IDLE = ("bypass", *UNFIT)
+
+
+async def idle(
+    rig: Rig, why: str, level: str = "advanced", *, without: tuple[str, ...] = (), **control: Any
+) -> set[str]:
+    """A house with the tick stored on, where nothing can be held because of ``why``; the notes of
+    the tick that must stand there. Without a fitting room, the rooms' own note names them too."""
+    given: dict[str, Any] = {"without": without, SWITCH: True} | control
+    if why == "bypass":
+        regulated(rig)
+        await running(rig, level, boiler={"bypass": True}, **given)
+        return {BYPASS}
+    if why in ("mixing valve", "other automation"):
+        regulated(rig)
+        rig.hass.states.async_set(MIXED, "29.0", {"unit_of_measurement": "°C"})
+        await running(rig, level, circuits=[circuit(why)], **given)
+    elif why == "outside":  # the only valve that could be held, in a room outside the boiler
+        aside = rig.zones.add("aside", hvac_action="idle")
+        regulated(rig, "aside")
+        rig.zones.configure("aside", used_by_controls_central_boiler=False)
+        circuits = [STRAIGHT_CIRCUIT | {"outside_boiler": [aside]}]
+        await running(rig, level, circuits=circuits, **given)
+    else:
+        unfit(rig, why)
+        await running(rig, level, **given)
+    return {NO_ROOM, LEFT_OUT}
+
+
+@pytest.mark.parametrize("level", ["advanced", "simple"])
+@pytest.mark.parametrize("why", IDLE)
+async def test_stored_on_it_is_shown_where_it_does_nothing_and_a_note_says_why(
+    rig: Rig, why: str, level: str
+) -> None:
+    """Hidden, nobody could switch it off, nor learn that it does nothing."""
+    expected = await idle(rig, why, level)
+    assert await tick(rig) is True
+    _shows, text = await shown(rig)
+    assert notes_in(text) == expected
+    assert note(BYPASS if why == "bypass" else NO_ROOM) in text
+
+
+@pytest.mark.parametrize("guard", [False, True])
+@pytest.mark.parametrize("why", ["bypass", "relay"])
+async def test_what_does_nothing_is_never_told_to_act_seldom(
+    rig: Rig, why: str, guard: bool
+) -> None:
+    """Contradictory otherwise: "does nothing" stands in place of "seldom acts", whatever the limit
+    does."""
+    expected = await idle(rig, why, **{GUARD: guard})
+    assert await notes(rig) == expected
+    assert SELDOM not in expected
+
+
+async def test_with_a_bypass_its_note_stands_alone(rig: Rig) -> None:
+    """Everything else in its way too — no flame signal, the limit at "alarm only", a room that is
+    left out: the one thing to know is that it does nothing."""
+    rig.zones.add("bath", hvac_action="idle")
+    rig.zones.give_relays("bath", ["on"])
+    assert await idle(rig, "bypass", without=(Signal.FLAME.value,)) == {BYPASS}
+    assert await notes(rig) == {BYPASS}
+
+
+async def test_with_no_fitting_room_and_no_flame_both_are_said(rig: Rig) -> None:
+    await idle(rig, "relay", without=(Signal.FLAME.value,))
+    assert await notes(rig) == {NO_FLAME, NO_ROOM, LEFT_OUT}
+
+
+@pytest.mark.parametrize("why", ["bypass", "relay"])
+async def test_why_it_does_nothing_is_said_in_home_assistants_language(rig: Rig, why: str) -> None:
+    rig.hass.config.language = "pl"
+    await idle(rig, why)
+    _shows, text = await shown(rig)
+    assert note(BYPASS if why == "bypass" else NO_ROOM, "pl") in text
+
+
+@pytest.mark.parametrize("level", ["advanced", "simple"])
+@pytest.mark.parametrize("why", IDLE)
+async def test_unticked_where_it_does_nothing_it_is_stored_off_and_gone(
+    rig: Rig, why: str, level: str
+) -> None:
+    await idle(rig, why, level)
+    assert (await try_mode(rig, **{SWITCH: False})).saved
+    assert stored(rig) == {SWITCH: False}
+    await hidden_and_left_alone(rig)
+
+
+@pytest.mark.parametrize("why", IDLE)
+async def test_where_it_does_nothing_a_save_of_another_field_loses_nothing(
+    rig: Rig, why: str
+) -> None:
+    await idle(rig, why)
+    assert rig.entry is not None
+    before = copy.deepcopy(dict(rig.entry.options))
+    assert (await try_mode(rig)).saved  # confirmed as it is
+    assert but_for_the_mode(rig.entry.options) == but_for_the_mode(before)
+    assert (await try_mode(rig, least_pause=True, least_pause_min=7)).saved
+    control = rig.entry.options["control"]
+    assert (control["least_pause"], control["least_pause_min"]) == (True, 7)
+    assert control[SWITCH] is True
+    left = {k: v for k, v in control.items() if k not in ("least_pause", "least_pause_min")}
+    assert left == before["control"]
+    assert await tick(rig) is True
+
+
+@pytest.mark.parametrize("version", ["13.0.2", "", "abc", None])
+@pytest.mark.parametrize("why", ["bypass", "relay"])
+async def test_where_it_does_nothing_an_older_vt_hides_it_all_the_same(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, why: str, version: str | None
+) -> None:
+    """VT 13, or a version not known: hidden with its notes, and a save keeps the stored yes."""
+    vt(monkeypatch, version)
+    await idle(rig, why)
+    await hidden_and_left_alone(rig)
+    assert stored(rig) == {SWITCH: True}
+
+
+@pytest.mark.parametrize("why", ["bypass", "relay"])
+async def test_while_vt_reloads_one_stored_on_is_neither_refused_nor_lost(
+    rig: Rig, why: str
+) -> None:
+    """Negative (missing): with no room held now nobody can say that none fits; the bypass is the
+    boiler's, and known all the same."""
+    await idle(rig, why)
+    rig.zones.withdraw()
+    assert await tick(rig) is True
+    found = await notes(rig)
+    assert NO_ROOM not in found
+    assert (found == {BYPASS}) is (why == "bypass")
+    assert (await try_mode(rig)).saved
+    assert stored(rig) == {SWITCH: True}
+
+
+@pytest.mark.parametrize("odd", ["yes", 1, None, [], "false"], ids=repr)
+def test_a_bypass_stored_as_no_yes_or_no_is_not_told_as_one(odd: Any) -> None:
+    """Negative: as above, only a clear yes is a bypass."""
+    found = house_by_hand([STRAIGHT_CIRCUIT], bypass=odd)
+    found["control"][SWITCH] = True
+    assert BYPASS not in {key for key, _words in flow.hold_notes(found, {}, view_of(FITS))}
+
+
+def test_with_circuits_that_cannot_be_read_only_vts_word_says_that_none_fits() -> None:
+    """Negative (wrong type): a valve VT regulates may be held for all anybody knows."""
+    found = house_by_hand("main")
+    found["control"][SWITCH] = True
+    relay = RoomOpenings("climate.a", True)
+    for view, expected in ((view_of(FITS), False), (view_of(relay), True)):
+        assert flow.hold_shown(found, {}, view) is True
+        told = {key for key, _words in flow.hold_notes(found, {}, view)}
+        assert (NO_ROOM in told) is expected
 
 
 # --- saving --------------------------------------------------------------------------------------
@@ -751,12 +918,12 @@ def test_while_vt_reloads_only_the_rooms_it_told_of_are_named() -> None:
     assert flow.hold_notes(found, {}, view) == [(LEFT_OUT, {"rooms": "B room"})]
 
 
-async def test_all_three_notes_stand_together(rig: Rig) -> None:
+async def test_the_notes_of_a_tick_that_can_act_stand_together(rig: Rig) -> None:
     regulated(rig)
     rig.zones.add("bath", hvac_action="idle")
     rig.zones.give_relays("bath", ["on"])
     await running(rig, without=(Signal.FLAME.value,))
-    assert await notes(rig) == set(NOTES)
+    assert await notes(rig) == {NO_FLAME, SELDOM, LEFT_OUT}
 
 
 async def test_the_notes_stand_in_home_assistants_language(rig: Rig) -> None:
@@ -769,6 +936,103 @@ async def test_the_notes_stand_in_home_assistants_language(rig: Rig) -> None:
     assert note(NO_FLAME, "pl") in text
     assert note(SELDOM, "pl") in text
     assert note(LEFT_OUT, "pl", rooms="fake bath") in text
+
+
+# --- what nobody can know yet: the signals of a first setup, the rooms VT does not hold -----------
+
+NO_ALARM, HOT_WATER = "guard_note_no_alarm", "guard_note_alarm_hot_water"
+SILENT, NEVER = "guard_note_alarm_rooms", "guard_note_never_tells"
+PLAIN = RoomOpenings("climate.plain", False)  # a head that never tells its opening
+
+
+def named(
+    found: Mapping[str, Any], view: flow.GuardView, limit: str = ALARM_ONLY
+) -> dict[str, dict[str, str]]:
+    """Every note of the limit, the alarm and the tick, by key."""
+    answers = {GUARD: limit == HOLD_AND_ALARM}
+    return dict([*flow.guard_notes(found, answers, view), *flow.hold_notes(found, answers, view)])
+
+
+@pytest.mark.parametrize("limit", [ALARM_ONLY, HOLD_AND_ALARM])
+def test_before_the_signals_were_asked_none_is_told_as_missing(limit: str) -> None:
+    """A first setup asks "Control mode" before "Heating" and "Hot water": what was not asked yet is
+    not missing."""
+    found = house_by_hand([STRAIGHT_CIRCUIT], dhw="combi")
+    assert "signals" not in found
+    assert not {NO_ALARM, HOT_WATER, NO_FLAME} & set(named(found, view_of(FITS), limit))
+
+
+@pytest.mark.parametrize("limit", [ALARM_ONLY, HOLD_AND_ALARM])
+@pytest.mark.parametrize("signals", [{}, None, "pump_running", ["flame"], {"flame": ""}], ids=repr)
+def test_once_they_were_asked_each_missing_one_is_told(signals: Any, limit: str) -> None:
+    """Negative with it (empty, wrong type): a section that holds none of them."""
+    found = house_by_hand([STRAIGHT_CIRCUIT], dhw="combi") | {"signals": signals}
+    assert {NO_ALARM, HOT_WATER, NO_FLAME} <= set(named(found, view_of(FITS), limit))
+
+
+def test_a_form_of_the_boilers_left_empty_counts_as_asked() -> None:
+    """ "Heating" saved with no signal picked: from then on the notes say what is missing."""
+    found = house_by_hand([STRAIGHT_CIRCUIT], dhw="combi")
+    flow.apply_panel(found, "heating", {})
+    assert {NO_ALARM, HOT_WATER, NO_FLAME} <= set(named(found, view_of(FITS)))
+
+
+@pytest.mark.parametrize(
+    ("signal", "gone"),
+    [
+        ("pump_running", NO_ALARM),
+        ("ch_active", NO_ALARM),
+        ("dhw_active", HOT_WATER),
+        ("flame", NO_FLAME),
+    ],
+)
+def test_each_signal_takes_away_its_own_note_only(signal: str, gone: str) -> None:
+    found = house_by_hand([STRAIGHT_CIRCUIT], dhw="combi")
+    found["signals"] = {signal: "binary_sensor.x"}
+    expected = {NO_ALARM, HOT_WATER, NO_FLAME} - {gone}
+    assert {NO_ALARM, HOT_WATER, NO_FLAME} & set(named(found, view_of(FITS))) == expected
+
+
+async def test_in_the_real_first_setup_no_note_names_a_signal(
+    hass: HomeAssistant, zones: FakeZones
+) -> None:
+    zones.add("living", hvac_action="idle")
+    nothing_told(hass, zones)
+    manager = hass.config_entries.flow
+    result = await setup_at_mode(hass)
+    result = await manager.async_configure(result["flow_id"], {"control_mode": "full"})
+    assert result["step_id"] == "mode"
+    assert GUARD in fields_of(result)
+    text = guard_text(result)
+    manager.async_abort(result["flow_id"])
+    assert note(NO_ALARM) not in text
+    assert note(HOT_WATER) not in text
+    assert notes_in(text) == set()
+    assert note(SILENT).split("{")[0] not in text
+
+
+@pytest.mark.parametrize("limit", [ALARM_ONLY, HOLD_AND_ALARM])
+def test_a_room_is_called_silent_only_while_vt_holds_its_rooms(limit: str) -> None:
+    """Before, no room has told anything yet; while VT reloads, what was told may be gone."""
+    found = house_by_hand([STRAIGHT_CIRCUIT])
+    names = {"climate.plain": "Plain room"}
+    now = named(found, view_of(FITS, PLAIN, names=names), limit)
+    assert now[SILENT] == {"rooms": "Plain room"}
+    assert (NEVER in now) is (limit == HOLD_AND_ALARM)
+    before = named(found, view_of(FITS, PLAIN, names=names, handed_over=False), limit)
+    assert not {SILENT, NEVER} & set(before)
+
+
+async def test_while_vt_reloads_the_form_calls_no_room_silent(rig: Rig) -> None:
+    regulated(rig)
+    rig.zones.add("bath", hvac_action="idle")
+    await running(rig, **{GUARD: True})
+    said = note(SILENT, rooms="fake bath")
+    assert said in (await shown(rig))[1]
+    rig.zones.withdraw()
+    assert note(SILENT).split("{")[0] not in (await shown(rig))[1]
+    rig.zones.hand_over()
+    assert said in (await shown(rig))[1]
 
 
 # --- the texts, the settings' rows --------------------------------------------------------------
@@ -803,14 +1067,17 @@ def test_the_ticks_texts_are_the_plans_word_for_word(language: str, where: str) 
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_the_notes_name_the_tick_or_its_rooms_and_take_only_the_rooms(language: str) -> None:
     found = {key: note(key, language) for key in NOTES}
-    assert TICK_TEXTS[language][0] in found[NO_FLAME]
-    assert TICK_TEXTS[language][0] in found[SELDOM]
-    signal = texts(language)["options"]["step"]["heating"]["data"][Signal.FLAME.value]
-    assert signal in found[NO_FLAME]  # the signal by the name its own form gives it
+    for key in (NO_FLAME, SELDOM, BYPASS, NO_ROOM):
+        assert TICK_TEXTS[language][0] in found[key], key
+    heating = texts(language)["options"]["step"]["heating"]["data"]
+    assert heating[Signal.FLAME.value] in found[NO_FLAME]  # by the name its own form gives it
+    assert heating["bypass"] in found[BYPASS]
     assert {key: re.findall(r"{(\w+)}", text) for key, text in found.items()} == {
         NO_FLAME: [],
         SELDOM: [],
         LEFT_OUT: ["rooms"],
+        BYPASS: [],
+        NO_ROOM: [],
     }
 
 
