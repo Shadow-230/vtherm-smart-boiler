@@ -396,8 +396,8 @@ async def test_the_missed_warning_of_an_opening_threshold_comes(
     hass: HomeAssistant, freezer: Any, kind: str
 ) -> None:
     """An opening threshold of 10 %: VT's share is 8 % and the valve stands at 0. Read by the
-    share the valve counted as open and the warning never came; read by the valve it comes after
-    5 minutes with the pump on, and not before."""
+    share the valve counted as open and the warning never came; read by the valve it comes, and
+    not before its time: 10 minutes with the pump on and the flame known out (W61, R14)."""
     zone, valve = zone_and_valve(kind)
     thermostat = valve_zone(kind, **settings_of({THRESHOLD: 10}))
     entry = await house(hass, thermostat, zone, 19.0, 18.8, pump=True)
@@ -406,6 +406,8 @@ async def test_the_missed_warning_of_an_opening_threshold_comes(
         assert state_of(hass, valve) == 0.0
     assert entry.runtime_data.link.zone(zone).valve_open > 0.05
     assert alarm.active is False  # waiting
+    alarm = await raise_time(hass, freezer, entry, 5)
+    assert alarm.active is False  # the pump's overrun after a burn
     alarm = await raise_time(hass, freezer, entry, 4)
     assert alarm.active is True
     state = entry.runtime_data.link.zone(zone)
