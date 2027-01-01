@@ -13,9 +13,28 @@ are GitHub pre-releases.
 - **The boiler's own pauses**: with the advanced setting "Count the boiler's own pauses", **Gives no
   heat** is also on while the boiler waits with its pump standing. Off by default. Set SmartPI 1.2.1
   or later, hot-water heating and a water sensor in each room first: the user guide tells how.
+- **Start only with enough valves open**: with Versatile Thermostat 14 and this option in Control
+  mode, the boiler starts only once the openings of the rooms' valves add up to the start sum (50 %
+  by default), and stops when they stay below the stop sum (25 %) for the wait set. A valve that
+  cannot be read counts as closed and locks heating with no time limit, in frost too: an alarm and
+  a repair issue name it, and the repair can switch the option off. Off by default. Choose the sums
+  by the user guide, and switch on availability in the integration that brings your valves. The
+  sensor **Heating held** shows when the plugin holds heat back, and a circuit that asks by an
+  entity can be ticked "Has its own way for the water" to pass the limit.
 
 ### Changed
 
+- **Versatile Thermostat 14**: the plugin takes VT's one place for saying whether its boiler may
+  heat, where control is set up and the outdoor cut-off or the limit of open valves is on, and
+  Zone Boiler Demand is not enabled. VT then waits its activation delay anew after a hold, and its Auto-TPI no
+  longer learns from cycles the cut-off left without heat. VT allows one such plugin, so another
+  one that wants the place is refused; where Zone Boiler Demand is installed, pick **Heating
+  held** in its settings, where it offers that.
+- **A room's call**: a room whose valve VT regulates in percent counts as calling only while the
+  share VT gives it is above 0, as in VT 14, also with VT 13. Before, such a room at 0 could light
+  the boiler through a circuit run by other automation and turn **Gives no heat** on.
+- **Low-flow warning**: once the flame is known to be out, it waits 10 minutes, not 5, so that the
+  pump's ordinary run-on after a stop does not warn. While the burner burns it keeps 5.
 - **SmartPI 1.2.1**: the plugin is tested on it. In rooms with SmartPI's hot-water heating, its
   water sensor and **Gives no heat** picked, SmartPI now makes up for pauses of the boiler under
   30 minutes, such as heating hot water. A room may then go a little above its setpoint.
@@ -29,6 +48,10 @@ are GitHub pre-releases.
 
 ### Fixed
 
+- **Why the boiler does not heat**: **Heat call**, **Control state** and **Gives no heat** name a
+  hold of the plugin's own (the outdoor cut-off, the limit of open valves) as the reason only while
+  VT would call. Before, the cut-off was named where VT's own thresholds would not have called
+  either.
 - **Blocked control**: AI assistants name what keeps control from running, and why an alarm cannot
   be judged. On the VTherm Dashboard's Overview, Control needs a look then, and when it gave the
   boiler back. Before, it was shown as fine.
