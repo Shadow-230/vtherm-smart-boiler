@@ -57,6 +57,7 @@ from custom_components.vtherm_smart_boiler.core.valve_guard import (
     RoomWay,
     follow_guard,
     guard_problem,
+    open_sum,
     opening_time_s,
     room_asks,
 )
@@ -1855,3 +1856,200 @@ def test_heat_is_off_while_any_hold_status_and_on_only_as_free() -> None:
     """The caller's rule, in one place: ``holding`` is exactly "no heat for the rooms"."""
     for status in GuardStatus:
         assert GuardState(status=status).holding is (status in (OPENING, HELD, LOCKED))
+
+
+# --- W9.2: ``open_sum``, the guard's count without the guard's state ----------------------------
+#
+# Written from the second contract of W9 (section A): the same way of counting as ``follow_guard``
+# (shut positions, one device once at its lower reading, ``RoomWay``, unreadable 0), but a valve
+# the plugin holds counts at its reading, a device in ``without`` counts nothing, and a valve in
+# ``told`` counts the lower of its reading and that number.
+
+
+def _sum(rooms: Sequence[GuardRoom], now: float = T0, **kw: Any) -> float:
+    kw.setdefault("heating", True)
+    kw.setdefault("relays_on", None)
+    return open_sum(rooms, now, **kw)
+
+
+@pytest.mark.parametrize(
+    "rooms",
+    [
+        [],
+        [room("a", valve("a-v", 40))],
+        [room("a", valve("a-v", 40), valve("a-w", 30)), room("b", valve("b-v", 20))],
+        [room("a", valve("dev", 40)), room("b", valve("dev", 30))],  # one device, two rooms
+        [room("a", valve("a-v", 5)), room("b", valve("b-v", 5.1)), room("c", valve("c-v", 0))],
+        [room("a", valve("a-v", 60, shut_at=60)), room("b", valve("b-v", 60.1, shut_at=60))],
+        [room("a", valve("a-v", 40), valve("a-w", None)), room("b", valve("b-v", "abc"))],
+        [
+            room(
+                "a", valve("a-v", math.nan), valve("a-w", -1), valve("a-x", 101), valve("a-y", True)
+            )
+        ],
+        [
+            room("a", valve("a-v", 40), way=RoomWay.SHUT_SAFETY),
+            room("b", valve("b-v", 40), way=RoomWay.SHUT_IDLE, asks=True),
+            room("c", valve("c-v", 40), way=RoomWay.OPEN),
+        ],
+        [room("a", relay("a-r", True), valve("a-v", 25)), room("b", relay("b-r", False))],
+    ],
+)
+@pytest.mark.parametrize("heating", [True, False])
+def test_open_sum_counts_as_follow_guard_does(rooms: Sequence[GuardRoom], heating: bool) -> None:
+    """One way of counting: with no valve held, the sum is the guard's own, whatever the rooms."""
+    state = step(GuardState(), rooms, T0, heating=heating)
+    assert state.sum_pct is not None
+    assert _sum(rooms, heating=heating, opening_s=T_S, relays_on=state.relays_on) == pytest.approx(
+        state.sum_pct
+    )
+
+
+def test_open_sum_of_no_rooms_is_zero() -> None:
+    assert _sum([]) == 0.0
+    assert _sum([room("a")]) == 0.0
+
+
+def test_open_sum_adds_valves_and_counts_a_device_two_rooms_name_once() -> None:
+    assert _sum([room("a", valve("v1", 20), valve("v2", 20))]) == pytest.approx(40.0)
+    rooms = [room("a", valve("dev", 40)), room("b", valve("dev", 25))]
+    assert _sum(rooms) == pytest.approx(25.0)  # at the lower reading, once
+
+
+@pytest.mark.parametrize(
+    ("percent", "shut_at", "counts"),
+    [
+        (5.0, 0.0, 0.0),
+        (5.1, 0.0, 5.1),
+        (10.0, 10.0, 0.0),
+        (10.1, 10.0, 10.1),
+        (0.0, 0.0, 0.0),
+        (100.0, 0.0, 100.0),
+    ],
+)
+def test_open_sum_shut_positions_count_zero(percent: float, shut_at: float, counts: float) -> None:
+    assert _sum([room("a", valve("v", percent, shut_at=shut_at))]) == pytest.approx(counts)
+
+
+@pytest.mark.parametrize("junk", [None, True, False, "40", "", math.nan, math.inf, -1, 100.5, []])
+def test_open_sum_an_unreadable_valve_counts_zero_and_never_raises(junk: Any) -> None:
+    assert _sum([room("a", valve("v", junk), valve("w", 30))]) == pytest.approx(30.0)
+
+
+def test_open_sum_counts_a_valve_the_plugin_holds_at_its_reading() -> None:
+    """R10 is for the guard: ``follow_guard`` counts a held valve 0, this counts it as it reads."""
+    rooms = [room("a", valve("v", 40, held=True)), room("b", valve("w", 10))]
+    assert step(GuardState(), rooms, T0, heating=True).sum_pct == pytest.approx(10.0)
+    assert _sum(rooms) == pytest.approx(50.0)
+    # a held valve that is shut or unreadable still counts what any other would
+    assert _sum([room("a", valve("v", 5, held=True), valve("w", None, held=True))]) == 0.0
+
+
+def test_open_sum_leaves_out_the_devices_named_in_without() -> None:
+    rooms = [room("a", valve("v", 40), valve("w", 20)), room("b", valve("x", 10))]
+    assert _sum(rooms, without={"v"}) == pytest.approx(30.0)
+    assert _sum(rooms, without={"v", "w", "x"}) == 0.0
+    assert _sum(rooms, without={"zzz"}) == pytest.approx(
+        70.0
+    )  # an unknown device: nothing left out
+    assert _sum(rooms, without=()) == pytest.approx(70.0)
+    shared = [room("a", valve("dev", 40)), room("b", valve("dev", 25))]
+    assert _sum(shared, without=["dev"]) == 0.0  # left out in every room that names it
+
+
+def test_open_sum_a_valve_in_told_counts_the_lower_of_its_reading_and_that_number() -> None:
+    rooms = [room("a", valve("v", 40)), room("b", valve("w", 20))]
+    assert _sum(rooms, told={"v": 30.0}) == pytest.approx(50.0)  # VT is about to write 30
+    assert _sum(rooms, told={"v": 60.0}) == pytest.approx(60.0)  # never more than it reads
+    assert _sum(rooms, told={"v": 40.0}) == pytest.approx(60.0)
+    assert _sum(rooms, told={"v": 30.0, "w": 10.0}) == pytest.approx(40.0)
+    assert _sum(rooms, told={"zzz": 0.0}) == pytest.approx(60.0)  # not in a room: nothing
+    assert _sum(rooms, told=None) == pytest.approx(60.0)
+    assert _sum(rooms, told={}) == pytest.approx(60.0)
+    assert _sum(rooms, told={"v": 30.0}, without={"v"}) == pytest.approx(20.0)
+
+
+@pytest.mark.parametrize("junk", [None, "x", math.nan, True, math.inf])
+def test_open_sum_an_unusable_told_number_never_raises_and_never_adds(junk: Any) -> None:
+    rooms = [room("a", valve("v", 40)), room("b", valve("w", 20))]
+    total_ = _sum(rooms, told={"v": junk})
+    assert math.isfinite(total_)
+    assert 20.0 <= total_ <= 60.0
+
+
+def test_open_sum_relays_on_none_counts_every_relay_that_is_on_in_full() -> None:
+    """``None``: the guard is off and keeps no times, so a relay that is on is a way (R2, R34)."""
+    rooms = [
+        room("a", relay("r1", True)),
+        room("b", relay("r2", True)),
+        room("c", relay("r3", False)),
+    ]
+    assert _sum(rooms, relays_on=None, opening_s=T_S) == pytest.approx(200.0)
+    assert _sum([room("a", relay("r", None))], relays_on=None) == 0.0  # unreadable
+    assert _sum([room("a", relay("r", "on"))], relays_on=None) == 0.0
+
+
+@pytest.mark.parametrize(
+    ("on_for_s", "counts"),
+    [(0.0, 0.0), (179.0, 0.0), (180.0, 100.0), (181.0, 100.0), (3600.0, 100.0)],
+)
+def test_open_sum_a_relay_counts_once_it_has_been_on_for_the_opening_time(
+    on_for_s: float, counts: float
+) -> None:
+    rooms = [room("a", relay("r", True))]
+    assert _sum(rooms, relays_on=[("r", T0 - on_for_s)], opening_s=T_S) == pytest.approx(counts)
+    assert _sum(rooms, relays_on=[("r", T0 - on_for_s)], opening_s=0.0) == pytest.approx(100.0)
+
+
+def test_open_sum_a_relay_that_is_off_or_unreadable_counts_zero_whatever_the_times() -> None:
+    times = [("r", T0 - 3600.0)]
+    assert _sum([room("a", relay("r", False))], relays_on=times, opening_s=T_S) == 0.0
+    assert _sum([room("a", relay("r", None))], relays_on=times, opening_s=T_S) == 0.0
+
+
+def test_open_sum_a_relay_time_later_than_now_counts_from_now() -> None:
+    rooms = [room("a", relay("r", True))]
+    assert _sum(rooms, relays_on=[("r", T0 + 500.0)], opening_s=T_S) == 0.0
+    assert _sum(rooms, relays_on=[("r", T0 + 500.0)], opening_s=0.0) == pytest.approx(100.0)
+
+
+def test_open_sum_respects_the_way_to_the_room() -> None:
+    """Behind a mixing valve closed for safety nothing counts; one closed as no room claims its
+    water counts only before the boiler heats, for a room that asks and VT has started."""
+    safe = [room("a", valve("v", 40), way=RoomWay.SHUT_SAFETY)]
+    idle = [room("a", valve("v", 40), way=RoomWay.SHUT_IDLE, asks=True)]
+    idle_quiet = [room("a", valve("v", 40), way=RoomWay.SHUT_IDLE, asks=False)]
+    assert _sum(safe, heating=False) == 0.0
+    assert _sum(safe, heating=True) == 0.0
+    assert _sum(idle, heating=False) == pytest.approx(40.0)
+    assert _sum(idle, heating=True) == 0.0
+    assert _sum(idle_quiet, heating=False) == 0.0
+
+
+def test_open_sum_of_a_valve_held_behind_a_way_that_is_shut_still_counts_zero() -> None:
+    held = [room("a", valve("v", 40, held=True), way=RoomWay.SHUT_SAFETY)]
+    assert _sum(held) == 0.0
+
+
+@pytest.mark.parametrize("opening_s", [None, "x", math.nan, math.inf, -5.0, True])
+def test_open_sum_with_an_unusable_opening_time_never_raises(opening_s: Any) -> None:
+    rooms = [room("a", relay("r", True), valve("v", 30))]
+    total_ = open_sum(rooms, T0, heating=True, relays_on=[("r", T0 - 60.0)], opening_s=opening_s)
+    assert math.isfinite(total_)
+    assert 30.0 <= total_ <= 130.0
+
+
+@pytest.mark.parametrize("now", [math.nan, math.inf, None, "x"])
+def test_open_sum_with_an_unusable_clock_never_raises(now: Any) -> None:
+    rooms = [room("a", relay("r", True), valve("v", 30))]
+    total_ = open_sum(rooms, now, heating=True, relays_on=[("r", T0)], opening_s=T_S)
+    assert isinstance(total_, float)
+    assert not math.isnan(total_)
+
+
+@pytest.mark.parametrize("junk", [None, [("r",)], [("r", "x")], [("r", math.nan)], [5], "r", 5])
+def test_open_sum_unusable_relay_times_never_raise(junk: Any) -> None:
+    rooms = [room("a", relay("r", True), valve("v", 30))]
+    total_ = open_sum(rooms, T0, heating=True, relays_on=junk, opening_s=T_S)
+    assert math.isfinite(total_)
+    assert 30.0 <= total_ <= 130.0
