@@ -22,8 +22,8 @@ decider), E3, V3, V6 and V10 (VT's activation delay), V7 to V9 (the hold of VT's
 and D8 ("Gives no heat"), E5 and E6 (E6's rule "never off while VT's helper is on" holds only with
 these options off), E7 (a circuit run by other automation), MV1 to MV9 (the claims on the water and
 the valve's closing), R1, R14, R18 and R19, B3 and the crash scenarios. No scenario looks at the
-low-flow alarm: its changes (after 3 minutes of burning, its count going back to zero 5 minutes
-after the flame went out) are covered by the tests in process alone.
+low-flow alarm: its changes (after 3 minutes of burning, or 5 minutes after the flame went out while
+the pump still runs against shut valves) are covered by the tests in process alone.
 
 The least pause after heating (W4) touches the same scenarios, and V7 to V9 and V3, V6, V10 above
 all (VT's "off" and delay, its threshold moved as in V7). Its new scenario LT1 (the pause on both
