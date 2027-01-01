@@ -53,9 +53,12 @@ def held(
 
 def show(monkeypatch: pytest.MonkeyPatch, *valves: HeldValve, calls_too: bool = False) -> None:
     """The writer shows these valves from now on. The rooms held are those of them, as the writer
-    counts them for the call — none with ``calls_too``: VT has another valve of the room open, so
-    the room takes heat all the same."""
-    rooms = frozenset(valve.room_id for valve in valves if valve.state != "left")
+    counts them for the call: not one whose valve did not close in time, which is the alarm's, and
+    none with ``calls_too``: VT has another valve of the room open, so the room takes heat all the
+    same."""
+    rooms = frozenset(
+        valve.room_id for valve in valves if valve.state != "left" and not valve.stuck
+    )
     counted = frozenset() if calls_too else rooms
     monkeypatch.setattr(ValveWriter, "shown", property(lambda _self: HeldShown(valves)))
     monkeypatch.setattr(ValveWriter, "held_rooms", property(lambda _self: counted))
@@ -76,7 +79,7 @@ async def held_open_by_room(client: Client) -> dict[str, bool]:
     [
         ("held", False, True),
         ("closing", False, True),
-        ("closing", True, True),
+        ("closing", True, False),
         ("left", False, False),
     ],
 )
@@ -88,8 +91,9 @@ async def test_a_rooms_valve_held_or_being_closed_is_told_in_both_answers(
     stuck: bool,
     told: bool,
 ) -> None:
-    """Held, being closed, and not closed in time: told. Left by an earlier run and not judged
-    yet: not told, as VT may have opened it meanwhile. The other room is never named for it."""
+    """Held, and being closed: told. Not closed in time: not told, as that is the alarm's and the
+    room calls again. Left by an earlier run and not judged yet: not told, as VT may have opened it
+    meanwhile. The other room is never named for it."""
     bedroom = rig.zones.add("bedroom", hvac_action="heating", valve_open_percent=40)
     living = rig.zones.entities["living"]
     ids = {room: vt_entry(rig.hass, room) for room in (living, bedroom)}

@@ -2416,6 +2416,14 @@ def left_issues(house: House) -> list[ir.IssueEntry]:
     ]
 
 
+def name_of(house: House, room: Room) -> str:
+    """The valve's name as Home Assistant shows it, which is no entity ID."""
+    state = house.hass.states.get(room.valve)
+    assert state is not None
+    assert state.name != room.valve
+    return state.name
+
+
 async def unload(house: House) -> None:
     config_entries = house.hass.config_entries
     assert await finished(
@@ -2553,7 +2561,7 @@ async def test_a_setup_that_fails_lets_go_of_vt_last_and_names_the_valve(
     assert plugin.valves.ours == []
     assert [note["valve"] for note in plugin.stored()] == [hall.valve]
     [issue] = left_issues(plugin)
-    assert (issue.translation_placeholders or {})["valve"] == hall.valve
+    assert (issue.translation_placeholders or {})["valve"] == name_of(plugin, hall)
     assert await finished(plugin.hass, plugin.freezer, config_entries.async_reload(entry.entry_id))
     again = await running(
         plugin.hass, plugin.freezer, plugin.zones, plugin.valves, plugin.storage, entry
@@ -2608,7 +2616,7 @@ async def test_an_entry_disabled_in_a_hold_tells_a_valve_that_stays_open(
     for issue in told:
         assert issue.is_persistent
         assert issue.translation_placeholders is not None
-        assert issue.translation_placeholders["valve"] == hall.valve
+        assert issue.translation_placeholders["valve"] == name_of(plugin, hall)
         assert set(issue.translation_placeholders) == {"room", "valve", "opening"}
 
 
@@ -2665,7 +2673,7 @@ async def test_an_entry_removed_after_a_crash_names_the_valve_nobody_closes(plug
     )
     [issue] = left_issues(plugin)
     assert issue.is_persistent
-    assert (issue.translation_placeholders or {})["valve"] == hall.valve
+    assert (issue.translation_placeholders or {})["valve"] == name_of(plugin, hall)
 
 
 @pytest.mark.parametrize("slow", [0.0, 60.0], ids=["valve_answers", "valve_hangs"])
