@@ -58,6 +58,11 @@ VALVES_NOT_KNOWN_ISSUE = "valves_not_known"
 VALVES_NOT_KNOWN_FROST = "valves_not_known_frost"
 VALVE_OPENING_LOST_ISSUE = "valve_opening_lost"
 ROOMS_HELD_LONG_ISSUE = "rooms_held_long"
+# W9 (R38a, R39), what the valves held open until the pump stops have to tell, ``<this>_<entry>``,
+# live state too: one that did not close in time, and one a late command of the plugin's shut after
+# VT had opened it.
+VALVE_NOT_CLOSED_ISSUE = "valve_not_closed"
+VALVE_SHUT_LATE_ISSUE = "valve_shut_late"
 # W18 (W18-D2 b): the control store says a modulation cap 0.2.3-beta.1 set may still be in force,
 # which this version no longer removes — a persistent warning, ``<this>_<entry>``, raised once at
 # the start that reads it. Its text by the route that may hold the cap: the gateway's (this key),

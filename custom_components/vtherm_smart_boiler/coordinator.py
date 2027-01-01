@@ -359,7 +359,7 @@ from .units import (
     system_unit,
     to_shown,
 )
-from .valve_writer import ValveWriter
+from .valve_writer import HoldEvent, ValveWriter
 from .vtherm_link import (
     ThermostatRole,
     VtCapabilities,
@@ -2320,6 +2320,18 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             journal.off_hold_moved(at, hold.hold_s, previous_s, hold.source.value)
         except Exception:  # the journal never disturbs what it watches
             _LOGGER.exception("The journal could not note the hold of VT's off")
+
+    def journal_valve_hold(self, event: HoldEvent) -> None:
+        """W9 (R41): the journal's entry for a valve held open, or no longer, with the cause. A
+        failure in the journal is logged and changes nothing else."""
+        journal = self.journal
+        if journal is None:
+            return
+        cause = None if event.cause is None else event.cause.value
+        try:
+            journal.valve_hold(event.at, event.room_id, begun=event.begun, cause=cause)
+        except Exception:  # the journal never disturbs what it watches
+            _LOGGER.exception("The journal could not note a valve held open")
 
     def journal_lowest_water(self, at: float, lowest: float | None, asked: float | None) -> None:
         """W32: the journal's entry for the boiler's own ``lowest`` water, found while control

@@ -1997,7 +1997,8 @@
               "valves_too_closed": "Too few valves open",
               "valves_not_known": "A valve cannot be read: heating locked",
               "valves_opening": "A valve is still opening",
-              "least_pause": "Least pause after heating: the boiler waits"
+              "least_pause": "Least pause after heating: the boiler waits",
+              "only_held_valves": "Only valves held open for the pump would call"
             }
           },
           "reasons_text": {
@@ -2181,7 +2182,8 @@
               "valves_too_closed": "Too few valves open",
               "valves_not_known": "A valve cannot be read: heating locked",
               "valves_opening": "A valve is still opening",
-              "least_pause": "Least pause after heating: the boiler waits"
+              "least_pause": "Least pause after heating: the boiler waits",
+              "only_held_valves": "Only valves held open for the pump would call"
             }
           },
           "demand_count": {
@@ -2943,7 +2945,8 @@
               "valves_too_closed": "Too few valves open",
               "valves_not_known": "A valve cannot be read: heating locked",
               "valves_opening": "A valve is still opening",
-              "least_pause": "Least pause after heating: the boiler waits"
+              "least_pause": "Least pause after heating: the boiler waits",
+              "only_held_valves": "Only valves held open for the pump would call"
             }
           },
           "demand_count": {
@@ -3026,7 +3029,8 @@
               "valves_too_closed": "Too few valves open",
               "valves_not_known": "A valve cannot be read: heating locked",
               "outdoor_cutoff": "The outdoor cut-off holds central heating off",
-              "least_pause": "Least pause after heating: the boiler waits"
+              "least_pause": "Least pause after heating: the boiler waits",
+              "only_held_valves": "Only valves held open for the pump would call"
             }
           },
           "may_start": {
@@ -3043,6 +3047,20 @@
           },
           "openings_not_known": {
             "name": "Valves that cannot be read"
+          }
+        }
+      },
+      "valve_held": {
+        "name": "Valve held open",
+        "state_attributes": {
+          "rooms": {
+            "name": "Rooms"
+          },
+          "valves": {
+            "name": "Valves"
+          },
+          "since": {
+            "name": "Held since"
           }
         }
       },
@@ -3633,6 +3651,17 @@
           },
           "circuits": {
             "name": "Circuits whose way cannot be read"
+          }
+        }
+      },
+      "alarm_valve_not_closed": {
+        "name": "A held valve did not close",
+        "state_attributes": {
+          "rooms": {
+            "name": "Rooms"
+          },
+          "valves": {
+            "name": "Valves"
           }
         }
       }
@@ -4854,6 +4883,18 @@
     "rooms_held_long": {
       "title": "Rooms have waited an hour for heat: too few valves open",
       "description": "{rooms}: {short} or more below the set temperature, or a room whose thermometer cannot be trusted. For an hour the limit of open valves has kept heating off, as the openings together did not reach {limit} %. If a valve cannot be read, see to it first. Otherwise one of these helps: a lower start sum (“Control mode”, “Start from a sum of”), a larger opening for the room in Versatile Thermostat, or “No, alarm only” under “Start only with enough valves open”. Lower the sum only as far as the water still has a way, such as a bypass. This notice goes once the rooms get heat."
+    },
+    "valve_not_closed": {
+      "title": "A valve kept open for the boiler's pump did not close",
+      "description": "{rooms}: Smart Boiler kept {valves} open for the boiler's pump, and ten minutes after being told to close it still does not read closed. The radiator may stay warm. Smart Boiler goes on telling it to close. Check the valve's power and its radio link. This notice goes once the valve closes or Versatile Thermostat moves it."
+    },
+    "valve_shut_late": {
+      "title": "A late command may have shut a valve",
+      "description": "{rooms}: a command of Smart Boiler that reached {valves} late may have shut it after Versatile Thermostat had opened it. The room may stay cold until Versatile Thermostat moves the valve again. Change the room's temperature by a degree and back, and it will. This notice goes once the valve moves."
+    },
+    "held_valve_left": {
+      "title": "A valve may have been left open",
+      "description": "{room}: Smart Boiler was switched off or removed while it kept {valve} open for the boiler's pump, at {opening} %, and the valve did not read closed. The radiator may stay warm. Close the valve by hand, or change the room's temperature by a degree and back, so that Versatile Thermostat moves it."
     },
     "frost_moved_to_vt": {
       "title": "Frost protection is now Versatile Thermostat's alone",
