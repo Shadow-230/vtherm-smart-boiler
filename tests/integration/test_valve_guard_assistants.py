@@ -53,6 +53,7 @@ KEYS = {
     "not_known",
     "not_known_count",
     "locked_rooms",
+    "locked_rooms_count",
 }
 VALVE = "number.fake_living_valve_0"
 # What the tool must never say of a hold the plugin makes itself.
@@ -109,7 +110,7 @@ async def test_the_limit_off_is_told_off_and_nothing_held(rig: Rig) -> None:
     assert (told["start_above"], told["stop_below"], told["openings_sum"]) == (None, None, None)
     assert told["not_known"] is None
     assert told["not_known_count"] is None
-    assert told["locked_rooms"] is None
+    assert (told["locked_rooms"], told["locked_rooms_count"]) == (None, None)
     rows = await worked(rig)
     assert rows["valve_guard_status"]["value"] == "off"
     assert rows["valve_guard_sum"]["value"] is None
@@ -122,7 +123,8 @@ async def test_open_valves_are_told_free_with_the_sum(rig: Rig) -> None:
     assert (told["on"], told["held"], told["reason"]) == (True, False, None)
     assert told["may_start"] is True
     assert (told["openings_sum"], told["start_above"], told["stop_below"]) == (70, 50.0, 25.0)
-    assert (told["not_known"], told["not_known_count"], told["locked_rooms"]) == ([], 0, [])
+    assert (told["not_known"], told["not_known_count"]) == ([], 0)
+    assert (told["locked_rooms"], told["locked_rooms_count"]) == ([], 0)
     rows = await worked(rig)
     assert rows["valve_guard_status"]["value"] == GuardStatus.FREE.value
     assert (rows["valve_guard_sum"]["value"], rows["valve_guard_sum"]["unit"]) == (70, "%")
@@ -253,6 +255,22 @@ async def test_a_valve_exposed_is_named(rig: Rig) -> None:
     assert told["not_known_count"] == 1
     assert len(told["not_known"]) == 1
     assert told["not_known"][0]
+
+
+async def test_a_locked_room_is_named_only_where_its_thermostat_is_exposed(rig: Rig) -> None:
+    """The room without heat for a valve that cannot be read: always counted, named only where the
+    user exposed its thermostat to the assistant."""
+    await running(rig, "unavailable")
+    await rig.advance(400, step=20)
+    told = await guard(rig)
+    assert (told["locked_rooms"], told["locked_rooms_count"]) == ([], 1)
+    assert rig.entry is not None
+    [room] = rig.entry.runtime_data.control.status.guard.lock_rooms
+    expose(rig.hass, room)
+    told = await guard(rig)
+    assert told["locked_rooms_count"] == 1
+    assert len(told["locked_rooms"]) == 1
+    assert told["locked_rooms"][0]
 
 
 async def test_a_valve_whose_state_is_gone_is_counted_and_named_only_where_exposed(
