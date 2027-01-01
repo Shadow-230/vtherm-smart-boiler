@@ -944,8 +944,8 @@ anew after a hold, and VT's Auto-TPI does not learn from cycles that gave no hea
 - **After a save of the settings** VT's own thresholds decide for a few seconds. No start comes
   meanwhile, as the boiler is held.
 
-**VT before 14** asks no plugin: the limit is not offered there, and the sensor and the answer to
-VT do not exist for it. Nothing else changes for VT 13.
+**VT before 14** asks no plugin, so it is told nothing, and the limit is not offered there. The
+sensor **Heating held** is there with such a VT too, where the outdoor cut-off is on.
 
 #### What every room gets, with no option on
 
@@ -1399,7 +1399,8 @@ calls does so only for a moment.
 - **VT's self-learning (Auto-TPI).** With VT before 14, VT's central boiler is still on under the
   cut-off, so Auto-TPI counts those cycles as heated and may learn from cycles that gave no heat.
   Best switch its learning off in warm weather. From VT 14 the plugin tells VT that its boiler gives
-  no heat ([What is told to VT](#what-is-told-to-vt)), and Auto-TPI leaves those cycles out.
+  no heat, and Auto-TPI leaves those cycles out. That is not so where another plugin has VT's one
+  place, or Zone Boiler Demand was not given the sensor ([What is told to VT](#what-is-told-to-vt)).
 - **What it shows.** The attribute `outdoor_cutoff` of **Control state** is one of `off`,
   `holding`, `below`, `no_live_reading` and `invalid`. `holding` stays so while control does not
   run the boiler; only its text in Home Assistant then says it would hold. `no_live_reading`
@@ -4975,7 +4976,8 @@ The relay ([5.4](#54-the-relay-onoff-boiler)):
 - **Cut-off band** — default 1 K, 0.5 to 3 K. Heating comes back once outdoors is this much
   below the threshold; the form refuses a point of return below 9 °C. While the cut-off holds,
   VT before version 14 may learn from cycles with no heat: best switch its self-learning off in
-  warm weather. From VT 14 the plugin tells VT, and it does not.
+  warm weather. From VT 14 the plugin tells VT, and it does not, but for the cases in
+  [What is told to VT](#what-is-told-to-vt).
 - **Start only with enough valves open** — off by default, and offered only with VT 14 or later.
   The boiler starts only once the rooms' valves are together open enough; it then goes on until
   they stay below a lower sum for the wait. A valve that cannot be read counts as closed, and

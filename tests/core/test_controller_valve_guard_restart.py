@@ -277,7 +277,7 @@ def test_a_kept_heat_of_the_rooms_goes_on_at_30_when_a_tank_stops(config, kept, 
         (True, True, True),
         (True, False, False),
         (True, None, True),
-        (False, True, True),
+        (False, True, False),
         (False, False, False),
         (False, None, False),
     ],
@@ -285,8 +285,9 @@ def test_a_kept_heat_of_the_rooms_goes_on_at_30_when_a_tank_stops(config, kept, 
 def test_the_recognition_periods_own_flag_follows_what_the_last_burn_was_for(
     kept_heat, rooms, expected
 ) -> None:
-    """``ControlState.heats_rooms`` after the first step of a start is the stored flag; where it is
-    not known, circuit 1's kept command decides (a tank with its own way asks, rooms at 30)."""
+    """``ControlState.heats_rooms`` after the first step of a start is the stored flag where heat
+    was kept (not known: the rooms'), and false where the kept command is "off": no burn, no rooms
+    in it (a tank with its own way asks, rooms at 30)."""
     cfg = replace(WATER, other_automation=(TANK,))
     kept = BoilerCommand(kept_heat, 45.0 if kept_heat else 30.0)
     state, _ = run([tank_start(0.0, 30.0, kept, rooms)], cfg)
@@ -332,16 +333,15 @@ def mixed_start(t: float, how: str, *, kept=HEAT_KEPT, rooms=None, starting=True
 
 def test_a_kept_burn_behind_a_mixing_valve_goes_on_while_its_rooms_are_not_told() -> None:
     """Finding 3: after a restart VT has started none of the floor's rooms for longer than W (and
-    over the whole recognition period). The burn was kept: the floor's 80 % counts as an open way,
-    the sum is 90, and nothing stops — where it counted 0, 10 % was below Y and the burn stopped
-    at W."""
+    over the first ten minutes). The burn was kept: the floor's 80 % counts as an open way, the
+    sum is 90, and nothing stops — where it counted 0, 10 % was below Y and the burn stopped at W.
+    Only for ten minutes (W61.13, the second look, point 1: ``test_controller_valve_guard_look2``
+    holds what comes after)."""
     how = "not_started"
     steps = seq(0.0, 590.0, lambda t: mixed_start(t, how))
-    steps += [mixed_start(600.0, how, starting=False)]
     _state, decisions = run(steps, MIXED)
-    assert all(d.command == HEAT_KEPT for d in decisions[:-1])
+    assert all(d.command == HEAT_KEPT for d in decisions)
     assert decisions[-1].guard.sum_pct == pytest.approx(90.0)
-    assert heats(decisions[-1])
     assert all(d.guard.status is not GuardStatus.HELD for d in decisions)
 
 
@@ -380,10 +380,14 @@ def test_with_no_burn_kept_a_mixing_valve_behind_rooms_not_told_is_as_before(how
     assert decisions[-1].guard.sum_pct == pytest.approx(10.0)
 
 
-def test_a_burn_running_on_its_own_goes_on_when_the_floors_rooms_stop_being_told() -> None:
+def test_a_burn_running_on_its_own_stops_when_the_floors_rooms_stay_silent_for_half_an_hour() -> (
+    None
+):
     """A burn that began with both circuits told, then VT tells nothing of the floor's rooms for
-    half an hour (a reload that hangs): the floor's 80 % still counts as open while the burn goes
-    on, and heating stops at no wait."""
+    half an hour (a reload that hangs): the floor's 80 % counts as open for ten minutes after VT
+    last told one of them (and while its last call's hold lasts), not for ever — a room with a
+    dead device is never started, and its open valve would keep the boiler on with the mixing
+    valve closed (W61.13, the second look, point 1)."""
     told = [mixed_step(float(t), openings=mixed_rooms(10.0, 80.0)) for t in range(0, 70, 10)]
     gone = [
         mixed_step(
@@ -396,9 +400,13 @@ def test_a_burn_running_on_its_own_goes_on_when_the_floors_rooms_stop_being_told
         )
         for t in range(70, 1800, 10)
     ]
-    _state, decisions = run([*told, *gone], MIXED)
-    assert all(heats(d) for d in decisions)
-    assert decisions[-1].guard.status is GuardStatus.FREE
+    steps = [*told, *gone]
+    _state, decisions = run(steps, MIXED)
+    by_time = {s.now: d for s, d in zip(steps, decisions, strict=True)}
+    assert all(heats(d) for t, d in by_time.items() if t <= 650.0)
+    assert off(decisions[-1])
+    assert decisions[-1].guard.status is GuardStatus.HELD
+    assert Reason.VALVES_TOO_CLOSED in decisions[-1].reasons
 
 
 # --- 3. who asks, once VT tells no more ---------------------------------------------------------

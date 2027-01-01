@@ -512,9 +512,11 @@ Each topic lives only in its file; do not copy it here.
 - VT integration goes only through `vtherm_api`, with no fallback for what the API has (the
   user's rule, 2026-11-24/25). Read from Home Assistant, as none of VT's data: VT's version and
   whether it is loaded, the user's own devices VT names through `entry_infos` (the room
-  thermometer, the window sensor; the rooms' valves and relays, for the low-flow warning only,
-  never for control, W62; the outdoor sensor, for the warning that it has gone silent only, never
-  for control, the owner, 2026-12-28, W21), the helper VT's central boiler commands, and Home
+  thermometer, the window sensor; the rooms' valves and relays, for the low-flow warning, W62, and
+  for the limit of open valves, which holds the boiler's heating: off by default, the owner's word of
+  2026-12-31 and 2027-01-01, W61 — read, never written; the outdoor sensor, for the warning that
+  it has gone silent only, never for control, the owner, 2026-12-28, W21), the helper VT's central
+  boiler commands, and Home
   Assistant's registries (an entity's area, a relay's platform); and VT's two central-boiler thresholds from
   the number entities the user picks (I14.12), for the analyses and the advice only, never for
   control (the owner's exception of 2026-12-01, `plan-i16-long-burn.md`). What the API lacks is asked of VT's author,
@@ -534,8 +536,11 @@ Each topic lives only in its file; do not copy it here.
 
 - **`vtherm_api`**: class `VThermAPI`, `VThermAPI.get_vtherm_api(hass)`; `register_feature_manager`,
   `get_feature_manager_factories`, `list_feature_managers`, `register_prop_algorithm`,
-  `PluginClimate`. No central hook: the plugin follows VT's central boiler through a helper it
-  commands (I12, the user's decision of 2026-11-25). 0.12.0 and 0.13.1 were released on
+  `PluginClimate`. The plugin follows VT's central boiler through a helper it commands (I12, the
+  user's decision of 2026-11-25). Since 0.15.0 one plugin may answer VT before it switches its
+  boiler (`register_central_boiler_decider`; VT 13.0.2 refuses it, the facts on VT 14 below):
+  `boiler_decider.py`, the one module that registers, answers only `False` or `None`, from what
+  control knows already, never `True` (W61). 0.12.0 and 0.13.1 were released on
   2026-11-23. The thermostat VT hands a feature manager declares `entity_id`, `name`, `unique_id`
   and `entry_infos` (its settings merged over VT's central entry's); VT calls the manager's
   `refresh_state` first once the thermostat is ready, `add_custom_attributes` before each state
@@ -605,6 +610,20 @@ Each topic lives only in its file; do not copy it here.
   is started again when shedding ends. Its central boiler and the hand-over to feature managers
   are 13.0.1's, as is its `vtherm_api` 0.14.1 or later; the plugin reads none of what changed
   (`research/2026-12-25-vt-13.0.2-impact.md`).
+  VT 13.1.0, 13.1.1 and 14.0.0-beta1 (released 2026-12-26, 2026-12-29 and 2026-12-30, all three
+  pre-releases; read over the network on 2026-12-31, not run) need `vtherm_api` 0.15.0 and ask the
+  registered decider, one plugin at a time. VT asks it on a change of its thresholds, count or
+  power, at its start, at the end of the activation delay and where a plugin asks for a new
+  decision (`request_central_boiler_decision`), never periodically. On `False` VT's "off" goes out
+  at once and a pending activation is cancelled without an event; the next yes waits the whole
+  activation delay again. `True` is obeyed even with the central mode "Stopped". `None`, an error
+  or a wrong answer leaves it to the thresholds. Neither VT's event nor its binary sensor says that
+  a plugin decided. Auto-TPI skips a cycle only where VT's boiler was on at no moment of the
+  room's heating phase. In 14.0.0-beta1 a room whose valve VT regulates calls for the boiler only
+  with the mode heat or cool, its head not off, the valve really open and a share above 0; up to 13.1.1
+  every active device counted. The same pre-releases ask a feature manager before each write of
+  such a valve (`async_before_valve_write`), which W9 is planned on
+  (`research/2026-12-31-plan-w61/vt14-facts.md`).
   VT 12.0.0 needs `vtherm_api` 0.14.1 (released 2026-12-02) and Home Assistant 2026.10.4, removed
   the over_climate's "Follow underlying temp change" from its core (a plugin now), and announces
   that the core features already moved to plugins leave the core in early 2027 (auto-start/stop,

@@ -545,6 +545,25 @@ Beside the four points of "What the yes to this plan covers":
 10. **W9 holds a valve where it stands** (R35), and only in rooms straight from the boiler (R32).
 11. **Beside ZBD too, SB turns heating off where only held rooms call** (R40): for 20 minutes at most it may overrule a ZBD that calls for a reason of its own.
 
+## Settled while building
+
+The first pull request, 2027-01-01. Where a rule above says otherwise, this holds.
+
+1. **What the last burn was for** is stored with the last command: the rooms, or only a circuit that passes the guard. Only a burn for the rooms goes on between Y and X after a restart (R6); a tank's own goes on while the tank asks, and until its request can be read, for 10 minutes at most.
+2. **A circuit behind a mixing valve SB runs, its rooms not told by VT:** in a burn for the rooms its way counts as open for 10 minutes after VT last told one of them (or after the start), then as shut. A room with a dead device is never started, and would else keep the boiler on for ever.
+3. **Who asks, once VT tells a room no more:** as last told for 10 minutes; then only a thermostat still there, in a heating mode and not under "Stopped". So VT switched off in summer gives no lock and no alarm.
+4. **Whether VT would call** (R18): a room that calls stands for VT's call only where VT asks a decider that is not SB (Zone Boiler Demand, another plugin). A VT that asks nobody is judged by its helper, as before.
+5. **The sum is shown rounded down** everywhere, so it never reads as enough while heating waits.
+6. **A hold whose cause changes is one hold in the journal:** one more start with the new cause after 2 minutes, one end. "Table of cures" had an end and a start.
+7. **After a failed step** the boiler is handed back, "Heating held" is unavailable, and a hold told in the journal ends there.
+8. **Rooms that never tell an opening** have a repair with words of its own; the alarm keeps its name.
+9. **With one single room, dead, on the water path,** the hand-back wins over the lock ("Who wins", row 1).
+10. **I26's learned length:** SB's own hold counts as "the rooms called again" only after 30 seconds in which SB neither heated nor held wanted heat. A hold that begins as the burn ends is none.
+11. **Breaks of a circuit that passes the guard,** during a hold, are not counted for the rooms.
+12. **The one run on the real rules** (W61.12): no rule broken in 534 runs; with the guard off every command as before. Five houses of 244 pass the limit named under "Tests", all with relays: three with a 5-minute cycle in cold weather (1 to 2 starts a day → 8 to 13.5), ten rooms on 15 minutes (17 → 21, cured by a wait
+    of 15 minutes) and one with VT's delay at 5 minutes (6.5 → 10.5). The guide advises cycles of 10 minutes or longer.
+13. **VT's delay and the guard run together** (R12), so together they cost less, and give less, than fact 36 says: with VT's delay at 1 or 2 minutes the guard changes nothing in houses with relays on 10 or 15 minutes. Put to the owner on 2027-01-01.
+
 ## Steps
 
 One agent a step, core first. Sizes are our estimates in changed lines, code / tests.
@@ -562,19 +581,19 @@ One agent a step, core first. Sizes are our estimates in changed lines, code / t
 **First pull request: the guard, the sensor, the decider, VT 14's rule**
 
 - **W61.0 ✅ The owner's yes** to this plan and to the code (2027-01-01).
-- **W61.1 The room's call by VT 14's rule** (R27), in `core/demand.py`; its callers checked one by one. 40 / 150.
-- **W61.2 The openings** in `vtherm_link.py`: each device with its reading, not a room's widest; the largest openings, the closed position and the cycle from VT; the devices kept through VT's reload; rooms outside the boiler. W62's reading stays as
+- **W61.1 ✅ The room's call by VT 14's rule** (R27), in `core/demand.py`; its callers checked one by one. 40 / 150.
+- **W61.2 ✅ The openings** in `vtherm_link.py`: each device with its reading, not a room's widest; the largest openings, the closed position and the cycle from VT; the devices kept through VT's reload; rooms outside the boiler. W62's reading stays as
   it is. The list of `test_vt_boundary.py`. 180 / 350.
-- **W61.3 The guard's rule** in core (R1 to R6, R9, R10, R12, R13), pure, in the manner of `core/outdoor_cutoff.py`. 260 / 550.
-- **W61.4 In the controller** (R7, R17, R18, "Who wins"): beside the cut-off, joined to `stopped`, in the recognition period, both paths, the second circuit too; `may_start`. Opus. 200 / 500.
-- **W61.5 The circuits' own way** (R8): the tick, the entity, their form and texts. 120 / 250.
-- **W61.6 The sensor, "Gives no heat"** (R19, R20) **and R14.** 220 / 350.
-- **W61.7 The lock's alarm, its repair with the button, the event, the two warnings** (R11). 250 / 400.
-- **W61.8 The decider** (R21 to R26). 200 / 350.
-- **W61.9 The history and the analyses** (the table of cures). 350 / 500.
-- **W61.10 The settings,** their texts in both languages, the lists of rooms, the repair for a stored value. 250 / 450.
-- **W61.11 The page, the journal, the assistants' tools, the diagnostics;** the page built. 300 / 300.
-- **W61.12 One run on the real rules** (below, "Tests"), its result to the owner where it passes the limit named there.
+- **W61.3 ✅ The guard's rule** in core (R1 to R6, R9, R10, R12, R13), pure, in the manner of `core/outdoor_cutoff.py`. 260 / 550.
+- **W61.4 ✅ In the controller** (R7, R17, R18, "Who wins"): beside the cut-off, joined to `stopped`, in the recognition period, both paths, the second circuit too; `may_start`. Opus. 200 / 500.
+- **W61.5 ✅ The circuits' own way** (R8): the tick, the entity, their form and texts. 120 / 250.
+- **W61.6 ✅ The sensor, "Gives no heat"** (R19, R20) **and R14.** 220 / 350.
+- **W61.7 ✅ The lock's alarm, its repair with the button, the event, the two warnings** (R11). 250 / 400.
+- **W61.8 ✅ The decider** (R21 to R26). 200 / 350.
+- **W61.9 ✅ The history and the analyses** (the table of cures). 350 / 500.
+- **W61.10 ✅ The settings,** their texts in both languages, the lists of rooms, the repair for a stored value. 250 / 450.
+- **W61.11 ✅ The page, the journal, the assistants' tools, the diagnostics;** the page built. 300 / 300.
+- **W61.12 ✅ One run on the real rules** (below, "Tests"), its result to the owner where it passes the limit named there.
 - **W61.13 The critique of code and tests,** and its fixes.
 - **W61.14 The documents** in both languages, the changelog, and their critique.
 

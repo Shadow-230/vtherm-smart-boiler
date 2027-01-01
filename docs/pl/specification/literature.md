@@ -839,3 +839,56 @@ Co wtyczka bierze z każdego źródła, mówi jego wiersz.
   ([część 10](../../en/development/reviews/2026-12-24-heating-water/10-floor-and-comfort.md), Q7.1).
 - EN 1264-3:2021 (bezpłatny podgląd, 11 s.): granica temperatury powierzchni podłogi, której służy
   najwyższa woda podłogi.
+
+## Otwarte zawory i przepływ
+
+Tylko jako odniesienia (W61, [plan](../../en/development/plans/plan-w61-enough-flow.md); wartości
+producentów i to, czego nie znaleziono, są w części planu „Makers and literature”). Przy każdym
+źródle napisano, co wtyczka z niego bierze; gdzie żadne źródło nie podaje liczby, mówi o tym
+tabela stałych wartości w zakresie.
+
+- Danfoss (wyd. 2025.09). *TWA-A thermal actuator, datasheet*, AI187386475671en: czas przesuwu
+  trzpienia około 3 minut, bez osobnej liczby dla otwierania i zamykania. Inne siłowniki
+  termiczne (wyciągi z wyszukiwarki: Danfoss ABN A5 około 4, Afriso TSA 13 FO 3,5 i TSA 02 FO od 5 do
+  6, Pettinaroli A204 około 3,5) otwierają się w 3 do 6 minut. Pierwsza wartość czasu otwierania
+  przekaźnika, 3 minuty, i jego granice od 0 do 10. Żaden producent nie podaje czasu martwego w
+  liczbach; nie znaleziono czasu otwierania głowicy grzejnikowej sterowanej w procentach.
+- Salus. *PL07 manual*, s. 10, i Rehau. *STAR 20 manual*, s. 25: zworka opóźnia przekaźniki pompy i
+  kotła o 3 minuty po wezwaniu (a wybieg pompy o 3). Danfoss. *Icon installation guide* (wyciąg z
+  wyszukiwarki): 180 sekund dla pompy i przekaźnika kotła, „żeby pompa nie pracowała bez przepływu
+  z powodu opóźnienia siłowników”. Uponor. *Smatrix Wave PULSE*, IOM 1095344, s. 12: „czas
+  otwierania i zamykania siłownika może trwać kilka minut”. Sterowniki podłogówki czekają od 2 do 5
+  minut, najczęściej 3, przed pompą i kotłem: ta sama pierwsza wartość, co czas siłowników.
+- Intergas. *HReco installation instructions*, 88399809, §7.4 i 7.5: najmniejszy przepływ od 155 l/h
+  przy 5,4 kW do 750 l/h przy 26,2 kW i zalecenie, by „zapewnić minimalny obieg wody”. Viessmann
+  (2015). *Vitodens 200-W*, 4605522 (wyciąg z wyszukiwarki): 450 l/h przy 12 do 60 kW, więcej przy
+  większej mocy; 300-W nie potrzebuje żadnego (ma własny czujnik przepływu). Worcester Bosch i
+  Buderus. *GB162*, 6720813171: najmniejszy obieg 0 l/h. Kilku producentów nie podaje nic, inni
+  podają, a żaden nie przelicza otwarcia zaworu na litry: limit otwartych zaworów nie obiecuje
+  przepływu żadnego producenta i zakres mówi o tym wprost.
+- Worcester Bosch (03/2022). *Technical bulletin TB 0159*: gdzie zawory strefowe lub termostatyczne
+  mogą całkiem zatrzymać obieg, a kocioł nie ma własnego obejścia, trzeba dać automatyczne
+  obejście i sposób na utrzymanie obiegu w czasie wybiegu pompy. Limit otwartych zaworów nie
+  zastępuje obejścia; mówią o tym jego formularz i przewodnik.
+- Wybieg pompy: Vaillant. *ecoTEC plus*, wyżej, d.01, 5 minut (1 do 60); Worcester Bosch i Buderus.
+  *GB162*, wyżej, 5 minut (0 do 60, „nie ustawiać mniej niż 5”, 24 godziny tam, gdzie grzejniki mogą
+  zamarznąć); Wolf. *COB* (wyciąg z wyszukiwarki), 4 minuty; Raypak. *CPW* (wyciąg z wyszukiwarki),
+  7 minut (3 do 10), „wystarczy, jeśli temperatura na wylocie nie rośnie o więcej niż 5 °F po zatrzymaniu pompy”.
+  Jeden użytkownik ATAG widział około 15 minut (relacja, nie producent: zgłoszenie 74 w
+  `diyless/opentherm-thermostat` na GitHubie); użytkownik VT widział około 3 minut (zgłoszenie 2345
+  i dyskusje 2368 i 2369 w repozytorium VT). Ostrzeżenie o małym
+  przepływie przychodzi po 10 minutach, gdy wiadomo, że płomień zgasł: dwa razy najczęstszy wybieg i
+  górna granica zakresu Raypak.
+- Utracone wejście: Honeywell. *HC60NG / CM900* i *Lyric T4M* (wyciąg z wyszukiwarki), parametr „LC
+  fail-safe”: kocioł wyłączony albo 20 % czasu włączony przy utraconym radiu; odbiorniki Heatmiser
+  RF (wyciąg z wyszukiwarki): 12 minut z każdej godziny po 40 minutach bez sygnału. To odpowiedź
+  producentów na utracony termometr pokoju, nie na utracony zawór. Nie wzięte: limit liczy otwarcie,
+  którego nie może odczytać, jako 0 i blokuje, alarm o tym mówi, a użytkownik może go wyłączyć
+  (zakres §3, zasada 12, wyjątek 8).
+- Bennett, Elwell, Oreszczyn (2019), wyżej: kocioł, który dostaje za mało przepływu, sam staje, z
+  pracującą pompą, i czeka swoją przerwę między startami (czas antycyklingu). Przed tym limit chroni kocioł.
+- Użytkownicy VT (zgłoszenie 2345 i dyskusja 2369 w repozytorium VT, grudzień 2026): otwarcie, do
+  którego głowica grzejnika zostaje zimna, wynosiło 11, 12, 20, 20 i 22 % dla pięciu grzejników jednego
+  domu, a automatyka jednego użytkownika włączała kocioł przy sumie 50 %, licząc tylko zawory od 18 %.
+  Relacje, nie producenci; jeden dom, bez pomiaru. Powód, dla którego zawór liczy się dopiero powyżej
+  5 % i w ogóle dla limitu.

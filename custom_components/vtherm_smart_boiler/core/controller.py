@@ -781,8 +781,9 @@ class ControlState:
     heats_rooms: bool = False
     asked: Mapping[str, tuple[float, bool]] = field(default_factory=dict)
     # W61 (R8): the "heat" the recognition period keeps was, before the restart, for a circuit that
-    # passes the guard alone, and none has been read to pass since.
+    # passes the guard alone, and one passes or may once it is read; and whether one has passed.
     kept_for_circuit: bool = False
+    circuit_passed: bool = False
     # W4: the least pause, followed at every step — control on or off — and kept through a
     # hand-back and a new session: control switched on again inside a pause waits for its rest.
     pause: PauseState = field(default_factory=PauseState)
@@ -1093,9 +1094,21 @@ def decide(
     asked_heat = _heat_asked(state, inputs, config)
     pause = _follow_pause(state, inputs, config, heating=asked_heat)
     recognition = in_recognition(watch)
-    kept = recognition and not ways.passing and _kept_for_circuit(state, inputs)
-    state = replace(state, guard=guard, asked=asked, kept_for_circuit=kept, pause=pause)
-    awaited = kept and _circuit_awaited(guard, inputs, config)
+    # R8: a request lost again after it passed is waited for too, but not once the guard let the
+    # rooms have the heat as well: it is no longer the circuit's alone.
+    passed = state.circuit_passed or bool(ways.passing)
+    alone = not (passed and guard.status is GuardStatus.FREE)
+    kept = recognition and alone and _kept_for_circuit(state, inputs)
+    kept = kept and (bool(ways.passing) or _circuit_awaited(guard, inputs, config))
+    awaited = kept and not ways.passing
+    state = replace(
+        state,
+        guard=guard,
+        asked=asked,
+        kept_for_circuit=kept,
+        circuit_passed=kept and passed,
+        pause=pause,
+    )
     every_circuit = config
     if guard.holding:
         # R7, R8: only the circuits that pass are there to ask, for heat, for water and by name.
@@ -1210,7 +1223,7 @@ class _Calls:
     ``demand``: VT's decision as applied, and the rooms; ``vt_would_call`` (R18): whether VT would
     call were the plugin not holding heat back; ``delay_held``, ``off_held``: VT's "on" is the hold
     through its delay (I23), or that of its "off" (I26); ``passing``: a circuit of other automation
-    asks by its entity and passes the guard (R8); ``awaited``: none does yet, and the "heat" kept
+    asks by its entity and passes the guard (R8); ``awaited``: none does now, and the "heat" kept
     for one since a restart may go on, but nothing starts (``_circuit_awaited``); ``circuits``: one
     asks that does not pass, or through its rooms; ``unknown``: the entity of one cannot be read;
     ``guard``, ``cutoff``, ``pausing``: the plugin's own holds; ``pause_told``: the pause is told
@@ -1291,7 +1304,7 @@ def _kept_for_circuit(state: ControlState, inputs: ControlInputs) -> bool:
 
 
 def _circuit_awaited(guard: GuardState, inputs: ControlInputs, config: ControlConfig) -> bool:
-    """R8: whether such a "heat" goes on with no circuit read to pass yet: for ``READ_ALL_S`` from
+    """R8: whether such a "heat" goes on with no circuit read to pass now: for ``READ_ALL_S`` from
     the guard's first step at most, while one may still turn out to (``circuits_awaited``)."""
     if guard.started_at is None or inputs.now - guard.started_at >= READ_ALL_S - _EPSILON:
         return False
