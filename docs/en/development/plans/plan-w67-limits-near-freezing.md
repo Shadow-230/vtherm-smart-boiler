@@ -20,8 +20,7 @@ All of 2027-01-01, in the project chat.
   in place of three options (a lower sum near freezing; never; as it was). So no second number.
 - **20:46:** a switch per zone instead, as a garage or cellar that is always below 7 °C would take the limits
   away for the whole winter. A zone is read as a room, that is a VT thermostat; told to the owner.
-- **20:47:** a new tab in the configuration. Whether W66's mark moves there too is asked; until the answer it
-  stays in "Control mode", and the tab is built so that it can take it.
+- **20:47:** a new tab in the configuration. **20:51:** W66's mark "too small to heat alone" moves there too.
 - **20:37, on W66's notice:** "we steer only the boiler". A marked room is never named for its long wait.
 
 Told to the owner with these, and not objected to: on at first; only a real reading counts, no reading is no
@@ -29,7 +28,7 @@ frost; the limits are back once every room that lifted them is at 9 °C; an open
 not lock then; with all valves surely shut the boiler still does not start; the least pause (W4) and the
 low-flow alarm stay.
 
-**Ours, to be told:** the room must also **ask for heat**. One that does not, for it is switched off in VT, its
+**Ours, told to the owner at 20:51:** the room must also **ask for heat**. One that does not, for it is switched off in VT, its
 window is open or it is at its setpoint, has its valve shut: heating with too little flow would not
 reach it. It only keeps the boiler's protection on for longer.
 
@@ -171,17 +170,26 @@ No new reason code, no new journal entry.
 ## The form
 
 A new menu item `room_limits` right after "Control mode", in both flows, shown only where control is offered and the
-hold is stored (`valve_guard` is `true`). One field, `valve_guard_frost_rooms`: a `SelectSelector`, `multiple`, mode
-`LIST` (a tick for each room), its options the rooms of `GuardView.rooms` not outside the boiler, sorted by name, and
-those stored as exceptions that VT no longer has, under their entity ID. At first every room is ticked but the stored
-exceptions.
+hold is stored (`valve_guard` is `true`). Two fields, each a `SelectSelector`, `multiple`, mode `LIST` (a tick for each
+room, by its name; the values are entity IDs), sorted by name:
 
-- Saved: the offered rooms not ticked, as `valve_guard_frost_kept`; written only where it differs from what is stored.
-  An empty list, where nothing is stored, is not written. A form confirmed unchanged changes nothing.
+1. `valve_guard_small_rooms`, W66's list, moved here from "Control mode", where it was an entity picker. Offered: the
+   rooms of `GuardView.rooms` not outside the boiler that tell an opening, and those stored. Ticked: those stored.
+   Not shown where nothing is offered.
+2. `valve_guard_frost_rooms`. Offered: the rooms of `GuardView.rooms` not outside the boiler, and those stored as
+   exceptions. Ticked: all but the stored exceptions.
+
+A stored room that VT no longer has is offered under its entity ID.
+
+- Saved: the ticked ones of the first as `valve_guard_small_rooms`; the offered ones **not** ticked of the second as
+  `valve_guard_frost_kept`. Each only where it differs from what is stored; an empty list, where nothing is stored, is
+  not written. A form confirmed unchanged changes nothing.
+- W66's refusal `valve_guard_small_rooms_never` moves here with the field and its rule. "Control mode" judges the list
+  no more: a hold switched on beside a stored list that leaves no other room is harmless, as no mark counts then (S3).
 - No room to offer, as VT starts or reloads: the form with no field and a sentence that says so; confirming it
   changes nothing.
 - An answer that is no list or names a room not offered is refused by the selector.
-- "Control mode" loses W66's tick. The list of small rooms stays there for now.
+- "Control mode" has neither of W66's two fields. Its note `guard_note_reach` leaves out the rooms stored as small.
 - At the simple level as at the advanced one: shown by the same rule as the limit itself.
 
 ## Texts
@@ -192,10 +200,11 @@ Field descriptions are at most 240 characters, the placeholders' names counted. 
 | Key | English | Polish |
 |---|---|---|
 | menu, step title | Rooms and limits | Pokoje i limity |
-| step description | What may pass the limit of open valves (“Start only with enough valves open” in “Control mode”). | Co może przejść mimo limitu otwartych zaworów („Start dopiero przy otwartych zaworach” w „Trybie sterowania”). |
+| step description | How each room counts for the limit of open valves (“Start only with enough valves open” in “Control mode”). | Jak pokoje liczą się w limicie otwartych zaworów („Start dopiero przy otwartych zaworach” w „Trybie sterowania”). |
 | `valve_guard_frost_rooms`, label | Ignore the limits below {frost} | Nie respektuj limitów poniżej {frost} |
 | its description | All rooms at first. While such a room asks for heat and is below {frost}, until it is {release}, the boiler may heat with too few valves open. Untick rooms that are always cold, such as a garage. VT must still call. | Na początku wszystkie. Gdy taki pokój prosi o ciepło i ma poniżej {frost}, aż będzie miał {release}, kocioł może grzać przy zbyt małym otwarciu zaworów. Odznacz pokoje stale zimne, np. garaż. Wołać nadal musi VT. |
 | no rooms now | Versatile Thermostat names no rooms now. Open this again in a moment. | Versatile Thermostat nie podaje teraz pokoi. Otwórz to okno ponownie za chwilę. |
+| `valve_guard_small_rooms`, label and description | as in W66's plan | as in W66's plan |
 | stored list, label for the assistants | Rooms that keep the limits near freezing | Pokoje, w których limity obowiązują także blisko zamarzania |
 | page, `checks.valves_lifted` | The limits do not hold now: near freezing ({rooms}). | Limity teraz nie obowiązują: blisko zamarzania ({rooms}). |
 | `valve_guard`, its description's last sentence | With the hold, a room calling alone that opens too little or cannot be read stays cold; near freezing see “Rooms and limits”. | Z blokadą pokój, który woła sam, a otwiera się za mało lub nie da się odczytać, nie dostanie ciepła; wyjątek: „Pokoje i limity”. |
@@ -215,7 +224,7 @@ heats, VT hears no "no"; at 9 °C the limits are back. VT not calling: nothing. 
 limits hold. A room switched off at 3 °C: they hold. All shut: nothing. The lock lifted, its alarm gone. The
 least pause still waits. A dead thermometer: after an hour the limits are back. A restart.
 
-**The form:** the tab shown and hidden, all ticked at first, the garage unticked and ticked again, unchanged, no rooms,
+**The form:** the tab shown and hidden; W66's list there and no more in "Control mode", its refusal too; all ticked at first, the garage unticked and ticked again, unchanged, no rooms,
 a room that is gone, a room renamed, one removed (no repair), garbage stored. The options VT 13 leaves.
 
 **Told:** the sensor's attribute in each state, the card, the diagnostics redacted, the assistants' tools, the texts in
