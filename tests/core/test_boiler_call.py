@@ -351,7 +351,8 @@ def test_no_heat_is_on_with_the_cutoff_reason_while_vt_calls_and_the_cutoff_hold
 ) -> None:
     """SmartPI's "heating unavailable" counts no power: on, ``outdoor_cutoff``."""
     result = no_heat(ControlMode.IDLE, (Reason.OUTDOOR_CUTOFF,), GIVEN, rooms_calling=rooms_calling)
-    assert result == on(NoHeatReason.OUTDOOR_CUTOFF)
+    # W61, R19/R20: the "on" of the cut-off's hold begins a gap (``gap``).
+    assert result == NoHeat(True, NoHeatReason.OUTDOOR_CUTOFF, gap=True)
 
 
 def test_no_heat_is_off_while_no_room_calls_whatever_the_cutoff_does() -> None:
@@ -645,10 +646,12 @@ def test_the_pause_never_hides_vt_not_calling_the_cutoff_or_the_delay(waited: bo
     assert no_heat(ControlMode.IDLE, (Reason.NO_DEMAND,), PAUSE_ON, **flags) == on(
         NoHeatReason.VT_NOT_CALLING
     )
-    assert no_heat(ControlMode.IDLE, (Reason.OUTDOOR_CUTOFF,), PAUSE_ON, **flags) == on(
-        NoHeatReason.OUTDOOR_CUTOFF
+    # W61, R20: the cut-off's "on" belongs to a gap its hold began (``gap``).
+    assert no_heat(ControlMode.IDLE, (Reason.OUTDOOR_CUTOFF,), PAUSE_ON, **flags) == NoHeat(
+        True, NoHeatReason.OUTDOOR_CUTOFF, gap=True
     )
     delay = (Reason.NO_DEMAND, Reason.ACTIVATION_DELAY)
+    # The pause's "on" is no hold of the guard or the cut-off: VT's delay after it is no gap.
     assert no_heat(ControlMode.IDLE, delay, PAUSE_ON, **flags) == GIVEN
 
 
@@ -723,3 +726,438 @@ def test_the_pause_flags_off_change_nothing() -> None:
                 mode, (Reason.DEMAND,), previous, rooms_calling=True, pause_waited=True
             )
             assert waited_alone == plain
+
+
+# --- W61: the guard's holds (R17, R19, R20; ``plan-w61-enough-flow.md``, contract of wave 3) ------
+# The three new reasons of the controller, their twins in ``CallReason`` and the two of
+# ``NoHeatReason``, and ``NoHeat.gap``: this "on" belongs to a gap one of SB's holds began.
+
+TOO_CLOSED = Reason.VALVES_TOO_CLOSED
+NOT_KNOWN = Reason.VALVES_NOT_KNOWN
+OPENING = Reason.VALVES_OPENING
+ALL_GUARD = (TOO_CLOSED, NOT_KNOWN, OPENING)
+DELAY = (Reason.NO_DEMAND, Reason.ACTIVATION_DELAY)
+NOT_CALLING = (Reason.NO_DEMAND,)
+
+
+def gap_on(reason: NoHeatReason) -> NoHeat:
+    """An "on" that belongs to a gap a hold began."""
+    return NoHeat(True, reason, gap=True)
+
+
+HOLD_TOO_CLOSED = gap_on(NoHeatReason.VALVES_TOO_CLOSED)
+HOLD_NOT_KNOWN = gap_on(NoHeatReason.VALVES_NOT_KNOWN)
+HOLD_CUTOFF = gap_on(NoHeatReason.OUTDOOR_CUTOFF)
+
+
+def test_the_guards_reasons_have_their_texts() -> None:
+    """The twins carry the same texts: the reasons are shown as they are written."""
+    assert Reason("valves_too_closed") is Reason.VALVES_TOO_CLOSED
+    assert Reason("valves_not_known") is Reason.VALVES_NOT_KNOWN
+    assert Reason("valves_opening") is Reason.VALVES_OPENING
+    assert CallReason("valves_too_closed") is CallReason.VALVES_TOO_CLOSED
+    assert CallReason("valves_not_known") is CallReason.VALVES_NOT_KNOWN
+    assert CallReason("valves_opening") is CallReason.VALVES_OPENING
+    assert NoHeatReason("valves_too_closed") is NoHeatReason.VALVES_TOO_CLOSED
+    assert NoHeatReason("valves_not_known") is NoHeatReason.VALVES_NOT_KNOWN
+    assert "valves_opening" not in {reason.value for reason in NoHeatReason}
+
+
+def test_the_gap_is_off_by_default() -> None:
+    assert NoHeat(True, NoHeatReason.VT_NOT_CALLING).gap is False
+    assert NoHeat(False).gap is False
+    assert NO_HEAT_UNKNOWN.gap is False
+
+
+# The call ---------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("calling", [0, 1, 3])
+@pytest.mark.parametrize(
+    ("reason", "expected"),
+    [
+        (TOO_CLOSED, CallReason.VALVES_TOO_CLOSED),
+        (NOT_KNOWN, CallReason.VALVES_NOT_KNOWN),
+        (OPENING, CallReason.VALVES_OPENING),
+    ],
+)
+def test_the_boiler_is_not_called_while_the_guard_holds(
+    reason: Reason, expected: CallReason, calling: int
+) -> None:
+    """R17: the guard's reason is the call's, whether rooms call or not."""
+    assert boiler_call(ControlMode.IDLE, (reason,), calling) == BoilerCall(False, expected)
+    assert boiler_call(ControlMode.IDLE, (Reason.NO_DEMAND, reason), calling) == BoilerCall(
+        False, expected
+    )
+
+
+@pytest.mark.parametrize("reason", ALL_GUARD)
+def test_the_guards_reason_comes_before_the_cutoff_and_vts_delay(reason: Reason) -> None:
+    """ "Who wins": before the cut-off, so before VT's delay and the thresholds too."""
+    expected = CallReason(reason.value)
+    for others in (
+        (Reason.OUTDOOR_CUTOFF,),
+        (Reason.ACTIVATION_DELAY,),
+        (Reason.OUTDOOR_CUTOFF, Reason.ACTIVATION_DELAY, Reason.NO_DEMAND),
+    ):
+        assert boiler_call(ControlMode.IDLE, (*others, reason), 2) == BoilerCall(False, expected)
+        assert boiler_call(ControlMode.IDLE, (reason, *others), 2) == BoilerCall(False, expected)
+
+
+@pytest.mark.parametrize("reason", ALL_GUARD)
+def test_what_the_guards_reason_does_not_win_over(reason: Reason) -> None:
+    """The boiler's fault, a control that does not decide and a state not known stand above."""
+    assert boiler_call(ControlMode.BOILER_FAULT, (Reason.BOILER_FAULT, reason), 1) == BoilerCall(
+        False, CallReason.BOILER_FAULT
+    )
+    for mode in (ControlMode.DISABLED, ControlMode.NOT_ALLOWED, ControlMode.HANDED_BACK):
+        assert boiler_call(mode, (reason,), 1) == NOT_CONTROLLING
+    assert boiler_call(ControlMode.WAITING_DATA, (reason,), 1) == WAITING
+    assert boiler_call(ControlMode.IDLE, (Reason.ZONES_UNKNOWN, reason), 1) == WAITING
+    assert boiler_call(ControlMode.IDLE, (Reason.VT_DECISION_UNKNOWN, reason), 1) == WAITING
+    assert boiler_call(ControlMode.IDLE, (Reason.ZONES_RECOGNITION, reason), 1) == WAITING
+
+
+@pytest.mark.parametrize("reason", ALL_GUARD)
+@pytest.mark.parametrize("mode", [ControlMode.HEATING, ControlMode.FALLBACK])
+def test_a_circuit_that_passes_the_guard_is_a_call_whatever_the_reason_says(
+    mode: ControlMode, reason: Reason
+) -> None:
+    """Heating is commanded (a circuit of other automation passes the guard): called."""
+    assert boiler_call(mode, (Reason.CIRCUIT_ASKS, reason), 2) == CALLED
+
+
+# "Gives no heat" --------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("previous", [GIVEN, ON_BEFORE, NO_HEAT_UNKNOWN])
+@pytest.mark.parametrize("rooms_calling", [True, None])
+@pytest.mark.parametrize("hot_water", [None, False, True])
+@pytest.mark.parametrize(
+    ("reason", "expected"),
+    [(TOO_CLOSED, HOLD_TOO_CLOSED), (NOT_KNOWN, HOLD_NOT_KNOWN)],
+    ids=["too_closed", "not_known"],
+)
+def test_a_hold_of_the_guard_gives_no_heat_and_begins_a_gap(
+    reason: Reason,
+    expected: NoHeat,
+    previous: NoHeat,
+    rooms_calling: bool | None,
+    hot_water: bool | None,
+) -> None:
+    """R19: on, with its own reason, while the guard holds; it begins a gap (R20)."""
+    result = no_heat(
+        ControlMode.IDLE, (reason,), previous, hot_water=hot_water, rooms_calling=rooms_calling
+    )
+    assert result == expected
+    also_with_demand = no_heat(
+        ControlMode.IDLE,
+        (Reason.NO_DEMAND, reason),
+        previous,
+        hot_water=hot_water,
+        rooms_calling=rooms_calling,
+    )
+    assert also_with_demand == expected
+
+
+@pytest.mark.parametrize("reason", ALL_GUARD)
+@pytest.mark.parametrize("previous", [GIVEN, HOLD_TOO_CLOSED, HOLD_CUTOFF, ON_BEFORE])
+def test_no_room_calling_is_off_under_every_hold(reason: Reason, previous: NoHeat) -> None:
+    """I13.1: a room is withheld nothing while none calls — the gap ends with the "off"."""
+    result = no_heat(ControlMode.IDLE, (reason,), previous, rooms_calling=False)
+    assert result == GIVEN
+    assert result.gap is False
+
+
+@pytest.mark.parametrize(
+    ("upper", "lower"),
+    [
+        (NOT_KNOWN, TOO_CLOSED),
+        (NOT_KNOWN, OPENING),
+        (NOT_KNOWN, Reason.ACTIVATION_DELAY),
+        (NOT_KNOWN, Reason.OUTDOOR_CUTOFF),
+        (TOO_CLOSED, OPENING),
+        (TOO_CLOSED, Reason.ACTIVATION_DELAY),
+        (TOO_CLOSED, Reason.OUTDOOR_CUTOFF),
+        (OPENING, Reason.ACTIVATION_DELAY),
+        (OPENING, Reason.OUTDOOR_CUTOFF),
+        (Reason.ACTIVATION_DELAY, Reason.OUTDOOR_CUTOFF),
+    ],
+)
+def test_the_order_of_what_no_heat_tells(upper: Reason, lower: Reason) -> None:
+    """Contract, change 2: after the fault and the heating cases — the lock, too closed, a relay
+    opening, VT's delay, the cut-off, VT not calling. Each against the next, with a last value
+    that lets each show (on, in a gap)."""
+    previous = HOLD_TOO_CLOSED
+    together = no_heat(ControlMode.IDLE, (lower, upper), previous, rooms_calling=True)
+    alone = no_heat(ControlMode.IDLE, (upper,), previous, rooms_calling=True)
+    assert together == alone
+    reversed_order = no_heat(ControlMode.IDLE, (upper, lower), previous, rooms_calling=True)
+    assert reversed_order == alone
+
+
+def test_the_cutoff_beats_vt_not_calling_and_the_lock_beats_both() -> None:
+    both = no_heat(ControlMode.IDLE, (Reason.NO_DEMAND, Reason.OUTDOOR_CUTOFF), GIVEN)
+    assert both == HOLD_CUTOFF
+    everything = no_heat(
+        ControlMode.IDLE, (Reason.NO_DEMAND, Reason.OUTDOOR_CUTOFF, NOT_KNOWN), GIVEN
+    )
+    assert everything == HOLD_NOT_KNOWN
+
+
+# A relay still opening (R12, R20) ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize("rooms_calling", [True, None])
+@pytest.mark.parametrize(
+    "previous",
+    [HOLD_TOO_CLOSED, HOLD_NOT_KNOWN, HOLD_CUTOFF, ON_BEFORE, on(NoHeatReason.HOT_WATER)],
+)
+def test_a_relay_still_opening_keeps_an_on(previous: NoHeat, rooms_calling: bool | None) -> None:
+    """R20: an opening time is part of every start, not a cut — the last value stands, its reason
+    too, both ways."""
+    result = no_heat(ControlMode.IDLE, (OPENING,), previous, rooms_calling=rooms_calling)
+    assert result == previous
+
+
+@pytest.mark.parametrize("rooms_calling", [True, None])
+@pytest.mark.parametrize("previous", [GIVEN, NO_HEAT_UNKNOWN], ids=["off", "not_known"])
+def test_a_relay_still_opening_keeps_an_off_and_an_unknown_is_off(
+    previous: NoHeat, rooms_calling: bool | None
+) -> None:
+    result = no_heat(ControlMode.IDLE, (OPENING,), previous, rooms_calling=rooms_calling)
+    assert result == GIVEN
+
+
+@pytest.mark.parametrize("previous", [GIVEN, HOLD_TOO_CLOSED, ON_BEFORE, NO_HEAT_UNKNOWN])
+def test_no_room_calling_is_off_while_a_relay_opens_too(previous: NoHeat) -> None:
+    assert no_heat(ControlMode.IDLE, (OPENING,), previous, rooms_calling=False) == GIVEN
+
+
+def test_an_opening_after_a_hold_is_no_cut_and_no_second_one() -> None:
+    """Hold, a relay opening, VT's delay, heat: one "on", then off — no "off" between."""
+    steps = [
+        (ControlMode.IDLE, (NOT_KNOWN,)),
+        (ControlMode.IDLE, (OPENING,)),
+        (ControlMode.IDLE, (OPENING,)),
+        (ControlMode.IDLE, DELAY),
+        (ControlMode.IDLE, DELAY),
+        (ControlMode.HEATING, (Reason.DEMAND,)),
+    ]
+    value = GIVEN
+    seen = []
+    for mode, reasons in steps:
+        value = no_heat(mode, reasons, value, rooms_calling=True)
+        seen.append(value.on)
+    assert seen == [True, True, True, True, True, False]
+    assert value.gap is False
+
+
+# VT's delay (R20) -------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("rooms_calling", [True, None])
+@pytest.mark.parametrize("previous", [HOLD_TOO_CLOSED, HOLD_NOT_KNOWN, HOLD_CUTOFF])
+def test_vts_delay_right_after_a_hold_keeps_the_on_and_its_reason(
+    previous: NoHeat, rooms_calling: bool | None
+) -> None:
+    """R20: the delay belongs to the same gap — on, with the last reason, until heat comes."""
+    result = no_heat(ControlMode.IDLE, DELAY, previous, rooms_calling=rooms_calling)
+    assert result == previous
+    assert result.gap is True
+
+
+@pytest.mark.parametrize(
+    "previous", [GIVEN, NO_HEAT_UNKNOWN, ON_BEFORE, PAUSE_ON, on(NoHeatReason.HOT_WATER)]
+)
+def test_an_ordinary_start_with_vts_delay_stays_off(previous: NoHeat) -> None:
+    """Negative: no hold before it (or an "on" that began no gap): as today — off, for I21.3."""
+    assert no_heat(ControlMode.IDLE, DELAY, previous, rooms_calling=True) == GIVEN
+    assert no_heat(ControlMode.IDLE, DELAY, previous) == GIVEN
+
+
+@pytest.mark.parametrize("previous", [HOLD_TOO_CLOSED, HOLD_CUTOFF])
+def test_no_room_calling_ends_the_gap_in_vts_delay(previous: NoHeat) -> None:
+    result = no_heat(ControlMode.IDLE, DELAY, previous, rooms_calling=False)
+    assert result == GIVEN
+    # And a new start after it is an ordinary one.
+    assert no_heat(ControlMode.IDLE, DELAY, result, rooms_calling=True) == GIVEN
+
+
+def test_the_cutoffs_hold_and_vts_delay_after_it_are_one_on() -> None:
+    held = no_heat(ControlMode.IDLE, (Reason.OUTDOOR_CUTOFF,), GIVEN, rooms_calling=True)
+    delay = no_heat(ControlMode.IDLE, DELAY, held, rooms_calling=True)
+    assert held == delay == HOLD_CUTOFF
+    heat = no_heat(ControlMode.HEATING, (Reason.DEMAND,), delay, rooms_calling=True)
+    assert heat == GIVEN
+
+
+# VT not calling after a hold --------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("previous", [HOLD_TOO_CLOSED, HOLD_NOT_KNOWN, HOLD_CUTOFF])
+def test_vt_not_calling_after_a_hold_is_on_with_the_gap_kept(previous: NoHeat) -> None:
+    """Rooms call, VT's threshold is not reached: on, ``vt_not_calling``, the gap as before."""
+    result = no_heat(ControlMode.IDLE, NOT_CALLING, previous, rooms_calling=True)
+    assert result == gap_on(NoHeatReason.VT_NOT_CALLING)
+
+
+@pytest.mark.parametrize("previous", [GIVEN, NO_HEAT_UNKNOWN, ON_BEFORE, PAUSE_ON])
+def test_vt_not_calling_with_no_hold_before_it_begins_no_gap(previous: NoHeat) -> None:
+    """Negative: an "on" that no hold began stays outside a gap."""
+    result = no_heat(ControlMode.IDLE, NOT_CALLING, previous, rooms_calling=True)
+    assert result == NoHeat(True, NoHeatReason.VT_NOT_CALLING)
+    assert result.gap is False
+
+
+def test_a_hold_a_step_of_vt_not_calling_vts_delay_and_heat_are_one_on() -> None:
+    """The plan's "Gives no heat" through a relay's opening, a hold and VT's delay after it: one
+    "on", no "off" between, until heat comes."""
+    steps = [
+        (ControlMode.IDLE, (TOO_CLOSED,)),
+        (ControlMode.IDLE, (TOO_CLOSED,)),
+        (ControlMode.IDLE, (OPENING,)),
+        (ControlMode.IDLE, NOT_CALLING),  # one step of "VT does not call"
+        (ControlMode.IDLE, DELAY),
+        (ControlMode.IDLE, DELAY),
+        (ControlMode.HEATING, (Reason.DEMAND,)),
+    ]
+    value = GIVEN
+    seen = []
+    for mode, reasons in steps:
+        value = no_heat(mode, reasons, value, rooms_calling=True)
+        seen.append(value.on)
+    assert seen == [True, True, True, True, True, True, False]
+    assert value == GIVEN
+    assert value.gap is False
+
+
+def test_the_gap_ends_with_any_off_and_the_next_stretch_is_a_new_one() -> None:
+    """Gap, heat (off), then VT not calling and its delay: the new "on" began no gap, so the delay
+    is off again."""
+    value = no_heat(ControlMode.IDLE, (TOO_CLOSED,), GIVEN, rooms_calling=True)
+    value = no_heat(ControlMode.HEATING, (Reason.DEMAND,), value, rooms_calling=True)
+    assert value == GIVEN
+    value = no_heat(ControlMode.IDLE, NOT_CALLING, value, rooms_calling=True)
+    assert value == NoHeat(True, NoHeatReason.VT_NOT_CALLING)
+    assert no_heat(ControlMode.IDLE, DELAY, value, rooms_calling=True) == GIVEN
+
+
+def test_a_gap_is_ended_by_no_room_calling_and_a_later_not_calling_begins_none() -> None:
+    value = no_heat(ControlMode.IDLE, (TOO_CLOSED,), GIVEN, rooms_calling=True)
+    value = no_heat(ControlMode.IDLE, NOT_CALLING, value, rooms_calling=False)
+    assert value == GIVEN
+    value = no_heat(ControlMode.IDLE, NOT_CALLING, value, rooms_calling=True)
+    assert value.gap is False
+
+
+def test_an_ordinary_start_with_vts_delay_and_no_hold_before_is_off_all_the_way() -> None:
+    """As today: VT not calling is "on" (no gap), then VT's delay makes it "off" — the start."""
+    value = no_heat(ControlMode.IDLE, NOT_CALLING, GIVEN, rooms_calling=True)
+    assert value.on is True
+    value = no_heat(ControlMode.IDLE, DELAY, value, rooms_calling=True)
+    assert value == GIVEN
+    value = no_heat(ControlMode.HEATING, (Reason.DEMAND,), value, rooms_calling=True)
+    assert value == GIVEN
+
+
+# What a hold never hides, and what heat does ----------------------------------------------------
+
+
+@pytest.mark.parametrize("reason", ALL_GUARD)
+@pytest.mark.parametrize("previous", [GIVEN, HOLD_TOO_CLOSED])
+def test_a_passing_circuit_heats_through_the_guards_hold(reason: Reason, previous: NoHeat) -> None:
+    """Heating is commanded (a circuit passes the guard): heat is given — off; hot water takes it
+    as before; and the gap is over."""
+    for mode in (ControlMode.HEATING, ControlMode.FALLBACK):
+        reasons = (Reason.CIRCUIT_ASKS, reason)
+        assert no_heat(mode, reasons, previous, rooms_calling=True) == GIVEN
+        taken = no_heat(mode, reasons, previous, hot_water=True, rooms_calling=True)
+        assert taken == on(NoHeatReason.HOT_WATER)
+
+
+@pytest.mark.parametrize("reason", ALL_GUARD)
+@pytest.mark.parametrize("previous", [GIVEN, HOLD_TOO_CLOSED])
+def test_a_fault_a_hand_back_and_control_off_stand_above_the_guard(
+    reason: Reason, previous: NoHeat
+) -> None:
+    assert no_heat(ControlMode.BOILER_FAULT, (reason,), previous, rooms_calling=True) == on(
+        NoHeatReason.BOILER_FAULT
+    )
+    assert no_heat(ControlMode.HANDED_BACK, (reason,), previous, rooms_calling=True) == on(
+        NoHeatReason.HANDED_BACK
+    )
+    assert no_heat(ControlMode.NOT_ALLOWED, (reason,), previous, rooms_calling=True) == on(
+        NoHeatReason.HANDED_BACK
+    )
+    stopped = no_heat(
+        ControlMode.IDLE, (reason,), previous, rooms_calling=True, writes_stopped=True
+    )
+    assert stopped == on(NoHeatReason.HANDED_BACK)
+    disabled = no_heat(ControlMode.DISABLED, (reason,), previous, rooms_calling=True)
+    assert disabled == NO_HEAT_UNKNOWN
+    waiting = no_heat(ControlMode.WAITING_DATA, (reason,), previous, rooms_calling=True)
+    assert waiting == previous
+    for unknown in (Reason.ZONES_UNKNOWN, Reason.VT_DECISION_UNKNOWN):
+        assert no_heat(ControlMode.IDLE, (unknown, reason), previous, rooms_calling=True) == on(
+            NoHeatReason.HANDED_BACK
+        )
+
+
+@pytest.mark.parametrize("reason", ALL_GUARD)
+@pytest.mark.parametrize("previous", [GIVEN, HOLD_TOO_CLOSED, NO_HEAT_UNKNOWN])
+def test_a_start_keeps_the_last_value_under_the_guard_too(reason: Reason, previous: NoHeat) -> None:
+    """I12.16: while a start's blockers alone stand, the last value, a gap and all."""
+    result = no_heat(
+        ControlMode.NOT_ALLOWED,
+        (Reason.PRECONDITION, reason),
+        previous,
+        starting=True,
+        rooms_calling=True,
+    )
+    assert result == previous
+
+
+def test_the_gap_is_never_on_without_an_on() -> None:
+    """A sweep: whatever the mode, the reasons (the guard's three among them), the last value and
+    the flags, ``gap`` is true only for an "on", and ``reason`` is given only for an "on"."""
+    reason_sets: list[tuple[Reason, ...]] = [
+        (),
+        (Reason.DEMAND,),
+        NOT_CALLING,
+        DELAY,
+        (Reason.OUTDOOR_CUTOFF,),
+        (TOO_CLOSED,),
+        (NOT_KNOWN,),
+        (OPENING,),
+        (NOT_KNOWN, TOO_CLOSED, OPENING, Reason.ACTIVATION_DELAY),
+        (Reason.ZONES_UNKNOWN, TOO_CLOSED),
+        (Reason.CIRCUIT_ASKS, TOO_CLOSED),
+    ]
+    previous_values = [
+        NO_HEAT_UNKNOWN,
+        GIVEN,
+        HOLD_TOO_CLOSED,
+        HOLD_NOT_KNOWN,
+        HOLD_CUTOFF,
+        PAUSE_ON,
+        on(NoHeatReason.HOT_WATER),
+    ]
+    for mode in ControlMode:
+        for reasons in reason_sets:
+            for previous in previous_values:
+                for rooms in (None, False, True):
+                    for hot_water in (None, False, True):
+                        for starting in (False, True):
+                            result = no_heat(
+                                mode,
+                                reasons,
+                                previous,
+                                rooms_calling=rooms,
+                                hot_water=hot_water,
+                                starting=starting,
+                            )
+                            key = (mode, reasons, previous, rooms, hot_water, starting)
+                            if result.gap:
+                                assert result.on is True, key
+                            assert (result.reason is not None) is (result.on is True), key
