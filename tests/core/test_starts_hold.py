@@ -113,13 +113,13 @@ def test_a_start_after_a_long_hold_is_the_holds_not_vts_call() -> None:
 
 @pytest.mark.parametrize(
     ("hold_s", "trigger"),
-    [(119.0, Trigger.CALL), (120.0, Trigger.HOLD), (121.0, Trigger.HOLD), (35 * MIN, Trigger.HOLD)],
+    [(119.0, "call"), (120.0, "hold"), (121.0, "hold"), (35 * MIN, "hold")],
 )
-def test_the_hold_must_have_stood_two_minutes(hold_s: float, trigger: Trigger) -> None:
+def test_the_hold_must_have_stood_two_minutes(hold_s: float, trigger: str) -> None:
     """One second short of two minutes is an ordinary start — a room's valve opened and let the
     guard go; two minutes exactly is a hold's."""
     history, burns, _ = after_a_hold(hold_s=hold_s)
-    assert last_start(history, burns, delay_s=120.0).trigger is trigger
+    assert last_start(history, burns, delay_s=120.0).trigger is Trigger(trigger)
 
 
 def test_the_ordinary_morning_start_stays_vts_call() -> None:
