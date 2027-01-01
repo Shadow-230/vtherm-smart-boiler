@@ -1109,14 +1109,18 @@ async def test_every_journal_kind_is_told_with_its_words_and_its_unit(
     ask = plugin_llm.Ask(rig.hass, coordinator, texts, "°F", ASSISTANT)
     water, seconds = plugin_llm.JOURNAL_WATER_KINDS, plugin_llm.JOURNAL_SECONDS_KINDS
     building = plugin_llm._BUILDING_KINDS
+    percent = plugin_llm.JOURNAL_PERCENT_KINDS  # W61: sums of openings, never temperatures
     assert not water & seconds
     assert not building & (water | seconds)
+    assert not percent & (water | seconds | building)
     for kind in Kind:
         stored: dict[str, Any] = {"at": 1.0, "kind": kind.value, "subject": "long_burn"}
         if kind.value in water:
             stored |= {"value": 40.0, "previous": 35.0}
         elif kind.value in seconds:
             stored |= {"value": 60.0, "previous": 90.0}
+        elif kind.value in percent:
+            stored |= {"value": 35.0, "threshold": 50.0, "cause": "too_closed", "duration": 400}
         elif kind.value in building:
             # W34: a heat loss, kW per degree — not a temperature, whatever Home Assistant's unit.
             stored |= {"subject": "loss_coefficient", "value": 0.187}
@@ -1131,7 +1135,7 @@ async def test_every_journal_kind_is_told_with_its_words_and_its_unit(
             if key.startswith(f"journal.{kind.value}") and re.search(r"\{(value|previous)\}", words)
         ]
         if named:
-            assert kind.value in water | seconds | building, (kind, named)
+            assert kind.value in water | seconds | building | percent, (kind, named)
         if kind.value in building:
             assert told["by"] == "automation", kind  # no user: an automation, never an ID
             assert not {"user", "by_person"} & told.keys(), kind
@@ -1147,6 +1151,11 @@ async def test_every_journal_kind_is_told_with_its_words_and_its_unit(
         elif kind.value in seconds:
             assert "60 s" in text, (kind, text)
             assert "°" not in text, (kind, text)
+        elif kind.value in percent:
+            # Percent of the openings, whatever Home Assistant's unit: never converted.
+            assert (told["value"], told["threshold"]) == (35.0, 50.0), kind
+            assert not re.search(r"[{}?]|°", text), (kind, text)
+            assert "°" not in str(told), (kind, told)
 
 
 async def test_without_a_journal_or_a_hot_water_request_yet(rig: Rig) -> None:

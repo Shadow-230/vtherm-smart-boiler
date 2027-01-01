@@ -1,0 +1,415 @@
+"""W61.11: the limit of open valves in the assistants' tools — the status tool's
+``control.valve_guard``, the settings tool's ``valve_guard_status`` and ``valve_guard_sum``, the
+journal tool's ``valves_held`` and ``valves_held_end`` (``llm.py``).
+
+Written from the plan and the contract (``research/2026-12-31-plan-w61/contract-wave5.md``, 3):
+each status told as it is; "not known" is ``None``, never false; a valve that cannot be read is
+named only where its entity is exposed to the assistant, while the count is always there; the
+sums stay percent whatever Home Assistant's unit; the tool never says VT does not call for a hold
+the plugin makes itself; every answer goes through JSON.
+"""
+
+# The control tests' ``rig`` fixture is imported by name: each test's parameter of that name is
+# the fixture pytest injects, not a redefinition.
+# ruff: noqa: F811
+
+from __future__ import annotations
+
+import json
+import math
+from dataclasses import replace
+from typing import Any
+
+import pytest
+from homeassistant.core import HomeAssistant
+from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
+
+from custom_components.vtherm_smart_boiler.core.valve_guard import GuardStatus
+from custom_components.vtherm_smart_boiler.websocket_api import own_entities
+
+from .test_control import (  # the rig fixture comes with them
+    Rig,
+    add_current_entry,
+    options,
+    rig,  # noqa: F401
+    set_up,
+)
+from .test_llm import answer, expose, exposure
+from .test_valve_guard_journal import ASKS, GUARD
+from .test_websocket import monitoring
+
+pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
+
+KEYS = {
+    "on",
+    "problem",
+    "held",
+    "reason",
+    "reason_text",
+    "may_start",
+    "openings_sum",
+    "start_above",
+    "stop_below",
+    "not_known",
+    "not_known_count",
+    "locked_rooms",
+}
+VALVE = "number.fake_living_valve_0"
+# What the tool must never say of a hold the plugin makes itself.
+NOT_VT = ("does not call", "no demand", "nobody calls", "no room calls", "not called")
+
+
+async def running(rig: Rig, opening: Any = 30, *, on: bool = True, **control: Any) -> None:
+    """One room on one valve at ``opening`` % that asks for heat, the limit on (X 50, Y 25), the
+    entry set up, control switched on, and its "Control state" exposed to the assistant."""
+    if opening is not None:
+        rig.zones.give_valves("living", opening)
+    rig.zones.set("living", **ASKS)
+    await set_up(rig, add_current_entry(rig, options(rig.zones, **{**GUARD, **control})))
+    await exposure(rig.hass)
+    expose(rig.hass, rig.entity("sensor", "control_state"))
+    if on:
+        await rig.switch(True)
+
+
+async def status(rig: Rig) -> dict[str, Any]:
+    found = await answer(rig.hass, "boiler_status")
+    json.dumps(found, allow_nan=False)
+    return dict(found)
+
+
+async def guard(rig: Rig) -> dict[str, Any]:
+    found = (await status(rig))["control"]["valve_guard"]
+    assert set(found) == KEYS
+    return dict(found)
+
+
+async def worked(rig: Rig) -> dict[str, Any]:
+    found = await answer(rig.hass, "settings")
+    json.dumps(found, allow_nan=False)
+    return {item["key"]: item for item in found["worked_out"]}
+
+
+def never_says_vt_does_not_call(found: dict[str, Any]) -> None:
+    text = json.dumps(found).lower()
+    for phrase in NOT_VT:
+        assert phrase not in text, phrase
+
+
+# --- each status -------------------------------------------------------------------------------
+
+
+async def test_the_limit_off_is_told_off_and_nothing_held(rig: Rig) -> None:
+    await running(rig, 30, valve_guard=False)
+    await rig.advance(200)
+    told = await guard(rig)
+    assert told["on"] is False
+    assert told["held"] is False
+    assert told["reason"] is None
+    assert (told["start_above"], told["stop_below"], told["openings_sum"]) == (None, None, None)
+    assert told["not_known"] is None
+    assert told["not_known_count"] is None
+    assert told["locked_rooms"] is None
+    rows = await worked(rig)
+    assert rows["valve_guard_status"]["value"] == "off"
+    assert rows["valve_guard_sum"]["value"] is None
+
+
+async def test_open_valves_are_told_free_with_the_sum(rig: Rig) -> None:
+    await running(rig, 70)
+    await rig.advance(200)
+    told = await guard(rig)
+    assert (told["on"], told["held"], told["reason"]) == (True, False, None)
+    assert told["may_start"] is True
+    assert (told["openings_sum"], told["start_above"], told["stop_below"]) == (70, 50.0, 25.0)
+    assert (told["not_known"], told["not_known_count"], told["locked_rooms"]) == ([], 0, [])
+    rows = await worked(rig)
+    assert rows["valve_guard_status"]["value"] == GuardStatus.FREE.value
+    assert (rows["valve_guard_sum"]["value"], rows["valve_guard_sum"]["unit"]) == (70, "%")
+
+
+async def test_closed_valves_are_told_held_with_its_reason_in_words(rig: Rig) -> None:
+    await running(rig, 30)
+    await rig.advance(200)
+    found = await status(rig)
+    told = found["control"]["valve_guard"]
+    assert (told["held"], told["reason"]) == (True, "valves_too_closed")
+    assert told["reason_text"]
+    assert told["reason_text"] != "valves_too_closed"
+    assert told["may_start"] is False
+    assert (told["openings_sum"], told["start_above"], told["stop_below"]) == (30, 50.0, 25.0)
+    assert (await worked(rig))["valve_guard_status"]["value"] == "held"
+    never_says_vt_does_not_call(found)
+
+
+async def test_a_relay_still_opening_is_told_opening_and_not_held(rig: Rig) -> None:
+    rig.zones.give_relays("living", ["on"])
+    await running(rig, None)
+    await rig.advance(100)
+    told = await guard(rig)
+    assert told["held"] is False
+    assert told["reason"] is None
+    assert (await worked(rig))["valve_guard_status"]["value"] == "opening"
+
+
+async def test_a_valve_that_cannot_be_read_is_told_locked(rig: Rig) -> None:
+    await running(rig, "unavailable")
+    await rig.advance(400, step=20)
+    told = await guard(rig)
+    assert (told["held"], told["reason"]) == (True, "valves_not_known")
+    assert told["reason_text"]
+    assert told["may_start"] is False
+    assert told["not_known_count"] == 1
+    assert (await worked(rig))["valve_guard_status"]["value"] == "locked"
+    never_says_vt_does_not_call(await status(rig))
+
+
+async def test_a_stored_value_that_cannot_be_used_is_told_invalid_and_holds_nothing(
+    rig: Rig,
+) -> None:
+    await running(rig, 30, valve_guard_start="abc")
+    await rig.advance(300, step=20)
+    told = await guard(rig)
+    assert told["on"] is True
+    assert told["problem"]  # it names what is wrong
+    assert told["held"] is False
+    assert told["reason"] is None
+    assert (await worked(rig))["valve_guard_status"]["value"] == "invalid"
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"valve_guard_start": 150},
+        {"valve_guard_start": -5},
+        {"valve_guard_start": float("nan")},
+        {"valve_guard_start": True},
+        {"valve_guard_stop": 80},  # above the start: swapped
+        {"valve_guard_stop": "low"},
+        {"valve_guard_opening_min": -1},
+        {"valve_guard_wait_min": "soon"},
+        {"valve_guard": "yes"},
+    ],
+    ids=str,
+)
+async def test_each_wrong_stored_value_is_told_and_never_breaks_the_tool(
+    rig: Rig, bad: dict[str, Any]
+) -> None:
+    """Negative (wrong type, range, NaN, bool, swapped): the tool answers, the answer goes
+    through JSON, and a limit with a value that cannot be used holds nothing told as held."""
+    await running(rig, 30, **bad)
+    await rig.advance(300, step=20)
+    told = await guard(rig)
+    if told["problem"]:
+        assert told["held"] is not True
+        assert (await worked(rig))["valve_guard_status"]["value"] in ("invalid", "off")
+    never_says_vt_does_not_call(await status(rig))
+
+
+async def test_before_control_knows_held_is_none_never_false(rig: Rig) -> None:
+    """Control waiting for the boiler's data decides nothing: the hold is not known, told as
+    ``None`` with no reason and no "may start" — never as "not held"."""
+    rig.flow = None
+    rig.live()
+    await running(rig, 30)
+    await rig.advance(60, step=20)
+    assert rig.state("sensor", "control_state").state == "waiting_data"
+    told = await guard(rig)
+    assert told["held"] is None
+    assert told["reason"] is None
+    assert told["may_start"] is None
+
+
+async def test_control_not_set_up_tells_no_valve_guard(hass: HomeAssistant) -> None:
+    _boiler, entry = await monitoring(hass)
+    await exposure(hass)
+    expose(hass, next(iter(own_entities(hass, entry.runtime_data).values())))
+    found = await answer(hass, "boiler_status")
+    assert found["control"] is None
+    json.dumps(found, allow_nan=False)
+    settings = await answer(hass, "settings")
+    rows = {item["key"]: item for item in settings["worked_out"]}
+    assert rows.get("valve_guard_status", {}).get("value") is None
+    assert rows.get("valve_guard_sum", {}).get("value") is None
+
+
+# --- exposure ------------------------------------------------------------------------------------
+
+
+async def test_a_valve_not_exposed_is_counted_and_never_named(rig: Rig) -> None:
+    await running(rig, "unavailable")
+    await rig.advance(400, step=20)
+    told = await guard(rig)
+    assert told["not_known_count"] == 1
+    assert told["not_known"] == []
+    assert VALVE not in json.dumps(await status(rig))
+
+
+async def test_a_valve_exposed_is_named(rig: Rig) -> None:
+    await running(rig, "unavailable")
+    expose(rig.hass, VALVE)
+    await rig.advance(400, step=20)
+    told = await guard(rig)
+    assert told["not_known_count"] == 1
+    assert len(told["not_known"]) == 1
+    assert told["not_known"][0]
+
+
+async def test_a_valve_whose_state_is_gone_is_counted_and_named_only_where_exposed(
+    rig: Rig,
+) -> None:
+    await running(rig, None)
+    rig.zones.give_valves("living", None)
+    await rig.advance(400, step=20)
+    told = await guard(rig)
+    assert told["not_known_count"] == 1
+    assert told["not_known"] == []
+    expose(rig.hass, VALVE)
+    named = (await guard(rig))["not_known"]
+    assert len(named) == 1
+    assert named[0]
+
+
+# --- units, wrong figures ------------------------------------------------------------------
+
+
+async def test_the_sums_stay_percent_in_fahrenheit(rig: Rig) -> None:
+    rig.hass.config.units = US_CUSTOMARY_SYSTEM
+    await running(rig, 30)
+    await rig.advance(200)
+    told = await guard(rig)
+    assert (told["openings_sum"], told["start_above"], told["stop_below"]) == (30, 50.0, 25.0)
+    rows = await worked(rig)
+    assert (rows["valve_guard_sum"]["value"], rows["valve_guard_sum"]["unit"]) == (30, "%")
+    journal = await answer(rig.hass, "journal", hours=1)
+    started = [e for e in journal["entries"] if e["kind"] == "valves_held"]
+    assert [(e["value"], e["threshold"]) for e in started] == [(30.0, 50.0)]
+    assert "°" not in json.dumps(started)
+    assert "°F" not in json.dumps(told)
+
+
+BAD = [math.nan, math.inf, -math.inf]
+
+
+async def with_bad_figures(rig: Rig, **figures: float) -> Any:
+    """The entry running with the guard's ``figures`` wrong (NaN, infinity) in control's status,
+    and the tools' own readers of it: ``(ask, control, status as it was)``. The tools' functions
+    are called in the same breath, with no pause in which the entities could write the state."""
+    from custom_components.vtherm_smart_boiler import llm as plugin_llm
+
+    await running(rig, 30)
+    await rig.advance(200)
+    assert rig.entry is not None
+    coordinator = rig.entry.runtime_data
+    control = coordinator.control
+    assert control is not None
+    ask = plugin_llm.Ask(rig.hass, coordinator, {}, "°C", "conversation")
+    current = control.status
+    control._status = replace(current, guard=replace(current.guard, **figures))
+    return ask, control, current
+
+
+@pytest.mark.parametrize("bad", BAD)
+async def test_a_sum_that_is_no_number_is_told_unknown_by_the_status_tool(
+    rig: Rig, bad: float
+) -> None:
+    """Negative (NaN, infinity): a figure that is no finite number is ``None``, the answer is
+    strict JSON."""
+    from custom_components.vtherm_smart_boiler import llm as plugin_llm
+
+    ask, control, current = await with_bad_figures(rig, sum_pct=bad)
+    try:
+        told = plugin_llm._valve_guard_now(ask, control)
+        json.dumps(told, allow_nan=False)
+        assert told["openings_sum"] is None
+    finally:
+        control._status = current
+
+
+@pytest.mark.parametrize("bad", BAD)
+async def test_a_sum_that_is_no_number_is_told_unknown_by_the_settings_tool(
+    rig: Rig, bad: float
+) -> None:
+    """Negative (NaN, infinity): the settings tool answers, its sum unknown."""
+    from custom_components.vtherm_smart_boiler import llm as plugin_llm
+
+    ask, control, current = await with_bad_figures(rig, sum_pct=bad)
+    try:
+        assert rig.entry is not None
+        rows = {row["key"]: row for row in plugin_llm._worked_out(ask, rig.entry.options)}
+        json.dumps(rows, allow_nan=False)
+        assert rows["valve_guard_sum"]["value"] is None
+    finally:
+        control._status = current
+
+
+@pytest.mark.parametrize("bad", BAD)
+async def test_a_start_or_stop_that_is_no_number_is_never_told_as_one(rig: Rig, bad: float) -> None:
+    """Negative (NaN, infinity): the sums a start needs and a stop falls below are numbers or
+    ``None`` in strict JSON, never NaN."""
+    from custom_components.vtherm_smart_boiler import llm as plugin_llm
+
+    ask, control, current = await with_bad_figures(rig, start=bad, stop=bad)
+    try:
+        told = plugin_llm._valve_guard_now(ask, control)
+        json.dumps(told, allow_nan=False)
+        for key in ("start_above", "stop_below"):
+            assert told[key] is None
+    finally:
+        control._status = current
+
+
+async def test_an_entry_of_the_journal_that_is_broken_is_told_without_a_crash(rig: Rig) -> None:
+    """Negative (wrong type, NaN, bool): the journal tool tells what it can and nothing invalid."""
+    await running(rig, 30)
+    await rig.advance(200)
+    assert rig.entry is not None
+    from custom_components.vtherm_smart_boiler import llm as plugin_llm
+
+    ask = plugin_llm.Ask(rig.hass, rig.entry.runtime_data, {}, "°C", "conversation")
+    for stored in (
+        {"at": 1.0, "kind": "valves_held", "value": "30", "threshold": math.nan},
+        {"at": 1.0, "kind": "valves_held", "value": True, "threshold": True},
+        {"at": 1.0, "kind": "valves_held_end", "value": math.inf, "cause": 5},
+        {"at": 1.0, "kind": "valves_held_end", "cause": "from_the_future", "duration": None},
+        {"at": 1.0, "kind": "valves_held"},
+    ):
+        told = plugin_llm._entry(ask, stored)
+        json.dumps(told, allow_nan=False)
+        assert told["kind"] == stored["kind"]
+        assert told["text"]
+        for key in ("value", "threshold"):
+            assert told.get(key) is None or (
+                isinstance(told[key], float) and math.isfinite(told[key])
+            )
+
+
+# --- the journal tool ----------------------------------------------------------------------
+
+
+async def test_the_journal_tool_tells_a_hold_and_its_end_in_percent_and_words(rig: Rig) -> None:
+    await running(rig, 30)
+    await rig.advance(200)
+    rig.zones.set_valve("living", 70)
+    await rig.advance(30)
+    journal = await answer(rig.hass, "journal", hours=1)
+    json.dumps(journal, allow_nan=False)
+    held = [e for e in journal["entries"] if e["kind"].startswith("valves_held")]
+    assert [e["kind"] for e in held] == ["valves_held_end", "valves_held"]  # newest first
+    end, start = held
+    assert (start["value"], start["threshold"], start["cause"]) == (30.0, 50.0, "too_closed")
+    assert start["cause_text"]
+    assert start["text"]
+    assert end["duration_s"] > 150
+    assert end["cause"] == "too_closed"
+    for entry in held:
+        assert "{" not in entry["text"]
+        assert "None" not in entry["text"]
+        never_says_vt_does_not_call(entry)
+
+
+async def test_the_tools_never_tell_a_hold_of_the_plugins_as_vt_not_calling(rig: Rig) -> None:
+    await running(rig, 30)
+    await rig.advance(200)
+    for name in ("boiler_status", "journal", "alarms", "settings"):
+        never_says_vt_does_not_call(await answer(rig.hass, name))
