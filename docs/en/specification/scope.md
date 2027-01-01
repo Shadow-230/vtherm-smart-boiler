@@ -84,7 +84,8 @@ stages"), and sends what it reads to the AI provider the user chose.
     temperature: the outdoor cut-off (W33) is the user's choice too, **on by default** at 20 °C
     with a band of 1 K — the one option that ships on, with a one-time notice after an update,
     because a warm-weather shutoff is what makers' controllers do from the factory. The limit of
-    open valves (W61) is the user's choice as well, **off by default** (principle 12, exception 8).
+    open valves (W61) and the least pause after heating (W4) are the user's choice as well, **off by
+    default** (principle 12, exceptions 8 and 9).
     Each has a cautious default and a description of what it does and what it risks — in the config flow and
     in the documentation. Fixed safeguards, not
     options, for every write (flow setpoint, CH on/off, the thermostat-like
@@ -112,8 +113,8 @@ stages"), and sends what it reads to the AI provider the user chose.
     on a failed outdoor sensor a safe fallback setpoint, never zero heat, or in the thermostat-like
     mode its values cleared so the boiler's own control carries on; the DHW-enable bit kept as it
     was. The values of limits are options; the guards themselves are not, and none of them
-    decides whether to heat (principle 12). The limit of open valves does hold heating off; it is
-    an option the user switches on, not one of these guards. A relay that reports no state of its own is
+    decides whether to heat (principle 12). The limit of open valves and the least pause do hold
+    heating off; they are options the user switches on, not guards of this kind. A relay that reports no state of its own is
     controlled with blind repeats and shown as "controlled without confirmation"; freshness then
     applies to the inputs of the decision — the zones and the outdoor temperature.
 12. **VT decides whether to heat** — VT's central boiler, with its own thresholds and activation
@@ -136,7 +137,7 @@ stages"), and sends what it reads to the AI provider the user chose.
     on its own, and blocking it would leave the house cold. Frequent starts are information — an
     alarm with its threshold, and the diagnosis. (The user's decision, 2026-09-25.) The stated
     exceptions, each with its reason (§7; the user's decisions of 2026-09-26/27, the sixth of
-    2026-12-18, the eighth of 2027-01-01):
+    2026-12-18, the eighth and ninth of 2027-01-01):
     1. The recognition period, at most 10 min after Home Assistant starts or VT reloads: no new
        decision, the last command kept. Reason: the zones report one by one. Two things still turn a
        kept "heat" off: the boiler's own fault (exception 4) and, where it is switched on, the limit
@@ -165,7 +166,8 @@ stages"), and sends what it reads to the AI provider the user chose.
        decision unknown included where no working thermostat is there (with one, the boiler is
        handed to it, exception 3; I8, decision F3). Reason: it may feed a tank. Never against
        the boiler's own fault, never in the recognition period's place (exception 1: no new
-       decision), and through the outdoor cut-off (exception 6). With the limit of open valves on
+       decision), never in the least pause (exception 9), and through the outdoor cut-off
+       (exception 6). With the limit of open valves on
        (exception 8) it waits for the rooms' valves, unless the user ticked that it has its own way
        for the water.
     8. The limit of open valves (W61), **the user's choice, off by default**: "Start only with
@@ -194,6 +196,21 @@ stages"), and sends what it reads to the AI provider the user chose.
        way out is the user's, a button in that repair that switches the limit off. The limit then
        stays off until the user switches it on again. Stored numbers that cannot be used switch the
        limit off, with a repair issue.
+    9. The least pause after heating (W4), **the user's choice, off by default**: "Least pause after
+       heating", 3 to 10 minutes, 5 when switched on. It counts from the step at which the plugin
+       turns heating off, for whatever reason — VT's "off", the limit, the outdoor cut-off,
+       "Stopped", the boiler's fault, a circuit that stops asking — not from the flame going out; a
+       hand-back is no stop. Until it is over nothing starts: no room, no frost call, no circuit, a
+       ticked one and a tank included. It never stops a burn, and hot water the boiler heats itself
+       is untouched; the pause goes on counting under it. Reason: a boiler that starts again and
+       again within minutes, in a house with relays or floor heating. Most boilers wait on their
+       own after a burn (makers: 2.5 to 5 minutes from the factory): look there first. The price:
+       rooms wait longer, in frost too; a tank waits up to 10 minutes; fan convectors cool in
+       minutes. It replaces neither the limit of open valves nor the other way round, and no
+       number of starts it saves is promised: that was not measured for any one house. It goes on
+       through a restart, for its rest only. The binary sensor "Heating held" tells it, with its
+       reason. A stored value that cannot be used switches the pause off, with a repair issue, and
+       control runs.
 
     Frost protection and the activation delay were exceptions too until I12; both are VT's now:
     VT's frost preset or central mode makes a cold room call, and VT's central boiler waits its
@@ -249,7 +266,8 @@ stages"), and sends what it reads to the AI provider the user chose.
     shows VT's two threshold entities, picked in the settings, and lets an administrator change
     them through Home Assistant's own `number.set_value` (I14.12, the owner's note 30). With the
     limit of open valves on, the boiler also stops once the valves are nearly shut, whatever VT
-    says (principle 12, exception 8).
+    says (principle 12, exception 8); with the least pause on, it does not start again before the
+    pause is over (exception 9).
 
 ## 4. User levels
 
@@ -262,6 +280,7 @@ stages"), and sends what it reads to the AI provider the user chose.
 | Diagnostics | hidden | model parameters, confidence, sample rejection reasons |
 | The boiler's own pauses | **Gives no heat** is off in them, as before | the switch **Count the boiler's own pauses** (**Heating**, off by default), shown where control is set up, the flame and **Pump running** are picked and hot water is known off; with it, the reason `boiler_pause` and the attribute `boiler_pauses` |
 | The limit of open valves | **Start only with enough valves open** in **Control mode**, off by default; switched on, it shows its numbers, each with a start value; shown only where VT asks plugins about its boiler (from VT 14) | the same |
+| The least pause after heating | hidden | **Least pause after heating** in **Control mode**, off by default, with **How long the pause lasts** (3 to 10 minutes, 5 when switched on); shown where VT asks plugins about its boiler (from VT 14), or where one is stored |
 | The Smart Boiler page and cards | the page in the sidebar (on by default, a setting hides it) and five cards — status, schematic, curve, the last 24 h, the burner's modulation; everyone sees them, only an administrator changes anything there, after confirming, through the settings' own checks (I10, the user's decisions of 2026-11-18) | the same; the ramp and the decision interval are changed from the page at the advanced level only (I14.12) |
 | Learning | control uses one learned value, the hold of VT's "off" (principle 13); later learning on within safe bounds | pause and resume, the tuning band (principle 13), learning windows |
 
@@ -426,7 +445,8 @@ What the plugin can do depends on what the integration can write:
 - Class 3 — the relay (from 0.2.2, as VT's own central boiler works; decision 13): without
   anti-cycling timers or a starts cap, which VT's central boiler does not have either. The limit of
   open valves (§7, off by default) works here as on the water path, with its two times: the opening
-  time of a room's actuator and the wait before the stop.
+  time of a room's actuator and the wait before the stop. So does the least pause after heating
+  (§7, off by default): the relay stays off in it.
   - The write path "relay" is a switch, or a boiler thermostat entity switched between heat and
     off; an `input_boolean` is refused, as it confirms nothing. The water-temperature parts
     (curve, limits, ramp) do not apply and are hidden.
@@ -569,7 +589,8 @@ What the plugin can do depends on what the integration can write:
   own water plus the excess where no group takes the main curve. A held claim never starts the
   burner. "Stopped", the boiler's own fault, the outdoor cut-off holding, the limit of open valves
   holding (§7; not while only a relay's actuator is still opening), control switched off
-  and a hand-back end every claim.
+  and a hand-back end every claim. The least pause does not: it is part of an ordinary start, so
+  no mixing valve closes and opens for it.
 - **The fall's own rate** (W55, the owner's decision of 2026-12-26): the field "Floor curve
   ramp", 0.1 to 10 K a minute, one value for all circuits, no default. Empty, the fall goes by
   the ramp. The ramp governs other things too, so this fall has a setting of its own. It begins
@@ -848,7 +869,8 @@ takes the emitter types of its zones (S-33); the burner is shared.
   binary sensor, **Gives no heat**, is on while a room calls and the boiler gives it no heat —
   VT's central boiler not calling, hot water with priority, a boiler fault, the outdoor cut-off
   holding while VT calls, the limit of open valves holding while a room calls or asks (W61;
-  `valves_too_closed`, and `valves_not_known` for the lock), or the plugin unable to vouch for heat (handed back, blocked, another
+  `valves_too_closed`, and `valves_not_known` for the lock), the least pause after heating
+  (W4; `least_pause`, also in its last moments and through VT's delay right after it), or the plugin unable to vouch for heat (handed back, blocked, another
   controller, VT's decision unknown) — with its reason; it is off only while the plugin knows
   that no room calls, whatever the boiler does, and unavailable while control is off; while
   control waits for data, or at a start's blockers alone, it keeps its last value. One more
@@ -866,7 +888,7 @@ takes the emitter types of its zones (S-33); the burner is shared.
   SmartPI 1.0 starts no calibration pulse at hours that held a cut on the two days
   before (I21.3, the owner's decision of 2026-12-08). The same holds while only a relay's actuator
   is still opening before a start: the sensor keeps its value. But VT's delay right after a hold of
-  the plugin's own, the limit of open valves or the outdoor cut-off, belongs to the same gap in
+  the plugin's own, the limit of open valves, the outdoor cut-off or the least pause, belongs to the same gap in
   heat: the sensor then stays on until heat comes (W61). The user picks it in SmartPI 1.0's "heating
   unavailable" input, or uses it in an automation (the user guide gives SmartPI 0.6.x's, to be
   removed on 1.0, and a template of the user's own for monitoring only). SmartPI's "better
@@ -985,7 +1007,7 @@ This table says in which release each stage stands today; the releases are in th
 | Monitor | 0.2 (released); 0.5 adds every signal the boiler gives, shown and judged; 0.6 adds where the starts come from |
 | Advisor | later, in an order set when planned |
 | Curve (strategy A) | 0.2 (released) |
-| Anti-cycling | 0.4 adds the limit of open valves (W61, §7) and a least pause, each with fixed numbers the user sets, off by default (the owner, 2026-12-28; the least burn planned with them was dropped on 2027-01-01, §11); 0.6 counts what the rest would have saved and observes only; acting on that comes once the owner has decided |
+| Anti-cycling | 0.4 adds the limit of open valves (W61, §7) and the least pause after heating (W4, §7), each with fixed numbers the user sets, off by default (the owner, 2026-12-28; the least burn planned with them was dropped on 2027-01-01, §11); 0.6 counts what the rest would have saved and observes only; acting on that comes once the owner has decided |
 | Curve tuning (strategy B) | later, in an order set when planned (learning on the water side) |
 | Forecast | later, after the learning on the water side |
 | DHW | 0.2 (released); example automations for "heat hot water now" came in 0.2.5 |
@@ -1094,7 +1116,8 @@ inputs; every feature works with what it has.
   hour, or from a source silent for 6 hours, it lets go and heating follows VT (exception 6). The
   limit of open valves breaks the rule on purpose, and only where the user switched it on: a valve
   that cannot be read counts as shut, and its lock holds heating off for as long as that lasts
-  (exception 8).
+  (exception 8). A least pause stored and unusable is no such case: it turns the pause off, and
+  control runs (exception 9).
 - A setting the form requires before control may start can keep control unavailable: the
   thermostat terminals (decision 1), a usable heating switch (decision 11), the relay's "separate
   contact" tick (answer G), and, for a gateway entry made before 0.2.2, the answer on its
@@ -1147,7 +1170,7 @@ How control decides (principle 12):
   (`vt_off_hold_s`; `vt_off_hold_source`: `default`, `learned`, `minimum`, `none`), in the diagnostics
   (the samples, the returns and their share), by the AI assistants' **Settings** tool among the
   values the plugin works out, and in the journal when it changes. An "off" the plugin made itself
-  by holding heating back (the limit of open valves, the outdoor cut-off) is no sample: one within
+  by holding heating back (the limit of open valves, the outdoor cut-off, the least pause) is no sample: one within
   10 s after a hold began is the plugin's own. Where a hold begins after an "off" of VT's and keeps
   wanted heat back, its beginning counts as the return only after at least 30 s in which the plugin
   neither heated nor held wanted heat; a hold that begins as the burn ends is none (W61). The hold through VT's
@@ -1164,8 +1187,8 @@ How control decides (principle 12):
   the "heat" it kept counts as VT's "on": VT's "off" then is held for the hold from the period's end,
   into VT's wait if VT announces it meanwhile (the owner's decision of 2026-12-08); not at the end
   of one VT's reload began. Nothing is held against "Stopped", the boiler's own
-  fault, the outdoor cut-off, the limit of open valves (both end this hold and that of VT's "off"
-  at once), control switched off, a hand-back, VT's decision unknown, or VT's delay while the
+  fault, the outdoor cut-off, the limit of open valves, the least pause (each ends this hold and
+  that of VT's "off" at once), control switched off, a hand-back, VT's decision unknown, or VT's delay while the
   plugin was not heating (the valves open first); with VT's delay 0 or not known nothing is
   held. The control state shows the reason `activation_delay_held` (never beside `vt_off_held`),
   **Heat call** stays on and
@@ -1299,10 +1322,10 @@ How control decides (principle 12):
     request cannot be read yet, for 10 minutes at most. Behind a mixing valve the plugin runs, where
     VT tells none of the circuit's rooms, the circuit's way counts as open for 10 minutes only, then
     as shut: a room with a dead device is never started, and would else keep the boiler on for ever.
-  - *The order.* The boiler's own fault comes first, then a circuit with its own way, the limit, the
-    outdoor cut-off, and VT's decision last. Where two hold, the upper one's reason is shown, and
-    heating comes back once neither holds. A hold is the reason shown only where heat is wanted;
-    the lock is always named.
+  - *The order.* The boiler's own fault comes first, then the least pause (below), a circuit with its
+    own way, the limit, the outdoor cut-off, and VT's decision last. Where two hold, the upper one's
+    reason is shown, and heating comes back once neither holds. A hold is the reason shown only where
+    heat is wanted; the lock is always named.
   - *What tells it.* **Control state** and **Heat call** with the reasons `valves_too_closed`,
     `valves_not_known` (the lock) and `valves_opening`; "Gives no heat" (§5); the binary sensor
     "Heating held" (below); the alarm "Heating locked: a valve cannot be read" with its repair and
@@ -1316,9 +1339,10 @@ How control decides (principle 12):
   - *Where switching it off does not help:* a valve VT itself regulates. VT does not call for it while
     it cannot read it, whatever the plugin does. The repair says so.
 - **"Heating held"** (W61): a binary sensor for the user's automations and for other plugins, there
-  while the limit of open valves or the outdoor cut-off is on. It is on while the plugin itself would
-  keep the rooms' heat back were VT to call, whether or not VT calls now; so in a warm house with shut
-  valves it is usually on. `reason` is `valves_too_closed`, `valves_not_known` or `outdoor_cutoff`;
+  while the limit of open valves, the outdoor cut-off or the least pause is on. It is on while the
+  plugin itself would keep the rooms' heat back were VT to call, whether or not VT calls now; so in a
+  warm house with shut valves it is usually on. `reason` is `valves_too_closed`, `valves_not_known`,
+  `least_pause` or `outdoor_cutoff`;
   `may_start` says whether VT's call would heat now; with the limit on, `start_above`, `stop_below`,
   `openings_sum` and `openings_not_known` (how many valves cannot be read) give its figures. It is off
   while nothing is held back, control switched off or handed back included; and unavailable, never
@@ -1326,8 +1350,11 @@ How control decides (principle 12):
   while control waits for data.
 - **VT is told when the plugin holds heating back** (W61). From version 14, VT asks one plugin whether
   its central boiler may heat. The plugin takes that place where control is set up, the limit of open
-  valves or the outdoor cut-off is on (the cut-off is by default), and Zone Boiler Demand is not set
-  up. It answers "no" while "Heating held" is on; else it leaves the decision to VT's own thresholds.
+  valves, the outdoor cut-off or the least pause is on (the cut-off is by default), and Zone Boiler
+  Demand is not set up. It answers "no" while "Heating held" is on; else it leaves the decision to
+  VT's own thresholds. In a least pause it answers "no" until one of VT's activation delays before
+  the pause ends, so that VT's wait and the pause end together; "Heating held" goes off then, and
+  heat still waits to the pause's end (`may_start` stays false).
   It never answers "yes", as VT would obey that even in "Stopped". On a "no" VT turns its helper off,
   so Auto-TPI skips those cycles; one with heat for a part of it is still learned as a whole one. VT
   takes one such plugin at a time: one that comes later is refused, and where Zone Boiler Demand is set
@@ -1338,7 +1365,32 @@ How control decides (principle 12):
   A burn a hold ended is no failed ignition, and tells nothing of the boiler's own hysteresis. A start
   right after a hold of 2 minutes or more is counted as one after the limit of open valves let go.
   The breaks of a circuit that passes the limit (its own way) during a hold are not counted for the
-  rooms: the boiler heats for that circuit then.
+  rooms: the boiler heats for that circuit then. The least pause (W4) is treated as a hold: its
+  time is no rest, cycling or gap, and the analyses learn nothing from its gaps; a start right
+  after it is told apart as "after the least pause" (with an advice where it is most of the starts:
+  heat is wanted again as soon as the pause is over, so VT's thresholds and delay are worth a
+  look). The journal tells no pause: there may be dozens a day.
+- **The least pause after heating** (W4, the owner's yes of 2027-01-01; principle 12, exception 9).
+  The option is in "Control mode" at the advanced level, off by default, after the limit's fields;
+  with it the length, 3 to 10 minutes in steps of 1, 5 when switched on. It is shown where VT asks
+  a decider (from VT 14) or where one is stored; a stored one goes on acting and can be switched
+  off. Refused: a length outside 3 to 10, or no number.
+  - *What it counts from.* The step at which the plugin turns heating off, for whatever reason but
+    a hand-back; heating means any heat asked of the boiler, a circuit of other automation or
+    the second circuit alone included. A change of who is heated with no step without heat between
+    is no stop. The moment is stored with the last command and given back after a restart, for
+    the pause's rest only; control switched off and on inside a pause keeps the rest. A moment in
+    the future (the clock set back) counts from now: never longer than set.
+  - *What it holds.* Every asker, frost calls and ticked circuits included, on both paths. Hot
+    water is not held, and the pause counts under it. The rooms' claims on the water stay, so no
+    mixing valve closes for it. It never stops a burn: where heating goes on, it holds nothing, and
+    a kept "heat" after a restart goes on. The limit of open valves is judged beside it as ever;
+    where both hold, the pause's reason is shown.
+  - *What tells it.* The reason `least_pause` on **Control state**, **Heat call**, **Gives no
+    heat** and "Heating held"; the end of the pause on the status (`pause_until`); in the
+    diagnostics and the AI assistants' tools the same: `on`, `problem`, `minutes`, `waits`,
+    `ends_at`. A stored value that cannot be used gives the repair "The least pause's settings
+    cannot be used".
 - **Frost protection is VT's** (I12, decision 4): VT's frost preset on a thermostat, or VT's
   central mode "Frost protection", makes a cold room call; VT's central boiler turns the helper
   on, and the plugin heats as for any call. The plugin's own frost protection (decision 4 of
@@ -1858,6 +1910,7 @@ How control resumes after it stopped:
 | Every zone unknown | on its own, when a zone answers again |
 | The plugin's own monitor failing | on its own, once it works again, with an information note (answer I) |
 | The limit of open valves holding heating off | on its own, once the valves are open enough together |
+| The least pause after heating | on its own, when it is over; at once where the user switches it off |
 | The limit's lock: a valve cannot be read | on its own, once it can be read and the sum is enough, other valves are open enough, or no such room asks; or when the user switches the limit off in the repair; never because time has passed |
 | An alarm with a hand-back reaction already active when control is switched on | blocks control at once; the refusal's text says so |
 | A blocker — a missing setting, VT's central boiler not set up or commanding anything but the helper, Home Assistant starting | on its own, once the blocker is gone |
@@ -1943,6 +1996,8 @@ in K, as stored; shown in Home Assistant's unit, I14.13):
 - The relay's settings (§5 class 3): the "separate contact" tick, its state after a power cut,
   its switch-off timer, whether it reports its state, the repeat interval, the rest state and the
   optional proof that the boiler heats.
+- The least pause after heating (off by default) and its length, 3 to 10 minutes (5 when
+  switched on).
 - The limit of open valves, "Start only with enough valves open" (off by default), with the sum a
   start needs, the sum heating stops below, the opening time of a relay's actuator (asked only where
   a room has a relay, used only where VT's activation delay is 0 or not known) and the wait before the
@@ -2077,6 +2132,7 @@ own, not found in any publication: the claim's hold (30 minutes then, 15 minutes
 | Frequent starts' cause: a call shorter than 10 min is short (the monitor's short burn); "few rooms" is 1 or 2; a trigger with more than half of the starts dominates | `core/starts.py` | 10 min: the monitor's short burn, whose source the diagnosis rows above give. "One or few" rooms are the owner's words (decision 5 of 2026-12-01); 2 and "more than half" are the plugin's own choice |
 | The zones that cannot call the boiler alone: each zone's answer ("yes", "from X %", "above X %", "never") from VT's two thresholds, its configured power and its devices; full demand is 95 % open; the wait is its time at full demand while VT's helper is off, over 24 h and 7 days | `core/zone_call.py` | VT 10.6.5's own rule (`feature_central_boiler_manager.py` 234, 514–538; `sensor.py`; `feature_power_manager.py`): it calls when the count of active devices reaches the device threshold or the summed power reaches the power threshold, each compared with `>=`, a threshold of 0 off. 95 % is the plugin's one meaning of full demand (`core/readings.py`). Information only |
 | What the why keeps: at most 20 facts, 24 rooms, 24 starts, 8 facts a row, texts of 64 characters, on the newest 100 journal entries; taken at the event only | `core/why.py`, `core/journal.py` | the plugin's own choice: some 4 KB an entry at most, so the journal's store stays small whatever the house |
+| The least pause after heating: 3 to 10 minutes, 5 when switched on; off by default | `core/least_times.py` | the plugin's own, provisional: most makers' own waits after a burn are 2.5 to 5 minutes from the factory ([literature](literature.md)); the top lets fan convectors, which cool in minutes, stay bearable; no number of starts saved is promised |
 | Where VT's data is read for these analyses | `vtherm_link.py` | each zone's load from its thermostat's `entry_infos` (device power and unit, entities driven, type, auto regulation mode, minimal activation delay, the central boiler's activation delay); VT's two thresholds from the `number` entities the user picks (I14.12), the one exception to "VT's data only through `vtherm_api`" (the owner, 2026-12-01), for the analyses and the advice, never for control; the window sensor from Home Assistant, as the user's own device. `vtherm_api` 0.13.1 has neither the thresholds nor a window state |
 | A zone takes heat above 5 % open, saturated at 95 % — for the learning, the alarms and the history; whether a zone calls follows VT's rule instead (above 0, 2026-10-14) | `core/readings.py` | existing |
 | Heat available: the flow 2 K above the return, or 3 K above the room without a return; 1 K hysteresis | `core/heat.py` | provisional (I8, decision C1) |
@@ -2448,10 +2504,11 @@ Starts per hour count the hours with heating.
   is open enough, locks heating with an alarm, for as long as it lasts; an actuator's opening time from
   VT's activation delay, and a field of the plugin's where VT has none; a tick for a circuit with its
   own way for the water. **No minimum burn:** it would mean forcing the heating, VT's call and the
-  valves open, with the boiler's own automation on top.
+  valves open, with the boiler's own automation on top. The least pause after heating stays: off by
+  default, 3 to 10 minutes from the step that stops heating, never stopping a burn.
 - The user's decisions of 2026-09-25: VT decides whether to heat, nothing the plugin counts or
-  times holds heating against VT (2027-01-01: but for the limit of open valves, the user's choice,
-  principle 12's eighth exception), and what the plugin learns stays within firm bounds
+  times holds heating against VT (2027-01-01: but for the limit of open valves and the least pause,
+  the user's choice, principle 12's eighth and ninth exceptions), and what the plugin learns stays within firm bounds
   (principles 12 and 13); frost protection as an exception, for every zone or one picked zone
   (2026-09-26/27: one of principle 12's stated exceptions, heating only zones that can take
   heat; removed at I12.10: frost protection is VT's); summer and winter come from VT (2026-12-18:
@@ -2573,6 +2630,6 @@ candidate is a pre-release. How a release is made: `CONTRIBUTING.md`.
 
 The plugin needs Home Assistant 2026.11.0 or later (the newest VT, 13.0.2, needs it, and
 the plugin is tested on it), Versatile Thermostat 10.6.5 or later, and `vtherm_api` 0.9.0
-or later, installed with VT and the plugin. The limit of open valves needs Versatile Thermostat 14
+or later, installed with VT and the plugin. The limit of open valves and the least pause need Versatile Thermostat 14
 (§7). The license is AGPL-3.0-only. The
 plugin has been in the Marketplace's default list since 2026-12-28.

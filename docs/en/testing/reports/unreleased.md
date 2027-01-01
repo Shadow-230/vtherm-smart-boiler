@@ -24,6 +24,11 @@ the valve's closing), R1, R14, R18 and R19, B3 and the crash scenarios. No scena
 low-flow warning: its change (10 minutes once the flame is known out) is covered by the tests in
 process alone.
 
+The least pause after heating (W4) touches the same scenarios, and V7 to V9 and V3, V6, V10 above
+all (VT's "off" and delay, its threshold moved as in V7). Its new scenario LT1 (the pause on both
+paths, VT told one delay early) is not written either: it waits for the same two things. Nothing of
+the pause has been run on the test Home Assistant.
+
 The new scenarios VG1 to VG6 (the limit with relays and a gateway, a restart in a hold, the lock, the
 registration through VT's reload, the limit beside a mixing valve the plugin runs, a circuit's own
 way) are not written: they wait for VT 14 as a regular release and for two things the bench lacks, a

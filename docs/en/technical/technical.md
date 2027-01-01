@@ -909,8 +909,8 @@ how it is built.
   that passes the limit.
 - **Who wins** (`_want_heat`, one function for both paths). The first row that applies decides:
   control off, handed back, latched or blocked (nothing is written); the boiler's link lost; the
-  boiler's own fault (off); a circuit of other automation that asks by its entity and passes the
-  guard (on); the guard holding (off, every circuit, also the second circuit the boiler mixes
+  boiler's own fault (off); the least pause (off, for every asker; below); a circuit of other
+  automation that asks by its entity and passes the guard (on); the guard holding (off, every circuit, also the second circuit the boiler mixes
   itself, also in the recognition period); the outdoor cut-off (off; a circuit that asks still
   heats); VT's call, in its delay or the hold of its "off" (on); a circuit that asks through its
   rooms (on); else off. While the guard holds, only circuits that pass it ask, for heat, for the
@@ -922,12 +922,12 @@ how it is built.
   Zone Boiler Demand or another plugin holds the place, also lastingly
   (`ControlInputs.rooms_decide`).
 - **What it gives out.** `ControlDecision.held` (`HeldReason`: `valves_too_closed`,
-  `valves_not_known`, `outdoor_cutoff`), `may_start` and `heat_wanted`; in `ControlStatus` also
+  `valves_not_known`, `least_pause`, `outdoor_cutoff`), `may_start` and `heat_wanted`; in `ControlStatus` also
   `guard`, `held_known` (false before the first step and after a failed one) and `lock`. The binary
   sensor `heating_held` ("Heating held"; `binary_sensor.py`) is on while `held` is set, off while
   nothing is held, and unavailable while `held_known` is false; only `reason` is recorded beside it,
   the attributes `may_start`, `start_above`, `stop_below`, `openings_sum` and `openings_not_known`
-  are not. It exists where control is set up and the limit or the cut-off is on. The control alarm
+  are not. It exists where control is set up and the limit, the cut-off or the least pause is on. The control alarm
   `VALVES_NOT_KNOWN` (`alarm_valves_not_known`, attributes `rooms`, `valves`, `circuits`; no
   reaction, no latch) is the lock's, and comes with one repair, `valves_not_known_<entry>`
   (fixable: its button stores `valve_guard: False` in the options, which reloads the entry), whose
@@ -945,7 +945,7 @@ how it is built.
   `None` also before the first step, with control off, blocked or handed back, and at a failed
   step. It keeps the `threshold_decision` of each question, which is what VT's thresholds say, for
   "would VT call". It registers last in the setup, after everything that can fail, where control is
-  set up and the limit or the cut-off is on, and leaves with the entry's unload. At the
+  set up and the limit, the cut-off or the least pause is on, and leaves with the entry's unload. At the
   registration VT decides anew by itself; after that the plugin asks it
   (`request_central_boiler_decision`) whenever its own answer changes, never inside an answer;
   "not configured" and "not supported" are caught. With Zone Boiler
@@ -960,8 +960,9 @@ how it is built.
 - **The three stores it adds to.** The last command in the control store keeps `rooms`, whether the
   rooms were heated (`core/loop.LastCommand`; a store without it, or with anything but a flag, reads
   as not known): after a restart a burn kept for the rooms is judged by the limit, one kept for a
-  circuit with its own way is not. The history keeps a series `held` (`core/history.py`, `HoldKind`:
-  `none`, `idle`, `held`, `opening`, `shown`) beside the cut-off's, which stays as it is; the control
+  circuit with its own way is not; beside it `stopped_at`, the last stop (below). The history keeps a
+  series `held` (`core/history.py`, `HoldKind`: `none`, `idle`, `held`, `opening`, `pause`, `shown`)
+  beside the cut-off's, which stays as it is; the control
   unit records it at each step, and read back from the recorder it is `shown` or `none`. The copy of
   the history (`core/history_store.py`) keeps it as a text series, named only where it holds
   something; an older copy without it reads as before. The journal has the kinds `valves_held`
@@ -969,12 +970,13 @@ how it is built.
 - **Who reads the holds.** VT's helper off by the plugin's own "no" does not mean "VT does not
   call", so the history says which it was: `heat_asked` is false where a hold stood, and the analyses leave
   held time out or mark it — `core/stops.py` (a hold is neither a rest nor a call with heat),
-  `core/starts.py` (a start that follows a hold has the trigger `hold`, and the cause `holds`),
+  `core/starts.py` (a start that follows a hold has the trigger `hold`, and the cause `holds`; one
+  whose hold ended in the least pause has `pause` and `pauses`),
   `core/breaks.py`, `core/daily.py`, `core/water_bands.py` and `core/alarms.py` (a burn a hold
   ended is no sample, and counts for no unstable ignition), `core/zone_call.py`, `core/off_hold.py`
   (no sample for I26's length), `core/long_run.py` and `core/building.py` (a day held over 6 hours
-  is left out). With both the limit and the cut-off off, and no hold kept from before, the series is
-  empty and every result is as without it.
+  is left out). With the limit, the cut-off and the pause off, and no hold kept from before, the
+  series is empty and every result is as without it.
 - **The page and the tools.** The page reads the sensor's attributes and the Heat call's reasons
   (`frontend/src/valves.ts`); for a past moment it tells the recorded reason in words and no figure
   (the sensor is not in the timeline, so today's figures would be false). It adds the card "Open valves" to the checks, the alarm to the alarms, the two
@@ -982,6 +984,52 @@ how it is built.
   (`on`, `held`, `heat_wanted`, `reason`, `may_start`, `openings_sum`, `start_above`, `stop_below`,
   `not_known`, `locked_rooms`, `locked_circuits`); the flat readings and the journal's kinds have
   the new names. Diagnostics hold a section `valve_guard`.
+
+**The least pause after heating (W4; `core/least_times.py`).** Once the plugin has turned heating
+off, nothing starts before the pause is over; off by default. The rules and what the user sees are
+in [the scope](../specification/scope.md#7-features-by-stage); this part says how it is built.
+
+- **The module.** `core/least_times.py` is pure. `PauseConfig` (`on`, `minutes`: 3 to 10, 5 when
+  switched on), `pause_problem` (the bounds only, one check for the form and for the reader of
+  stored values) and `follow_pause`, which never raises and takes the last stop, whether the plugin
+  heats now and the clock, and gives a `PauseState`: `status` (`off`, `invalid`, `free`, `pausing`),
+  `stopped_at` and `until` (its end, only while it runs). It is followed at every step, control on
+  or off. It never holds a burn (`free` while heating), takes the minutes as they are now (a change
+  in a pause acts at once), and a stop later than now — the clock set back, a stored moment from the
+  future — counts from the step that found it.
+- **Where it stands.** `decide` reads `heating` from the step that turned all heating off, the second
+  circuit's too, for any cause but a hand-back (`_heat_asked`); the stop is `LastCommand.stopped_at`
+  (`core/loop.py`), stored with the command at once, and `ControlInputs.restored_stop` gives it back
+  at the first step after a restart, also where the command itself is not taken; missing or not a
+  number reads as none. In `_want_heat` it is the row after the boiler's fault and before a circuit
+  that passes the limit: off for every asker, frost calls and ticked circuits included. In the
+  recognition period a kept "heat" goes on. VT's "on" in a pause counts as never applied: no hold of
+  VT's "off" (I26) and none through its delay (I23) follows from it. The claims on the water stay.
+  `ControlConfig.least_pause`, `ControlState.pause`, `ControlDecision.pause` and
+  `ControlStatus.pause_until` carry it.
+- **What it gives out.** `HeldReason.LEAST_PAUSE`, `Reason.LEAST_PAUSE`, `CallReason.LEAST_PAUSE` and
+  `NoHeatReason.LEAST_PAUSE`, all `least_pause`, above the limit's and the cut-off's; shown as the
+  reason only where the hold keeps a call back. `held` ends one of VT's activation delays (`vt_delay_s`,
+  where known and above 0) before the pause does; from then `held` is what the limit or the cut-off
+  says and `may_start` stays false to the pause's end. Not known or 0: held to the end; a delay longer
+  than the pause: never held. "Gives no heat" is on through the pause while a room calls or asks, and
+  through VT's delay right after it. `core/valve_watch.py` counts time without heat in a pause as in
+  VT's delay after a hold; its warning stays the limit's.
+- **The history and the analyses.** `HoldKind.PAUSE` is wanted heat kept back by the pause, in the
+  kinds that keep heat back, and kept also in its last moments, when `held` is over but heat still
+  waits; read back from the recorder it is `shown` where the kind cannot be told. `Trigger.PAUSE`
+  and `Cause.PAUSES` in `core/starts.py`, with the split's `pause` count and an advice. The journal
+  tells no pause: there may be dozens a day; a hold of the limit that goes on after it is told from there.
+- **The settings and the tools.** The keys `least_pause` and `least_pause_min` in the control section
+  (`control_config.parse_least_pause`, in the manner of `parse_valve_guard`: off or missing gives
+  none; a value `pause_problem` refuses keeps it on and invalid, so it holds nothing; the repair issue
+  `least_pause_invalid_<entry>`, a warning that cannot be fixed, is raised or deleted at each setup).
+  The form shows them at the advanced level after the limit's fields, where VT asks a decider or one is
+  stored, and refuses a length outside 3 to 10 on its field (`least_pause_out_of_range`). The
+  sensor and the decider exist and register also where only the pause is on. The assistants'
+  status tool gives `control.least_pause` (`on`, `problem`, `minutes`, `waits`, `ends_at`) and the
+  flat reading `least_pause_ends_at`; the diagnostics a section `least_pause` (`settings`, `problem`,
+  `waits`, `ends_at`). `waits` is none while not known.
 
 **Zone watch (`core/zone_watch.py`, `follow_zones`).** The recognition period after a start
 (at most 10 minutes), each zone's grace period, and the case where every zone is unknown. Since
@@ -1361,6 +1409,8 @@ flowchart TD
   circuits fed straight from the boiler and without a mixer, of the boiler, and of a mixed circuit
   whose valve does not close; then the ramp, which a new start after a pause skips for the calling
   group's own water. The main curve reads the rooms of no circuit with water of its own.
+- **The least pause** (W4) is followed at every step, after the boiler's fault and before everything
+  else that holds or starts; its stop is stored with the last command (section 3).
 - **The limit of open valves** (W61) is followed right after the outdoor cut-off and wins over it
   and over VT's holds: it follows the openings at every step, and while it holds, heating is off whatever
   VT, a hold of the plugin's or a room says, but for a circuit that passes it. The order and the
@@ -1764,6 +1814,7 @@ control or of a signal keeps its own rule, as before.
 | `heat_now_return_owed`, `…_after_removal`, `setup_failed_not_heated` | live state | a setpoint still owed; a setup that failed |
 | `outdoor_cutoff_on` | update notice | told once at an update where control was set up (minor version 35); fixable (Home Assistant's confirm flow); goes once acknowledged, once the stored cut-off differs from its defaults, or where the entry only monitors |
 | `outdoor_cutoff_invalid` | live state | the stored outdoor cut-off cannot be used, so it is off and control runs; raised or deleted at each setup from the stored value |
+| `least_pause_invalid_<entry>` | live state | the stored least pause after heating cannot be used, so it holds nothing and control runs; raised or deleted at each setup from the stored values (a warning, not fixable) |
 | `valve_guard_invalid` | live state | the stored limit of open valves cannot be used, so it holds nothing and control runs; raised or deleted at each setup from the stored values |
 | `valves_not_known_<entry>` | live state | heating locked as an opening cannot be read (W61); one issue, its text one of four (`valves_not_known`, `valves_never_told`, each also `_frost` near freezing); fixable: its button switches the limit off; goes with the lock's alarm |
 | `valve_opening_lost`, `rooms_held_long` | live state | a valve or relay not readable for 10 minutes; rooms held for an hour by the limit while they asked and stayed 1 K or more below their setpoint; not fixable, gone when over and at the unload |
