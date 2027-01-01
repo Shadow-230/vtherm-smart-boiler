@@ -252,6 +252,20 @@ export function changeValue(
   return text.length > 80 ? `${text.slice(0, 79)}…` : text;
 }
 
+/** How a changed field's value reads: the limit of open valves' yes or no in its form's two words,
+ * any other as `changeValue` says it. */
+export function fieldValue(
+  field: string,
+  value: unknown,
+  unit: string | null,
+  words: { t: (key: string) => string; language: string },
+): string {
+  if (field === "control.valve_guard" && typeof value === "boolean") {
+    return words.t(value ? "journal.value_valves_hold" : "journal.value_valves_alarm");
+  }
+  return changeValue(value, unit, words);
+}
+
 /** The option flow's steps, where a field's label is looked up by its key (`translations/*.json`,
  * `options.step.<step>.data.<key>`). */
 export const OPTION_STEPS = [
