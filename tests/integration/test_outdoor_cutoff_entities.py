@@ -96,16 +96,13 @@ async def test_the_binary_sensor_is_off_with_control_switched_off(rig: Rig) -> N
 
 
 async def test_the_binary_sensor_stays_on_with_the_helper_off(rig: Rig) -> None:
-    """It says the cut-off holds and control applies it, whether or not anybody calls; the reason
-    ``outdoor_cutoff`` shows only where VT calls or would (R3; W61, R18: where VT does not tell,
-    while a room calls)."""
+    """It says the cut-off holds and control applies it, whether or not VT's helper calls; the
+    reason ``outdoor_cutoff`` shows only where VT calls (R3) — told by its helper alone where VT
+    asks no decider, also while a room calls (W61, R18)."""
     warm(rig)
     await started(rig)
     assert rig.state("binary_sensor", BINARY_SENSOR).state == "on"
     rig.zones.set_helper("off")
-    await rig.advance(130)
-    assert REASON in control_state(rig).attributes["reasons"]  # the room still calls
-    rig.zones.set("living", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
     await rig.advance(130)
     assert rig.state("binary_sensor", BINARY_SENSOR).state == "on"
     assert status(rig) == "holding"
