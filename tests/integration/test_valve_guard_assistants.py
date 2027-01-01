@@ -237,7 +237,7 @@ async def test_before_control_knows_held_is_none_never_false(rig: Rig) -> None:
     assert told["reason"] is None
     assert told["may_start"] is None
     assert told["heat_wanted"] is None
-    assert told["locked_circuits"] is None
+    assert told["locked_rooms"] == told["locked_circuits"] == []  # no lock's alarm is on
 
 
 async def test_control_not_set_up_tells_no_valve_guard(hass: HomeAssistant) -> None:

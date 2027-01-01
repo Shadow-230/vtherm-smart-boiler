@@ -297,7 +297,7 @@ def test_a_change_of_cause_before_the_start_was_told_is_no_end() -> None:
     assert entries[0].cause == "not_known"
 
 
-def test_the_told_cause_after_a_change_ends_with_its_own_cause() -> None:
+def test_the_end_tells_the_last_told_cause_not_a_change_not_told_yet() -> None:
     steps = [(0.0, held(ValvesCause.NOT_KNOWN)), (130.0, held(ValvesCause.NOT_KNOWN))]
     steps += [(140.0, held(ValvesCause.TOO_CLOSED)), (300.0, free())]
     _state, entries = play(steps)
