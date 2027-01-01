@@ -695,7 +695,7 @@ def test_y3_texts_are_translated() -> None:
     """Y3: the heating threshold's sensor with its attributes and the source of each value
     (P-90); the diagnosis's reasons and what the load check lacks (S-32, S-17, S-43); the
     two reset buttons; the installation's issues with the circuits they name (P-94); the
-    building texts saying what nothing entered leaves to measuring (P-92) — in every language."""
+    building values' sources (P-92) — in every language."""
     from custom_components.vtherm_smart_boiler.core.diagnosis import (
         Diagnosis,
         LoadMissing,

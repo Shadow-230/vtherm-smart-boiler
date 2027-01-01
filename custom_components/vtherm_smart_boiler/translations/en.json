@@ -1570,9 +1570,9 @@
           "detail": {
             "name": "Detail",
             "state": {
-              "min_power_missing": "The boiler's lowest output is not given: enter it in the plugin's settings",
+              "min_power_missing": "The boiler's lowest output is not given: enter it as “Minimum power” in the plugin's settings",
               "outdoor_missing": "Too little is known of the outdoor temperature in heating weather: at least a day is needed. Check the outdoor sensor or the weather in the plugin's settings if this lasts",
-              "heat_not_known": "The house cannot be measured: the plugin's settings lack the burner's modulation or the boiler's highest output",
+              "heat_not_known": "The house cannot be measured: “Modulation” or “Maximum power” is missing in the plugin's settings",
               "house_not_measured": "The house's heat loss and heating threshold are missing: the plugin measures them itself and there is nothing to enter",
               "heat_loss_not_measured": "The house's heat loss is missing: the plugin measures it itself and there is nothing to enter",
               "heating_threshold_not_measured": "The house's heating threshold is missing: the plugin measures it itself and there is nothing to enter"
@@ -1796,7 +1796,7 @@
             "name": "No estimate from power because",
             "state": {
               "boiler_min_power": "the boiler's minimum power is not entered",
-              "design_load": "the house's heat loss and heating threshold do not both count yet (entered, or measured with confidence)",
+              "design_load": "the house's heat loss and heating threshold do not both count yet (measured with confidence)",
               "curve": "no heating curve is entered",
               "min_power_not_below_load": "the minimum power is not below the house's load on the curve's design day, so the curve has no point where the boiler's lowest power covers the house",
               "not_condensing": "the boiler does not condense: take the value from its manual"

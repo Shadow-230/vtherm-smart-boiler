@@ -1049,7 +1049,7 @@ describe("what the check of the mild days waits for", () => {
     expect(spread).toContain("measured: outdoors 7.4 of 8 °C apart. ");
     expect(spread).not.toContain("heating days");
     const accuracy = await text({ waits_for: "accuracy", heating_days: 24, outdoor_spread: 9 });
-    expect(accuracy).toContain("24 heating days are not enough yet for a certain value");
+    expect(accuracy).toContain("not certain enough yet (heating days: 24). More days help");
     expect(accuracy).not.toContain(" of ");
   });
 
@@ -1057,6 +1057,41 @@ describe("what the check of the mild days waits for", () => {
     const entities = [
       unchecked("house_not_measured"),
       loss("unknown", { ...WAITING, heating_days: 13 }),
+      threshold("15.0", { source: "default", ...WAITING, heating_days: 4 }),
+    ];
+    expect(await loadSentence(entities)).toContain("4 of 21 heating days");
+  });
+
+  it("after a reset says from when the days count, with the reset of the value it tells", async () => {
+    const entities = [
+      unchecked("house_not_measured"),
+      loss("unknown", { ...WAITING, heating_days: 13, outdoor_spread: 7.4, reset_at: "2026-12-15T10:00:00+00:00" }),
+      threshold("15.0", { source: "default", ...WAITING, heating_days: 20, reset_at: "2026-11-02T10:00:00+00:00" }),
+    ];
+    const english = await loadSentence(entities);
+    expect(english).toMatch(/apart\. Days from before the reset on .*15.* do not count\. The house's/);
+    expect(english).toContain("2026");
+    expect(english).not.toMatch(NEVER);
+    expect(await loadSentence(entities, { language: "pl" })).toMatch(/różnicy\. Dni sprzed resetu 15 .*2026.* się nie liczą\. Brakuje/);
+    // A reset that cannot be read, or one of a value that is not waited for, says nothing.
+    for (const reset_at of [undefined, "not a date", 3, null]) {
+      const text = await loadSentence([unchecked("house_not_measured"), ...building({ ...WAITING, heating_days: 13, reset_at })]);
+      expect(text, String(reset_at)).not.toContain("reset");
+      expect(text, String(reset_at)).toContain("13 of 21 heating days");
+    }
+    const other = await loadSentence([unchecked("heating_threshold_not_measured"), entities[1], threshold("15.0", { source: "default", ...WAITING })]);
+    expect(other).not.toContain("reset");
+  });
+
+  it("says nothing of a reset where no progress is told", async () => {
+    const text = await loadSentence([unchecked("house_not_measured"), ...building({ reset_at: "2026-12-15T10:00:00+00:00" })]);
+    expect(text).toBe(DETAIL("en", "house_not_measured"));
+  });
+
+  it("with one value counting already tells the other's days", async () => {
+    const entities = [
+      unchecked("house_not_measured"),
+      loss("0.214", { source: "measured", confidence: 0.7 }),
       threshold("15.0", { source: "default", ...WAITING, heating_days: 4 }),
     ];
     expect(await loadSentence(entities)).toContain("4 of 21 heating days");
@@ -1118,10 +1153,11 @@ describe("what the check of the mild days waits for", () => {
       const words = [
         ...["house_not_measured", "heat_loss_not_measured", "heating_threshold_not_measured"].map((detail) => DETAIL(language, detail)),
         ...["building_hint", "why_load_unknown", "reset_confirm_loss", "reset_confirm_threshold"].map((key) => localize(language, `checks.${key}`)),
+        TEXTS[language]("component.vtherm_smart_boiler.entity.sensor.lowest_water_suggestion.state_attributes.estimate_gap.state.design_load"),
       ];
       for (const text of words) {
         expect(text).not.toBe("");
-        expect(text).not.toMatch(/you entered|enter its|enter the house|wpisana przez Ciebie|wpisz/i);
+        expect(text).not.toMatch(/\bentered\b|(?<!nothing to )\benter\b|wpisan|wpisz/i);
       }
     }
   });
@@ -1155,6 +1191,7 @@ describe("the page's new words, in both languages", () => {
     "checks.progress_waits_accuracy",
     "checks.load_waits",
     "checks.load_waits_accuracy",
+    "checks.load_waits_reset",
     "checks.why_load_unknown",
     "checks.building_hint",
     "checks.lowest_water_why.short_everywhere",

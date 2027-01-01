@@ -4281,10 +4281,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
     async def async_reset_measured(self, key: ParameterKey, user_id: str | None = None) -> None:
         """P-90 (review question 11): the user's reset of a measured building value — the heat
         loss or the heating threshold. Its measured estimate is forgotten, and it is fitted
-        again from the days that start from now on only; the other value stays. An entered value
-        is not touched. Nothing else changes — no option, so no reload and no hand-back:
-        control never reads the building model. Saved at once and shown at once; the analysis
-        runs again so the diagnosis follows.
+        again from the days that start from now on only; the other value stays. Nothing
+        else changes — no option, so no reload and no hand-back: control never reads the building
+        model. Saved at once and shown at once; the analysis runs again so the diagnosis follows.
 
         W34: the early value shown goes with it, and the reset can be undone
         (``async_restore_measured``): beside its moment the record keeps the moment of the reset

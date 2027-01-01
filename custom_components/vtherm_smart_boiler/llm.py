@@ -101,6 +101,7 @@ from .core.building import MIN_FIT_DAYS, MIN_KNOWN_DAYS, MIN_OUTDOOR_SPREAD_K
 from .core.controller import ControlMode, circuit_group, fallback_setpoint
 from .core.curve import CURVE_BEND, slope_of
 from .core.day_starts import StartsMean, recent_starts
+from .core.diagnosis import LoadMissing
 from .core.installation import CircuitControl, DhwType, MixingDrive, MixingTarget
 from .core.journal import option_fields
 from .core.parameters import PARAMETER_DEFS, ParameterKey, Source
@@ -1349,6 +1350,8 @@ def _verdict(ask: Ask) -> dict[str, Any]:
         told = {**reason, "text": ask.text("sensor", "verdict", "reasons", reason["code"])}
         if "detail" in reason:
             told["detail_text"] = ask.text("sensor", "verdict", "detail", reason["detail"])
+            if (measuring := _measuring(ask, reason["detail"])) is not None:
+                told["measuring"] = measuring
         if "cause" in reason:
             told["cause_text"] = ask.text("sensor", "verdict", "cause", reason["cause"])
         reasons.append(told)
@@ -1366,6 +1369,34 @@ def _verdict(ask: Ask) -> dict[str, Any]:
         "days_under_control": attributes["days_under_control"],
         "monitoring_since": attributes["monitoring_since"],
         "sizing": attributes["sizing"],
+    }
+
+
+# The details of the load check that wait for the house to be measured, with the values each waits
+# for (``LoadMissing``), as the page's card knows them.
+_HOUSE_WAITS: dict[str, tuple[ParameterKey, ...]] = {
+    LoadMissing.HOUSE: (ParameterKey.LOSS_COEFFICIENT, ParameterKey.HEATING_THRESHOLD),
+    LoadMissing.HEAT_LOSS: (ParameterKey.LOSS_COEFFICIENT,),
+    LoadMissing.HEATING_THRESHOLD: (ParameterKey.HEATING_THRESHOLD,),
+}
+
+
+def _measuring(ask: Ask, detail: str) -> dict[str, Any] | None:
+    """How far the measuring has got that the check of the mild days waits for, as the page's card
+    tells it: of two values the one with the fewer heating days. ``None`` where the check waits
+    for something else, or before the first analysis."""
+    early = {} if ask.data is None else ask.data.early
+    values = [early[key] for key in _HOUSE_WAITS.get(detail, ()) if key in early]
+    if not values:
+        return None
+    slowest = min(values, key=lambda value: value.days)
+    return {
+        "heating_days": slowest.days,
+        "heating_days_needed": MIN_KNOWN_DAYS,
+        "outdoor_spread": ask.difference(slowest.spread, 1),
+        "outdoor_spread_needed": ask.difference(MIN_OUTDOOR_SPREAD_K, 1),
+        "outdoor_spread_unit": shown_unit("K", ask.system),
+        "waits_for": slowest.waits_for.value,
     }
 
 

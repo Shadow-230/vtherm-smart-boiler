@@ -776,19 +776,22 @@ const HOUSE_WAITS: Readonly<Record<string, readonly ("loss_coefficient" | "heati
   heating_threshold_not_measured: ["heating_threshold"],
 };
 
-/** How far the measuring has got that the load check waits for: of the two values the one with the
- * fewer days, as each is counted from its own reset on. `null` where the check waits for
- * something else, or the plugin does not say how far it is. */
+/** The building value whose measuring the load check waits for: of two the one with the fewer days,
+ * as each is counted from its own reset on. `null` where the check waits for something else, or
+ * the plugin does not say how far the measuring is. */
 export function houseWait(
   detail: string | undefined,
   value: (key: "loss_coefficient" | "heating_threshold") => BuildingValue | null,
-): BuildingProgress | null {
+): BuildingValue | null {
   const waits = detail != null && Object.hasOwn(HOUSE_WAITS, detail) ? HOUSE_WAITS[detail] : [];
-  let found: BuildingProgress | null = null;
+  let found: BuildingValue | null = null;
+  let fewest = Number.POSITIVE_INFINITY;
   for (const key of waits) {
-    const progress = value(key)?.progress;
-    if (progress?.days == null) continue;
-    if (found?.days == null || progress.days < found.days) found = progress;
+    const measured = value(key);
+    const days = measured?.progress?.days;
+    if (days == null || days >= fewest) continue;
+    found = measured;
+    fewest = days;
   }
   return found;
 }

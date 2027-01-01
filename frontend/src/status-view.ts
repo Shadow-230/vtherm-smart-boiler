@@ -661,18 +661,22 @@ export class SmartBoilerStatus extends LitElement {
   }
 
   /** What the load check waits for while the house is measured: the days and the spread still
-   * short, or, with both there, a measurement that is not certain enough yet. */
-  private waitText(progress: BuildingProgress | null): string {
+   * short, or, with both there, a measurement that is not certain enough yet. After a reset the
+   * days from before it do not count, while the diagnosis's own count of days goes on. */
+  private waitText(value: BuildingValue | null): string {
+    const progress = value?.progress;
     if (!progress || progress.days == null) return "";
     const short = (have: number | null, needed: number | null) => have != null && needed != null && have < needed;
     const parts = [
       short(progress.days, progress.daysNeeded) ? this.daysText(progress) : "",
       progress.waitsFor === "spread" || short(progress.spread, progress.spreadNeeded) ? this.spreadText(progress) : "",
     ].filter(Boolean);
-    if (parts.length) return this.t("checks.load_waits", { progress: parts.join(", ") });
-    return progress.waitsFor === "accuracy"
-      ? this.t("checks.load_waits_accuracy", { days: this.number(progress.days, 0) })
-      : "";
+    let text = "";
+    if (parts.length) text = this.t("checks.load_waits", { progress: parts.join(", ") });
+    else if (progress.waitsFor === "accuracy")
+      text = this.t("checks.load_waits_accuracy", { days: this.number(progress.days, 0) });
+    if (!text || !value?.reset) return text;
+    return `${text} ${this.t("checks.load_waits_reset", { date: this.dateText(value.reset.at) })}`;
   }
 
   /** W34: how far the measuring of a building value has got, in words — the early threshold on

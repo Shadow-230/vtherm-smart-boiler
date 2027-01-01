@@ -35,8 +35,10 @@ from custom_components.vtherm_smart_boiler import llm as plugin_llm
 from custom_components.vtherm_smart_boiler.config_flow import SETTING_GROUPS
 from custom_components.vtherm_smart_boiler.const import DOMAIN
 from custom_components.vtherm_smart_boiler.core.alarms import Alarm, AlarmKind, Level
+from custom_components.vtherm_smart_boiler.core.building import EarlyValue, WaitsFor
 from custom_components.vtherm_smart_boiler.core.controller import ControlMode
 from custom_components.vtherm_smart_boiler.core.journal import Change, Entry, Kind
+from custom_components.vtherm_smart_boiler.core.parameters import ParameterKey
 from custom_components.vtherm_smart_boiler.core.why import Fact, Row, Unit, Why
 from custom_components.vtherm_smart_boiler.panel import page_texts
 from custom_components.vtherm_smart_boiler.websocket_api import own_entities
@@ -1088,6 +1090,39 @@ async def test_evidence_and_entries_are_told_field_by_field(
     first, second = verdict["reasons"]
     assert first["cause_text"] == ask.text("sensor", "verdict", "cause", "vt_calls")
     assert second["detail_text"] == ask.text("sensor", "verdict", "detail", "house_not_measured")
+
+    # How far the measuring has got, of two values the one with the fewer days, in °F here.
+    loss = EarlyValue(None, None, None, 13, 7.4, WaitsFor.DAYS)
+    threshold = EarlyValue(None, None, None, 4, 3.0, WaitsFor.DAYS, relative=False)
+    both = {ParameterKey.LOSS_COEFFICIENT: loss, ParameterKey.HEATING_THRESHOLD: threshold}
+
+    def measuring(early: dict[ParameterKey, EarlyValue], detail: str) -> dict[str, Any] | None:
+        assert coordinator is not None
+        monkeypatch.setattr(coordinator, "data", replace(coordinator.data, early=early))
+        return plugin_llm._measuring(ask, detail)
+
+    assert measuring(both, "heat_loss_not_measured") == {
+        "heating_days": 13,
+        "heating_days_needed": 21,
+        "outdoor_spread": 13.3,
+        "outdoor_spread_needed": 14.4,
+        "outdoor_spread_unit": "°F",
+        "waits_for": "days",
+    }
+    for detail in ("house_not_measured", "heating_threshold_not_measured"):
+        slowest = measuring(both, detail)
+        assert slowest is not None
+        assert slowest["heating_days"] == 4, detail
+    told = plugin_llm._verdict(ask)["reasons"]
+    assert "measuring" not in told[0]
+    assert told[1]["measuring"]["heating_days"] == 4
+    # Negative: something else is missing first, a code that is not known, or nothing counted yet.
+    for detail in ("min_power_missing", "outdoor_missing", "heat_not_known", "estimate_only", ""):
+        assert measuring(both, detail) is None, detail
+    assert measuring({}, "house_not_measured") is None
+    assert "measuring" not in plugin_llm._verdict(ask)["reasons"][1]
+    monkeypatch.setattr(coordinator, "data", None)
+    assert plugin_llm._measuring(ask, "house_not_measured") is None
 
     with pytest.raises(NotImplementedError):
         plugin_llm.ReadTool(None).answer(ask, {})
