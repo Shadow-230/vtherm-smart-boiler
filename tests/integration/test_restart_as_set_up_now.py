@@ -97,15 +97,12 @@ async def run_and_stop(
     left = copy.deepcopy(unit.stored())
     assert left["last_command"] is not None
     assert left["last_command"]["heating"] is True
+    assert await rig.hass.config_entries.async_unload(entry.entry_id)
+    await rig.hass.async_block_till_done()
     if stop == "clean":
-        assert await rig.hass.config_entries.async_unload(entry.entry_id)
-        await rig.hass.async_block_till_done()
         left = copy.deepcopy(rig.storage[control_key(entry)]["data"])
         assert left["last_command"] is not None
         assert left["last_command"]["heating"] is True
-    else:
-        assert await rig.hass.config_entries.async_unload(entry.entry_id)
-        await rig.hass.async_block_till_done()
     return left
 
 
