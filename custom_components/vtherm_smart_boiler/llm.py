@@ -83,6 +83,7 @@ from .config_flow import (
     control_entity_schema,
     control_path,
     fall_applies,
+    form_rooms,
     guard_default,
     guard_shown,
     interface_fields,
@@ -1101,7 +1102,11 @@ def _valve_guard_now(ask: Ask, control: Any) -> dict[str, Any]:
 
 
 def _valves_and_relays(ask: Ask) -> tuple[RoomOpenings, ...]:
-    """The rooms' valves and relays as they read now, those outside the boiler on purpose too."""
+    """The rooms' valves and relays as they read now, those outside the boiler on purpose too, by
+    the rooms the settings' form reads (``form_rooms``); while VT holds none, as it reloads, by
+    those the running plugin knew."""
+    if holds_thermostats(ask.hass):
+        return form_rooms(ask.hass, ask.coordinator.config_entry.options)
     link, installation = ask.coordinator.link, ask.coordinator.config.installation
     return link.openings([*link.rooms(), *sorted(installation.outside_zones)])
 
@@ -1109,8 +1114,9 @@ def _valves_and_relays(ask: Ask) -> tuple[RoomOpenings, ...]:
 def _alarm_cannot_come(ask: Ask) -> list[str]:
     """W67: what in this installation keeps the low-flow alarm from ever coming — with the hold
     "alarm only" it is the only guard —, by the settings' form's notes (``guard_notes``), read from
-    the running installation: ``bypass`` (the water always has a way; nothing else is said),
-    ``no_pump_signal`` (neither a pump-running nor a central-heating-active signal is mapped),
+    the running installation, its rooms as the form reads them: ``bypass`` (the water always has a
+    way; nothing else is said), ``no_pump_signal`` (neither a pump-running nor a
+    central-heating-active signal is mapped),
     ``rooms_never_tell`` (a room whose devices tell no opening: the alarm cannot tell a shut way
     from one it cannot read) and ``no_hot_water_signal`` (a boiler with hot water and no signal of
     it). Empty where none applies."""
@@ -2693,7 +2699,7 @@ def _setting_groups(ask: Ask, options: Mapping[str, Any]) -> list[dict[str, Any]
     # W67: whether the running VT offers the limit of open valves and the least pause. The form asks
     # VT for a decision to know it (``vt_asks_decider``); a tool only reads, so it goes by the other
     # thing that VT 14 alone has.
-    view = GuardView(offered=vt_holds_valves(ask.hass), rooms=_valves_and_relays(ask))
+    view = GuardView(offered=vt_holds_valves(ask.hass), rooms=form_rooms(ask.hass, options))
 
     def default_of(setting: Setting | None, scope: Mapping[str, Any]) -> Any:
         """A setting's default, as its form starts from it: the limit's wait 10 minutes where a
