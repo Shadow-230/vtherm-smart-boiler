@@ -364,7 +364,26 @@ Także w konfiguracji wpisu:
 - `diagnostics.py` — pobieranie diagnostyki, z zaczernieniem: identyfikatory encji zamieniają się
   na stałe znaczniki, a identyfikatory bramki są ukryte; nazwy usług i wersje zostają czytelne.
   Wpis, którego konfiguracja się nie udała, nadal podaje swoje opcje, swój stan i stan sterowania
-  odczytany z jego magazynu.
+  odczytany z jego magazynu. Kończy się kluczem `read_failures` (`failed_reads.failures_told`), także
+  gdy wpis nie działa.
+- `failed_reads.py` i `core/failed_reads.py` (W68, `plan-w68-failed-reads.md`) — nieudane odczyty
+  jednego przebiegu Home Assistanta: które miejsce zawiodło, z jakim rodzajem błędu, gdzie we
+  wtyczce, ile razy oraz kiedy pierwszy i ostatni raz. `core/failed_reads.py` (`FailedReads`) liczy,
+  bez importów z Home Assistanta: najwyżej 50 wierszy, miejsce poza nimi nadal liczy się jako
+  zawodzące, a tekstu żadnego błędu nie zachowuje, bo może zawierać nazwę albo identyfikator encji.
+  `failed_reads.py` trzyma jedną taką listę w `hass.data`, między przeładowaniami wtyczki, i daje
+  `count_failed` (wołane tam, gdzie błąd jest łapany, dla miejsca z własną regułą logu),
+  `read_failed` (liczy i zapisuje do logu z przebiegiem jako błąd za pierwszym razem od chwili, gdy
+  odczyt tam się udał, potem do logu debugowania), `read_worked` i `failures_told`. Nic w nim nie
+  rzuca wyjątku, a sterowanie niczego z niego nie czyta. **Reguła:** każdy błąd, który wtyczka łapie,
+  nie spodziewając się go, i zapisuje do logu z przebiegiem, jest liczony tam, gdzie jest łapany;
+  test czyta w tym celu kod. Nie liczy się zapis do urządzenia, który się nie udał (ma własny alarm),
+  ani odpowiedź innego kształtu z innej wersji VT, czyli „nieznane”. Miejsca i ich kody to tabela
+  planu ([miejsca](../../en/development/plans/plan-w68-failed-reads.md#the-places)). Lista trafia do
+  użytkowników dwiema drogami: jako `read_failures` w pliku diagnostyki i jako klucz `incomplete` w
+  każdej odpowiedzi narzędzi dla asystentów (`ReadTool`: kody miejsc, posortowane, które zawiodły,
+  gdy powstawała odpowiedź; brak klucza, gdy nic nie zawiodło; narzędzie, które zawodzi całe, odpowiada
+  błędem, jak dotąd).
 - `button.py` — przyciski: zerowanie korekty komfortu, zerowanie zmierzonej straty ciepła albo
   progu grzania z modelu budynku, cofnięcie każdego z tych dwóch wyzerowań
   (`restore_loss_coefficient`, `restore_heating_threshold`, niedostępne, gdy nie ma czego
@@ -516,8 +535,8 @@ ostatnią zmianą i z tym, od kiedy wskaźnik jest śledzony; inny wskaźnik zac
 nowa nazwa tego samego je zachowuje. `gateway_health.py` składa grupę raz, w postaci własnych
 danych kotła (stan, odczyty, fakty, listy, uwagi), dla karty strony, polecenia
 `vtherm_smart_boiler/gateway`, narzędzia stanu dla asystentów i diagnostyki (klucz
-`gateway_health`). Błąd w liczeniu trafia raz do logu na serię i nie zmienia sterowania,
-dziennika ani przerw. Tylko informacja: bez alarmu i bez limitu. Obok stoi grupa własnych liczników
+`gateway_health`). Błąd w liczeniu przechodzi przez `failed_reads` (niżej): jest liczony, trafia z
+zapisem przebiegu do logu raz na serię błędów i nie zmienia sterowania, dziennika ani przerw. Tylko informacja: bez alarmu i bez limitu. Obok stoi grupa własnych liczników
 zapłonu kotła (`ignition_view` w tym samym module, klucz `ignition_health`): stan i wartość każdego
 wskazanego licznika oraz jego wzrosty z 24 godzin i 7 dni, liczone tak, jak liczy je alarm
 „niestabilny zapłon” (`core/alarms.py`, `counter_rises`). Restart bramki nie jest tam wzrostem:
@@ -980,10 +999,13 @@ mówi, jak to jest zbudowane.
   włączony i się otwiera). Gdy nie jest puste, żadne oznaczenie się nie liczy (`small_rooms` puste,
   `all_pct` `None`), nic się nie blokuje, a w paleniu droga kończy oba czasy oczekiwania; droga, która dopiero się otwiera,
   nie kończy, więc przekaźnik włączony przy każdym cyklu krócej niż czas otwierania nie utrzyma
-  palenia w nieskończoność. Przed startem stan
+  palenia w nieskończoność: droga, która dopiero się otwiera, odkłada zatrzymanie najwyżej o jeden
+  czas otwierania, także gdy przekaźniki kilku pokoi włączają się na zmianę, i to się kończy, gdy
+  tylko któryś z nich się otworzy. Przed startem stan
   to `free` (pokój z drogą albo suma na poziomie startu) albo `opening`. Krok prowadzi kolejno zawory
   pokoi, obserwacje, oznaczenia i limit. `ControlUnit.limits_lifted_by` i `near_freezing` oddają je
-  czujnikowi, stronie, diagnostyce i narzędziom; wiersz na poziomie debug mówi, kiedy limity są zdjęte,
+  czujnikowi, stronie, diagnostyce i narzędziom (`limits_lifted_by` jest puste, gdy sterowanie nie
+  ustawia grzania kotła); wiersz na poziomie debug mówi, kiedy limity są zdjęte,
   a kiedy liczą się znowu.
 - **Gdzie stoi w kroku.** `ControlUnit._inputs` czyta otwarcia tylko przy włączonym limicie albo
   opcji, która trzyma zawory otwarte (W9) (inaczej nie czyta się nic więcej niż bez niego) oraz, dla każdego obiegu prowadzonego przez inną
@@ -1214,9 +1236,16 @@ w [zakresie](../specification/scope.md#7-funkcje-według-etapów); ta część m
   `valve_shut_late` i `held_valve_left` (część 6); rodzaje dziennika `valve_hold` i `valve_hold_end`,
   drugi z przyczyną, jedna para na pokój, od pierwszego trzymanego zaworu do ostatniego puszczonego.
   Strona opisuje pokój słowami „otwarty dla pompy”. Narzędzie stanu asystentów podaje
-  `control.hold_last_valves` (`on`, `can_act`, `cannot_act_because`, `held_count`, `held`), narzędzie
-  pokoi `held_open` przy każdym pokoju (puste, gdy nie wiadomo), a diagnostyka sekcję `valve_hold` (`on`,
-  `vt_lets`, `valves`, `shut_by_us`).
+  `control.hold_last_valves` (`on`, `can_act`, `cannot_act_because`, `held_count`, `held` oraz `not_held` i `not_held_count`),
+  narzędzie pokoi `held_open` przy każdym pokoju (puste, gdy nie wiadomo), a diagnostyka sekcję
+  `valve_hold` (`on`, `vt_lets`, `valves`, `shut_by_us`, `not_held`). **Dlaczego zawór nie był
+  trzymany (W68):** dla każdego zaworu, który VT zamknął sam przy włączonej opcji, `ValveWriter`
+  zachowuje ostatnią przyczynę (`NotHeld`: pokój, zawór, `Cause`, którą dało `may_begin` albo
+  `never`, i kiedy); znika, gdy zawór jest trzymany, jego pokój odchodzi albo opcja jest wyłączona
+  (`not_held`). Słowa dają teksty strony `journal.valve_not_held_<kod>` i
+  `journal.valve_hold_end_<kod>`. Termometr pokoju, który od startu wtyczki się nie zgłosił, nie ma
+  zaufania (`room_trusted`), więc przyczyną jest `not_trusted`, dopóki się nie zgłosi. Nic z tego nie
+  zmienia tego, co jest zapisywane do zaworu.
 - **Ustawienie.** `hold_last_valves` w sekcji sterowania, flaga; wszystko poza `true` czyta się jako
   wyłączone. Formularz pokazuje je tylko tam, gdzie VT pozwala trzymać zawór (`vt_holds_valves`, od
   VT 14; `hold_shown`). Zapisane jako włączone jest wtedy widoczne na obu poziomach, cokolwiek innego
