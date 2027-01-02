@@ -473,6 +473,59 @@ async def test_a_room_that_asked_keeps_the_lock_for_ten_minutes_of_vts_silence_a
     assert house.alarm().state == "off"
 
 
+@pytest.mark.parametrize(
+    ("path", "settings", "handed_back"),
+    [
+        ("water", {}, True),  # a thermostat on the gateway takes the boiler
+        ("water", {"topology": "gateway_standalone"}, False),
+        ("relay", {}, False),  # no thermostat on the line
+    ],
+    ids=["thermostat_on_the_line", "stand_alone_gateway", "relay_no_thermostat"],
+)
+async def test_the_lock_ends_with_the_hand_back_where_a_thermostat_is_on_the_line(
+    rig: Rig,
+    relay: FakeRelay,
+    path: str,
+    settings: dict[str, Any],
+    handed_back: bool,
+) -> None:
+    """Testbed round 2: a room asked with its valve lost, then VT tells nothing of any room.
+    Where a working thermostat is on the line control hands the boiler to it once no room has
+    been known for ten minutes, and the alarm ends with the hand-back — one "end", the repair
+    gone. Where none is, nothing is handed back, and the alarm ends once the lock has been away
+    for ten minutes, some twenty minutes after VT went silent. In both nothing lights the boiler
+    by the plugin's doing and no second "start" comes."""
+    valve_room(rig, "living", 60)
+    house = await open_house(rig, path, relay, settle=True, **settings)
+    rig.zones.set_helper("on")
+    lose(rig, "living")
+    await house.run(4 * MINUTE + 20)
+    assert house.alarm().state == "on"
+    (start,) = house.events
+    sent = house.mark()
+    rig.zones.withdraw()
+    silent_for = 0
+    while house.alarm().state == "on":
+        assert silent_for <= 30 * MINUTE, "the alarm never ended"
+        await house.run(30, step=30)
+        silent_for += 30
+    assert house.kinds() == ["start", "end"]
+    assert house.issue("valves_not_known") is None
+    assert {key: house.events[1][key] for key in ("rooms", "valves", "sum", "limit")} == {
+        key: start[key] for key in ("rooms", "valves", "sum", "limit")
+    }
+    calls = house.record()[sent:]
+    if handed_back:
+        assert 9 * MINUTE < silent_for <= 13 * MINUTE  # no room known for ten minutes
+        assert ("setpoint", 0.0) in calls  # the boiler handed to the thermostat
+    else:
+        assert 15 * MINUTE <= silent_for <= 25 * MINUTE  # the lock away for ten minutes more
+        assert ("setpoint", 0.0) not in calls
+    await house.run(30 * MINUTE, step=30)
+    assert house.kinds() == ["start", "end"]
+    assert not house.lit(sent, handed_back=True)
+
+
 # --- 5. the gap after a hold ends within a minute ------------------------------------------------
 
 VT_DELAY_S = 120

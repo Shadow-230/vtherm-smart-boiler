@@ -30,6 +30,7 @@ from custom_components.vtherm_smart_boiler.vtherm_link import (
     register_thermostat,
     room_name,
     rooms,
+    thermostat_name,
     unregister_thermostat,
     vt_climates_registered,
     vt_supported,
@@ -854,6 +855,174 @@ async def test_a_room_is_named_by_its_thermostat_not_by_vts_climate(
     hass.states.async_set(living, "heat", {"friendly_name": "Living room"})
     er.async_get(hass).async_update_entity(living, name="Lounge")
     assert room_name(hass, living) == "Salon"
+
+
+# --- a room's name while VT holds no thermostat for it (testbed round 2) -----------------------
+
+
+async def test_a_room_keeps_its_last_name_while_vt_holds_no_thermostat(
+    hass: HomeAssistant, zones: FakeZones
+) -> None:
+    """A room VT stops — reloading, or its entry switched off — keeps the name VT last declared
+    in this run, also where nobody asked for the name before VT stopped it; never handed over, it
+    is named by its entity ID."""
+    living = zones.add("living")
+    bedroom = zones.add("bedroom")  # its name is never asked before VT stops it
+    late = zones.add("late", handed_over=False)
+    zones.thermostats["living"].name = "Salon"
+    link = VThermLink(hass)
+    assert link.zone_name(living) == "Salon"  # asked while VT holds it
+    zones.thermostats["living"].name = "Lounge"
+    assert link.zone_name(living) == "Lounge"  # a name declared anew is taken at once
+    zones.withdraw()
+    assert not holds_thermostats(hass)
+    for name_of in (link.zone_name, lambda entity: room_name(hass, entity)):
+        assert name_of(living) == "Lounge"
+        assert name_of(bedroom) == "fake bedroom"
+        assert name_of(late) == late  # never handed over in this run
+    assert link.thermostat_name(living) == thermostat_name(hass, living) == "Lounge"
+    assert link.thermostat_name(bedroom) == "fake bedroom"
+    assert link.thermostat_name(late) == late
+    assert link.zone_names([bedroom, late, living, bedroom]) == ["fake bedroom", late, "Lounge"]
+
+
+async def test_vt_handing_a_thermostat_over_under_another_name_is_taken_at_once(
+    hass: HomeAssistant, zones: FakeZones
+) -> None:
+    """The name VT declares anew replaces the kept one with the first reading — also when the
+    room was named before VT stopped it — and the new one is kept when VT stops it again."""
+    living = zones.add("living")
+    assert room_name(hass, living) == "fake living"
+    zones.stop("living")
+    assert room_name(hass, living) == "fake living"
+    zones.thermostats["living"].name = "Salon"
+    assert room_name(hass, living) == "fake living"  # VT has handed nothing over yet
+    zones.hand("living")
+    assert room_name(hass, living) == thermostat_name(hass, living) == "Salon"
+    zones.stop("living")
+    assert room_name(hass, living) == thermostat_name(hass, living) == "Salon"
+
+
+@pytest.mark.parametrize("stopped_first", ["parent", "child"])
+async def test_a_child_under_a_parent_keeps_the_parents_name_whichever_vt_stops_first(
+    hass: HomeAssistant, zones: FakeZones, stopped_first: str
+) -> None:
+    """A thermostat under a parent is named by the parent in the room (I14.8) and by itself as a
+    thermostat. VT stopping the parent first, then the child — or the other way — leaves the
+    room's name the parent's, the child's own name its own (the parent first: where the room's
+    name had been read before)."""
+    floor = zones.add("floor")
+    kitchen = zones.add("kitchen")
+    zones.thermostats["kitchen"].name = "Kitchen"
+    zones.configure(
+        "kitchen",
+        used_by_controls_central_boiler=False,
+        thermostat_type="thermostat_over_climate",
+        underlying_entity_ids=[floor],
+    )
+    assert parents(hass) == {kitchen: (floor,)}
+    if stopped_first == "parent":
+        assert room_name(hass, floor) == "Kitchen"
+    first, second = ("kitchen", "floor") if stopped_first == "parent" else ("floor", "kitchen")
+    zones.stop(first)
+    zones.stop(second)
+    unregister_thermostat(hass, zones.stand_in)
+    assert not holds_thermostats(hass)
+    assert room_name(hass, floor) == "Kitchen"
+    assert room_name(hass, kitchen) == "Kitchen"
+    assert thermostat_name(hass, floor) == "fake floor"
+    assert VThermLink(hass).zone_names([floor, kitchen]) == ["Kitchen"]
+
+
+@pytest.mark.parametrize("bad", ["", None, 3, ["Salon"]])
+async def test_a_name_that_is_no_text_is_no_name_and_replaces_none_kept(
+    hass: HomeAssistant, zones: FakeZones, bad: object
+) -> None:
+    """Negative: while VT holds the thermostat an empty name, or one that is no text, gives the
+    entity ID — and is not kept: once VT stops it, the name last declared as a text stands; a
+    thermostat that never declared one is named by its entity ID."""
+    living = zones.add("living")
+    bedroom = zones.add("bedroom")
+    assert room_name(hass, living) == "fake living"
+    zones.thermostats["living"].name = bad  # type: ignore[assignment]
+    zones.thermostats["bedroom"].name = bad  # type: ignore[assignment]
+    assert room_name(hass, living) == thermostat_name(hass, living) == living
+    assert room_name(hass, bedroom) == thermostat_name(hass, bedroom) == bedroom
+    zones.withdraw()
+    assert room_name(hass, living) == "fake living"
+    assert room_name(hass, bedroom) == bedroom
+    assert thermostat_name(hass, bedroom) == bedroom
+
+
+def _failing(thermostat: Any, member: str) -> None:
+    """VT's property ``member`` of this thermostat fails from now on."""
+
+    def fail(self: object) -> str:
+        raise RuntimeError("VT's property failed")
+
+    thermostat.__class__ = type("Failing", (type(thermostat),), {member: property(fail)})
+
+
+@pytest.mark.parametrize("member", ["name", "entity_id"])
+async def test_a_thermostat_whose_property_fails_as_vt_stops_it_is_still_forgotten(
+    hass: HomeAssistant, zones: FakeZones, member: str
+) -> None:
+    """Negative: VT stops a thermostat whose ``name`` or ``entity_id`` fails just then: its
+    manager's ``stop_listening`` raises nothing into VT, the thermostat is no longer held, and
+    the name last read stands (the one VT declared before)."""
+    living = zones.add("living")
+    assert room_name(hass, living) == "fake living"
+    other = zones.add("other")  # stopped after it, one that reads well
+    _failing(zones.thermostats["living"], member)
+    zones.stop("living")
+    assert rooms(hass) == [other]
+    zones.stop("other")
+    unregister_thermostat(hass, zones.stand_in)
+    assert not holds_thermostats(hass)
+    assert rooms(hass) == []
+    assert room_name(hass, living) == "fake living"
+    assert room_name(hass, other) == "fake other"
+
+
+@pytest.mark.parametrize("member", ["name", "entity_id"])
+async def test_forgetting_a_thermostat_whose_property_fails_raises_nothing(
+    hass: HomeAssistant, member: str
+) -> None:
+    """Negative: the module's own ``unregister_thermostat`` raises nothing either, and forgets the
+    thermostat, whichever of its properties fails."""
+
+    counted = {"used_by_controls_central_boiler": True}
+
+    class Odd:
+        entity_id = "climate.odd"
+        name = "Odd"
+        entry_infos = counted
+
+    odd = Odd()
+    _failing(odd, member)
+    register_thermostat(hass, odd)
+    assert holds_thermostats(hass)
+    unregister_thermostat(hass, odd)
+    assert not holds_thermostats(hass)
+    assert rooms(hass) == []
+    assert room_name(hass, "climate.odd") == "climate.odd"  # nothing could be read of it
+
+
+async def test_the_names_are_kept_across_the_plugins_own_reload(
+    hass: HomeAssistant, zones: FakeZones
+) -> None:
+    """The plugin reloading — a new link on the same Home Assistant — while VT holds nothing:
+    the names VT last declared stand, as the first link knew them."""
+    living = zones.add("living")
+    bedroom = zones.add("bedroom")
+    zones.thermostats["living"].name = "Salon"
+    assert VThermLink(hass).zone_name(living) == "Salon"
+    zones.withdraw()
+    reloaded = VThermLink(hass)
+    assert reloaded.zone_name(living) == "Salon"
+    assert reloaded.zone_name(bedroom) == "fake bedroom"
+    assert reloaded.thermostat_name(living) == "Salon"
+    assert reloaded.zone_names([bedroom, living]) == ["fake bedroom", "Salon"]
 
 
 class Runtime:
