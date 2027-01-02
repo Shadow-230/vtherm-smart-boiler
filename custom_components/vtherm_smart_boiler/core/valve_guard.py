@@ -60,9 +60,10 @@ rules, by ``docs/en/development/plans/plan-w61-enough-flow.md`` (the owner's yes
     is opening. Then no mark counts (rule 12) and nothing locks or holds: a burn goes on; before a
     start it is ``free`` where such a room has a way or the sum reaches X, else ``opening``. One
     room is enough (``lifted_by``). A way ends the waits of rules 6 and 6b, one that is only
-    opening does not: they run as without the lift, and hold as it goes without having opened.
-    Where none lifts, every rule above stands whole, and the limits count again at once as the
-    last one is done.
+    opening does not: they run as without the lift, hold as it goes without having opened, and
+    hold (``opening``) at the latest one opening time after their end, also where another way is
+    opening by then. Where none lifts, every rule above stands whole, and the limits count again
+    at once as the last one is done.
 
 Pure: no Home Assistant import.
 """
@@ -615,13 +616,16 @@ def follow_guard(
             below_since = _kept(previous.below_since, now)
         if not bypass and _all_shut(rooms, devices):
             shut_since = _kept(previous.shut_since, now)
-    if lifted_by:
-        free = heating or bool(have_way) or counted >= start - _EPSILON
+    if have_way:
+        free = True
     elif heating:
+        # Rule 13: a way that is opening has one opening time more, or relays that take turns, none
+        # of them on for long enough, would keep the burn for ever.
+        more = opening_time if way_opens else 0.0
         # Both kept through the step that ends the burn: a caller that heats on stays held.
-        free = (below_since is None or now - below_since < wait_min * MINUTE - _EPSILON) and (
-            shut_since is None or now - shut_since < SHUT_HOLD_S - _EPSILON
-        )
+        free = (
+            below_since is None or now - below_since < wait_min * MINUTE + more - _EPSILON
+        ) and (shut_since is None or now - shut_since < SHUT_HOLD_S + more - _EPSILON)
     else:
         free = counted >= start - _EPSILON
 

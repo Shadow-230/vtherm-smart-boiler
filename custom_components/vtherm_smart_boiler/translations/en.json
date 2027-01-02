@@ -3095,6 +3095,9 @@
           },
           "openings_not_known": {
             "name": "Valves that cannot be read"
+          },
+          "limits_lifted_by": {
+            "name": "Rooms near freezing that lift the limits"
           }
         }
       },

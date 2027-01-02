@@ -11,7 +11,8 @@ Status: where this item stands is on [the board](../plan.md).
   no text of the error.
 - It also tells why a valve was not kept open for the boiler's pump (W9). Until now only the log for
   debugging had it.
-- Control changes nothing. Nothing is written to a boiler or a valve because of it.
+- The reports change nothing in control: nothing is written to a boiler or a valve because of them. One
+  fault in control, found while the paths were listed, is put right beside them (W68.7).
 
 ## The owner's decisions (2027-01-02)
 
@@ -54,6 +55,19 @@ default its form starts from (10 minutes where a room has a relay); a list of ro
 rooms' names (`value_names`; in the journal `before_names` and `after_names`), `null` for a room not
 exposed; the guide says that after a start or a saved setting a valve is not kept open until the
 room's thermometer reports anew.
+
+**W68.7 What the list of all paths found:**
+
+- **A burn without end near freezing.** With several cold rooms on relays that took turns, each on for
+  less than its opening time, some way was always "opening", and the burn went on against shut valves.
+  An opening way now puts the hold off by one opening time at most
+  ([plan W67](plan-w67-limits-near-freezing.md), F3); heating starts again as soon as one of them has opened.
+- **The page's card "Open valves"** was gone while "Heating held" gives no state (control waits for
+  data). Where the limit is on it now says "Not known now."; the lock's alarm, which exists only with
+  the limit on, tells that it is.
+- **The rooms that lift the limits** were told also while control does not set the boiler's heating.
+  Nothing holds then, so none is told.
+- The attribute `limits_lifted_by` of "Heating held" had no name in Home Assistant.
 
 ## The places
 

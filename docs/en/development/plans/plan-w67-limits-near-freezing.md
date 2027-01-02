@@ -96,8 +96,11 @@ One room is enough. All rooms are followed, those on the list too, so the diagno
 - no mark counts (W66), and nothing locks;
 - before a start: free where such a room has a way or the sum is enough; else `opening`, an ordinary start;
 - in a burn: free. A way ends the waits of rules 6 and 6b; one that is only opening does not: they run as
-  without the lift, and hold as it goes without having opened. Else a relay on for less than its opening time at every cycle would keep a burn
-  going for ever, with no water through its valve.
+  without the lift, and hold as it goes without having opened. Else a relay on for less than its opening time at
+  every cycle would keep a burn going for ever, with no water through its valve. For the same reason an opening way
+  puts the hold off by one opening time at most (W68, 2027-01-02): several cold rooms whose relays take turns, none
+  of them on for long enough, would else keep the burn together. The hold is `opening` then, and heating starts
+  again as soon as one of them has opened.
 
 So the state is `free` or `opening`, never another. Where no room lifts, every rule stands whole, rule 8's lock
 too: with the cold room's own valve surely shut nothing starts for it.

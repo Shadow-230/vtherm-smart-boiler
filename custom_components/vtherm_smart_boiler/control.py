@@ -4720,9 +4720,12 @@ class ControlUnit:
     @property
     def limits_lifted_by(self) -> tuple[str, ...]:
         """W67: the rooms near freezing that lift the limits now (``GuardState.lifted_by``), sorted;
-        none while the limits count, and before the first step or after a failed one."""
-        guard = self.status.guard
-        return () if guard is None else guard.lifted_by
+        none while the limits count, before the first step or after a failed one, and while control
+        does not set the boiler's heating: the limits hold nothing then, so nothing is lifted."""
+        status = self.status
+        if status.guard is None or status.may_start is None:
+            return ()
+        return status.guard.lifted_by
 
     def _held_shown(self, out: LoopOutput) -> dict[str, Any]:
         """``ControlStatus``' fields of what the plugin holds back: nothing while control hands
@@ -4763,10 +4766,11 @@ class ControlUnit:
         guard = out.decision.guard
         control = self._session.loop.control
         self._openings_lost = follow_lost(self._openings_lost, guard.not_known, now)
-        self._note_lifted(guard.lifted_by)
         if not control.controlling or out.hand_back or out.blocked:
+            self._lifted = False  # nothing holds, so nothing is lifted
             self._end_guard_told()
             return
+        self._note_lifted(guard.lifted_by)
         self._lock_watch = follow_lock(
             self._lock_watch, guard, self._openings, out.decision.unread_ways, now
         )
