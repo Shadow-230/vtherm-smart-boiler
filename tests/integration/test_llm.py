@@ -912,6 +912,74 @@ async def test_rooms_only_those_whose_thermostat_is_exposed(rig: Rig) -> None:
     assert "bedroom" not in str(found).lower()
 
 
+@pytest.mark.parametrize(
+    ("exposed_children", "parent_exposed"),
+    [
+        (("living", "floor"), True),
+        (("floor",), True),
+        ((), True),
+        (("living", "floor"), False),
+        ((), False),
+    ],
+    ids=["all_children", "one_of_two", "no_child", "parent_hidden", "nothing_exposed"],
+)
+async def test_a_parent_drives_only_the_children_exposed_and_counts_the_others(
+    rig: Rig, exposed_children: tuple[str, ...], parent_exposed: bool
+) -> None:
+    """A parent thermostat's ``drives`` names only the driven thermostats exposed to the assistant,
+    by their own thermostat's names; the others are counted in ``drives_not_exposed``, a key that
+    is present only where the count is above 0. Any other role drives nothing and has no such key.
+    No name nor entity ID of a child that is not exposed appears anywhere in the answer; a parent
+    that is not exposed has no row and nothing of it is told."""
+    names = {"living": "Living floor", "floor": "Bath floor"}
+    floor = rig.zones.add("floor", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
+    parent = rig.zones.add("parent", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
+    living = rig.zones.entities["living"]
+    for zone, name in names.items():
+        rig.zones.thermostats[zone].name = name
+    rig.zones.thermostats["parent"].name = "Parent room"
+    rig.zones.configure(
+        "parent",
+        used_by_controls_central_boiler=False,
+        thermostat_type="thermostat_over_climate",
+        underlying_entity_ids=[living, floor],
+    )
+    await exposed_rig(rig)
+    await rig.advance(60)
+    ids = {"living": living, "floor": floor}
+    for zone in exposed_children:
+        expose(rig.hass, ids[zone])
+    if parent_exposed:
+        expose(rig.hass, parent)
+    found = await answer(rig.hass, "rooms")
+    rows = {row["entity_id"]: row for row in found["rooms"]}
+    hidden = [zone for zone in ids if zone not in exposed_children]
+    assert set(rows) == {ids[zone] for zone in exposed_children} | (
+        {parent} if parent_exposed else set()
+    )
+    if parent_exposed:
+        row = rows[parent]
+        assert row["role"] == "parent"
+        assert sorted(row["drives"]) == sorted(names[zone] for zone in exposed_children)
+        if hidden:
+            assert row["drives_not_exposed"] == len(hidden)
+        else:
+            assert "drives_not_exposed" not in row
+    else:
+        assert parent not in rows
+    for entity_id, row in rows.items():
+        if entity_id != parent:  # a thermostat of any other role drives nothing
+            assert row["drives"] == []
+            assert "drives_not_exposed" not in row
+    text = json.dumps(found)
+    for zone in hidden:
+        assert names[zone] not in text
+        assert ids[zone] not in text
+    if not parent_exposed:
+        assert parent not in text
+        assert "drives_not_exposed" not in text
+
+
 async def test_hot_water_its_charges_and_the_heat_now_request(rig: Rig) -> None:
     await exposed_rig(rig)
     rig.dhw = True
