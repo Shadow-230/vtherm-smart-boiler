@@ -971,13 +971,60 @@ async def test_a_parent_drives_only_the_children_exposed_and_counts_the_others(
         if entity_id != parent:  # a thermostat of any other role drives nothing
             assert row["drives"] == []
             assert "drives_not_exposed" not in row
+            # A room under a parent is named by the parent's name, and by its own thermostat's
+            # name where the parent is not exposed to the assistant asking.
+            own = next(names[zone] for zone in ids if ids[zone] == entity_id)
+            assert row["name"] == own
+            assert row["room"] == ("Parent room" if parent_exposed else own)
     text = json.dumps(found)
     for zone in hidden:
         assert names[zone] not in text
         assert ids[zone] not in text
     if not parent_exposed:
         assert parent not in text
+        assert "Parent room" not in text
         assert "drives_not_exposed" not in text
+
+
+@pytest.mark.parametrize("parent_exposed", [False, True], ids=["parent_hidden", "parent_exposed"])
+async def test_a_list_names_two_rooms_under_one_parent_once_as_the_count_counts_them(
+    rig: Rig, parent_exposed: bool
+) -> None:
+    """Two children of one parent, both exposed, both in a list of rooms (the locked ones, the small
+    ones, those that lift the limits): the list holds one name, the count beside it is 1. Where the
+    parent is not exposed that name is the first child's own thermostat's name — never the
+    parent's, nor the second child's —; where it is exposed, the parent's."""
+    floor = rig.zones.add("floor", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
+    parent = rig.zones.add("parent", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
+    living = rig.zones.entities["living"]
+    rig.zones.thermostats["living"].name = "Living floor"
+    rig.zones.thermostats["floor"].name = "Bath floor"
+    rig.zones.thermostats["parent"].name = "Parent room"
+    rig.zones.configure(
+        "parent",
+        used_by_controls_central_boiler=False,
+        thermostat_type="thermostat_over_climate",
+        underlying_entity_ids=[living, floor],
+    )
+    await exposed_rig(rig)
+    await rig.advance(60)
+    expose(rig.hass, living)
+    expose(rig.hass, floor)
+    if parent_exposed:
+        expose(rig.hass, parent)
+    coordinator = rig.entry.runtime_data if rig.entry else None
+    assert coordinator is not None
+    ask = plugin_llm.Ask(rig.hass, coordinator, page_texts("en"), "°C", ASSISTANT)
+    for rooms in ([living, floor], [floor, living]):
+        told = plugin_llm._rooms_told(ask, rooms)
+        first = "Living floor" if rooms[0] == living else "Bath floor"
+        assert told == ["Parent room" if parent_exposed else first]
+        assert len(coordinator.link.zone_names(rooms)) == len(told) == 1
+    # One room alone is told by its own name without a parent, and the list of none is empty.
+    assert plugin_llm._rooms_told(ask, [floor]) == [
+        "Parent room" if parent_exposed else "Bath floor"
+    ]
+    assert plugin_llm._rooms_told(ask, []) == []
 
 
 async def test_hot_water_its_charges_and_the_heat_now_request(rig: Rig) -> None:

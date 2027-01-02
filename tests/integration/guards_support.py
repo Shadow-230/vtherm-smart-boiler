@@ -161,6 +161,8 @@ async def expose_all(rig: Rig, *entities: str) -> None:
 
 # A hidden room is found by a name nothing else holds: never by chance.
 QUARTZ, ONYX = "zzquartz", "zzonyx"
+# A parent thermostat that drives rooms of the house and is not exposed to the assistant.
+JADE = "zzjade"
 
 
 @dataclass
@@ -172,13 +174,17 @@ class Rich:
     rooms: dict[str, str]
     parts: dict[str, list[str]] = field(default_factory=dict)  # a room's valves or relays
     hidden: tuple[str, ...] = ()
+    parent: str | None = None  # the entity ID of a parent that is not exposed, where there is one
 
     def hidden_words(self) -> list[str]:
         """What names a room that is not exposed, and its valves and relays, in lower case: its
-        distinctive word (the fakes build every ID and name on it) and every ID it has."""
+        distinctive word (the fakes build every ID and name on it) and every ID it has. A parent
+        that is not exposed: its word and its ID."""
         words = list(self.hidden)
         for room in self.hidden:
             words += [self.rooms[room], *self.parts[room]]
+        if self.parent is not None:
+            words += [JADE, self.parent]
         return [word.lower() for word in words]
 
     def shown_rooms(self) -> dict[str, str]:
@@ -198,6 +204,7 @@ async def rich_house(
     *,
     hidden: tuple[str, ...] = (),
     hold_hidden: bool = False,
+    parent_over: tuple[str, ...] = (),
 ) -> Rich:
     """A house under control with what 0.4 added, all on: the limit of open valves (hold and alarm)
     with a small room on a relay and rooms that lift the limits near freezing, "Keep the last valves
@@ -209,7 +216,8 @@ async def rich_house(
     open) and the attic (a relay, a small room) are exposed to the assistant, with the valves and
     relays of each. ``hidden``: further rooms in every list, not exposed — ``QUARTZ`` on a valve
     VT regulates (cold, lifting the limits; held where ``hold_hidden``, else the living room is),
-    ``ONYX`` on a relay (a small room)."""
+    ``ONYX`` on a relay (a small room). ``parent_over``: rooms (by their short names, exposed) that
+    a parent thermostat ``JADE`` drives, a parent that is not exposed."""
     vt(monkeypatch, "14.0.0")
     rig.flame = True
     held = QUARTZ if QUARTZ in hidden and hold_hidden else "living"
@@ -227,6 +235,15 @@ async def rich_house(
         relay_room(rig, room, "off", asks=False)
     rig.zones.set_helper("on")
     rooms = dict(rig.zones.entities)
+    parent: str | None = None
+    if parent_over:  # the parent is no room of the house: it is in no list, and not exposed
+        parent = rig.zones.add(JADE, hvac_action="idle", valve_open_percent=0, on_percent=0.0)
+        rig.zones.configure(
+            JADE,
+            used_by_controls_central_boiler=False,
+            thermostat_type="thermostat_over_climate",
+            underlying_entity_ids=[rooms[room] for room in parent_over],
+        )
     onyx = [rooms[room] for room in hidden if room == ONYX]
     quartz = [rooms[room] for room in hidden if room == QUARTZ]
     circuit = STRAIGHT_CIRCUIT | {
@@ -254,7 +271,7 @@ async def rich_house(
         ]
         for room in rooms
     }
-    rich = Rich(house, rooms, parts, hidden)
+    rich = Rich(house, rooms, parts, hidden, parent)
     await expose_all(
         rig,
         *rich.shown_rooms().values(),
