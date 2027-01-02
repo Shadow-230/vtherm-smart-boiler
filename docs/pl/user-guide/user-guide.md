@@ -4097,7 +4097,8 @@ Zapytaj „Czemu sterowanie nie działa?”, a narzędzie Boiler status wymieni 
 czasu wyłączenia i włączenia go przez ciebie, narzędzie nazwie alarm, który to spowodował.
 
 W domu, w którym jakiś obieg ma własną wodę, narzędzie Boiler status podaje, czyją wodę kocioł daje
-teraz i dla których pokoi ([Temperatura wody](#44-temperatura-wody)). Przy obiegu mieszanym przez
+teraz i dla których pokoi ([Temperatura wody](#44-temperatura-wody)). Pokój nieudostępniony
+asystentowi jest tam tylko policzony. Przy obiegu mieszanym przez
 kocioł podaje też jego stan. Narzędzie Rooms and the boiler mówi wtedy, za czym idzie woda każdego
 pokoju: za krzywą główną, własną krzywą czy stałą temperaturą.
 

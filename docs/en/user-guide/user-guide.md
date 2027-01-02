@@ -3970,7 +3970,8 @@ does, also while control is off. Where control gave the boiler back and stays so
 it off and on, the tool names the alarm that did it.
 
 In a house where a circuit has water of its own, the Boiler status tool tells whose water the
-boiler gives now, and for which rooms ([The water temperature](#44-the-water-temperature)). With a
+boiler gives now, and for which rooms ([The water temperature](#44-the-water-temperature)). A room
+not exposed to the assistant is only counted there. With a
 circuit the boiler mixes itself, it tells that circuit's state too. The Rooms and the boiler tool
 then tells what each room's water follows: the main curve, a curve of its own or a fixed
 temperature.

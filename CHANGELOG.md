@@ -82,6 +82,9 @@ are GitHub pre-releases.
   three inputs, and some texts told you to enter the heat loss, which the plugin only measures.
 - **Rooms' names**: a room keeps its name in the repairs and sensors while Versatile Thermostat
   reloads or is switched off. Before, it was named by its entity ID just then.
+- **The assistants' tools and your privacy**: where a circuit has water of its own, the Boiler
+  status tool names only the rooms exposed to the assistant and counts the others
+  (`rooms_not_exposed`). Before, it named every room on the water in use.
 
 ## [0.3.3] — 2027-01-01
 

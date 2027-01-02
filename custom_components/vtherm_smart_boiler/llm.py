@@ -645,7 +645,8 @@ class BoilerStatusTool(ReadTool):
         "should be off; proportion: closed faster, its water is far too warm; reopening: opened "
         "faster after such a step or hot water; loop: the ordinary control; null: closed, held, "
         "not controlled now, or a controller that takes a target) and, with one, whose water the "
-        "boiler gives (which circuit or the main curve, for which rooms, and whether they call "
+        "boiler gives (which circuit or the main curve, for which rooms — one not exposed is only "
+        "counted, rooms_not_exposed —, and whether they call "
         "now, called last, or nobody calls for the first circuit's water); second_circuit, only "
         "with a circuit the boiler mixes itself, which may heat alone while nobody calls for the "
         "first circuit (its phase says so): its phase, its water, what its device reports back, "
@@ -918,18 +919,25 @@ def _demand_told(demand: DemandNow | None) -> dict[str, Any] | None:
 def _water_source(ask: Ask, source: WaterSource | None) -> dict[str, Any] | None:
     """W32 (R8): whose water the boiler gives now, by names — why, the circuits (the main curve
     named as such, a circuit's floor rooms with water of their own as its underfloor), their
-    rooms, and the rooms of which VT gives nothing; ``None`` where control does not say (no
-    circuit has water of its own, or no water decided now)."""
+    rooms, and the rooms of which VT gives nothing, each only where its thermostat is exposed,
+    the others counted; ``None`` where control does not say (no circuit has water of its own, or
+    no water decided now)."""
     if source is None:
         return None
     circuits = _group_names(ask)
     link = ask.coordinator.link
+    named = set(source.rooms) | set(source.unknown_rooms)
+    shown = {room for room in named if _exposed(ask.hass, ask.assistant, room)}
+    hidden = len(named) - len(shown)
     return {
         "basis": source.basis.value,
         "basis_text": ask.text("sensor", "control_state", "water_basis", source.basis.value),
         "circuits": [circuits.get(group, group) for group in source.groups],
-        "rooms": link.zone_names(source.rooms),
-        "rooms_without_data_from_vt": link.zone_names(source.unknown_rooms),
+        "rooms": link.zone_names([room for room in source.rooms if room in shown]),
+        "rooms_without_data_from_vt": link.zone_names(
+            [room for room in source.unknown_rooms if room in shown]
+        ),
+        **({"rooms_not_exposed": hidden} if hidden else {}),
     }
 
 

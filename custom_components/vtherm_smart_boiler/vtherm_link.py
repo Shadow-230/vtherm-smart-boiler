@@ -132,10 +132,10 @@ VT_SETTINGS_KEY = f"{DOMAIN}_vt_central_boiler"
 # the valves and relays it last named (``_NamedDevices``): both stand while VT reloads.
 VT_DELAY_KEY = f"{DOMAIN}_vt_activation_delay"
 NAMED_DEVICES_KEY = f"{DOMAIN}_vt_named_devices"
-# And by thermostat the name of its room, and its own, as last read (``room_name``): a room stays
-# called as it was while VT reloads its thermostat, or has stopped it.
-ROOM_NAMES_KEY = f"{DOMAIN}_vt_room_names"
-OWN_NAMES_KEY = f"{DOMAIN}_vt_thermostat_names"
+# And each thermostat's name as last declared, and the parent that last drove it (``room_name``): a
+# room stays called as it was while VT reloads its thermostats, or has stopped them.
+NAMES_KEY = f"{DOMAIN}_vt_names"
+PARENTS_KEY = f"{DOMAIN}_vt_parents"
 # VT's central boiler commands, as ``entry_infos`` carries them from VT's central entry (VT 10.6.5
 # ``const.py``). Set up means both commands: VT's own flow sets "use a central boiler" from them and
 # deletes them when it is unticked (``config_flow.py`` 109–112, 1317–1321). That flag is not read:
@@ -906,45 +906,63 @@ def parents(hass: HomeAssistant) -> dict[str, tuple[str, ...]]:
 def room_name(hass: HomeAssistant, entity_id: str) -> str:
     """A room's name: its thermostat's declared ``name`` — the parent's for a thermostat a
     parent drives (I14.8: the room is the parent's) —; while VT holds no thermostat for it, as
-    it was last read in this Home Assistant run; its entity ID where it never was, or the name
-    cannot be read."""
-    parent = next((p for p, children in parents(hass).items() if entity_id in children), None)
-    thermostat = vt_thermostat(hass, entity_id if parent is None else parent)
-    return _name_or_last(hass, ROOM_NAMES_KEY, entity_id, thermostat)
+    it was last declared in this Home Assistant run; its entity ID where it never was, or the
+    name cannot be read."""
+    parent = _parent_or_last(hass, entity_id)
+    return _name_or_last(hass, entity_id if parent is None else parent) or entity_id
 
 
 def thermostat_name(hass: HomeAssistant, entity_id: str) -> str:
     """A thermostat's own declared ``name`` — a child's under a parent too (I14.8) —, as
     ``room_name`` gives a room's."""
-    return _name_or_last(hass, OWN_NAMES_KEY, entity_id, vt_thermostat(hass, entity_id))
+    return _name_or_last(hass, entity_id) or entity_id
 
 
-def _name_or_last(hass: HomeAssistant, key: str, entity_id: str, thermostat: Any | None) -> str:
-    """The thermostat's declared ``name``, noted under ``key`` for the entity; the one noted last
-    where VT holds no thermostat; else the entity ID."""
-    last: dict[str, str] = hass.data.setdefault(key, {})
+def _name_or_last(hass: HomeAssistant, entity_id: str) -> str | None:
+    """The thermostat's declared ``name``, noted; the one noted last while VT holds no thermostat
+    for the entity; ``None`` where there is none, or it cannot be read."""
+    last: dict[str, str] = hass.data.setdefault(NAMES_KEY, {})
+    thermostat = vt_thermostat(hass, entity_id)
     if thermostat is None:
-        return last.get(entity_id, entity_id)
+        return last.get(entity_id)
     try:
         name = thermostat.name
     except Exception:  # VT's property failed
-        return entity_id
+        return None
     if not isinstance(name, str) or not name:
-        return entity_id
+        return None
     last[entity_id] = name
     return name
 
 
+def _parent_or_last(hass: HomeAssistant, entity_id: str) -> str | None:
+    """The thermostat that drives this one, noted; while VT holds none that does, the one noted
+    last, until VT hands that one over without it, or Home Assistant's registry no longer lists
+    it (removed or renamed)."""
+    last: dict[str, str] = hass.data.setdefault(PARENTS_KEY, {})
+    parent = next((p for p, children in parents(hass).items() if entity_id in children), None)
+    if parent is not None:
+        last[entity_id] = parent
+        return parent
+    before = last.get(entity_id)
+    if before is None:
+        return None
+    if before in _marked(hass) or er.async_get(hass).async_get(before) is None:
+        del last[entity_id]
+        return None
+    return before
+
+
 def _note_names(hass: HomeAssistant, thermostat: Any) -> None:
-    """A thermostat VT stops: its names noted while it can still be asked. The room's only where
-    none is: a parent stopped first would leave its child's own."""
+    """A thermostat VT stops: its name, its parent and its children noted while VT still holds
+    it."""
     record = _record(hass, thermostat)
     entity_id = None if record is None else _declared(record)
     if entity_id is None:
         return
-    thermostat_name(hass, entity_id)
-    if entity_id not in hass.data.get(ROOM_NAMES_KEY, {}):
-        room_name(hass, entity_id)
+    _name_or_last(hass, entity_id)
+    for child in (entity_id, *parents(hass).get(entity_id, ())):
+        _parent_or_last(hass, child)
 
 
 def unregister_thermostat(hass: HomeAssistant, thermostat: Any) -> None:
