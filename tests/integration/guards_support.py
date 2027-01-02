@@ -40,7 +40,7 @@ from custom_components.vtherm_smart_boiler.diagnostics import async_get_config_e
 
 from .test_control import STRAIGHT_CIRCUIT, Rig
 from .test_llm import call, expose, exposure, tools
-from .valve_guard_house import House, asking, open_house, quiet, relay_room, valve_room
+from .valve_guard_house import House, asking, lose, open_house, quiet, relay_room, valve_room
 from .valve_hold_support import regulated, vt, vt_asks
 
 # What a tool is asked with where it takes arguments: as much of the journal as it tells.
@@ -284,6 +284,16 @@ async def rich_house(
     return rich
 
 
+async def lose_valves(rig: Rig, rich: Rich) -> None:
+    """A valve of the bathroom, and of the hidden room where there is one, can no longer be read:
+    the limit of open valves cannot tell whether it may start, and the alarm for it comes, naming
+    the rooms (each only where exposed) and the valves."""
+    rooms = ["bath", *(room for room in rich.hidden if room == QUARTZ)]
+    for room in rooms:
+        lose(rig, room)
+    await rich.house.run(20 * 60, step=30)
+
+
 async def raise_repairs(rig: Rig, rich: Rich) -> None:
     """Two repairs that outlive a restart: one the plugin raises itself (advice, stored beside the
     run), one as Home Assistant keeps any integration's."""
@@ -298,7 +308,6 @@ async def raise_repairs(rig: Rig, rich: Rich) -> None:
             subject=room_key(rig.hass, entity),
         )
         coordinator.advice.show(advice)
-        break  # one is enough: the first room's
     ir.async_create_issue(
         rig.hass,
         DOMAIN,
