@@ -445,6 +445,204 @@ def test_a_cold_room_whose_valve_shuts_in_a_burn_ends_the_lift_and_the_burn_afte
     assert state.status is HELD
 
 
+# --- L63: a way that is only opening puts the hold off by one opening time at most ---------------
+
+
+HOUR_S = 3600.0
+BURN_AT_S = 100.0  # seconds after T0 at which the calling room's valve is at 8 %
+
+
+def opening_now(t: float, *, name: str = COLD) -> GuardRoom:
+    """A cold room whose relay was switched on 50 seconds ago: its way is opening, always."""
+    return room(name, relay(f"{name}-r", True, on_since=t - 50.0))
+
+
+def in_a_burn(
+    later: float,
+    *,
+    opening_s: Any = T_S,
+    wait_min: float = 2.0,
+    may_lift: Sequence[str] = (COLD,),
+) -> tuple[GuardState, GuardState]:
+    """A burn whose sum fell below Y at ``T0`` with a way opening, and the state ``later`` seconds
+    on, its way still only opening. Returns both."""
+    config = replace(CFG, wait_min=wait_min)
+
+    def at(previous: GuardState, t: float) -> GuardState:
+        return follow_guard(
+            previous,
+            config,
+            [opening_now(t), hall(8, asks=True)],
+            t,
+            heating=True,
+            opening_s=opening_s,
+            may_lift=may_lift,
+        )
+
+    first_state = at(GuardState(), T0)
+    return first_state, at(first_state, T0 + later)
+
+
+@pytest.mark.parametrize(
+    ("wait_min", "opening_s"),
+    [(2, 180.0), (2, 60.0), (10, 180.0), (1, 300.0), (15, 600.0), (2, 55.0)],
+)
+def test_the_exact_edge_of_the_wait_plus_the_opening_time(wait_min, opening_s) -> None:
+    """A hair before the wait and one opening time: free, and nothing held yet. At it: held, as
+    ``opening`` — the room's way is still opening, so nothing lights —, the wait's start kept."""
+    edge = wait_min * 60.0 + opening_s
+    started, before = in_a_burn(edge - 1e-3, wait_min=wait_min, opening_s=opening_s)
+    assert started.status is FREE
+    assert started.below_since == T0
+    assert (before.status, before.lifted_by, before.below_since) == (FREE, (COLD,), T0)
+    assert before.holding is False
+    _, at = in_a_burn(edge, wait_min=wait_min, opening_s=opening_s)
+    assert (at.status, at.lifted_by, at.below_since) == (OPENING, (COLD,), T0)
+    assert at.holding is True
+    assert at.sum_pct == 8.0
+    _, after = in_a_burn(edge + 600.0, wait_min=wait_min, opening_s=opening_s)
+    assert after.status is OPENING
+
+
+@pytest.mark.parametrize("wait_min", [1, 2, 10])
+def test_without_an_opening_way_the_hold_comes_at_the_wait_alone(wait_min) -> None:
+    """The contrast: the cold room's relay off, so nothing lifts and nothing is opening: held at the
+    wait, not a second later."""
+    config = replace(CFG, wait_min=wait_min)
+    shut = [cold(relay("cold-r", False, on_since=T0 - 500.0)), hall(8, asks=True)]
+    state = lifted(GuardState(), shut, T0, heating=True, config=config)
+    wait = wait_min * 60.0
+    before = lifted(state, shut, T0 + wait - 1e-3, heating=True, config=config)
+    assert (before.status, before.lifted_by) == (FREE, ())
+    held = lifted(state, shut, T0 + wait, heating=True, config=config)
+    assert (held.status, held.lifted_by) == (HELD, ())
+
+
+def test_an_opening_time_of_zero_adds_nothing_and_a_relay_on_is_a_way_at_once() -> None:
+    """With no time to open, a relay that is on is open: a way, no wait runs; off, the wait
+    alone."""
+
+    def at(previous: GuardState, rooms: Sequence[GuardRoom], t: float) -> GuardState:
+        return follow_guard(previous, CFG, rooms, t, heating=True, opening_s=0.0, may_lift=(COLD,))
+
+    on = [cold(relay("cold-r", True, on_since=T0)), hall(8, asks=True)]
+    state = at(GuardState(), on, T0)
+    assert (state.status, state.lifted_by, state.below_since) == (FREE, (COLD,), None)
+    off = [cold(relay("cold-r", False, on_since=T0 + 10.0)), hall(8, asks=True)]
+    held = at(state, off, T0 + 10.0)
+    assert (held.status, held.lifted_by, held.below_since) == (FREE, (), T0 + 10.0)
+    end = T0 + 10.0 + WAIT_S
+    assert at(held, off, end - 1e-3).status is FREE
+    done = at(held, off, end)
+    assert (done.status, done.lifted_by) == (HELD, ())
+
+
+@pytest.mark.parametrize(
+    "opening_s",
+    [float("inf"), float("-inf"), float("nan"), -1.0, -180.0, "180", None, True, [180.0]],
+    ids=repr,
+)
+def test_an_opening_time_that_is_no_usable_number_counts_as_the_default_and_holds_all_the_same(
+    opening_s,
+) -> None:
+    """An infinite or NaN opening time, a negative one, text: never raises, and a way only opening
+    does not keep the burn for ever: the hold comes at the wait and the default 3 minutes."""
+    edge = WAIT_S + T_S
+    _, before = in_a_burn(edge - 1e-3, opening_s=opening_s)
+    assert before.status is FREE
+    _, at = in_a_burn(edge, opening_s=opening_s)
+    assert (at.status, at.lifted_by) == (OPENING, (COLD,))
+    _, far = in_a_burn(10 * HOUR_S, opening_s=opening_s)
+    assert far.status is OPENING
+
+
+@pytest.mark.parametrize("vt_delay", [None, 0, 1e12, float("inf"), float("nan"), "5", -5, True])
+@pytest.mark.parametrize("own", [None, 0, 3, 10, 11, 1e12, float("inf"), float("nan"), "3", True])
+def test_no_opening_time_that_control_works_out_is_longer_than_ten_minutes(vt_delay, own) -> None:
+    """What reaches the guard as its opening time is at most the form's top (10 minutes), whatever
+    VT's delay or the stored field are: the hold cannot be put off beyond that."""
+    from custom_components.vtherm_smart_boiler.core.valve_guard import opening_time_s
+
+    found = opening_time_s(vt_delay, own)
+    assert 0.0 <= found <= 600.0
+
+
+def test_one_way_open_and_one_opening_run_no_wait_and_the_wait_begins_at_the_last_one() -> None:
+    """The cold room's relay has opened, another cold room's is opening: a way is there, so no wait
+    runs and nothing is held, however long. Once the open one goes off, the wait begins, and the
+    one still opening puts the hold off by its opening time."""
+    both = (COLD, "other")
+
+    def at(previous: GuardState, t: float, *, open_one: bool) -> GuardState:
+        first = relay("cold-r", open_one, on_since=T0 - 200.0 if open_one else gone)
+        rooms = [cold(first), opening_now(t, name="other"), hall(8, asks=True)]
+        return lifted(previous, rooms, t, heating=True, may_lift=both)
+
+    gone = T0 + 3610.0
+    state = GuardState()
+    for index in range(0, 361):
+        state = at(state, T0 + 10.0 * index, open_one=True)
+        assert state.status is FREE, index
+        assert state.lifted_by == both
+        if index * 10.0 >= T_S:  # the first relay was first seen on at T0: open after 3 minutes
+            assert state.below_since is None
+            assert state.shut_since is None
+    state = at(state, gone, open_one=False)
+    assert (state.status, state.lifted_by, state.below_since) == (FREE, ("other",), gone)
+    edge = gone + WAIT_S + T_S
+    assert at(state, edge - 1e-3, open_one=False).status is FREE
+    held = at(state, edge, open_one=False)
+    assert (held.status, held.lifted_by) == (OPENING, ("other",))
+
+
+def test_two_opening_ways_in_turn_hold_the_burn_at_the_wait_plus_one_opening_time() -> None:
+    """Two cold rooms' relays take turns, 90 seconds on each of 180: there is always one opening,
+    never an open one. The burn is held at 100 + W + T, not later, and stays held."""
+    plan = [("a", 90.0, 180.0, 0.0), ("b", 90.0, 180.0, 90.0)]
+    ended = burn_in_a_closed_loop(plan, ("a", "b"))
+    assert ended == T0 + BURN_AT_S + WAIT_S + T_S
+
+
+def burn_in_a_closed_loop(plan: Sequence[tuple[str, float, float, float]], names: Sequence[str]):
+    """A burn of cold rooms on relays (``plan``: name, on seconds, period, shift) beside a calling
+    room at 60 %, at 8 % from ``BURN_AT_S``, followed for 4000 seconds with the caller's ``heating``
+    as the guard left it. Returns when the guard stopped being free; once it has, it is never free
+    again."""
+    state, ended = GuardState(), None
+    for index in range(0, 400):
+        t = T0 + 10.0 * index
+        rooms = []
+        for name, on_s, period, shift in plan:
+            phase = (t - T0 + shift) % period
+            on = phase < on_s
+            since = t - phase if on else t - phase + on_s
+            rooms.append(room(name, relay(f"{name}-dev", on, on_since=since)))
+        rooms.append(hall(8 if t - T0 >= BURN_AT_S else 60, asks=True))
+        state = lifted(state, rooms, t, heating=state.status is FREE or index == 0, may_lift=names)
+        if state.status is not FREE and ended is None:
+            ended = t
+        assert (ended is None) == (state.status is FREE), index
+    return ended
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_random_relays_on_for_less_than_their_time_always_end_a_burn_and_never_light_it_again(
+    seed,
+) -> None:
+    """A spread of cold rooms on relays whose every on part is shorter than the opening time
+    (lengths, periods and shifts drawn), a calling room at 8 %: in a closed loop the burn ends at
+    the wait and one opening time after the sum fell below Y, at the latest, and is never free
+    again."""
+    rng = random.Random(seed)
+    plan = [
+        (f"r{index}", rng.uniform(20.0, 170.0), rng.uniform(171.0, 600.0), rng.uniform(0, 600))
+        for index in range(rng.randint(1, 4))
+    ]
+    ended = burn_in_a_closed_loop(plan, tuple(name for name, *_ in plan))
+    assert ended is not None
+    assert T0 + BURN_AT_S + WAIT_S <= ended <= T0 + BURN_AT_S + WAIT_S + T_S, ended - T0
+
+
 # --- nothing lifted: the guard as it was --------------------------------------------------------
 
 

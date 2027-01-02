@@ -618,6 +618,229 @@ def test_a_burn_that_ends_while_the_relay_is_still_opening_is_judged_opening(con
     assert found[70.0].guard.lifted_by == ("cold",)
 
 
+# --- L63: several cold rooms on relays that take turns -----------------------------------------
+#
+# A way that is only opening (a relay on for less than its opening time) puts the hold off by one
+# opening time at most (plan W67, F3, W68.7): relays that take turns, none on long enough, must not
+# keep the burn together for ever against shut valves.
+
+OPEN_S = 180.0  # a relay's opening time, 3 minutes
+BURN_AT = 100.0  # from here the third room's valve is at its low opening
+
+
+def last_change(t: float, begin: float, on_s: float, period: float) -> float:
+    """When a relay that is on for ``on_s`` seconds from ``begin`` of every ``period`` last
+    changed, at ``t``."""
+    phase = t % period
+    base = t - phase
+    if phase >= begin + on_s:
+        return base + begin + on_s
+    if phase >= begin:
+        return base + begin
+    return base - period + begin + on_s
+
+
+def turns(t: float, rooms: int, on_s: float, period: float, low: float, **kw) -> ControlInputs:
+    """``rooms`` cold rooms (6 °C, asking) on relays that are on for ``on_s`` seconds of every
+    ``period``, each after the one before it; the third room (20 °C, asking) on a valve at 60 % and
+    from ``BURN_AT`` at ``low`` percent. VT calls throughout: a room that asks calls."""
+    zones, openings = [], []
+    for index in range(rooms):
+        begin = index * on_s
+        on = begin <= t % period < begin + on_s
+        name = f"cold{index}"
+        zones.append(relay_zone(t, True, name, temperature=6.0))
+        changed = last_change(t, begin, on_s, period)
+        openings.append(guard_room(name, relay(f"{name}-r", on, changed)))
+    percent = 60.0 if t < BURN_AT else low
+    zones.append(zone(t, True, "hall", valve_open=percent / 100.0))
+    openings.append(guard_room("hall", valve("hall-v", percent)))
+    return step(t, zones=tuple(zones), openings=tuple(openings), **kw)
+
+
+TURNS = pytest.mark.parametrize(
+    ("rooms", "on_s", "period"),
+    [(2, 90.0, 180.0), (3, 100.0, 300.0), (2, 150.0, 300.0)],
+    ids=["two 90 of 180", "three 100 of 300", "two 150 of 300"],
+)
+WAITS = pytest.mark.parametrize("wait_min", [2, 10], ids=["wait 2", "wait 10"])
+LOW = pytest.mark.parametrize("low", [8.0, 0.0], ids=["third valve 8", "third valve 0"])
+
+
+@PATHS
+@TURNS
+@WAITS
+@LOW
+def test_cold_rooms_on_relays_that_take_turns_end_the_burn_at_the_wait_plus_one_opening_time(
+    config, rooms, on_s, period, wait_min, low
+) -> None:
+    """No relay is ever on for 3 minutes, so none opens a valve: the sum stays below Y. The burn
+    goes on for the whole wait, is held by the wait and one opening time at the latest, and nothing
+    lights it again for the rest of the hour. What the boiler is sent: "heat" until then, "off"
+    after, never "heat" again."""
+    cfg = with_guard(config, wait_min=wait_min)
+    found = by_time(seq(0.0, HOUR, lambda t: turns(t, rooms, on_s, period, low)), cfg)
+    wait_s = wait_min * 60.0
+    never_cut = BURN_AT + wait_s - 10.0
+    latest = BURN_AT + wait_s + OPEN_S
+    assert all(heats(found[float(t)]) for t in range(0, int(never_cut) + 1, 10))
+    assert all(found[float(t)].guard.lifted_by for t in range(0, 3601, 10))
+    for t in range(int(latest), 3601, 10):
+        decision = found[float(t)]
+        assert off(decision), t
+        assert decision.mode is ControlMode.IDLE, t
+        assert decision.guard.status is GuardStatus.OPENING, t
+        assert Reason.VALVES_OPENING in decision.reasons, t
+    assert not any(heats(found[float(t)]) for t in range(int(latest), 3601, 10))
+    assert {d.guard.sum_pct for t, d in found.items() if t >= BURN_AT} == {low}
+
+
+@PATHS
+@TURNS
+def test_the_same_house_with_warm_rooms_ends_the_burn_at_the_wait_alone(
+    config, rooms, on_s, period
+) -> None:
+    """The contrast: the rooms at 20 °C take turns the same way, and the burn ends at the wait, no
+    later: the opening time is added only where a cold room's way is opening."""
+
+    def warm(t: float) -> ControlInputs:
+        one = turns(t, rooms, on_s, period, 8.0)
+        return replace(one, zones=tuple(replace(z, temperature=20.0) for z in one.zones))
+
+    found = by_time(seq(0.0, HOUR, warm), config)
+    assert all(heats(found[float(t)]) for t in range(0, int(BURN_AT + W_S), 10))
+    assert off(found[BURN_AT + W_S])
+    assert not any(heats(found[float(t)]) for t in range(int(BURN_AT + W_S), 3601, 10))
+    assert {d.guard.lifted_by for d in found.values()} == {()}
+
+
+def with_a_steady_relay(t: float, switched_on: float) -> ControlInputs:
+    """``turns`` for two rooms 90 seconds of 180 with the third valve at 8 %, and one more cold
+    room whose relay is on from ``switched_on`` for good."""
+    base = turns(t, 2, 90.0, 180.0, 8.0)
+    on = t >= switched_on
+    steady = relay_zone(t, True, "steady", temperature=6.0)
+    opening = guard_room("steady", relay("steady-r", on, switched_on if on else t))
+    return replace(base, zones=(*base.zones, steady), openings=(*base.openings, opening))
+
+
+@PATHS
+@WAITS
+def test_a_relay_that_stays_on_for_its_whole_opening_time_keeps_the_burn(config, wait_min) -> None:
+    """The other side: one cold room's relay is switched on just before the wait ends and stays
+    on. It has opened by the end of the wait and one opening time, so a way is there, no wait runs
+    and the burn goes on for the hour: every step is sent "heat"."""
+    cfg = with_guard(config, wait_min=wait_min)
+    on_at = BURN_AT + wait_min * 60.0 - 10.0
+    found = by_time(seq(0.0, HOUR, lambda t: with_a_steady_relay(t, on_at)), cfg)
+    assert all(heats(d) for d in found.values())
+    assert all(d.guard.status is FREE for d in found.values())
+    for t, decision in found.items():
+        if t >= on_at + OPEN_S:
+            assert decision.guard.below_since is None, t
+            assert "steady" in decision.guard.lifted_by, t
+
+
+@PATHS
+@WAITS
+def test_a_relay_that_opens_after_the_hold_lights_the_boiler_again(config, wait_min) -> None:
+    """A relay switched on only after the wait: the burn is held at the wait and one opening time;
+    the relay opens ten seconds later, the valves add up to more than X, and the boiler is lit
+    again and goes on. Off once, then "heat" to the end."""
+    cfg = with_guard(config, wait_min=wait_min)
+    on_at = BURN_AT + wait_min * 60.0 + 10.0
+    found = by_time(seq(0.0, HOUR, lambda t: with_a_steady_relay(t, on_at)), cfg)
+    held_at = BURN_AT + wait_min * 60.0 + OPEN_S
+    opened = on_at + OPEN_S
+    assert opened == held_at + 10.0
+    assert all(heats(found[float(t)]) for t in range(0, int(held_at), 10))
+    assert off(found[held_at])
+    assert found[held_at].guard.status is GuardStatus.OPENING
+    assert all(heats(found[float(t)]) for t in range(int(opened), 3601, 10))
+
+
+@PATHS
+@TURNS
+def test_with_an_opening_time_of_zero_a_relay_that_is_on_is_a_way_and_the_burn_goes_on(
+    config, rooms, on_s, period
+) -> None:
+    """Opening time 0 minutes (the field's lowest): a relay that is on is open at once, so one is
+    always a way where the rooms take turns; nothing is held, and every step is sent "heat". No
+    time is added to any wait, as no way is ever only opening."""
+    cfg = with_guard(config, opening_min=0)
+    found = by_time(seq(0.0, HOUR, lambda t: turns(t, rooms, on_s, period, 8.0)), cfg)
+    assert all(heats(d) for d in found.values())
+    assert all(d.guard.status is FREE for d in found.values())
+    assert all(d.guard.lifted_by for d in found.values())
+    assert {d.guard.below_since for t, d in found.items() if t > BURN_AT} == {None}
+
+
+@PATHS
+def test_the_burn_of_cold_rooms_that_take_turns_ends_once_in_four_hours(config) -> None:
+    """Four hours, the third valve shut: the boiler is sent "heat" no more after the hold."""
+    found = by_time(seq(0.0, 4 * HOUR, lambda t: turns(t, 2, 90.0, 180.0, 0.0)), config)
+    assert not any(heats(d) for t, d in found.items() if t >= BURN_AT + W_S + OPEN_S)
+    assert sum(1 for d in found.values() if off(d)) > 1000
+
+
+# --- L56: a cold room that never tells its opening ----------------------------------------------
+
+
+def plain_cold(t: float, *, tells: bool, **kw) -> ControlInputs:
+    """The only room that asks is a cold one (6.5 °C) on a plain head: VT tells no share and no
+    valve, it heats. ``tells``: whether its type could tell an opening at all; the hall is shut."""
+    cold = zone(t, True, "cold", temperature=6.5, valve_open=None, on_percent=None, calling=True)
+    openings = (guard_room("cold", tells=tells), guard_room("hall", valve("hall-v", 0.0)))
+    return step(t, zones=(cold, zone(t, False, "hall")), openings=openings, **kw)
+
+
+@PATHS
+@pytest.mark.parametrize("tells", [False, True], ids=["plain head", "names no device"])
+def test_a_cold_room_that_never_tells_its_opening_lifts_the_limits_and_is_heated(
+    config, tells
+) -> None:
+    """Its opening cannot be told, and it is cold and asks: the guard cannot say that its way is
+    shut, so it is heated, not locked; the hour through."""
+    found = by_time(seq(0.0, HOUR, lambda t: plain_cold(t, tells=tells), every=30.0), config)
+    for decision in found.values():
+        assert heats(decision)
+        assert decision.guard.status is FREE
+        assert decision.guard.lifted_by == ("cold",)
+        assert decision.guard.lock_rooms == ()
+        assert Reason.VALVES_NOT_KNOWN not in decision.reasons
+        assert decision.held is None
+        assert decision.may_start is True
+
+
+@PATHS
+@pytest.mark.parametrize("tells", [False, True], ids=["plain head", "names no device"])
+def test_the_same_room_on_the_list_of_rooms_that_keep_the_limits_is_locked(config, tells) -> None:
+    """On the list nothing is lifted: the room that asks and cannot tell its opening locks heating,
+    and nothing is sent but "off"; VT is answered no, with the lock's reason."""
+    kept = with_guard(config, frost_kept=("cold",))
+    found = by_time(seq(0.0, HOUR, lambda t: plain_cold(t, tells=tells), every=30.0), kept)
+    for decision in found.values():
+        assert off(decision)
+        assert decision.guard.status is GuardStatus.LOCKED
+        assert decision.guard.lock_rooms == ("cold",)
+        assert decision.guard.lifted_by == ()
+        assert Reason.VALVES_NOT_KNOWN in decision.reasons
+        assert decision.held is HeldReason.VALVES_NOT_KNOWN
+        assert decision.may_start is False
+
+
+@PATHS
+def test_a_room_that_never_tells_and_is_not_cold_is_locked_as_ever(config) -> None:
+    """At 7.0 °C and up, nothing known before, the limits stand and the lock with them."""
+    for degrees in (7.0, 12.0):
+        one = plain_cold(0.0, tells=False)
+        cold = replace(one.zones[0], temperature=degrees)
+        _state, [decision] = run([replace(one, zones=(cold, one.zones[1]))], config)
+        assert off(decision)
+        assert decision.guard.status is GuardStatus.LOCKED
+        assert decision.guard.lifted_by == ()
+
+
 # --- a list of rooms wrongly given --------------------------------------------------------------
 
 
