@@ -81,6 +81,7 @@ room's thermometer reports anew.
 | `hand_back`, `carry` | the hand-back; what a settings save carries over |
 | `off_hold` | how long an "off" of VT is waited out |
 | `held_valves`, `held_valves_shown` | the valves kept open: the work on them, what is told of them |
+| `valves_not_held` | why valves were not kept open |
 | `mixing_valves`, `second_circuit` | the mixing valves, the circuit the boiler mixes |
 | `hot_water_request`, `heat_now_return` | the request for hot water, the old "heat now" |
 | `repairs_raised` | a repair that could not be raised or taken back |

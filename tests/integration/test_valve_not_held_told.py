@@ -257,10 +257,10 @@ async def test_a_reason_of_a_room_and_a_valve_gone_is_counted_and_names_neither(
     assert one["cause_text"]
 
 
-async def test_a_writer_that_cannot_tell_its_reasons_fails_the_status_tool_whole_and_is_counted(
+async def test_a_writer_that_cannot_tell_its_reasons_leaves_the_rest_of_the_answer(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A tool that fails whole answers an error, as before, and its place is told."""
+    """The reasons are not known, and ``incomplete`` says so; the rest of the answer stands."""
 
     def broken(_writer: ValveWriter) -> tuple[NotHeld, ...]:
         raise RuntimeError("the reasons cannot be read")
@@ -268,11 +268,21 @@ async def test_a_writer_that_cannot_tell_its_reasons_fails_the_status_tool_whole
     regulated(rig)
     await running(rig, **{SWITCH: True})
     await assisted(rig)
-    monkeypatch.setattr(ValveWriter, "not_held", property(broken))
-    result = await call(rig.hass, "boiler_status")
-    assert result.error is True
-    assert set(result.data) == {"error", "message"}
-    assert "tool_boiler_status" in {row["place"] for row in failed_reads(rig.hass).told()}
+    before = await call(rig.hass, "boiler_status")
+    assert before.data["control"]["hold_last_valves"]["not_held_count"] == 0
+    assert "incomplete" not in before.data
+    with monkeypatch.context() as patch:
+        patch.setattr(ValveWriter, "not_held", property(broken))
+        result = await call(rig.hass, "boiler_status")
+    assert not result.error
+    assert result.data["incomplete"] == ["valves_not_held"]
+    held = result.data["control"]["hold_last_valves"]
+    assert (held["not_held_count"], held["not_held"]) == (None, None)
+    assert (held["on"], held["held_count"]) == (True, 0)
+    assert result.data.keys() - {"incomplete"} == before.data.keys()
+    assert "valves_not_held" in {row["place"] for row in failed_reads(rig.hass).told()}
+    after = await call(rig.hass, "boiler_status")
+    assert "incomplete" not in after.data
 
 
 async def test_the_rooms_tool_and_the_others_do_not_tell_reasons_they_have_no_use_for(
@@ -363,8 +373,7 @@ async def test_a_writer_that_cannot_tell_its_reasons_fails_the_section_and_never
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A part that cannot be read says ``failed``; the rest of the file stands, and the failure
-    has its row. FINDING: fails while ``diagnostics._held_entities`` reads the writer's
-    ``not_held`` outside the section's own ``try``: the error reaches the file's caller."""
+    has its row."""
 
     def broken(_writer: ValveWriter) -> tuple[NotHeld, ...]:
         raise RuntimeError(f"the reasons cannot be read: {ROOM}")
@@ -372,10 +381,13 @@ async def test_a_writer_that_cannot_tell_its_reasons_fails_the_section_and_never
     regulated(rig)
     await running(rig, **{SWITCH: True})
     await rig.advance(20)
+    healthy = await dumped(rig)
     monkeypatch.setattr(ValveWriter, "not_held", property(broken))
     result = await dumped(rig)
     assert dump_of(result) == {"failed": True}
-    assert result["control"]["enabled"] is True
+    assert result.keys() == healthy.keys()
+    assert result["control"].keys() == healthy["control"].keys()
+    assert result["control"]["enabled"] == healthy["control"]["enabled"]
     assert ROOM not in json.dumps(result)
     assert "diagnostics_held_valves" in {row["place"] for row in result["read_failures"]}
     nothing_personal(result)

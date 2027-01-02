@@ -1150,7 +1150,7 @@ def _hold_last_valves_now(ask: Ask, control: Any) -> dict[str, Any]:
     opened them (the alarm "A held valve did not close"'s other finding), counted in
     ``shut_late_count``, named likewise: their rooms may stay cold. W68: ``not_held``: each valve
     VT closed itself, with why the plugin did not keep it open, the last time; counted in
-    ``not_held_count``, named likewise."""
+    ``not_held_count``, named likewise; both ``None`` where the writer cannot say."""
     coordinator = ask.coordinator
     installation, link = coordinator.config.installation, coordinator.link
     because = []
@@ -1172,6 +1172,7 @@ def _hold_last_valves_now(ask: Ask, control: Any) -> dict[str, Any]:
         because.append("no_fitting_valve")
     shown = control.status.held_valves
     held = [valve for valve in shown.valves if valve.state != "left"]
+    not_held = _not_held_now(ask)
     return {
         "on": control.options.loop.control.hold_last_valves,
         "can_act": False if because else True if fits else None,
@@ -1203,8 +1204,18 @@ def _hold_last_valves_now(ask: Ask, control: Any) -> dict[str, Any]:
             }
             for room_id, valve in shown.shut_by_us
         ],
-        "not_held_count": len(coordinator.valve_writer.not_held),
-        "not_held": [
+        "not_held_count": None if not_held is None else len(not_held),
+        "not_held": not_held,
+    }
+
+
+def _not_held_now(ask: Ask) -> list[dict[str, Any]] | None:
+    """W68: each valve VT closed itself, with why the plugin did not keep it open, the last time;
+    the valve and its room each named only where exposed. ``None`` where the writer cannot say.
+    Never raises: the rest of the answer does not hang on it."""
+    link = ask.coordinator.link
+    try:
+        told = [
             {
                 "room": link.zone_name(kept.room_id)
                 if _exposed(ask.hass, ask.assistant, kept.room_id)
@@ -1218,9 +1229,14 @@ def _hold_last_valves_now(ask: Ask, control: Any) -> dict[str, Any]:
                 or ask.page_text(f"journal.valve_hold_end_{kept.cause.value}"),
                 "at": _moment(kept.at),
             }
-            for kept in coordinator.valve_writer.not_held
-        ],
-    }
+            for kept in ask.coordinator.valve_writer.not_held
+        ]
+    except Exception:
+        text = "Could not read why valves were not kept open"
+        read_failed(ask.hass, "valves_not_held", _LOGGER, text)
+        return None
+    read_worked(ask.hass, "valves_not_held")
+    return told
 
 
 def _valve_name(ask: Ask, entity_id: str) -> str:

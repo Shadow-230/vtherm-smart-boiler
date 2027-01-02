@@ -76,6 +76,7 @@ DOCUMENT_TESTS = (
     "tests/test_device_templates.py",
     "tests/integration/test_guide_hot_water.py",
     "tests/integration/test_guide_hot_water_routes.py",
+    "tests/test_failed_reads_places.py",
     "tests/test_release.py::test_the_changelog_is_ready_for_the_next_release",
 )
 # The new file modes of a link (120000) and of a gitlink (160000): never a document.

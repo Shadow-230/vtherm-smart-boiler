@@ -31,7 +31,7 @@ from .core.parameters import ParameterKey, Source
 from .core.relay import REWRITE_WINDOW_S as RELAY_REWRITE_WINDOW_S
 from .core.starts import StartsLook, split_starts
 from .core.why import why_to_stored, without_names
-from .failed_reads import failures_told, read_failed, read_worked
+from .failed_reads import count_failed, failures_told, read_failed, read_worked
 from .gateway_health import gateway_view, ignition_view
 from .vtherm_link import read_zone_boiler_demand, vt_holds_valves
 
@@ -295,10 +295,17 @@ def _held_entities(coordinator: SmartBoilerCoordinator) -> frozenset[str]:
     control = coordinator.control
     if control is None:
         return frozenset()
-    not_held = coordinator.valve_writer.not_held
-    return _named_entities(asdict(control.status.held_valves)) | {
-        entity for kept in not_held for entity in (kept.room_id, kept.valve)
-    }
+    try:
+        not_held = {
+            entity
+            for kept in coordinator.valve_writer.not_held
+            for entity in (kept.room_id, kept.valve)
+        }
+    except Exception:  # then "valve_hold" failed too and names none of them
+        count_failed(coordinator.hass, "diagnostics_held_valves")
+        _LOGGER.debug("Could not read the valves not held open for the diagnostics", exc_info=True)
+        not_held = set()
+    return _named_entities(asdict(control.status.held_valves)) | not_held
 
 
 def _control(
