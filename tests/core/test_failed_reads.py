@@ -134,6 +134,71 @@ def test_the_counts_and_the_rows_are_copies() -> None:
     assert dict(reads.counts()) == {"journal": 1}
 
 
+# --- a count the log does not tell ---------------------------------------------------------------
+
+
+def test_a_count_kept_from_the_log_leaves_the_next_error_of_the_place_first_in_the_log() -> None:
+    reads = FailedReads()
+    # A caller with a rule of its own for the log: it counts, the log has told nothing.
+    assert reads.failed("interface_restarts", "OSError", "a.py:1", 1.0, to_log=False) is True
+    assert reads.failing("interface_restarts") is True
+    assert dict(reads.counts()) == {"interface_restarts": 1}
+    # Another error at the place is still the first the log is to tell.
+    assert reads.failed("interface_restarts", "KeyError", "b.py:2", 2.0, to_log=True) is True
+    assert reads.failed("interface_restarts", "KeyError", "b.py:2", 3.0, to_log=True) is False
+    assert dict(reads.counts()) == {"interface_restarts": 3}
+    assert len(_row(reads, "interface_restarts")) == 2
+
+
+def test_counts_kept_from_the_log_are_all_first_until_the_log_tells_one() -> None:
+    reads = FailedReads()
+    assert reads.failed("p", "OSError", None, 1.0, to_log=False) is True
+    assert reads.failed("p", "OSError", None, 2.0, to_log=False) is True
+    assert reads.failed("p", "OSError", None, 3.0, to_log=True) is True
+    assert reads.failed("p", "OSError", None, 4.0, to_log=False) is False
+    assert reads.failed("p", "OSError", None, 5.0, to_log=True) is False
+    assert dict(reads.counts()) == {"p": 5}
+
+
+def test_a_logged_failure_keeps_the_next_one_out_of_the_log_as_before() -> None:
+    reads = FailedReads()
+    assert reads.failed("p", "OSError", None, 1.0) is True  # to_log is the default
+    assert reads.failed("p", "KeyError", None, 2.0) is False
+    assert reads.failed("p", "KeyError", None, 3.0, to_log=True) is False
+
+
+def test_a_read_that_worked_resets_the_log_as_well_as_the_failing() -> None:
+    reads = FailedReads()
+    reads.failed("p", "OSError", None, 1.0, to_log=False)
+    reads.failed("p", "OSError", None, 2.0, to_log=True)
+    reads.worked("p")
+    assert reads.failing("p") is False
+    assert reads.failed("p", "OSError", None, 3.0, to_log=True) is True  # told again
+    reads.worked("p")
+    assert reads.failed("p", "OSError", None, 4.0, to_log=False) is True
+    assert reads.failed("p", "OSError", None, 5.0, to_log=True) is True  # a kept count told none
+
+
+@pytest.mark.parametrize("to_log", [True, False])
+def test_failing_is_true_after_a_count_either_way(to_log: bool) -> None:
+    reads = FailedReads()
+    assert reads.failing("p") is False
+    reads.failed("p", "OSError", None, 1.0, to_log=to_log)
+    assert reads.failing("p") is True
+    assert dict(reads.counts()) == {"p": 1}
+
+
+def test_a_count_kept_from_the_log_at_a_place_beyond_the_rows_still_reads_as_failing() -> None:
+    reads = FailedReads()
+    for number in range(ROWS_MAX):
+        reads.failed(f"place_{number:02d}", "OSError", None, float(number))
+    assert reads.failed("late", "OSError", None, 99.0, to_log=False) is True
+    assert reads.failing("late") is True
+    assert "late" not in {row["place"] for row in reads.told()}
+    assert reads.failed("late", "OSError", None, 100.0, to_log=True) is True
+    assert reads.failed("late", "OSError", None, 101.0, to_log=True) is False
+
+
 # --- what is told ------------------------------------------------------------------------------
 
 

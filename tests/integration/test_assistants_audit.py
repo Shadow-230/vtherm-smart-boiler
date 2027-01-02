@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import logging
 from datetime import datetime
 from typing import Any
 
@@ -507,20 +508,96 @@ async def test_a_lasting_repair_is_told_alike_before_and_after_a_restart(
 async def test_a_repair_whose_title_cannot_be_put_together_hides_no_other(
     rig: Rig, caplog: pytest.LogCaptureFixture
 ) -> None:
+    """A repair whose title has a value placeholder (``{threshold}``) and whose stored
+    placeholders are of the wrong shape: its title is ``None``, the other repair is told whole,
+    and the answer says ``repair_titles`` could not be read. Put right, it is whole again."""
+    from custom_components.vtherm_smart_boiler.failed_reads import failed_reads
+
+    caplog.set_level(logging.DEBUG)
     await repairs_house(rig, show_bath=False)
-    issue_id = raise_repair(rig, "room_cannot_call", room="Fake bath")
+    issue_id = raise_repair(rig, "outdoor_cutoff_on", threshold="5 °C")
     raise_repair(rig, "rooms_held_long")
     registry = ir.async_get(rig.hass)
-    broken = dataclasses.replace(
+    whole = registry.issues[(DOMAIN, issue_id)]
+    healthy = {item["key"]: item for item in await repairs_told(rig)}
+    assert healthy["outdoor_cutoff_on"]["title"] == "The outdoor cut-off is on at 5 °C"
+    registry.issues[(DOMAIN, issue_id)] = dataclasses.replace(
+        whole,
+        translation_placeholders=["no mapping"],  # type: ignore[arg-type]
+    )
+    found = await answer(rig.hass, "alarms")
+    json.dumps(found, allow_nan=False)
+    assert found["incomplete"] == ["repair_titles"]
+    told = {item["key"]: item for item in found["repairs"]}
+    assert set(told) == {"outdoor_cutoff_on", "rooms_held_long"}
+    assert told["outdoor_cutoff_on"]["title"] is None
+    assert told["outdoor_cutoff_on"]["severity"] == "warning"  # the rest of that repair stands
+    assert told["rooms_held_long"] == healthy["rooms_held_long"]  # the other one whole
+    assert "bath" not in json.dumps(told).lower()
+    assert failed_reads(rig.hass).failing("repair_titles")
+    assert [r.levelno for r in caplog.records if "repair outdoor_cutoff_on" in r.getMessage()] == [
+        logging.ERROR
+    ]
+    registry.issues[(DOMAIN, issue_id)] = whole  # put right
+    again = await answer(rig.hass, "alarms")
+    assert "incomplete" not in again
+    assert {item["key"]: item for item in again["repairs"]} == healthy
+    assert not failed_reads(rig.hass).failing("repair_titles")
+
+
+async def test_a_title_that_fails_again_after_the_titles_worked_is_logged_as_an_error_again(
+    rig: Rig, caplog: pytest.LogCaptureFixture
+) -> None:
+    """``repair_titles`` is marked as worked once every title of an answer was put together."""
+    caplog.set_level(logging.DEBUG)
+    await repairs_house(rig, show_bath=False)
+    issue_id = raise_repair(rig, "outdoor_cutoff_on", threshold="5 °C")
+    registry = ir.async_get(rig.hass)
+    whole = registry.issues[(DOMAIN, issue_id)]
+    bad = dataclasses.replace(
+        whole,
+        translation_placeholders=["no mapping"],  # type: ignore[arg-type]
+    )
+
+    def levels() -> list[int]:
+        return [r.levelno for r in caplog.records if "repair outdoor_cutoff_on" in r.getMessage()]
+
+    registry.issues[(DOMAIN, issue_id)] = bad
+    await repairs_told(rig)
+    await repairs_told(rig)
+    assert levels() == [logging.ERROR, logging.DEBUG]  # once in the log, then for debugging
+    registry.issues[(DOMAIN, issue_id)] = whole
+    await repairs_told(rig)  # every title put together: worked
+    registry.issues[(DOMAIN, issue_id)] = bad
+    await repairs_told(rig)
+    assert levels() == [logging.ERROR, logging.DEBUG, logging.ERROR]
+    for record in caplog.records:
+        if "repair outdoor_cutoff_on" in record.getMessage() and record.levelno == logging.ERROR:
+            assert record.exc_info is not None  # with its trace
+
+
+async def test_a_title_that_failed_stays_failing_while_another_repair_is_told_whole(
+    rig: Rig, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A list with one title missing is no list of titles that worked: no reset, so the same
+    failure is not told as an error again."""
+    caplog.set_level(logging.DEBUG)
+    await repairs_house(rig, show_bath=False)
+    issue_id = raise_repair(rig, "outdoor_cutoff_on", threshold="5 °C")
+    raise_repair(rig, "rooms_held_long")
+    registry = ir.async_get(rig.hass)
+    registry.issues[(DOMAIN, issue_id)] = dataclasses.replace(
         registry.issues[(DOMAIN, issue_id)],
         translation_placeholders=["no mapping"],  # type: ignore[arg-type]
     )
-    registry.issues[(DOMAIN, issue_id)] = broken
-    told = {item["key"]: item for item in await repairs_told(rig)}
-    assert told["rooms_held_long"]["title"]
-    assert told["rooms_held_long"]["severity"] == "warning"
-    assert "bath" not in json.dumps(told).lower()
-    assert set(told) == {"room_cannot_call", "rooms_held_long"}
+    for _ in range(3):
+        await repairs_told(rig)
+    errors = [
+        r
+        for r in caplog.records
+        if "repair outdoor_cutoff_on" in r.getMessage() and r.levelno == logging.ERROR
+    ]
+    assert len(errors) == 1
 
 
 # --- "Settings" ----------------------------------------------------------------------------------

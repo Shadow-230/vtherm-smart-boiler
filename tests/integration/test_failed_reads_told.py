@@ -27,6 +27,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers import translation
 from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.vtherm_smart_boiler import control as control_module
 from custom_components.vtherm_smart_boiler import gateway_health
 from custom_components.vtherm_smart_boiler import llm as plugin_llm
 from custom_components.vtherm_smart_boiler.boiler_decider import BoilerDecider
@@ -40,7 +41,7 @@ from custom_components.vtherm_smart_boiler.valve_writer import ValveWriter
 from .assistants_audit_support import lifted_house
 from .test_control import Rig, rig  # noqa: F401
 from .test_ignition_health import FAILED, LOSSES, break_the_rises_of_the_card, counted
-from .test_llm import NAMES, answer, call, expose, exposure, tools
+from .test_llm import ASSISTANT, NAMES, answer, call, expose, exposure, settings_of, tools
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
@@ -350,6 +351,138 @@ async def test_settings_words_that_cannot_be_read_are_named_in_the_settings_and_
     assert {name: await told(rig, name) for name in ("settings", "journal")} == healthy
 
 
+DEFAULT_FIELD = "control.curve.shift"  # a setting not stored, told at its default
+
+
+def applies_fails_for(patched: pytest.MonkeyPatch, *fields: str) -> None:
+    """Whether the setting is in force cannot be read for these fields (the others are)."""
+    original = plugin_llm._applies
+
+    def applies(options: Any, setting: Any, view: Any = None) -> bool:
+        if setting.field in fields:
+            raise KeyError(f"{SECRET_ID} of {SECRET_NAME}")
+        return bool(original(options, setting, view))
+
+    patched.setattr(plugin_llm, "_applies", applies)
+
+
+async def test_a_setting_whose_default_cannot_be_told_is_named_and_the_others_stand(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    await house(rig)
+    healthy = await told(rig, "settings")
+    assert "incomplete" not in healthy
+    rows = settings_of(healthy)
+    assert rows[DEFAULT_FIELD]["source"] == "default"
+    caplog.set_level(logging.DEBUG)
+    with monkeypatch.context() as patched:
+        applies_fails_for(patched, DEFAULT_FIELD)
+        hurt = await told(rig, "settings")
+        again = await told(rig, "settings")
+    assert hurt["incomplete"] == ["settings_defaults"]
+    assert again["incomplete"] == ["settings_defaults"]
+    left = settings_of(hurt)
+    assert DEFAULT_FIELD not in left  # not claimed as in force
+    assert left == {name: row for name, row in rows.items() if name != DEFAULT_FIELD}
+    assert without(hurt, "incomplete", "groups") == without(healthy, "groups")
+    assert SECRET_ID not in json.dumps(hurt)
+    logged = [r for r in caplog.records if "is in force could not be read" in r.getMessage()]
+    assert [r.levelno for r in logged] == [logging.ERROR, logging.DEBUG]  # told once, with trace
+    assert logged[0].exc_info is not None
+    assert logged[0].exc_info[0] is KeyError
+    assert places(rig) == ["settings_defaults"]
+    healed = await told(rig, "settings")  # the next good answer has none
+    assert healed == healthy
+    assert not failed_reads(rig.hass).failing("settings_defaults")
+
+
+async def test_several_settings_that_cannot_be_read_are_one_code_and_each_is_counted(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await house(rig)
+    healthy = await told(rig, "settings")
+    rows = settings_of(healthy)
+    by_default = [
+        name
+        for name, row in rows.items()
+        if row.get("source") == "default" and not name.startswith("circuits.")
+    ]  # a circuit's default is worked out by a rule of its own
+    assert len(by_default) >= 3
+    broken_ones = tuple(by_default[:3])
+    with monkeypatch.context() as patched:
+        applies_fails_for(patched, *broken_ones)
+        hurt = await told(rig, "settings")
+    assert hurt["incomplete"] == ["settings_defaults"]
+    assert set(rows) - set(settings_of(hurt)) == set(broken_ones)
+    [row] = [r for r in failed_reads(rig.hass).told() if r["place"] == "settings_defaults"]
+    assert row["count"] == 3
+    assert row["error"] == "KeyError"
+
+
+async def test_settings_stored_are_still_told_where_no_default_can_be_read(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Whether a default is in force cannot be read for any setting: the stored ones stand, no
+    default is made up, and the answer says so."""
+    await house(rig)
+    healthy = await told(rig, "settings")
+    rows = settings_of(healthy)
+    yours = {name for name, row in rows.items() if row.get("source") == "yours"}
+    assert yours
+    with monkeypatch.context() as patched:
+        applies_fails_for(patched, *plugin_llm.SETTING_BY_FIELD)
+        hurt = await told(rig, "settings")
+    assert hurt["incomplete"] == ["settings_defaults"]
+    left = settings_of(hurt)
+    assert yours <= {name for name, row in left.items() if row.get("source") == "yours"}
+    # A default of a circuit is worked out by its own rule, not by this one: it stands; none of
+    # the others is made up.
+    assert {name for name, row in left.items() if row.get("source") == "default"} <= {
+        name for name in rows if name.startswith("circuits.")
+    }
+
+
+async def test_only_the_settings_tool_reads_the_defaults_and_names_the_code(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await house(rig)
+    with monkeypatch.context() as patched:
+        applies_fails_for(patched, DEFAULT_FIELD)
+        for name in SHORT:
+            if name == "settings":
+                continue
+            assert "settings_defaults" not in (await told(rig, name)).get("incomplete", []), name
+
+
+async def test_stored_options_of_a_shape_that_makes_the_rule_raise_are_named_not_a_crash(
+    rig: Rig, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A control path stored as a list (unhashable) is a shape the forms' rules cannot read: the
+    answer is still made, says ``settings_defaults`` could not be read, and no default of a
+    setting that depends on the path is told as in force."""
+    from custom_components.vtherm_smart_boiler.panel import page_texts
+
+    await house(rig)
+    assert rig.entry is not None
+    coordinator = rig.entry.runtime_data
+    ask = plugin_llm.Ask(rig.hass, coordinator, page_texts("en"), "°C", ASSISTANT)
+    options = {
+        **coordinator.config_entry.options,
+        "control": {"write_path": [], "control_path": {}},
+    }
+    groups = plugin_llm._setting_groups(ask, options)  # no exception
+    json.dumps(groups, allow_nan=False)
+    assert failed_reads(rig.hass).failing("settings_defaults")
+    rows = settings_of({"groups": groups})
+    assert rows["control.write_path"]["source"] == "yours"  # what is stored is told as it is
+    errors = [
+        r
+        for r in caplog.records
+        if r.levelno == logging.ERROR and "in force could not" in r.message
+    ]
+    assert len(errors) == 1  # told once, however many settings hit it
+
+
 async def test_repair_words_that_cannot_be_read_are_named_and_each_repair_is_told_by_its_key(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -406,6 +539,103 @@ async def test_two_parts_that_failed_are_both_named_sorted_by_their_codes(
         "rooms": [room | {"held_open": None} for room in hurt["rooms"]]
     }
     assert all(room["held_open"] is None for room in hurt["rooms"])
+
+
+# --- W68: what went wrong in control's own steps, told by the status tool only --------------------
+
+
+def broken_step(patched: pytest.MonkeyPatch) -> None:
+    """Control's step fails from now on (the unit hands back and reports it)."""
+    patched.setattr(control_module, "loop_step", broken)
+
+
+def no_valve_following(patched: pytest.MonkeyPatch) -> None:
+    """The valve writer cannot be followed: control goes on, the valves it holds are not known."""
+    patched.setattr(ValveWriter, "follow", broken)
+
+
+def others_than_status() -> list[str]:
+    return [name for name in SHORT if name != "boiler_status"]
+
+
+async def codes_in(rig: Rig, names: list[str]) -> dict[str, list[str]]:
+    """What ``incomplete`` holds in each tool's answer (empty where it has none)."""
+    return {name: (await told(rig, name)).get("incomplete", []) for name in names}
+
+
+async def test_a_failed_control_step_makes_only_the_status_answer_incomplete_until_a_step_works(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await house(rig)
+    await rig.advance(60)
+    assert "incomplete" not in await told(rig, "boiler_status")
+    with monkeypatch.context() as patched:
+        broken_step(patched)
+        await rig.advance(60)
+        found = await told(rig, "boiler_status")
+        assert found["incomplete"] == ["control_step"]  # one code, however often it failed
+        await rig.advance(60)
+        assert (await told(rig, "boiler_status"))["incomplete"] == ["control_step"]
+        # The other tools' answers do not get it, whatever else they say.
+        for name, codes in (await codes_in(rig, others_than_status())).items():
+            assert "control_step" not in codes, name
+    assert failed_reads(rig.hass).failing("control_step")
+    # A step that works again: the next answer is whole (the error's latch is a matter of its own).
+    await rig.advance(60)
+    assert not failed_reads(rig.hass).failing("control_step")
+    assert "incomplete" not in await told(rig, "boiler_status")
+    rows = [row for row in failed_reads(rig.hass).told() if row["place"] == "control_step"]
+    assert rows
+    assert rows[0]["count"] >= 2  # what happened stays in the list
+
+
+async def test_a_control_step_that_works_never_makes_the_status_answer_incomplete(
+    rig: Rig,
+) -> None:
+    await house(rig)
+    for _ in range(3):
+        await rig.advance(60)
+        assert "incomplete" not in await told(rig, "boiler_status")
+    assert places(rig) == []
+
+
+async def test_a_valve_writer_that_cannot_be_followed_makes_only_the_status_answer_incomplete(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await house(rig)
+    await rig.advance(60)
+    with monkeypatch.context() as patched:
+        no_valve_following(patched)
+        await rig.advance(60)
+        found = await told(rig, "boiler_status")
+        assert found["incomplete"] == ["held_valves"]
+        blockers = rig.state("sensor", "control_state").attributes["blockers"]
+        assert "control_error" not in blockers  # control itself goes on
+        for name, codes in (await codes_in(rig, others_than_status())).items():
+            assert "held_valves" not in codes, name
+    await rig.advance(60)  # it can be followed again
+    assert not failed_reads(rig.hass).failing("held_valves")
+    assert "incomplete" not in await told(rig, "boiler_status")
+
+
+async def test_both_in_the_status_answer_come_sorted_together_with_a_failure_inside_it(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await ignition_house(rig)
+    healthy = await told(rig, "boiler_status")
+    assert "incomplete" not in healthy
+    with monkeypatch.context() as patched:
+        broken_step(patched)
+        no_valve_following(patched)
+        await rig.advance(60)
+        break_the_rises_of_the_card(patched)  # a part of the answer itself fails too
+        found = await told(rig, "boiler_status")
+        assert found["incomplete"] == ["control_step", "held_valves", "ignition_counts"]
+        assert found["incomplete"] == sorted(found["incomplete"])
+        assert SECRET_ID not in json.dumps(found)
+    await rig.advance(120)
+    after = await told(rig, "boiler_status")
+    assert "incomplete" not in after
 
 
 # --- nothing failing, and what is not of this answer -------------------------------------------
@@ -647,6 +877,43 @@ async def test_a_file_of_an_entry_that_does_not_run_and_cannot_read_its_store_sa
     assert SECRET_ID not in json.dumps(found)
     again = await async_get_config_entry_diagnostics(hass, entry)
     assert again["read_failures"][0]["count"] == 2
+
+
+async def test_a_file_of_an_entry_that_does_not_run_logs_an_error_again_after_its_store_was_read(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """``diagnostics_control_state`` is marked as worked once the store was read: a later failure
+    is logged at ERROR with its trace again, not for debugging only."""
+    from custom_components.vtherm_smart_boiler import diagnostics
+
+    entry = MockConfigEntry(domain=DOMAIN, title="Boiler", options={"signals": {}})
+    entry.add_to_hass(hass)
+    caplog.set_level(logging.DEBUG)
+
+    def levels() -> list[int]:
+        return [
+            record.levelno
+            for record in caplog.records
+            if "stored control state for the diagnostics" in record.getMessage()
+        ]
+
+    with monkeypatch.context() as patched:
+        patched.setattr(diagnostics, "async_read_control_state", broken_async)
+        await async_get_config_entry_diagnostics(hass, entry)
+        await async_get_config_entry_diagnostics(hass, entry)
+    assert levels() == [logging.ERROR, logging.DEBUG]
+    assert failed_reads(hass).failing("diagnostics_control_state")
+    found = await async_get_config_entry_diagnostics(hass, entry)  # the store reads again
+    assert found["control_readable"] is not None
+    assert not failed_reads(hass).failing("diagnostics_control_state")
+    with monkeypatch.context() as patched:
+        patched.setattr(diagnostics, "async_read_control_state", broken_async)
+        again = await async_get_config_entry_diagnostics(hass, entry)
+    assert levels() == [logging.ERROR, logging.DEBUG, logging.ERROR]
+    error = [r for r in caplog.records if r.levelno == logging.ERROR and r.exc_info]
+    assert len(error) == 2  # each with its trace
+    assert again["read_failures"][0]["count"] == 3  # the history of the run stays told
+    assert SECRET_ID not in json.dumps(again)
 
 
 async def test_the_failures_of_the_run_are_in_the_file_of_an_entry_that_stopped_running(

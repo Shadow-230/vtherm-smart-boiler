@@ -80,6 +80,7 @@ NOT_BEGUN = (
     Cause.OUT_OF_RANGE,
     Cause.NEARLY_SHUT,
     Cause.NO_RUN,
+    Cause.NOT_STORED,
 )
 NOW_S = 5.0  # how exact "when" must be: the test's clock stands still while VT asks
 
@@ -608,3 +609,173 @@ async def test_every_cause_at_once_writes_nothing_and_vt_closes_every_valve(
         rooms[2].valve: Cause.WINDOW,
         rooms[3].valve: Cause.SHED,
     }
+
+
+# --- W68: a note that could not be stored -------------------------------------------------------
+
+
+async def test_a_note_that_cannot_be_written_to_the_disk_is_the_reason_and_vt_closes_as_before(
+    house: House, disk: Disk
+) -> None:
+    hall = house.add_room("hall")
+    await house.burning()
+    disk.full = True  # the store raises
+    assert await house.vt(hall, 0) is None  # VT closes the valve itself
+    assert disk.writings > 0
+    kept = reason_of(house, hall.valve)
+    assert kept is not None
+    assert (kept.room_id, kept.valve, kept.cause) == (hall.entity, hall.valve, Cause.NOT_STORED)
+    assert kept.at == pytest.approx(now(), abs=NOW_S)
+    closed_by_vt(house, hall)  # nothing written by the plugin, nothing held, no hold begun
+    assert house.stored() == []
+    await house.later(5 * MINUTE)
+    assert house.valves.ours == []
+    assert house.writer.held_valves == frozenset()
+    assert [one.cause for one in house.writer.not_held] == [Cause.NOT_STORED]
+
+
+@pytest.mark.parametrize("delay", [2.6, 30.0])
+async def test_a_disk_slower_than_the_store_time_gives_the_same_reason_and_no_write(
+    house: House, disk: Disk, delay: float
+) -> None:
+    hall = house.add_room("hall")
+    await house.burning()
+    disk.delay = delay
+    asking = house.start(house.moves(hall, 0))
+    await house.until(asking.done, 5, step=0.5)
+    [answer] = asking.result()
+    assert answer is None  # VT closes
+    for entity, value in pair(hall):
+        house.valves.vt_writes(entity, value)
+    hall.told[hall.valve] = 0
+    house.demands(hall, 0)
+    kept = reason_of(house, hall.valve)
+    assert kept is not None
+    assert (kept.room_id, kept.cause) == (hall.entity, Cause.NOT_STORED)
+    await house.later(delay + 10)
+    disk.delay = 0.0
+    await house.later(3 * MINUTE)
+    assert house.valves.ours == []
+    assert house.writer.held_valves == frozenset()
+    assert house.begun(hall.valve) == 0
+    assert house.stored() == []  # the note that landed later was taken back
+    assert [one.cause for one in house.writer.not_held] == [Cause.NOT_STORED]
+
+
+async def test_a_disk_that_is_quick_enough_gives_no_reason_and_a_hold(
+    house: House, disk: Disk
+) -> None:
+    hall = house.add_room("hall")
+    await house.burning()
+    disk.delay = 1.0  # within the time the note gets
+    asking = house.start(house.moves(hall, 0))
+    await house.until(asking.done, 5, step=0.5)
+    [answer] = asking.result()
+    assert answer is not None
+    assert hall.valve in house.writer.held_valves
+    assert house.writer.not_held == ()
+
+
+async def test_not_stored_takes_the_place_of_an_older_reason(house: House, disk: Disk) -> None:
+    hall = house.add_room("hall")
+    await house.burning()
+    hall.temperature = 22.1
+    await house.step()
+    assert await house.vt(hall, 0) is None
+    older = reason_of(house, hall.valve)
+    assert older is not None
+    assert older.cause is Cause.TOO_WARM
+    await house.later(10 * MINUTE)
+    hall.temperature = 20.5
+    await house.step()
+    assert await house.vt(hall, OPEN) is None  # an opening is VT's own
+    disk.full = True
+    assert await house.vt(hall, 0) is None
+    newer = reason_of(house, hall.valve)
+    assert newer is not None
+    assert newer.cause is Cause.NOT_STORED
+    assert newer.at > older.at + 5 * MINUTE
+    assert [one.valve for one in house.writer.not_held] == [hall.valve]  # one for the valve
+    closed_by_vt(house, hall)
+
+
+async def test_a_later_hold_that_really_begins_takes_the_reason_away(
+    house: House, disk: Disk
+) -> None:
+    hall = house.add_room("hall")
+    await house.burning()
+    disk.full = True
+    assert await house.vt(hall, 0) is None
+    assert [one.cause for one in house.writer.not_held] == [Cause.NOT_STORED]
+    disk.full = False  # the disk takes notes again
+    assert await house.vt(hall, OPEN) is None
+    assert [one.cause for one in house.writer.not_held] == [Cause.NOT_STORED]  # an opening: kept
+    assert await house.vt(hall, 0) is not None  # now held
+    assert hall.valve in house.writer.held_valves
+    assert house.begun(hall.valve) == 1
+    assert house.writer.not_held == ()
+
+
+async def test_vt_closing_once_more_a_valve_it_closed_for_want_of_a_note_leaves_the_reason(
+    house: House, disk: Disk
+) -> None:
+    hall = house.add_room("hall")
+    await house.burning()
+    disk.full = True
+    assert await house.vt(hall, 0) is None
+    first = reason_of(house, hall.valve)
+    assert first is not None
+    await house.later(5 * MINUTE)
+    disk.full = False
+    hall.mode = "off"  # another thing is against it now, but the valve is closed already
+    await house.step()
+    assert await house.vt(hall, 0) is None
+    assert reason_of(house, hall.valve) == first  # the cause and the time of the first closing
+    assert house.valves.ours == []
+
+
+async def test_vt_closing_once_more_a_valve_the_plugin_closed_after_a_hold_adds_no_reason(
+    house: House,
+) -> None:
+    """A hold ended and the plugin closed the valve; VT closes it once more: no reason, where it
+    was told as ``first_writing`` before, falsely."""
+    hall = house.add_room("hall")
+    await house.hold(hall)
+    await house.pump_stops()
+    await house.later(SETTLED_S)
+    assert house.valves.written() == pair(hall)
+    assert house.stands_closed(hall)
+    assert house.writer.not_held == ()
+    assert await house.vt(hall, 0) is None
+    assert await house.vt(hall, 0) is None
+    assert house.writer.not_held == ()
+    assert house.stands_closed(hall)
+
+
+async def test_vt_closing_a_valve_it_closed_while_the_option_was_off_adds_no_reason(
+    house: House,
+) -> None:
+    hall = house.add_room("hall")
+    await house.burning()
+    assert house.control is not None
+    house.control.wanted.hold_last_valves = False
+    hall.mode = "off"
+    await house.step()
+    assert await house.vt(hall, 0) is None  # closed, and nothing kept while the option is off
+    assert house.writer.not_held == ()
+    house.control.wanted.hold_last_valves = True
+    assert await house.vt(hall, 0) is None  # once more, with the option on: the valve is closed
+    assert house.writer.not_held == ()
+    closed_by_vt(house, hall)
+
+
+async def test_a_closing_of_an_open_valve_that_does_not_fit_is_still_told_as_ever(
+    house: House,
+) -> None:
+    """The counterpart: what VT closes while it stands open keeps its reason."""
+    hall = house.add_room("hall")
+    await house.burning()
+    hall.mode = "off"
+    await house.step()
+    assert await house.vt(hall, 0) is None
+    assert [one.cause for one in house.writer.not_held] == [Cause.ROOM_OFF]

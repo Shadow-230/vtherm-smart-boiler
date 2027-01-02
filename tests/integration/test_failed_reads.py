@@ -24,7 +24,7 @@ import logging
 from collections.abc import Callable, Iterator, Mapping
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 from homeassistant.core import HomeAssistant
@@ -73,11 +73,12 @@ def chain(files: list[str], error: BaseException) -> Callable[[], None]:
 
 
 def caught(hass: HomeAssistant, place: str, run: Callable[[], None]) -> bool:
-    """``run`` fails and its error is counted where it is caught; whether it was the first."""
+    """``run`` fails and its error is counted where it is caught, for the log as ``read_failed``
+    does; whether it was the first the log is to tell."""
     try:
         run()
     except Exception:
-        return count_failed(hass, place)
+        return count_failed(hass, place, to_log=True)
     raise AssertionError("it did not fail")
 
 
@@ -350,6 +351,135 @@ def test_a_place_with_a_rule_of_its_own_for_the_log_counts_and_logs_nothing(
     caught(hass, "journal", chain([plugin_file("journal.py")], OSError("x")))
     assert [r for r in caplog.records if "failed_reads" in r.name] == []
     assert rows(hass, "journal")[0]["count"] == 1
+
+
+def counts_only(hass: HomeAssistant, place: str) -> None:
+    """A caller with its own rule for the log: it counts the error and logs nothing."""
+    try:
+        raise OSError("a count, not a line of the log")
+    except OSError:
+        count_failed(hass, place)
+
+
+def test_a_count_by_a_caller_with_its_own_rule_keeps_no_other_error_out_of_the_log(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    counts_only(hass, "journal")
+    assert reads_failing(hass, "journal") is True
+    fails_and_logs(hass, "journal")  # the first the log is to tell
+    fails_and_logs(hass, "journal")
+    ours = [record for record in caplog.records if record.name == LOG.name]
+    assert [record.levelno for record in ours] == [logging.ERROR, logging.DEBUG]
+    assert ours[0].exc_info is not None
+    assert ours[0].exc_info[0] is ValueError  # with its own trace, not the counted one
+    assert sum(row["count"] for row in rows(hass, "journal")) == 3  # every one counted
+
+
+def test_several_counts_before_a_logged_error_still_leave_it_an_error(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    for _ in range(3):
+        counts_only(hass, "journal")
+    fails_and_logs(hass, "journal")
+    ours = [record for record in caplog.records if record.name == LOG.name]
+    assert [record.levelno for record in ours] == [logging.ERROR]
+
+
+def test_a_read_that_worked_after_a_count_resets_the_log_too(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    counts_only(hass, "journal")
+    fails_and_logs(hass, "journal")  # ERROR
+    read_worked(hass, "journal")
+    assert reads_failing(hass, "journal") is False
+    fails_and_logs(hass, "journal")  # ERROR again
+    fails_and_logs(hass, "journal")  # DEBUG
+    read_worked(hass, "journal")
+    counts_only(hass, "journal")
+    fails_and_logs(hass, "journal")  # ERROR: the count before told nothing
+    ours = [record for record in caplog.records if record.name == LOG.name]
+    assert [record.levelno for record in ours] == [
+        logging.ERROR,
+        logging.ERROR,
+        logging.DEBUG,
+        logging.ERROR,
+    ]
+
+
+def test_a_count_of_one_place_does_not_touch_the_log_of_another(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    counts_only(hass, "journal")
+    fails_and_logs(hass, "advice")
+    fails_and_logs(hass, "advice")
+    ours = [record.levelno for record in caplog.records if record.name == LOG.name]
+    assert ours == [logging.ERROR, logging.DEBUG]
+
+
+def test_a_count_told_to_the_log_is_the_first_only_once(hass: HomeAssistant) -> None:
+    firsts: list[bool] = []
+    for _ in range(3):
+        try:
+            raise ValueError("x")
+        except ValueError:
+            firsts.append(count_failed(hass, "journal", to_log=True))
+    assert firsts == [True, False, False]
+
+
+def test_the_boiler_interface_view_failing_for_the_first_time_logs_an_error_after_a_count(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The real case: the coordinator counts ``interface_restarts`` (its own rule for the log),
+    then the view of the boiler's interface fails at its place for the first time."""
+    from types import SimpleNamespace
+
+    from custom_components.vtherm_smart_boiler.gateway_health import gateway_view
+
+    class Coordinator:
+        @property
+        def interface_watch(self) -> object:
+            raise RuntimeError("the watch cannot be read")
+
+        down: ClassVar[list[tuple[float, float]]] = []
+
+    unit = SimpleNamespace(
+        hand_back_only=False,
+        options=SimpleNamespace(restart_entity="binary_sensor.restart_indicator"),
+        restart_count_failing=False,
+    )
+    coordinator = Coordinator()
+    coordinator.control = unit  # type: ignore[attr-defined]
+    caplog.set_level(logging.DEBUG)
+    counts_only(hass, "interface_restarts")
+    group = gateway_view(hass, coordinator, 1000.0)  # type: ignore[arg-type]
+    assert group is not None
+    assert group["state"] is None  # not known, never made up
+    assert group["facts"] is None
+    errors = [
+        record
+        for record in caplog.records
+        if record.levelno == logging.ERROR
+        and "interface could not be put together" in record.message
+    ]
+    assert len(errors) == 1
+    assert errors[0].exc_info is not None
+    assert errors[0].exc_info[0] is RuntimeError
+    gateway_view(hass, coordinator, 1060.0)  # the next is for debugging only
+    errors = [
+        r
+        for r in caplog.records
+        if r.levelno == logging.ERROR and "interface could not be put together" in r.message
+    ]
+    assert len(errors) == 1
+    assert sum(r["count"] for r in rows(hass, "interface_restarts")) == 3
+
+
+def reads_failing(hass: HomeAssistant, place: str) -> bool:
+    return failed_reads(hass).failing(place)
 
 
 # --- a reload of the plugin -------------------------------------------------------------------

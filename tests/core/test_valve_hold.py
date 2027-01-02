@@ -294,6 +294,7 @@ def test_the_causes_and_their_texts() -> None:
             "out_of_range",
             "nearly_shut",
             "no_run",
+            "not_stored",
             "pump_stopped",
             "time_up",
             "announced_over",
