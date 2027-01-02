@@ -584,6 +584,60 @@ async def test_the_button_pressed_after_the_lock_is_over_with_the_boiler_faulty_
     await pressed(rig, house, window, "lock_over")
 
 
+async def switched_off_by_the_button(
+    rig: Rig, house: House, window: tuple[Any, dict[str, Any]]
+) -> None:
+    """The button pressed: the limit is off in the options, and the entry reloads."""
+    assert rig.entry is not None
+    manager, page = window
+    done = await manager.async_configure(page["flow_id"], {})
+    assert done["type"] is FlowResultType.CREATE_ENTRY
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    assert rig.entry.options["control"]["valve_guard"] is False
+    await house.run(30)
+    assert house.issue(LOCK_ISSUE) is None
+
+
+async def test_the_button_still_works_while_control_waits_for_the_boilers_data(rig: Rig) -> None:
+    """R11: the lock stands, the alarm is on and the repair's window open; the boiler's data go
+    stale for a moment, so control goes on without deciding anew (Control state "waiting_data").
+    Where the alarm is still on, the button switches the limit off — it is not told that the lock
+    is over, nor that control does not run."""
+    house = await locked_house(rig, "water", None)
+    window = await left_open(rig, house)
+    rig.flow = None
+    rig.live()
+    steps = await house.run(2 * MINUTE)
+    assert house.control_state().state == "waiting_data"
+    assert house.alarm().state == "on"
+    assert all(step.mode == "waiting_data" for step in steps[-3:])
+    await switched_off_by_the_button(rig, house, window)
+
+
+async def test_the_button_still_works_while_the_boiler_reports_its_own_fault(rig: Rig) -> None:
+    """R11: the lock stands with the valve still not read, and the boiler reports its own fault
+    (Control state "boiler_fault"). Where the alarm is still on, the button switches the limit
+    off."""
+    low, fault = "binary_sensor.fake_low_water", "binary_sensor.fake_fault"
+    rig.hass.states.async_set(low, "off")
+    rig.hass.states.async_set(fault, "off")
+
+    def faults(entry_options: dict[str, Any]) -> None:
+        entry_options["signals"] |= {
+            Signal.LOW_PRESSURE_FAULT.value: low,
+            Signal.FAULT_INDICATION.value: fault,
+        }
+
+    house = await locked_house(rig, "water", None, change=faults)
+    window = await left_open(rig, house)
+    rig.hass.states.async_set(fault, "on")
+    rig.hass.states.async_set(low, "on")
+    await house.run(6 * MINUTE, step=30)  # a fault counts after five minutes
+    assert house.control_state().state == "boiler_fault"
+    assert house.alarm().state == "on"
+    await switched_off_by_the_button(rig, house, window)
+
+
 async def test_the_same_window_works_after_control_is_switched_off_and_on_and_the_lock_told_anew(
     rig: Rig,
 ) -> None:
