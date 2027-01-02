@@ -2,11 +2,12 @@
 
 The tool told the wrong default for the limit's wait in a house with a relay: 2 minutes, where its
 form starts from 10. Two places worked the same number out, and nothing held them together. So, in
-three houses — valves only, one room with a relay, and valves with a relay outside the boiler on
-purpose — with nothing stored for the fields, every form of every item of the options menu the
-house offers is opened as a user opens it (``guards_forms.walk_forms``), and each field's start
-value is put beside the default the tool tells for it. What a tick or a list reveals — the limit's
-numbers, the least pause's minutes — is read as the form then shows it.
+four houses — valves only, one room with a relay, every room on a relay with no valve at all, and
+valves with a relay outside the boiler on purpose — with nothing stored for the fields, every form
+of every item of the options menu the house offers is opened as a user opens it
+(``guards_forms.walk_forms``), and each field's start value is put beside the default the tool
+tells for it. What a tick or a list reveals — the limit's numbers, the least pause's minutes — is
+read as the form then shows it.
 
 A field that cannot be compared is in one of the lists below with its reason: a form that only
 suggests a value (the tool tells no default), a field the catalogue does not know, a default the
@@ -104,9 +105,18 @@ async def mixed(rig: Rig) -> dict[str, Any]:
     return await relay_outside(rig)
 
 
+async def every_room_on_a_relay(rig: Rig) -> dict[str, Any]:
+    """Every room on a relay, no valve at all."""
+    relay_room(rig, "living", "off")
+    relay_room(rig, "kitchen", "off", asks=False)
+    relay_room(rig, "bath", "off", asks=False)
+    return house_options(rig, "advanced")
+
+
 HOUSES = {
     "valves_only": valves_only,
     "one_room_with_a_relay": one_relay_room,
+    "every_room_on_a_relay": every_room_on_a_relay,
     "mixed_with_a_relay_outside_the_boiler": mixed,
 }
 SYSTEMS = {"metric": METRIC_SYSTEM, "us": US_CUSTOMARY_SYSTEM}
@@ -238,3 +248,28 @@ async def test_each_start_value_of_a_form_is_the_default_the_tool_tells(
     # The fields of the features added since 0.3.3, which a choice reveals, are compared too.
     for field_name in ("valve_guard_wait_min", "valve_guard_start", "least_pause_min"):
         assert any(f"mode.{field_name}" in name for name in found["agree"]), field_name
+
+
+@pytest.mark.parametrize(
+    ("house", "wait"),
+    [
+        ("valves_only", 2),
+        ("one_room_with_a_relay", 10),
+        ("every_room_on_a_relay", 10),
+        ("mixed_with_a_relay_outside_the_boiler", 10),
+    ],
+)
+async def test_the_limits_wait_is_ten_where_a_room_has_a_relay_else_two_on_both_sides(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, house: str, wait: int
+) -> None:
+    """The form starts from the same wait the tool tells as its default: 10 minutes where a room
+    has a relay — every room on one, with no valve at all, included —, else 2."""
+    walk, told = await built(rig, monkeypatch, HOUSES[house], METRIC_SYSTEM)
+    starts = [
+        value
+        for form, key, value in walk.starts()
+        if form.step == "mode" and key == "valve_guard_wait_min"
+    ]
+    assert starts, "the form never showed the wait"
+    assert set(starts) == {wait}
+    assert told["control.valve_guard_wait_min"]["default"] == wait
