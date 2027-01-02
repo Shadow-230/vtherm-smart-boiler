@@ -426,26 +426,184 @@ async def test_the_button_pressed_while_the_entry_is_busy_changes_nothing(rig: R
     assert rig.entry.options["control"]["valve_guard"] is False
 
 
-@pytest.mark.parametrize("gone", ["unloaded", "switched_off"])
-async def test_the_button_pressed_with_control_not_running_changes_nothing(
-    rig: Rig, gone: str
-) -> None:
-    """The window left open, the entry unloaded or control switched off meanwhile: nothing is
-    locked any more by the plugin, so nothing is changed."""
-    house = await locked_house(rig, "water", None)
-    assert rig.entry is not None
+async def left_open(rig: Rig, house: House) -> tuple[Any, dict[str, Any]]:
+    """The user opens the lock's repair and leaves the window standing at its button."""
     found = house.issue(LOCK_ISSUE)
     assert found is not None
     manager, page = await open_repair(rig.hass, found.issue_id)
-    if gone == "unloaded":
-        assert await rig.hass.config_entries.async_unload(rig.entry.entry_id)
-    else:
-        await rig.switch(False)
-        await house.run(30)
+    assert page["type"] is FlowResultType.FORM
+    return manager, page
+
+
+async def pressed(rig: Rig, house: House, window: tuple[Any, dict[str, Any]], reason: str) -> None:
+    """The button pressed: the window aborts with ``reason``, the limit stays on, nothing is
+    written to the options, and no lock alarm is shown."""
+    assert rig.entry is not None
+    before = copy.deepcopy(dict(rig.entry.options))
+    manager, page = window
     done = await manager.async_configure(page["flow_id"], {})
     assert done["type"] is FlowResultType.ABORT
-    assert done["reason"] in ("not_running", "lock_over")
+    assert done["reason"] == reason
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    assert dict(rig.entry.options) == before
     assert rig.entry.options["control"]["valve_guard"] is True
+    assert house.issue(LOCK_ISSUE) is None
+
+
+@both_paths
+async def test_the_button_pressed_with_control_switched_off_says_control_does_not_run(
+    rig: Rig, relay: FakeRelay, path: str
+) -> None:
+    """R11, "The way out": the window left open, control switched off by the switch "Control"
+    meanwhile: the plugin has let go of the boiler, so the lock is over because control does not
+    run, not because the valve was read; the window says so, the limit stays on."""
+    house = await locked_house(rig, path, relay)
+    window = await left_open(rig, house)
+    await rig.switch(False)
+    await house.run(30)
+    assert house.alarm().state == "off"
+    await pressed(rig, house, window, "not_running")
+
+
+async def test_the_button_pressed_with_the_entry_unloaded_says_control_does_not_run(
+    rig: Rig,
+) -> None:
+    """R11: the entry unloaded while the window stood open: nothing runs, nothing is changed."""
+    house = await locked_house(rig, "water", None)
+    assert rig.entry is not None
+    window = await left_open(rig, house)
+    assert await rig.hass.config_entries.async_unload(rig.entry.entry_id)
+    await pressed(rig, house, window, "not_running")
+
+
+async def test_the_button_pressed_with_control_taken_out_of_the_settings_says_not_running(
+    rig: Rig,
+) -> None:
+    """R11: control's settings removed and saved while the window stood open; the entry
+    reloads without control: nothing runs, nothing is changed, and no limit is written back."""
+    house = await locked_house(rig, "water", None)
+    assert rig.entry is not None
+    window = await left_open(rig, house)
+    rig.hass.config_entries.async_update_entry(
+        rig.entry, options={k: v for k, v in rig.entry.options.items() if k != "control"}
+    )
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    await rig.advance(30)  # no control, so no sensor of its own to read
+    assert "control" not in rig.entry.options
+    manager, page = window
+    before = copy.deepcopy(dict(rig.entry.options))
+    done = await manager.async_configure(page["flow_id"], {})
+    assert (done["type"], done["reason"]) == (FlowResultType.ABORT, "not_running")
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    assert dict(rig.entry.options) == before
+    assert "control" not in rig.entry.options
+    assert house.issue(LOCK_ISSUE) is None
+
+
+async def test_the_button_pressed_after_control_was_handed_back_and_latched_says_not_running(
+    rig: Rig,
+) -> None:
+    """R11: another controller holds its own water temperature after the one rewrite; control
+    steps aside, hands the boiler back and latches (an outside change). The window left open
+    says control does not run, the limit stays on."""
+    house = await locked_house(rig, "water", None)
+    window = await left_open(rig, house)
+    rig.gateway.forced = 60.0
+    for _ in range(30):
+        await rig.advance(10)
+        if house.control_state().state == "handed_back":
+            break
+    assert house.control_state().state == "handed_back"
+    assert house.control_state().attributes["latched_by"] == ["outside_change"]
+    await house.run(30)
+    assert house.alarm().state == "off"
+    await pressed(rig, house, window, "not_running")
+
+
+async def test_the_button_pressed_while_another_controller_has_the_boiler_says_not_running(
+    rig: Rig,
+) -> None:
+    """R11: at the step where another controller's value stops control's writes (before the
+    hand-back and the latch), control does not set the boiler's heating either: the window
+    left open says so, the limit stays on."""
+    house = await locked_house(rig, "water", None)
+    window = await left_open(rig, house)
+    rig.gateway.forced = 60.0
+    for _ in range(30):
+        await rig.advance(10)
+        if house.control_state().attributes["writes_stopped"]:
+            break
+    assert house.control_state().attributes["writes_stopped"] is True
+    await pressed(rig, house, window, "not_running")
+
+
+@both_paths
+async def test_the_button_pressed_after_a_failed_step_says_not_running(
+    rig: Rig, relay: FakeRelay, path: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R11: a step of control fails while the window stands open: control lets go of the boiler
+    and its alarm ends with that; the window says control does not run, the limit stays on."""
+    house = await locked_house(rig, path, relay)
+    window = await left_open(rig, house)
+    house.allow_error = True
+
+    def broken(*_args: Any, **_kwargs: Any) -> Any:
+        raise RuntimeError("boom")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(control_module, "loop_step", broken)
+        await house.run(20)
+        assert house.held().state == "unavailable"
+        await pressed(rig, house, window, "not_running")
+
+
+async def test_the_button_pressed_after_the_lock_is_over_with_the_boiler_faulty_says_lock_over(
+    rig: Rig,
+) -> None:
+    """R11: the valve is read again and the boiler then reports its own fault: control still
+    runs, so the answer is still that the lock is over, not that control does not run."""
+    low, fault = "binary_sensor.fake_low_water", "binary_sensor.fake_fault"
+    rig.hass.states.async_set(low, "off")
+    rig.hass.states.async_set(fault, "off")
+
+    def faults(entry_options: dict[str, Any]) -> None:
+        entry_options["signals"] |= {
+            Signal.LOW_PRESSURE_FAULT.value: low,
+            Signal.FAULT_INDICATION.value: fault,
+        }
+
+    house = await locked_house(rig, "water", None, change=faults)
+    window = await left_open(rig, house)
+    lose(rig, "living", "60")
+    await house.run(3 * MINUTE)
+    assert house.alarm().state == "off"
+    rig.hass.states.async_set(fault, "on")
+    rig.hass.states.async_set(low, "on")
+    await house.run(6 * MINUTE, step=30)  # a fault counts after five minutes
+    assert house.control_state().state == "boiler_fault"
+    await pressed(rig, house, window, "lock_over")
+
+
+async def test_the_same_window_works_after_control_is_switched_off_and_on_and_the_lock_told_anew(
+    rig: Rig,
+) -> None:
+    """R11: control switched off and on with the window left open; the valve is still lost, the
+    lock is told anew: the same window switches the limit off, as it would have before."""
+    house = await locked_house(rig, "water", None)
+    assert rig.entry is not None
+    manager, page = await left_open(rig, house)
+    await rig.switch(False)
+    await house.run(30)
+    await rig.switch(True)
+    await house.run(LOCK_TOLD)
+    assert house.alarm().state == "on"
+    assert house.issue(LOCK_ISSUE) is not None
+    done = await manager.async_configure(page["flow_id"], {})
+    assert done["type"] is FlowResultType.CREATE_ENTRY
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    assert rig.entry.options["control"]["valve_guard"] is False
+    await house.run(30)
+    assert house.heats()
 
 
 # --- The two warnings (R11) ----------------------------------------------------------------------
