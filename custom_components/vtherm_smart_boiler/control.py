@@ -1820,6 +1820,19 @@ class ControlUnit:
         return self._session.loop.control.controlling
 
     @property
+    def sets_heating(self) -> bool:
+        """Control sets the boiler's heating since the last step: not switched off, handed back,
+        stopped by an alarm or by a step that failed, nor beside another controller."""
+        status = self._status
+        return (
+            not self.hand_back_only
+            and self.controlling
+            and not status.writes_stopped
+            and status.mode
+            not in (ControlMode.DISABLED, ControlMode.NOT_ALLOWED, ControlMode.HANDED_BACK)
+        )
+
+    @property
     def stopping(self) -> bool:
         """The unit is stopping or stopped (unload, reload, Home Assistant stopping): its
         entities are unavailable from then on, and only then (P-02)."""

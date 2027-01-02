@@ -114,9 +114,10 @@ class ValveGuardOffFlow(RepairsFlow):
     page says what is given up without the limit and where that does not help; confirming stores
     "off" for it and nothing else, and the reload every saved setting brings lets heating start.
     It holds until the user switches the limit on again. Nothing changes while the entry starts,
-    stops or reloads, where no control runs, nor once the lock is over: the valve is read again,
-    and the limit is worth keeping. Switched off meanwhile, a second press included, it just
-    closes."""
+    stops or reloads, while control does not set the boiler's heating — switched off, handed back,
+    stopped or beside another controller —, nor once the lock is over: the valve is read again, and
+    the limit is worth keeping. Each says its own reason. The limit switched off meanwhile, a second
+    press included, it just closes."""
 
     def __init__(self, entry_id: str) -> None:
         self._entry_id = entry_id
@@ -155,6 +156,9 @@ class ValveGuardOffFlow(RepairsFlow):
             return self.async_abort(reason="not_running")
         if not control.get(VALVE_GUARD):
             return self.async_create_entry(data={})  # off already, its reload still to come
+        if not unit.sets_heating:
+            # Control let go of the boiler: the lock ended with that, not as a valve was read.
+            return self.async_abort(reason="not_running")
         if unit.status.lock is None:
             return self.async_abort(reason="lock_over")
         _LOGGER.info("The user switches the limit of open valves off: an opening cannot be read")
