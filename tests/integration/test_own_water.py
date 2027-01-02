@@ -599,3 +599,60 @@ async def test_the_floor_rooms_left_on_the_main_curve_get_the_main_curves_water(
     await rig.advance(40 * 60)  # the hold, then the way down to it
     written(rig, FLOOR_WATER, within=0.5)
     assert (told(rig) or {})["groups"] == ["rad"]
+
+
+@pytest.mark.parametrize(
+    "exposed",
+    [("living", "bath"), ("bath",), ("living",), ()],
+    ids=["all_exposed", "only_the_calling_room", "only_the_silent_room", "none_exposed"],
+)
+async def test_the_assistant_names_only_the_exposed_rooms_of_the_water_source(
+    rig: Rig, exposed: tuple[str, ...]
+) -> None:
+    """The Boiler status tool's water source: the calling room (``rooms``) and the room VT gives
+    nothing of (``rooms_without_data_from_vt``) are named only where their thermostats are
+    exposed to the assistant; each other one is counted once in ``rooms_not_exposed``, a key
+    that is missing where every room is exposed. Nothing exposed: both lists empty, all counted.
+    A hidden room's name and entity ID are told nowhere in the answer."""
+    import json
+
+    from .test_llm import answer, expose, exposure
+
+    await run_house(rig, living=False, bath=True)
+    rig.zones.set("living", "unavailable", current_temperature=None)  # VT gives nothing of it
+    await rig.advance(10 * 60)
+    await exposure(rig.hass)
+    expose(rig.hass, rig.entity("sensor", "control_state"))
+    for zone in exposed:
+        expose(rig.hass, rig.zones.entities[zone])
+    status = await answer(rig.hass, "boiler_status")
+    source = status["control"]["water_source"]
+    assert source["basis"] == "calling"
+    assert source["rooms"] == (["fake bath"] if "bath" in exposed else [])
+    assert source["rooms_without_data_from_vt"] == (["fake living"] if "living" in exposed else [])
+    counted = 2 - len(exposed)
+    if counted:
+        assert source["rooms_not_exposed"] == counted
+    else:
+        assert "rooms_not_exposed" not in source
+    text = json.dumps(status)
+    for zone in ("living", "bath"):
+        if zone not in exposed:
+            assert f"fake {zone}" not in text
+            assert rig.zones.entities[zone] not in text
+
+
+async def test_a_water_source_of_rooms_none_of_which_is_named_counts_none_where_it_has_none(
+    rig: Rig,
+) -> None:
+    """Negative: nobody calls, nobody is silent: no room is named or counted, whatever is
+    exposed, and the key of the hidden count is missing."""
+    from .test_llm import answer, expose, exposure
+
+    await run_house(rig, living=False, bath=False)
+    await exposure(rig.hass)
+    expose(rig.hass, rig.entity("sensor", "control_state"))
+    source = (await answer(rig.hass, "boiler_status"))["control"]["water_source"]
+    if source is not None:
+        assert source["rooms_without_data_from_vt"] == []
+        assert "rooms_not_exposed" not in source

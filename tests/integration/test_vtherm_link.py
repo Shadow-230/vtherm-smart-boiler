@@ -1025,6 +1025,106 @@ async def test_the_names_are_kept_across_the_plugins_own_reload(
     assert reloaded.zone_names([bedroom, living]) == ["fake bedroom", "Salon"]
 
 
+async def test_a_name_declared_anew_just_before_vt_stops_the_thermostat_is_not_lost(
+    hass: HomeAssistant, zones: FakeZones
+) -> None:
+    """The room was read as "A"; VT renames the thermostat "B" and stops it before anything reads
+    the name again: the room and the thermostat are both "B"."""
+    living = zones.add("living")
+    zones.thermostats["living"].name = "A"
+    assert room_name(hass, living) == thermostat_name(hass, living) == "A"
+    zones.thermostats["living"].name = "B"
+    zones.stop("living")
+    assert room_name(hass, living) == thermostat_name(hass, living) == "B"
+    assert VThermLink(hass).zone_names([living]) == ["B"]
+
+
+def _parent_over_floor(zones: FakeZones, *, handed_over: bool = True) -> tuple[str, str]:
+    """A child thermostat ``floor`` and the parent ``kitchen`` over it, named "Kitchen"."""
+    floor = zones.add("floor")
+    kitchen = zones.add("kitchen", handed_over=handed_over)
+    zones.thermostats["kitchen"].name = "Kitchen"
+    zones.configure(
+        "kitchen",
+        used_by_controls_central_boiler=False,
+        thermostat_type="thermostat_over_climate",
+        underlying_entity_ids=[floor],
+    )
+    return floor, kitchen
+
+
+@pytest.mark.parametrize("read", ["nothing_read", "between_the_stops"])
+async def test_the_parent_stopped_first_the_room_is_the_parents_all_the_while(
+    hass: HomeAssistant, zones: FakeZones, read: str
+) -> None:
+    """VT stops the parent first, the child later. The room's name is the parent's after the
+    parent stopped — also read between the two stops, as a refresh does, and also where nobody
+    read any name before — and after the child stopped too; the child's own name stays its own."""
+    floor, kitchen = _parent_over_floor(zones)
+    zones.stop("kitchen")
+    if read == "between_the_stops":
+        assert room_name(hass, floor) == "Kitchen"
+        assert thermostat_name(hass, floor) == "fake floor"
+        assert VThermLink(hass).zone_name(floor) == "Kitchen"
+    zones.stop("floor")
+    assert room_name(hass, floor) == "Kitchen"
+    assert room_name(hass, kitchen) == "Kitchen"
+    assert thermostat_name(hass, floor) == "fake floor"
+    assert VThermLink(hass).zone_names([floor, kitchen]) == ["Kitchen"]
+
+
+async def test_a_parent_that_is_handed_over_again_as_before_names_the_room_again(
+    hass: HomeAssistant, zones: FakeZones
+) -> None:
+    """Both handed over again as before: the room is the parent's, the child's own name its own,
+    whichever of the two VT hands over first."""
+    floor, _ = _parent_over_floor(zones)
+    zones.withdraw()
+    assert room_name(hass, floor) == "Kitchen"
+    zones.hand("floor")
+    assert room_name(hass, floor) == "Kitchen"  # the parent not handed over yet
+    zones.hand("kitchen")
+    assert room_name(hass, floor) == "Kitchen"
+    assert thermostat_name(hass, floor) == "fake floor"
+    zones.thermostats["kitchen"].name = "Kitchen 2"
+    assert room_name(hass, floor) == "Kitchen 2"
+
+
+@pytest.mark.parametrize("child", ["stopped", "held"])
+async def test_a_parent_handed_over_without_the_child_lets_the_room_go_to_the_childs_own_name(
+    hass: HomeAssistant, zones: FakeZones, child: str
+) -> None:
+    """The kept parent is let go: VT hands the parent over again without that child among its
+    ``underlying_entity_ids`` — the room has the child's own name at once."""
+    floor, _ = _parent_over_floor(zones)
+    assert room_name(hass, floor) == "Kitchen"
+    zones.stop("kitchen")
+    if child == "stopped":
+        zones.stop("floor")
+    assert room_name(hass, floor) == "Kitchen"
+    zones.configure("kitchen", underlying_entity_ids=["climate.somebody_elses_head"])
+    zones.hand("kitchen")
+    assert room_name(hass, floor) == "fake floor"
+    zones.stop("kitchen")
+    assert room_name(hass, floor) == "fake floor"  # and it stays so
+
+
+@pytest.mark.parametrize("child", ["stopped", "held"])
+async def test_a_parent_gone_from_the_registry_lets_the_room_go_to_the_childs_own_name(
+    hass: HomeAssistant, zones: FakeZones, child: str
+) -> None:
+    """The kept parent is let go: its entity gone from Home Assistant's registry while VT holds no
+    parent — the room has the child's own name."""
+    floor, kitchen = _parent_over_floor(zones)
+    assert room_name(hass, floor) == "Kitchen"
+    zones.stop("kitchen")
+    if child == "stopped":
+        zones.stop("floor")
+    assert room_name(hass, floor) == "Kitchen"  # the parent's entity is still listed
+    er.async_get(hass).async_remove(kitchen)
+    assert room_name(hass, floor) == "fake floor"
+
+
 class Runtime:
     """VT's thermostat as ``vtherm_api`` declares it (VT 10.6.5's values), with a duty cycle whose
     reading would act on the regulation — counted, so a test sees whether it was read."""
