@@ -74,6 +74,7 @@ from .test_valve_guard_history_copy import (
 from .valve_guard_house import (
     MINUTE,
     PATHS,
+    TOO_CLOSED,
     House,
     Seen,
     asking,
@@ -1329,3 +1330,150 @@ async def test_on_with_nothing_held_the_boiler_gets_the_same(
     if guard is None:
         assert {step.held for step in on.told} == {"off"}
     assert on.told == plain.told
+
+
+# --- the least pause and a held valve at once (B2) ----------------------------------------------
+
+PAUSE = "least_pause"
+PAUSE_S = 5 * MINUTE
+
+
+def order(steps: list[Seen]) -> list[str]:
+    """Which of the two reasons each step names, a change only: the pause first where both,
+    "burn" where neither."""
+    found: list[str] = []
+    for step in steps:
+        word = PAUSE if PAUSE in step.reasons else ONLY if ONLY in step.reasons else "burn"
+        if not found or found[-1] != word:
+            found.append(word)
+    return found
+
+
+@both_paths
+@pytest.mark.parametrize("delay", [0, 120])
+async def test_the_pause_and_a_held_valve_follow_each_other_with_no_gap(
+    rig: Rig, relay: FakeRelay, vt14: None, path: str, delay: int
+) -> None:
+    """Z34, E14: the last valve is held from the burn to the tenth minute. The burn ends when
+    VT's own two minutes are over, the least pause of five minutes follows, and held valves alone
+    are the reason again at its end: "Heating held" is on all the time, VT is answered "no" at every
+    question, and the boiler is never asked to heat."""
+    vt = obeying_vt(rig, delay=delay)
+    head_room(rig, "living")
+    house = await holding_house(rig, path, relay, least_pause=True, least_pause_min=5)
+
+    def before(elapsed: float) -> None:
+        vt.tick(elapsed)
+        rig.flame = house.heats()
+
+    house.before_step = before
+    await house.run(MINUTE + delay)
+    assert house.heats()
+    hold(rig)
+    asked_before = len(vt.answers)
+    steps = await house.run(10 * MINUTE)
+    # VT's own two minutes of "off" run first (the burn goes on), then the held valve ends the
+    # burn, then the pause, then the held valve again: nothing between any two of them.
+    assert order(steps) == ["burn", ONLY, PAUSE, ONLY]
+    assert {step.held for step in steps} == {"on"}
+    assert {step.no_heat for step in steps} == {"off"}
+    burning = [step for step in steps if step.heats]
+    assert OFF_HOLD_S <= burning[-1].at <= OFF_HOLD_S + 2 * STEP
+    assert not any(step.heats for step in steps[len(burning) :])
+    paused = [step for step in steps if PAUSE in step.reasons]
+    assert PAUSE_S - 2 * STEP <= len(paused) * STEP <= PAUSE_S + 2 * STEP
+    assert PAUSE_S <= paused[-1].at - burning[-1].at + STEP <= PAUSE_S + 3 * STEP
+    assert set(vt.answers[asked_before:]) == {False}
+    assert house.told("reason") == ONLY
+    assert house.told("may_start") is False
+    release(rig)
+    vt.set_threshold(False)
+    await house.run(3 * STEP)
+    assert house.held().state == "off"
+    assert not house.heats()
+
+
+@both_paths
+async def test_another_room_that_calls_in_the_pause_is_heated_at_its_end_and_no_sooner(
+    rig: Rig, relay: FakeRelay, vt14: None, path: str
+) -> None:
+    """Z34, E14: a valve is held, the burn has ended and the pause runs; a second room that turns
+    cold in its third minute waits for the pause's end like any call — "Gives no heat" on with
+    the pause's reason — and is heated then, not five minutes after it asked. The held valve
+    does not bring the burn back by itself."""
+    head_room(rig, "bath", 0, asks=False)
+    house = await burning(rig, path, relay, least_pause=True, least_pause_min=5)
+    hold(rig)
+    assert await house.off_within(10 * MINUTE) is not None
+    ended = rig.freezer.time_to_freeze.timestamp()
+    rig.flame = False
+    await house.run(2 * MINUTE + 30)
+    sent = house.mark()
+    asking(rig, "bath")
+    rig.zones.set_helper("on")
+    steps = await house.run(PAUSE_S - (rig.freezer.time_to_freeze.timestamp() - ended) - 30)
+    assert not house.lit(sent)
+    assert {PAUSE in step.reasons for step in steps} == {True}
+    assert house.no_heat() == ("on", PAUSE)
+    began = await house.heats_within(2 * MINUTE)
+    assert began is not None
+    assert PAUSE_S <= rig.freezer.time_to_freeze.timestamp() - ended <= PAUSE_S + 40
+    await house.run(STEP)
+    assert PAUSE not in house.reasons()
+    assert ONLY not in house.reasons()
+    assert house.no_heat()[0] == "off"
+
+
+# --- a held valve and another hold at once (B6) -------------------------------------------------
+
+
+@both_paths
+async def test_the_limit_is_named_before_held_valves_where_both_hold(
+    rig: Rig, relay: FakeRelay, vt14: None, path: str
+) -> None:
+    """Z33: the limit of open valves is on and the only open valve is held for the pump: the
+    held valve is no opening for the limit, so the limit holds, and it is the limit that is named
+    — on "Heating held", in the reasons and in "Gives no heat" — never held valves alone. The
+    boiler is off and nothing lights it."""
+    house = await burning(rig, path, relay, guard=True)
+    hold(rig)
+    assert await house.off_within(10 * MINUTE) is not None
+    rig.flame = False
+    sent = house.mark()
+    steps = await house.run(5 * MINUTE)
+    assert not house.lit(sent)
+    assert {TOO_CLOSED in step.reasons for step in steps} == {True}
+    assert not any(ONLY in step.reasons for step in steps)
+    assert house.told("reason") == TOO_CLOSED
+    assert house.told("may_start") is False
+    assert house.held().state == "on"
+    assert house.call_reason() == TOO_CLOSED
+
+
+@both_paths
+async def test_the_outdoor_cut_off_is_named_before_held_valves_where_both_hold(
+    rig: Rig, relay: FakeRelay, vt14: None, path: str
+) -> None:
+    """Z33: the outdoor cut-off is on, the day turns warm and the only open valve is held for the
+    pump: the cut-off is named, not held valves alone, and the boiler is not lit."""
+    house = await burning(rig, path, relay, cutoff=True)
+    hold(rig)
+    rig.outdoor = 25.0
+    rig.live()
+    assert await house.off_within(10 * MINUTE) is not None
+    rig.flame = False
+    sent = house.mark()
+    steps = await house.run(5 * MINUTE)
+    assert not house.lit(sent)
+    assert {ONLY in step.reasons for step in steps} == {True}  # held valves alone, for now
+    for _ in range(400):  # the curve's mean follows the warm day within hours
+        await rig.advance(MINUTE, step=MINUTE)
+        if rig.state("binary_sensor", "outdoor_cutoff").state == "on":
+            break
+    assert rig.state("binary_sensor", "outdoor_cutoff").state == "on"
+    await house.run(2 * MINUTE)
+    assert not house.lit(sent)
+    assert "outdoor_cutoff" in house.reasons()
+    assert ONLY not in house.reasons()
+    assert house.told("reason") == "outdoor_cutoff"
+    assert house.told("may_start") is False
