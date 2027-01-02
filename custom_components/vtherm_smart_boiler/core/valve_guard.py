@@ -625,7 +625,7 @@ def follow_guard(
         # Both kept through the step that ends the burn: a caller that heats on stays held.
         free = (
             below_since is None or now - below_since < wait_min * MINUTE + more - _EPSILON
-        ) and (shut_since is None or now - shut_since < SHUT_HOLD_S + more - _EPSILON)
+        ) and (shut_since is None or now - shut_since < SHUT_HOLD_S - _EPSILON)
     else:
         free = counted >= start - _EPSILON
 

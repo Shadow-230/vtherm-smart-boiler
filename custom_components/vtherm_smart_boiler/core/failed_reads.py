@@ -37,10 +37,17 @@ class FailedReads:
         self._rows: dict[tuple[str, str, str | None], FailedRead] = {}
         self._counts: Counter[str] = Counter()
         self._failing: set[str] = set()
+        self._logged: set[str] = set()  # of those, the ones the log has told
 
-    def failed(self, place: str, error: str, where: str | None, now: float) -> bool:
-        """Note a failed read; whether it is the place's first since a read there worked."""
-        fresh = place not in self._failing
+    def failed(
+        self, place: str, error: str, where: str | None, now: float, *, to_log: bool = True
+    ) -> bool:
+        """Note a failed read; whether the log has told of none at the place since a read there
+        worked. ``to_log`` false: the caller has a rule of its own for the log, so this one does not
+        keep another error of the place out of it."""
+        fresh = place not in self._logged
+        if to_log:
+            self._logged.add(place)
         self._failing.add(place)
         self._counts[place] += 1
         key = (place, error, where)
@@ -55,6 +62,7 @@ class FailedReads:
     def worked(self, place: str) -> None:
         """A read of the place worked: the next failure is told in the log again."""
         self._failing.discard(place)
+        self._logged.discard(place)
 
     def failing(self, place: str) -> bool:
         """Whether the place's last read failed."""

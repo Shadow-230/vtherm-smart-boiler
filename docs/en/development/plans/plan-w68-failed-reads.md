@@ -34,13 +34,14 @@ is "not known".
 
 **W68.2 The log.** An error is logged with its trace once; again only after that read has worked and
 fails anew. Between, it goes to the log for debugging. Places that had a rule of their own for the log
-keep it, and only count here.
+keep it, and only count here: such a count keeps no other error of its place out of the log.
 
 **W68.3 The diagnostics file** has `read_failures`, the list, empty where nothing failed; also while the
 entry does not run.
 
 **W68.4 The assistants' tools.** An answer a part of which failed has `incomplete`, the places' codes,
-sorted; absent where nothing failed. A tool that fails whole answers an error, as before. Each tool's
+sorted; absent where nothing failed. The status tool says so also after a failed step of control, until
+a step works again: what it tells is then empty or not now's. A tool that fails whole answers an error, as before. Each tool's
 description says it.
 
 **W68.5 Why a valve is not kept open.** For each valve Versatile Thermostat closed while "Keep the last
@@ -66,7 +67,8 @@ room's thermometer reports anew.
   data). Where the limit is on it now says "Not known now."; the lock's alarm, which exists only with
   the limit on, tells that it is.
 - **The rooms that lift the limits** were told also while control does not set the boiler's heating.
-  Nothing holds then, so none is told.
+  Nothing holds then, so none is told. While control waits for data and its last command stands, they
+  are "not known", not "none".
 - The attribute `limits_lifted_by` of "Heating held" had no name in Home Assistant.
 
 ## The places
@@ -75,6 +77,7 @@ room's thermometer reports anew.
 |---|---|
 | `tool_<name>` | a whole answer of that assistants' tool |
 | `settings_texts`, `repairs_texts`, `entity_texts` | words; codes stand in their place |
+| `settings_defaults` | which settings not stored are in force at their defaults; those are left out |
 | `repairs`, `repair_titles` | the open repairs, one repair's title |
 | `rooms_call_alone` | whether a room starts the boiler alone |
 | `control_step`, `control_listeners` | a step of control; what shows its state |

@@ -182,7 +182,7 @@ def _read_valve_guard(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | N
     config = control.options.loop.control.valve_guard
     guard = status.guard
     lock = status.lock
-    told = control.lock_told
+    told, lifted = control.lock_told, control.limits_lifted_by
     return {
         "settings": None if config is None else asdict(config),
         "problem": control.options.valve_guard_problem,
@@ -203,7 +203,7 @@ def _read_valve_guard(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | N
             "relays_on": {device: _moment(since) for device, since in guard.relays_on},
             "small_rooms": list(guard.small_rooms),
             "all_pct": guard.all_pct,
-            "limits_lifted_by": list(control.limits_lifted_by),
+            "limits_lifted_by": None if lifted is None else list(lifted),
             "near_freezing": list(control.near_freezing),
         },
         "held": None if status.held is None else status.held.value,
@@ -789,6 +789,7 @@ async def _async_not_running(hass: HomeAssistant, entry: ConfigEntry) -> dict[st
         readable = False
     else:
         state, readable = dict(read.state), read.readable
+        read_worked(hass, "diagnostics_control_state")
     redact = _Redactor(hass, _named_entities(entry.options) | _named_entities(state))
     document: dict[str, Any] = redact(
         {

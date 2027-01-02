@@ -1587,6 +1587,7 @@ odchodzi albo opcja zostaje wyłączona.
 | `out_of_range` | Zawór nie przyjmuje wartości, którą VT go zamyka. | Jeśli trwa, sprawdź zakres zaworu. |
 | `nearly_shut` | Zawór jest już prawie zamknięty. | Normalne. |
 | `no_run` | Kocioł przed chwilą nie grzał pokoi albo woda już nie płynie. | Normalne. |
+| `not_stored` | Smart Boiler nie zdołał zapisać, że trzyma ten zawór. | Sprawdź dysk: bez tego zapisu następny start nie umiałby zamknąć zaworu. |
 | `pump_stopped` | Pompa się zatrzymała. | Normalne: trzymanie kończy się tak, jak ma. |
 | `time_up` | Minęło 20 minut od końca grzania. | Normalne: to najdłuższe trzymanie po grzaniu. |
 | `announced_over` | Minął najdłuższy czas trzymania zaworu. | Normalne. |
@@ -1596,7 +1597,7 @@ odchodzi albo opcja zostaje wyłączona.
 | `unloaded` | Smart Boiler albo Home Assistant kończy pracę. | Normalne. |
 
 Kody do `others_open` włącznie mogą mówić jedno i drugie: dlaczego zawór nie był trzymany i dlaczego
-trzymanie się skończyło. Następne osiem (od `not_regulation` do `no_run`) mówi tylko, dlaczego zawór
+trzymanie się skończyło. Następne dziewięć (od `not_regulation` do `not_stored`) mówi tylko, dlaczego zawór
 nie był trzymany. Reszta mówi tylko, dlaczego trzymanie się skończyło (dziennik).
 
 **SmartPI.** SmartPI uczy się z temperatury pokoju, a trzymany zawór grzeje pokój, któremu SmartPI

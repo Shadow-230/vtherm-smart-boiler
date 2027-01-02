@@ -932,6 +932,7 @@
     "valve_not_held_out_of_range": "The valve does not take the value VT closes it with.",
     "valve_not_held_nearly_shut": "The valve is almost shut already.",
     "valve_not_held_no_run": "The boiler has not just heated the rooms, or its water no longer moves.",
+    "valve_not_held_not_stored": "Smart Boiler could not store that it holds this valve.",
     "building_reset": "{value}: measured value reset",
     "building_restored": "{value}: reset undone",
     "building_of": {

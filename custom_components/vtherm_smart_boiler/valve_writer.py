@@ -656,7 +656,6 @@ class ValveWriter:
         )
         # From here on the valve counts as held for the next question.
         self._notes[asked.valve] = record
-        self._not_held.pop(asked.valve, None)
         self._used = True
         try:
             stored = await self._async_stored(record)
@@ -675,17 +674,17 @@ class ValveWriter:
             else:
                 del self._notes[asked.valve]
                 self._save_soon()
+                self._note_not_held(asked, before, Cause.NOT_STORED)
             return None
         record.begun = True
+        self._not_held.pop(asked.valve, None)
         self._tell(record, None)
         return _decision(asked.value, told_s)
 
     def _note_not_held(self, asked: _Asked, before: _Told | None, cause: Cause | None) -> None:
         """W68: why VT closes the valve itself, kept to be told while the option is on. VT closing
-        once more what it has closed already says nothing new."""
-        if cause is None or not self._wanted:
-            return
-        if before is not None and not before.opens and asked.valve in self._not_held:
+        once more what is closed already, by VT or by the plugin after a hold, says nothing new."""
+        if cause is None or not self._wanted or (before is not None and not before.opens):
             return
         at = dt_util.utcnow().timestamp()
         self._not_held[asked.valve] = NotHeld(asked.room_id, asked.valve, cause, at)

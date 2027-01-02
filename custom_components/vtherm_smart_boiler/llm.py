@@ -453,6 +453,8 @@ class ReadTool(ha_llm.Tool):
     integration = DOMAIN
     settings_texts = False  # I22.19, I22.20: whether the answer names the settings' fields
     issue_texts = False  # W67: whether the answer names the plugin's repairs
+    # W68: the places read before the answer is made, whose last failure leaves parts of it out.
+    read_before: tuple[str, ...] = ("entity_texts",)
 
     def __init__(self, annotations: Any) -> None:
         self.annotations = annotations
@@ -469,8 +471,8 @@ class ReadTool(ha_llm.Tool):
         if coordinator is None:
             return _error(NOT_RUNNING, NOT_RUNNING_MESSAGE)
         reads, place = failed_reads(hass), f"tool_{self.name.removeprefix(f'{DOMAIN}__')}"
-        # W68: words that could not be read stand as codes; the entities' were read at the start.
-        missed = {place for place in ("entity_texts",) if reads.failing(place)}
+        # W68: what failed before the answer: the entities' words, control's step.
+        missed = {part for part in self.read_before if reads.failing(part)}
         try:
             page = await hass.async_add_executor_job(page_texts, hass.config.language)
             settings = (
@@ -620,6 +622,8 @@ def _change(ask: Ask, change: Mapping[str, Any]) -> dict[str, Any]:
 
 
 class BoilerStatusTool(ReadTool):
+    # After a failed step, or one that could not follow the held valves, what it tells is not now's.
+    read_before = ("entity_texts", "control_step", "held_valves")
     name = f"{DOMAIN}__boiler_status"
     title = "Boiler status"
     description = (
@@ -1077,10 +1081,10 @@ def _valve_guard_now(ask: Ask, control: Any) -> dict[str, Any]:
             [room for room in guard.small_rooms if _exposed(ask.hass, ask.assistant, room)]
         ),
         "limits_lifted_by_count": None
-        if guard is None or not followed
+        if lifted is None or not followed
         else len(ask.coordinator.link.zone_names(lifted)),
         "limits_lifted_by": None
-        if guard is None or not followed
+        if lifted is None or not followed
         else ask.coordinator.link.zone_names(
             [room for room in lifted if _exposed(ask.hass, ask.assistant, room)]
         ),
@@ -1408,6 +1412,8 @@ def _repairs(ask: Ask) -> list[dict[str, Any]] | None:
         read_failed(ask.hass, "repairs", _LOGGER, "The plugin's repairs could not be read")
         return None
     read_worked(ask.hass, "repairs")
+    if all(one["title"] is not None for one in told):
+        read_worked(ask.hass, "repair_titles")
     return told
 
 
@@ -2627,44 +2633,41 @@ def _applies(options: Mapping[str, Any], setting: Setting, view: GuardView | Non
     the comfort correction's fields, not offered, never. W67: with ``view`` — what the running VT
     offers —, the limit of open valves, its numbers and the least pause only where the form offers
     them (``guard_shown``, ``pause_shown``: where VT asks no decider, only when one is stored);
-    without it, as before."""
+    without it, as before. Raises on options of a shape the forms do not read."""
     key = setting.field.rsplit(".", 1)[-1]
     group = setting.group
-    try:
-        if group == "level":
-            return True
-        if not section_shown(options, group):
-            return False
-        if _not_offered(options, setting.field):
-            return False
-        if group in PANELS:
-            return key in panel_fields(options, group)
-        if group == INTERFACE:
-            return key in interface_fields(options)
-        if group == "mode":
-            if key == OFF_SETPOINT:
-                return off_setpoint_shown(options)
-            if view is not None and key in _LIMIT_KEYS:
-                return guard_shown(options, None, view)
-            if view is not None and key in _PAUSE_KEYS:
-                return pause_shown(options, None, view)
-            return True
-        if setting.step == "control_entity":
-            # The form's own fields: a hand-back method's only once it is the method, a tick
-            # only where the device file or the topology asks it.
-            if control_path(options) != WritePath.ENTITY:
-                return False
-            shown = {str(marker) for marker in control_entity_schema(dict(options)).schema}
-            return key in shown
-        if setting.step == "control_relay":
-            return control_path(options) == WritePath.RELAY
-        if group == "control_alarms":
-            shown = {str(marker) for marker in control_alarms_schema(dict(options)).schema}
-            return key in shown
-        if setting.step == PAGE_STEP:
-            return key in page_fields(options)
-    except Exception:  # options of a shape the forms do not read: nothing assumed
+    if group == "level":
+        return True
+    if not section_shown(options, group):
         return False
+    if _not_offered(options, setting.field):
+        return False
+    if group in PANELS:
+        return key in panel_fields(options, group)
+    if group == INTERFACE:
+        return key in interface_fields(options)
+    if group == "mode":
+        if key == OFF_SETPOINT:
+            return off_setpoint_shown(options)
+        if view is not None and key in _LIMIT_KEYS:
+            return guard_shown(options, None, view)
+        if view is not None and key in _PAUSE_KEYS:
+            return pause_shown(options, None, view)
+        return True
+    if setting.step == "control_entity":
+        # The form's own fields: a hand-back method's only once it is the method, a tick
+        # only where the device file or the topology asks it.
+        if control_path(options) != WritePath.ENTITY:
+            return False
+        shown = {str(marker) for marker in control_entity_schema(dict(options)).schema}
+        return key in shown
+    if setting.step == "control_relay":
+        return control_path(options) == WritePath.RELAY
+    if group == "control_alarms":
+        shown = {str(marker) for marker in control_alarms_schema(dict(options)).schema}
+        return key in shown
+    if setting.step == PAGE_STEP:
+        return key in page_fields(options)
     return True
 
 
@@ -2692,6 +2695,19 @@ def _setting_groups(ask: Ask, options: Mapping[str, Any]) -> list[dict[str, Any]
         if setting.field == f"{CONTROL}.{VALVE_GUARD_WAIT_MIN}":
             return guard_default(VALVE_GUARD_WAIT_MIN, view)
         return setting.default_for(scope)
+
+    all_read = True  # W68: whether each default's form could be asked
+
+    def in_force(setting: Setting) -> bool:
+        """Whether the default counts; of options the forms do not read nothing is assumed."""
+        nonlocal all_read
+        try:
+            return _applies(options, setting, view)
+        except Exception:
+            all_read = False
+            text = "Whether the setting %s is in force could not be read"
+            read_failed(ask.hass, "settings_defaults", _LOGGER, text, setting.field)
+            return False
 
     def add(name: str, setting: Setting | None, value: Any, default: Any, source: str) -> None:
         group = GROUP_OTHER if setting is None else setting.group
@@ -2723,10 +2739,12 @@ def _setting_groups(ask: Ask, options: Mapping[str, Any]) -> list[dict[str, Any]
                 default = default_of(setting, circuit)
                 if name not in stored and default is not None:
                     add(name, setting, default, default, "default")
-        elif setting.field not in stored and _applies(options, setting, view):
+        elif setting.field not in stored and in_force(setting):
             default = default_of(setting, options)
             if default is not None:
                 add(setting.field, setting, default, default, "default")
+    if all_read:
+        read_worked(ask.hass, "settings_defaults")
     control = ask.coordinator.control
     if control is not None:  # "Control on": the switch's state, kept in the plugin's store
         on = {

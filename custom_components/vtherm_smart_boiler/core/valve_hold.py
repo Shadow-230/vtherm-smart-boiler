@@ -110,6 +110,7 @@ class Cause(StrEnum):
     OUT_OF_RANGE = "out_of_range"  # the closed value is none the entity takes
     NEARLY_SHUT = "nearly_shut"
     NO_RUN = "no_run"  # no burn for the rooms, or its water no longer moves
+    NOT_STORED = "not_stored"  # the note the next start closes the valve by could not be written
     # Only the end.
     PUMP_STOPPED = "pump_stopped"
     TIME_UP = "time_up"  # ``AFTER_HEATING_S`` after heating

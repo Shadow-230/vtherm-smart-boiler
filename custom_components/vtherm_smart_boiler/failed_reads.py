@@ -40,14 +40,17 @@ def _where(trace: TracebackType | None) -> str | None:
     return found
 
 
-def count_failed(hass: HomeAssistant, place: str) -> bool:
-    """Count the error being caught now at ``place``; whether it is the first there since a read
-    worked. For a place with a rule of its own for the log."""
+def count_failed(hass: HomeAssistant, place: str, *, to_log: bool = False) -> bool:
+    """Count the error being caught now at ``place``, for a caller with a rule of its own for the
+    log. With ``to_log`` (``read_failed``): whether it is the first to be logged there since a read
+    worked."""
     try:
         error = sys.exception()
         kind = "unknown" if error is None else type(error).__name__
         where = None if error is None else _where(error.__traceback__)
-        return failed_reads(hass).failed(place, kind, where, dt_util.utcnow().timestamp())
+        return failed_reads(hass).failed(
+            place, kind, where, dt_util.utcnow().timestamp(), to_log=to_log
+        )
     except Exception:  # the count never adds an error to the one it counts
         _LOGGER.debug("A failed read could not be counted", exc_info=True)
         return True
@@ -58,7 +61,7 @@ def read_failed(
 ) -> None:
     """Count the error being caught now at ``place`` and log it with its trace: as an error the
     first time since a read there worked, else for debugging."""
-    level = logging.ERROR if count_failed(hass, place) else logging.DEBUG
+    level = logging.ERROR if count_failed(hass, place, to_log=True) else logging.DEBUG
     logger.log(level, text, *values, exc_info=True)
 
 

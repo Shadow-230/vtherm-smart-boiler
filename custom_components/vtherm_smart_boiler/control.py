@@ -381,7 +381,7 @@ from .core.zone_watch import (
     silent_rooms,
     vt_unknown_issue_due,
 )
-from .failed_reads import count_failed
+from .failed_reads import count_failed, read_worked
 from .mixing_drive import VALVE_NOT_CLOSING, MixingDrives, drive_services
 from .second_drive import SECOND_OWED_S, SecondDrive, second_services, settings_key
 from .transport.entities import (
@@ -3531,6 +3531,7 @@ class ControlUnit:
                 held_valves=self._valves_held,
             )
         else:
+            read_worked(self._hass, "control_step")
             if self._step_failing:
                 self._step_failing = False
                 if self._session.failed:
@@ -4718,12 +4719,15 @@ class ControlUnit:
         return told_near(self._session.loop.control.near_freezing, now)
 
     @property
-    def limits_lifted_by(self) -> tuple[str, ...]:
+    def limits_lifted_by(self) -> tuple[str, ...] | None:
         """W67: the rooms near freezing that lift the limits now (``GuardState.lifted_by``), sorted;
-        none while the limits count, before the first step or after a failed one, and while control
-        does not set the boiler's heating: the limits hold nothing then, so nothing is lifted."""
+        none while the limits count, and while control does not set the boiler's heating: the limits
+        hold nothing then, so nothing is lifted. ``None``, not known: before the first step, after
+        a failed one, and while control waits for data, its last command standing meanwhile."""
         status = self.status
-        if status.guard is None or status.may_start is None:
+        if status.guard is None or not status.held_known:
+            return None
+        if status.may_start is None:
             return ()
         return status.guard.lifted_by
 
@@ -5135,7 +5139,9 @@ class ControlUnit:
         except Exception as err:
             count_failed(self._hass, "held_valves")
             failed = err
-        if failed is not None and not self._valves_untold:
+        if failed is None:
+            read_worked(self._hass, "held_valves")
+        elif not self._valves_untold:
             _LOGGER.error("The valves held open could not be followed", exc_info=failed)
         self._valves_untold = failed is not None
 

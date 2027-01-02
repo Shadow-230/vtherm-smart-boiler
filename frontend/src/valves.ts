@@ -107,12 +107,13 @@ export function valveGuard(entity: HassEntity | undefined): ValveGuard | null {
 
 /** The limit of open valves is on, but "Heating held" cannot be read now: it gives no state, and so
  * none of its figures, before control's first step, after a failed one and while control waits for
- * data. The lock's alarm tells that the limit is on: the plugin has that entity only then. */
+ * data. One the user has disabled has no state at all, which tells nothing of the limit. The lock's
+ * alarm tells that the limit is on: the plugin has that entity only then. */
 export function limitNotKnown(installation: Installation | null | undefined, states: Record<string, HassEntity>): boolean {
   const held = installation?.entities?.heating_held;
   if (!held || !installation?.entities?.[LOCK_ALARM]) return false;
   const state = states[held]?.state;
-  return state !== "on" && state !== "off";
+  return state !== undefined && state !== "on" && state !== "off";
 }
 
 /** The lock's names, from the alarm's own entity: only while it is on. */

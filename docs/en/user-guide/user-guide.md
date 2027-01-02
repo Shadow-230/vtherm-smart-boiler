@@ -1524,6 +1524,7 @@ leaves, or the option is switched off.
 | `out_of_range` | The valve does not take the value VT closes it with. | Check the valve's range if it lasts. |
 | `nearly_shut` | The valve is almost shut already. | Normal. |
 | `no_run` | The boiler has not just heated the rooms, or its water no longer moves. | Normal. |
+| `not_stored` | Smart Boiler could not store that it holds this valve. | Look at the disk: without this note the next start could not close the valve. |
 | `pump_stopped` | The pump stopped. | Normal: the hold ends as meant. |
 | `time_up` | 20 minutes since heating stopped. | Normal: the longest hold after heating. |
 | `announced_over` | The longest time a valve is held is over. | Normal. |
@@ -1533,7 +1534,7 @@ leaves, or the option is switched off.
 | `unloaded` | Smart Boiler or Home Assistant stops. | Normal. |
 
 The codes down to `others_open` can tell both: why a valve was not held, and why a hold ended. The
-next eight (`not_regulation` to `no_run`) tell only why a valve was not held. The rest tell only why
+next nine (`not_regulation` to `not_stored`) tell only why a valve was not held. The rest tell only why
 a hold ended (the journal).
 
 **SmartPI.** SmartPI learns from the room's temperature, and a held valve warms a room SmartPI has

@@ -932,6 +932,7 @@
     "valve_not_held_out_of_range": "Zawór nie przyjmuje wartości, którą VT go zamyka.",
     "valve_not_held_nearly_shut": "Zawór jest już prawie zamknięty.",
     "valve_not_held_no_run": "Kocioł przed chwilą nie grzał pokoi albo woda już nie płynie.",
+    "valve_not_held_not_stored": "Smart Boiler nie zdołał zapisać, że trzyma ten zawór.",
     "building_reset": "{value}: zmierzona wartość zresetowana",
     "building_restored": "{value}: reset cofnięty",
     "building_of": {

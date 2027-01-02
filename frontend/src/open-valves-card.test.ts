@@ -598,11 +598,9 @@ describe("the card while 'Heating held' cannot be read", () => {
     }
   });
 
-  it("says it where the entity's state is missing from Home Assistant altogether", async () => {
+  it("is not there where the entity has no state at all, as one the user disabled", async () => {
     const shown = await card({}, { missing: true });
-    expect(shown.present).toBe(true);
-    expect(shown.sentence).toBe(words("valves_unknown"));
-    expect(shown.facts).toBe(words("valves_hint"));
+    expect(shown.present).toBe(false);
   });
 
   it("says it in both languages, each its own and with no raw key", async () => {
