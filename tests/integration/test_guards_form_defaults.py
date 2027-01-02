@@ -136,15 +136,18 @@ def told_names(setting: Setting, place: int | None) -> str:
     return setting.field
 
 
-def same(form_value: Any, told: Any) -> bool:
+def same(form_value: Any, told: Any, unit: Any = None) -> bool:
     """Whether a form's start value and the default the tool tells are one value: a number within
-    the tool's rounding, a choice of the form as the value it stores, anything else as it is."""
+    the tool's rounding, a choice of the form as the value it stores, anything else as it is. In
+    °F a form stands on whole degrees and, left as shown, keeps the exact default
+    (``config_flow.answers_in_own_units``): there within half a degree."""
     if isinstance(form_value, str) and form_value in AS_STORED:
         form_value = AS_STORED[form_value]
     if isinstance(form_value, bool) or isinstance(told, bool):
         return form_value is told
     if isinstance(form_value, int | float) and isinstance(told, int | float):
-        return abs(float(form_value) - float(told)) <= 0.01 + 1e-9
+        within = 0.5 if unit == "°F" else 0.01
+        return abs(float(form_value) - float(told)) <= within + 1e-9
     return bool(form_value == told)
 
 
@@ -188,7 +191,7 @@ def compare(walk: Walk, told: dict[str, dict[str, Any]]) -> dict[str, list[str]]
         if empty(value):
             found["tool_only"].append(f"{form.step}.{key}")
             continue
-        if any(same(value, row["default"]) for row in rows):
+        if any(same(value, row["default"], row["unit"]) for row in rows):
             found["agree"].append(where)
         else:
             tells = [row["default"] for row in rows]

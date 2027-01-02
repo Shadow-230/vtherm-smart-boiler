@@ -119,6 +119,14 @@ def guide(lang: str) -> str:
     return _guides[lang]
 
 
+def technical(lang: str) -> str:
+    """The technical notes of a language: where what only the diagnostics file holds is told."""
+    key = f"technical-{lang}"
+    if key not in _guides:
+        _guides[key] = (ROOT / f"docs/{lang}/technical/technical.md").read_text("utf-8")
+    return _guides[key]
+
+
 def ticked(code: str, text: str) -> bool:
     """Whether the code stands inside a span of backticks, alone or among other words of it."""
     word = re.compile(r"(?<!\w)" + re.escape(code) + r"(?!\w)")
@@ -365,9 +373,13 @@ def test_the_codes_found_are_all_of_them_not_a_part():
 
 
 @pytest.mark.parametrize(("lang", "code"), BY_LANGUAGE)
-def test_the_user_guide_describes_the_code(lang: str, code: Code) -> None:
-    assert described(code.code, guide(lang), texts=code.phrases(lang), must_tick=code.must_tick), (
-        f"docs/{lang}/user-guide/user-guide.md does not describe the {code.kind} `{code.code}`: "
+def test_the_documents_describe_the_code(lang: str, code: Code) -> None:
+    # Who answers VT is in the diagnostics file alone, for whoever reads that file.
+    for_users = code.kind != "decider_state"
+    text = guide(lang) if for_users else technical(lang)
+    where = "user-guide/user-guide.md" if for_users else "technical/technical.md"
+    assert described(code.code, text, texts=code.phrases(lang), must_tick=code.must_tick), (
+        f"docs/{lang}/{where} does not describe the {code.kind} `{code.code}`: "
         + (
             "the code itself must stand in backticks"
             if code.must_tick

@@ -336,10 +336,6 @@ def guard_options(
         out = options(rig.zones, **keys)
     if circuits is not None:
         out["circuits"] = circuits
-        listed = circuits[0]["id"]
-        out["zones"] = [
-            {"entity_id": entity, "circuit": listed} for entity in rig.zones.entities.values()
-        ]
     return out
 
 
