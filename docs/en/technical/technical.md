@@ -46,7 +46,8 @@ so that VT does not learn from cycles that cannot heat (section 3, "The limit of
   a restart (the rooms its own store kept) — the room stays, not known, so decision 3's
   recognition period and grace still apply; it goes once VT hands it over not counted, or once
   Home Assistant's registry no longer lists its entity. A zone is matched by its declared
-  `entity_id` and named by its declared `name`. From the thermostat: the room
+  `entity_id` and named by its declared `name`, the last one while VT holds no thermostat for it
+  (kept for this run of Home Assistant). From the thermostat: the room
   temperature and when VT measured it, the target, the mode, whether the zone heats and its
   device is on, and why VT keeps it off (the window only). From its `entry_infos`: its type,
   cycle and devices, whether VT's central boiler counts it, the room's thermometer and window

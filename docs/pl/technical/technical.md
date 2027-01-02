@@ -47,7 +47,8 @@ cykli, które nie mogą grzać (część 3, „Limit otwartych zaworów”).
   pokój zostaje, jako nieznany, więc okres rozpoznania i okres karencji z decyzji 3 nadal
   działają; znika, gdy VT przekaże go jako nieliczony albo gdy rejestr Home Assistanta nie zna
   już jego encji. Strefę rozpoznaje się po zadeklarowanym `entity_id`, a nazywa zadeklarowanym
-  `name`. Z termostatu:
+  `name`; gdy VT nie trzyma jej termostatu, ostatnim znanym (do ponownego startu Home Assistanta).
+  Z termostatu:
   temperatura pokoju i czas jej pomiaru przez VT, nastawa, tryb, czy strefa grzeje i czy jej
   urządzenie pracuje oraz powód, dla którego VT trzyma ją wyłączoną (tylko okno). Z jego
   `entry_infos`: typ, cykl i urządzenia, czy liczy go centralny kocioł VT, termometr i czujnik

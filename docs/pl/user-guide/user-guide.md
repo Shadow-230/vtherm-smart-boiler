@@ -1233,6 +1233,8 @@ przekaźnik jeszcze się otwiera, a start tylko czeka.
   da się odczytać, sumę teraz i sumę potrzebną. Ma własne słowa, gdy w pokoju jest blisko zera, a pokój
   nie zdejmuje limitów (**Grzanie zablokowane, a w pokoju jest blisko zera**). Alarm gaśnie, gdy
   wszystko, co wymienia, da się odczytać przez 2 minuty bez przerwy, albo gdy blokada minęła na 10 minut.
+  Gaśnie też, a z nim zgłoszenie, gdy tylko wtyczka puszcza kocioł: po wyłączeniu sterowania albo
+  oddaniu kotła, na przykład działającemu termostatowi, gdy żaden pokój nie odpowiada od 10 minut.
 - **Gdy pokój zdejmuje blokadę.** Gaśnie też, gdy pokój blisko zamarzania zdejmie blokadę, także gdy VT nie woła. Gdy zimny pokój na
   przekaźniku zdejmuje limity na zmianę z cyklem VT, alarm może zostać włączony, choć kocioł w
   przerwach grzeje; gaśnie dziesięć minut po blokadzie.

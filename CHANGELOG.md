@@ -80,6 +80,8 @@ are GitHub pre-releases.
 - **Mild days not checked**: the boiler diagnosis now says what is missing and, while the house is
   measured, how far that has got, such as "13 of 21 heating days". Before, it always named the same
   three inputs, and some texts told you to enter the heat loss, which the plugin only measures.
+- **Rooms' names**: a room keeps its name in the repairs and sensors while Versatile Thermostat
+  reloads or is switched off. Before, it was named by its entity ID just then.
 
 ## [0.3.3] — 2027-01-01
 

@@ -1178,7 +1178,9 @@ lock: a relay is still opening, and the start only waits.
   circuits whose way cannot be read, the sum now and the sum needed. It has its own words where a
   room is near freezing and does not lift the limits (**Heating is locked and a room is near
   freezing**). The alarm goes once everything it names can be read for 2 minutes without a break, or
-  once the lock has been away for 10 minutes.
+  once the lock has been away for 10 minutes. It also goes, and the repair with it, as soon as the
+  plugin lets go of the boiler: control switched off, or the boiler handed back, as to a working
+  thermostat once no room has answered for 10 minutes.
 - **When a room lifts the lock.** A room near freezing that lifts the limits ends the lock and its
   alarm, also where VT does not call. Where a cold room on a relay lifts the limits in turns with VT's
   cycle, the alarm may stay on although the boiler heats in between; it goes ten minutes after the lock
