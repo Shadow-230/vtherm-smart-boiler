@@ -383,7 +383,8 @@ Także w konfiguracji wpisu:
   użytkowników dwiema drogami: jako `read_failures` w pliku diagnostyki i jako klucz `incomplete` w
   każdej odpowiedzi narzędzi dla asystentów (`ReadTool`: kody miejsc, posortowane, które zawiodły,
   gdy powstawała odpowiedź; brak klucza, gdy nic nie zawiodło; narzędzie, które zawodzi całe, odpowiada
-  błędem, jak dotąd).
+  błędem, jak dotąd). Narzędzie stanu podaje też `control_step` i `held_valves`, gdy ostatni krok
+  sterowania albo jego śledzenie trzymanych zaworów zawiodło (`ReadTool.read_before`).
 - `button.py` — przyciski: zerowanie korekty komfortu, zerowanie zmierzonej straty ciepła albo
   progu grzania z modelu budynku, cofnięcie każdego z tych dwóch wyzerowań
   (`restore_loss_coefficient`, `restore_heating_threshold`, niedostępne, gdy nie ma czego
@@ -1006,7 +1007,8 @@ mówi, jak to jest zbudowane.
   to `free` (pokój z drogą albo suma na poziomie startu) albo `opening`. Krok prowadzi kolejno zawory
   pokoi, obserwacje, oznaczenia i limit. `ControlUnit.limits_lifted_by` i `near_freezing` oddają je
   czujnikowi, stronie, diagnostyce i narzędziom (`limits_lifted_by` jest puste, gdy sterowanie nie
-  ustawia grzania kotła); wiersz na poziomie debug mówi, kiedy limity są zdjęte,
+  ustawia grzania kotła, a `None`, czyli nieznane, przed pierwszym krokiem, po nieudanym kroku i gdy
+  sterowanie czeka na dane); wiersz na poziomie debug mówi, kiedy limity są zdjęte,
   a kiedy liczą się znowu.
 - **Gdzie stoi w kroku.** `ControlUnit._inputs` czyta otwarcia tylko przy włączonym limicie albo
   opcji, która trzyma zawory otwarte (W9) (inaczej nie czyta się nic więcej niż bez niego) oraz, dla każdego obiegu prowadzonego przez inną

@@ -4125,7 +4125,7 @@ oznaczone jako za małe na samodzielne grzanie, których oznaczenie teraz się l
 tych, które są udostępnione asystentowi.
 
 Podaje też pokoje, które teraz zdejmują limity, bo są blisko zamarzania (`limits_lifted_by`, z liczbą w
-`limits_lifted_by_count`; brak, gdy limit jest wyłączony). Podaje `alarm_cannot_come_because`: co w
+`limits_lifted_by_count`; `null`, gdy limit jest wyłączony albo gdy nie wiadomo). Podaje `alarm_cannot_come_because`: co w
 Twojej instalacji sprawia, że alarm braku przepływu nigdy nie przychodzi: bypass albo sprzęgło
 hydrauliczne, brak sygnału pompy, pokój, którego zawory nigdy nie podają otwarcia, albo brak sygnału
 ciepłej wody. Przy **Nie, tylko alarm** ten alarm to jedyna ochrona przed pompą tłoczącą w zamknięte

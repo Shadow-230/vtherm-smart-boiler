@@ -4000,8 +4000,8 @@ is on. It also tells the rooms marked as too small to heat alone whose mark coun
 and the names of those exposed to the assistant.
 
 It tells too the rooms that lift the limits now because they are near freezing
-(`limits_lifted_by`, with their number in `limits_lifted_by_count`; none while the limit is off). And
-it tells `alarm_cannot_come_because`: what in your installation keeps the low-flow alarm from ever
+(`limits_lifted_by`, with their number in `limits_lifted_by_count`; `null` while the limit is off or
+while that is not known). And it tells `alarm_cannot_come_because`: what in your installation keeps the low-flow alarm from ever
 coming: a bypass or low-loss header, no pump signal, a room whose valves never tell their opening, or
 no hot-water signal. With **No, alarm only** that alarm is the only guard against a pump that pushes
 against shut valves, so it is worth asking.

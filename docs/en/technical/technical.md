@@ -370,7 +370,8 @@ Also in the setup:
   The list reaches users in two ways: the diagnostics file's `read_failures`, and the key
   `incomplete` of every assistants' tool answer (`ReadTool`: the places' codes, sorted, that failed
   while the answer was made; absent where none did; a tool that fails as a whole answers an error,
-  as before).
+  as before). The status tool names `control_step` and `held_valves` too while control's last step,
+  or its following of the held valves, failed (`ReadTool.read_before`).
 - `button.py` — the buttons: reset the comfort correction, reset the building model's measured heat
   loss or heating threshold, undo each of those two resets (`restore_loss_coefficient`,
   `restore_heating_threshold`, unavailable while there is nothing to undo), and "Heat hot water
@@ -970,7 +971,8 @@ how it is built.
   start the state is `free` (a room with a way, or the sum at the start) or `opening`. The step runs the
   rooms' valves, the watches, the marks and the guard, in that order. `ControlUnit.limits_lifted_by` and
   `near_freezing` give them to the sensor, the page, the diagnostics and the tools (`limits_lifted_by`
-  is empty while control does not set the boiler's heating); a debug line tells when
+  is empty while control does not set the boiler's heating, and `None`, not known, before the first
+  step, after a failed one and while control waits for data); a debug line tells when
   the limits are lifted and when they count again.
 - **Where it stands in a step.** `ControlUnit._inputs` reads the openings only while the limit, or the
   option that holds valves open (W9), is on (else nothing more is read than without it) and, for each circuit run by other automation that
