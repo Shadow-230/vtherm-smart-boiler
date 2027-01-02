@@ -1316,8 +1316,8 @@ stops. It is off by default.
   one and a tank included.
 - **What it does not touch.** It never stops heating that runs. Hot water the boiler heats itself
   goes on, and the pause counts on under it. The mixing valves do not close for it. Handing the
-  boiler back is no stop. A restart keeps the rest of a pause, but not where the boiler was handed
-  back in it: where you switched control off, or the plugin handed the boiler back itself, after an
+  boiler back is no stop. A restart keeps the rest of a pause. It does not where the boiler was
+  handed back in it: you switched control off, or the plugin handed the boiler back itself, after an
   error or a lost link to the boiler. Then the boiler may start once more, at most 10 minutes
   early.
 - **What it costs.** Rooms wait longer for heat, in frost too. A tank waits up to 10 minutes. The
@@ -1461,7 +1461,7 @@ at the sensor and the journal for a few days.
   the VTherm Dashboard the room says so too.
 
 **Not every closing is put off.** The first closing of a valve after a start of Home Assistant, VT or the
-plugin goes through where VT has not opened that valve since the start, as it closes what a crash may
+plugin goes through where VT has not opened that valve since the start. That closes what a crash may
 have left open. So does one where the valve is almost shut already. A valve whose closing was not put
 off must be opened by VT again before it can be held.
 
@@ -3992,8 +3992,9 @@ The Boiler status tool also tells **Keep the last valves open until the pump sto
 says why: VT older than 14, a bypass, no flame signal or no valve that fits. It tells how many valves
 are held now, since when, and whether one is being closed or did not close. It also tells the valves a
 late command of the plugin may have shut after VT had opened them (`shut_late` and `shut_late_count`,
-the other finding of the alarm **A held valve did not close**): their rooms may stay cold. While the
-option is on, it also tells each valve VT closed itself and why it was not kept open, the last time
+the other finding of the alarm **A held valve did not close**): their rooms may stay cold.
+
+While the option is on, the tool also tells each valve VT closed itself and why it was not kept open, the last time
 (`not_held` and `not_held_count`, with `cause`, its words in `cause_text`, and `at`). Most reasons are
 normal ([Keep the last valves open until the pump stops](#keep-the-last-valves-open-until-the-pump-stops)). It names a
 room and its valve only where they are exposed to the assistant. The Rooms and the boiler tool tells it

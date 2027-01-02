@@ -57,7 +57,14 @@ are GitHub pre-releases.
   rooms that lift the limits near freezing, and what keeps the low-flow alarm from coming. They tell
   too the valves a late command may have shut, when VT's activation delay ends, each room's two
   settings and whether it is near freezing, and the plugin's open repairs, each with its title. The
-  journal tool gives the cause of a hold's end in words, beside the code. They only read.
+  journal tool gives the cause of a hold's end in words, beside the code. The status tool tells why
+  a valve was not kept open (`not_held`), for each valve VT closed itself. A setting that lists
+  rooms comes with the rooms' names beside the list (`value_names`; in the journal `before_names` and
+  `after_names`), `null` for a room not exposed. An answer says `incomplete` when a part of it could
+  not be read, so an empty field is no longer taken for "none". They only read.
+- **The diagnostics file**: it lists what the plugin could not read since Home Assistant started
+  (`read_failures`), by place and kind of error, with how often and when. It names nothing of your
+  house. Send it with a problem report. Empty is normal.
 
 ### Fixed
 

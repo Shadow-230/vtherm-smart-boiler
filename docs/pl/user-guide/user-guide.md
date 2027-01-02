@@ -4113,7 +4113,9 @@ mówi dlaczego: VT starszy niż 14, bypass, brak sygnału płomienia albo brak p
 ile zaworów jest teraz trzymanych, od kiedy i czy któryś jest właśnie zamykany albo się nie zamknął.
 Podaje też zawory, które spóźnione polecenie wtyczki mogło zamknąć po tym, jak VT je otworzył
 (`shut_late` i `shut_late_count`, drugie ustalenie alarmu **Trzymany zawór się nie zamknął**): ich
-pokoje mogą zostać zimne. Przy włączonej opcji podaje też każdy zawór, który VT zamknął sam, i dlaczego
+pokoje mogą zostać zimne.
+
+Przy włączonej opcji narzędzie podaje też każdy zawór, który VT zamknął sam, i dlaczego
 nie został trzymany otwarty, ostatnim razem (`not_held` i `not_held_count`, z `cause`, jego słowami w
 `cause_text` i z `at`). Większość powodów jest normalna ([Trzymaj ostatnie zawory otwarte do
 zatrzymania pompy](#trzymaj-ostatnie-zawory-otwarte-do-zatrzymania-pompy)). Pokój i jego zawór
