@@ -1646,6 +1646,7 @@ class ControlUnit:
         self._restore_stop: float | None = None
         self._restore_pending = False
         self._taken_with: object = None
+        self._taken_as_now = False  # those options are this unit's, both read as migrated
         self._link_seen = False
         # I12: VT's activation delay as its event announced it — when, and how long — until the
         # helper turns on, the event says the boiler's state, or it has passed; the entity VT's
@@ -2174,6 +2175,9 @@ class ControlUnit:
         installation = self._coordinator.config.installation
         exponent = exponent_before(installation.circuits, installation.zones)
         self._taken_with = section_as_migrated(data.get("taken_with"), exponent)
+        # This unit's options through the same: a migration's "off" for the comfort correction,
+        # which no form stores since I22, made every entry set up since then look changed.
+        self._taken_as_now = self._taken_with == section_as_migrated(self._raw, exponent)
         # Read cautiously too: the issue follows only while a blocker holds (S-10).
         self._stopped_by_blocker = _flag(data.get("stopped_heating")) and not self.hand_back_only
         # Read cautiously too: raised at the start only while the wish is on, and gone once
@@ -2309,7 +2313,7 @@ class ControlUnit:
             or self._stored_enabled is not True
             or control.latched
             or self._session.failed
-            or (self._taken_with != self._raw and not carried)
+            or not (self._taken_as_now or carried)
         )
         if refused:
             _LOGGER.debug("The last command is not given again after the restart")
@@ -3869,7 +3873,7 @@ class ControlUnit:
         if carry_fresh(carry[0], self._hass.loop.time(), carry[1]):
             return False
         self._restore_carry = None
-        if self._taken_with == self._raw:
+        if self._taken_as_now:
             _LOGGER.info(
                 "The settings save's carry lapsed before the first write; the last command is "
                 "given again as after a restart"
