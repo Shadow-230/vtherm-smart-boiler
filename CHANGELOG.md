@@ -47,8 +47,8 @@ are GitHub pre-releases.
 - **A room's call**: a room whose valve VT regulates in percent counts as calling only while the
   share VT gives it is above 0, as in VT 14, also with VT 13. Before, such a room at 0 could light
   the boiler through a circuit run by other automation and turn **Gives no heat** on.
-- **Low-flow alarm**: with every valve closed and the pump running, it comes after 3 minutes while the
-  burner burns, or 5 minutes from the flame going out, 8 at most. Before, it came after 5 minutes in
+- **Low-flow alarm**: with every valve closed and the pump running, it comes after about 3 minutes while the
+  burner burns, or about 5 minutes from the flame going out, 8 at most. Before, it came after 5 minutes in
   every case, counted from the valves closing. It stops nothing by itself.
 - **Zone Boiler Demand on the Overview**: where that plugin decides, its answer, why, and what its
   zones ask for take the place of the **VT thresholds** tile, and the line at the top names it while

@@ -999,10 +999,13 @@ mówi, jak to jest zbudowane.
   włączony i się otwiera). Gdy nie jest puste, żadne oznaczenie się nie liczy (`small_rooms` puste,
   `all_pct` `None`), nic się nie blokuje, a w paleniu droga kończy oba czasy oczekiwania; droga, która dopiero się otwiera,
   nie kończy, więc przekaźnik włączony przy każdym cyklu krócej niż czas otwierania nie utrzyma
-  palenia w nieskończoność. Przed startem stan
+  palenia w nieskończoność: droga, która dopiero się otwiera, odkłada zatrzymanie najwyżej o jeden
+  czas otwierania, także gdy przekaźniki kilku pokoi włączają się na zmianę, i to się kończy, gdy
+  tylko któryś z nich się otworzy. Przed startem stan
   to `free` (pokój z drogą albo suma na poziomie startu) albo `opening`. Krok prowadzi kolejno zawory
   pokoi, obserwacje, oznaczenia i limit. `ControlUnit.limits_lifted_by` i `near_freezing` oddają je
-  czujnikowi, stronie, diagnostyce i narzędziom; wiersz na poziomie debug mówi, kiedy limity są zdjęte,
+  czujnikowi, stronie, diagnostyce i narzędziom (`limits_lifted_by` jest puste, gdy sterowanie nie
+  ustawia grzania kotła); wiersz na poziomie debug mówi, kiedy limity są zdjęte,
   a kiedy liczą się znowu.
 - **Gdzie stoi w kroku.** `ControlUnit._inputs` czyta otwarcia tylko przy włączonym limicie albo
   opcji, która trzyma zawory otwarte (W9) (inaczej nie czyta się nic więcej niż bez niego) oraz, dla każdego obiegu prowadzonego przez inną

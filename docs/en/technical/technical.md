@@ -963,10 +963,13 @@ how it is built.
   own way is not surely shut (rule 13: their water passes, and an opening counts above `SHUT_PCT`, or
   cannot be read, or a relay is on and opening). Where it is not empty no mark counts
   (`small_rooms` empty, `all_pct` `None`), nothing locks, and in a burn a way ends both waits; a way that is only opening does not, so a relay on for
-  less than its opening time at each cycle cannot keep a burn going for ever. Before a
+  less than its opening time at each cycle cannot keep a burn going for ever: a way that is only
+  opening puts the hold off by one opening time at most, also where several rooms' relays take
+  turns, and it is over as soon as one of them has opened. Before a
   start the state is `free` (a room with a way, or the sum at the start) or `opening`. The step runs the
   rooms' valves, the watches, the marks and the guard, in that order. `ControlUnit.limits_lifted_by` and
-  `near_freezing` give them to the sensor, the page, the diagnostics and the tools; a debug line tells when
+  `near_freezing` give them to the sensor, the page, the diagnostics and the tools (`limits_lifted_by`
+  is empty while control does not set the boiler's heating); a debug line tells when
   the limits are lifted and when they count again.
 - **Where it stands in a step.** `ControlUnit._inputs` reads the openings only while the limit, or the
   option that holds valves open (W9), is on (else nothing more is read than without it) and, for each circuit run by other automation that
