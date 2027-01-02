@@ -63,6 +63,7 @@ from .core.second_circuit import (
     second_write_failed,
     unfinished,
 )
+from .failed_reads import count_failed
 from .transport.entities import read_grid, read_on_off, read_temperature, unitless
 from .transport.writers import WRITE_TIMEOUT_S
 from .units import celsius_to, parse_number, temperature_unit_known
@@ -445,6 +446,7 @@ class SecondDrive:
                 kept_off=boiler_fault or guard_off,
             )
         except Exception:
+            count_failed(self._hass, "second_circuit")
             if self.fault is SecondFault.INTERNAL_ERROR:
                 _LOGGER.debug(
                     "The step of the circuit the boiler mixes failed again", exc_info=True
@@ -590,12 +592,14 @@ class SecondDrive:
         try:
             self._dhw = self._draw_now(now)
         except Exception:  # the hand-back goes on all the same, as with hot water not known
+            count_failed(self._hass, "second_circuit")
             self._dhw = None
             _LOGGER.exception("Reading the hot water for a hand-back failed")
         try:
             await self._async_hand_back_left(now, timeout_s, last=last)
             await self._async_hand_back(now, timeout_s)
         except Exception:  # whatever follows — the unload, the boiler's own checks — goes on
+            count_failed(self._hass, "second_circuit")
             _LOGGER.exception("Handing the circuit the boiler mixes back failed")
 
     async def _async_hand_back(self, now: float, timeout_s: float = WRITE_TIMEOUT_S) -> None:

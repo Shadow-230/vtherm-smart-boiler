@@ -21,11 +21,14 @@ from typing import Any
 
 import pytest
 
+from custom_components.vtherm_smart_boiler import control as control_module
+
 from .assistants_audit_support import BATH, lifted_house
+from .assistants_audit_support import guard_of as tool_guard
 from .room_limits_support import FROST_KEPT
-from .test_control import Rig, rig  # noqa: F401
+from .test_control import Rig, rig, start  # noqa: F401
 from .test_valve_guard_diagnostics import dumped, guard_of
-from .test_valve_guard_journal import kinds_told
+from .test_valve_guard_journal import break_control, kinds_told
 from .valve_guard_house import MINUTE, House, asking, quiet, valve_room
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
@@ -142,13 +145,60 @@ async def test_with_the_limit_off_nothing_is_told_as_lifted(rig: Rig) -> None:
 async def test_with_control_switched_off_the_sensor_holds_nothing_and_never_crashes(
     rig: Rig,
 ) -> None:
-    """Switched off, control holds nothing: the attribute is a list of IDs or null, never
-    another kind of value; the plan leaves open which (the code tells the rooms it judges)."""
+    """Switched off from the start, control holds nothing, so nothing is lifted: the attribute is
+    an empty list (W68.7), not null and not a room, whatever is cold."""
     house = await lifted_house(rig, show_bath=False, on=False)
     await house.run(3 * MINUTE)
-    told = house.told(ATTRIBUTE)
-    assert told is None or (isinstance(told, list) and all(isinstance(item, str) for item in told))
+    assert house.told(ATTRIBUTE) == []
+    assert rig.entry is not None
+    assert rig.entry.runtime_data.control.limits_lifted_by == ()
     assert not house.lit()
+
+
+async def test_a_room_that_would_lift_the_limits_is_told_nowhere_while_control_is_off(
+    rig: Rig,
+) -> None:
+    """W68.7: a cold room lifts the limits and the boiler heats; control is switched off: nothing
+    holds, so nothing is lifted — the sensor's attribute, the unit's property, the diagnostics'
+    field and the assistants' tool all say none, and nothing is written. Switched on again, the
+    room lifts them again, in each."""
+    house = await lifted_house(rig, show_bath=False)
+    assert await lifted_by(house) == [BATH]
+    assert rig.entry is not None
+    control = rig.entry.runtime_data.control
+    assert control.limits_lifted_by == (BATH,)
+    assert await house.heats_within(10 * MINUTE) is not None
+    await rig.switch(False)
+    await house.run(3 * MINUTE)
+    sent = house.mark()
+    await house.run(3 * MINUTE)
+    assert house.mark() == sent
+    assert house.told(ATTRIBUTE) == []
+    assert control.limits_lifted_by == ()
+    assert guard_of(await dumped(rig))["state"]["limits_lifted_by"] == []
+    found = await tool_guard(rig)
+    assert (found["limits_lifted_by"], found["limits_lifted_by_count"]) == ([], 0)
+    await rig.switch(True)
+    await house.run(2 * MINUTE)
+    assert house.told(ATTRIBUTE) == [BATH]
+    assert control.limits_lifted_by == (BATH,)
+    [room] = guard_of(await dumped(rig))["state"]["limits_lifted_by"]
+    assert room.startswith("entity_")
+    assert (await tool_guard(rig))["limits_lifted_by_count"] == 1
+
+
+@pytest.mark.parametrize("cold", [3.0, 6.9])
+async def test_a_room_that_lifts_is_told_empty_at_once_when_control_is_switched_off(
+    rig: Rig, cold: float
+) -> None:
+    """Not a step later: the first step after the switch already tells none, and the sensor is
+    off, not unavailable."""
+    house = await lifted_house(rig, show_bath=False, cold=cold)
+    assert await lifted_by(house) == [BATH]
+    await rig.switch(False)
+    await house.run(10)
+    assert house.told(ATTRIBUTE) == []
+    assert house.held().state == "off"
 
 
 async def test_the_attribute_holds_entity_ids_never_names(rig: Rig) -> None:
@@ -245,3 +295,157 @@ async def test_a_room_that_is_gone_is_redacted_everywhere_in_the_two_lists(rig: 
     result = await dumped(rig)
     nothing_of_the_bathroom(result)
     assert guard_of(result)["state"]["limits_lifted_by"] == []
+
+
+# --- W68: not known is told as not known, never as "none" -----------------------------------------
+
+
+async def lit_through_the_lift(rig: Rig) -> House:
+    """A cold room lifts the limits and the boiler heats: a burn that goes on through the lift."""
+    house = await lifted_house(rig, show_bath=False)
+    assert await lifted_by(house) == [BATH]
+    assert await house.heats_within(10 * MINUTE) is not None
+    assert rig.entry is not None
+    assert rig.entry.runtime_data.control.limits_lifted_by == (BATH,)
+    return house
+
+
+async def told_everywhere(rig: Rig) -> tuple[Any, Any, Any, Any]:
+    """The unit's property, the diagnostics' list, the tool's list and its count."""
+    assert rig.entry is not None
+    state = guard_of(await dumped(rig))["state"]
+    found = await tool_guard(rig)
+    return (
+        rig.entry.runtime_data.control.limits_lifted_by,
+        "no state" if state is None else state["limits_lifted_by"],
+        found["limits_lifted_by"],
+        found["limits_lifted_by_count"],
+    )
+
+
+async def test_the_rooms_that_lift_are_not_known_while_control_waits_for_the_boiler_link(
+    rig: Rig,
+) -> None:
+    """The boiler's data go stale while the burn goes on through the lift: the last command
+    stands, nothing is written, and nobody is told "none" — the unit, the diagnostics and the
+    assistants' tool say not known. The list is back once the link is."""
+    house = await lit_through_the_lift(rig)
+    rig.flow = None
+    rig.live()
+    await house.run(3 * MINUTE)
+    assert house.control_state().state == "waiting_data"
+    assert rig.entry is not None
+    assert rig.entry.runtime_data.control.status.held_known is False
+    assert await told_everywhere(rig) == (None, None, None, None)
+    assert house.held().state == "unavailable"  # the sensor knows nothing, and tells no list
+    assert ATTRIBUTE not in house.held().attributes
+    sent = house.mark()
+    await house.run(MINUTE)
+    assert house.mark() == sent  # what stands is left as it is: nothing is written
+    assert await told_everywhere(rig) == (None, None, None, None)
+    rig.flow = 35.0  # the link is back
+    await house.run(2 * MINUTE)
+    assert house.control_state().state != "waiting_data"
+    control_told, diagnostics_told, tool_told, tool_count = await told_everywhere(rig)
+    assert control_told == (BATH,)
+    assert len(diagnostics_told) == 1
+    assert diagnostics_told[0].startswith("entity_")
+    assert (tool_told, tool_count) == ([], 1)  # the room is not exposed: counted, never named
+    assert house.told(ATTRIBUTE) == [BATH]
+
+
+async def test_the_list_is_back_at_once_when_the_boiler_link_is_back_within_the_wait(
+    rig: Rig,
+) -> None:
+    house = await lit_through_the_lift(rig)
+    rig.flow = None
+    rig.live()
+    await house.run(90)
+    assert rig.entry is not None
+    assert rig.entry.runtime_data.control.limits_lifted_by is None
+    rig.flow = 35.0
+    await house.run(30)
+    assert rig.entry.runtime_data.control.limits_lifted_by == (BATH,)
+    assert house.heats()
+
+
+async def test_a_wait_for_data_with_nothing_lifted_is_not_known_either_never_empty(
+    rig: Rig,
+) -> None:
+    """Not known is not "none", also where no room is near freezing: a warm house."""
+    house = await lifted_house(rig, show_bath=False, cold=12.0)
+    assert await lifted_by(house, 3 * MINUTE) == []
+    rig.flow = None
+    rig.live()
+    await house.run(3 * MINUTE)
+    assert house.control_state().state == "waiting_data"
+    assert await told_everywhere(rig) == (None, None, None, None)
+    rig.flow = 35.0
+    await house.run(2 * MINUTE)
+    assert await told_everywhere(rig) == ((), [], [], 0)
+
+
+async def test_the_rooms_that_lift_are_not_known_after_a_failed_step_and_back_when_one_works(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    house = await lit_through_the_lift(rig)
+    house.allow_error = True
+    original = break_control(monkeypatch)
+    await house.run(30)
+    assert rig.entry is not None
+    control = rig.entry.runtime_data.control
+    assert "control_error" in house.control_state().attributes["blockers"]
+    assert control.limits_lifted_by is None
+    state = guard_of(await dumped(rig))["state"]
+    assert state is None  # the guard is not known after a failed step: no field, no "none"
+    found = await tool_guard(rig)
+    assert (found["limits_lifted_by"], found["limits_lifted_by_count"]) == (None, None)
+    await house.run(5 * MINUTE)
+    assert control.limits_lifted_by is None  # still, as long as the step fails
+    monkeypatch.setattr(control_module, "loop_step", original)
+    await house.run(MINUTE)
+    # A step works again, known once more; the error still holds control, which holds nothing
+    # (handed back until switched), so nothing is lifted: none, no longer not known.
+    assert control.limits_lifted_by == ()
+    await rig.switch(False)
+    await house.run(MINUTE)
+    assert control.limits_lifted_by == ()
+    await rig.switch(True)
+    await house.run(3 * MINUTE)
+    assert "control_error" not in house.control_state().attributes["blockers"]
+    assert control.limits_lifted_by == (BATH,)
+    assert (await tool_guard(rig))["limits_lifted_by_count"] == 1
+
+
+async def test_the_rooms_that_lift_are_not_known_before_control_has_made_its_first_step(
+    rig: Rig,
+) -> None:
+    """Control waiting for its first data is no "none" either: the unit, at the start."""
+    rig.flow = None
+    rig.live()
+    await start(rig)
+    assert rig.entry is not None
+    control = rig.entry.runtime_data.control
+    assert control.limits_lifted_by is None
+    assert control.limits_lifted_by != ()
+
+
+async def test_control_switched_off_still_tells_none_and_not_not_known(rig: Rig) -> None:
+    """The counterpart: off is a known state, the limits hold nothing and nothing is lifted."""
+    house = await lit_through_the_lift(rig)
+    await rig.switch(False)
+    await house.run(3 * MINUTE)
+    assert await told_everywhere(rig) == ((), [], [], 0)
+
+
+async def test_a_wait_for_data_leaves_the_boiler_as_the_last_command_left_it(rig: Rig) -> None:
+    """At control's level: the stale link changes what is told, never what is written."""
+    house = await lit_through_the_lift(rig)
+    lit_before = house.heats()
+    sent = house.mark()
+    rig.flow = None
+    rig.live()
+    await house.run(4 * MINUTE)
+    assert house.control_state().state == "waiting_data"
+    assert house.heats() == lit_before
+    assert house.mark() == sent

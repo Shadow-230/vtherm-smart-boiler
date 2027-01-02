@@ -756,3 +756,84 @@ async def test_at_setup_the_tab_is_not_in_the_menu_with_alarm_only(
     form = await flow.async_configure(form["flow_id"], {"name": "Boiler", "level": "advanced"})
     assert STEP not in [str(option) for option in form["menu_options"]]
     flow.async_abort(form["flow_id"])
+
+
+# --- two rooms of one name (U18) ------------------------------------------------------------------
+
+
+async def test_two_rooms_of_one_name_are_told_apart_by_their_entity_id_in_both_lists(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """U18, C13: two thermostats VT names alike are each shown as "name (entity ID)" on both
+    lists, the two labels differ, a room of another name keeps its name alone; unticking one of
+    the two stores that one only."""
+    living, bath = house(rig, monkeypatch)
+    wc = relay_room(rig, "wc")
+    rig.zones.thermostats["living"].name = "Living room"
+    rig.zones.thermostats["bath"].name = "Living room"
+    rig.zones.thermostats["wc"].name = "Toilet"
+    await running(rig, **HOLD)
+    shown = await limits_shown(rig)
+    for field in (SMALL_ROOMS, FROST_ROOMS):
+        labels = shown[field]["offered"]
+        assert set(labels) == {living, bath, wc}, field
+        assert labels[living] == f"Living room ({living})", field
+        assert labels[bath] == f"Living room ({bath})", field
+        assert labels[wc] == "Toilet", field
+        assert len(set(labels.values())) == 3, field
+    assert (await try_limits(rig, **{FROST_ROOMS: [living, wc]})).saved
+    assert limits_stored(rig) == {FROST_KEPT: [bath]}
+    assert (await try_limits(rig, **{SMALL_ROOMS: [living]})).saved
+    assert limits_stored(rig)[SMALL_ROOMS] == [living]
+    assert limits_stored(rig)[FROST_KEPT] == [bath]
+    shown = await limits_shown(rig)
+    assert shown[SMALL_ROOMS]["ticked"] == [living]
+    assert set(shown[FROST_ROOMS]["ticked"]) == {living, wc}
+
+
+async def test_a_name_that_two_rooms_share_only_by_case_is_not_taken_for_one(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two rooms named alike but for their capitals have two names: both are offered, neither is
+    lost, and the two are never given one label."""
+    living, bath = house(rig, monkeypatch)
+    rig.zones.thermostats["living"].name = "Hall"
+    rig.zones.thermostats["bath"].name = "hall"
+    await running(rig, **HOLD)
+    labels = (await limits_shown(rig))[FROST_ROOMS]["offered"]
+    assert set(labels) == {living, bath}
+    assert labels[living] != labels[bath]
+
+
+# --- a room renamed while the hold is off (suspicion 4) -------------------------------------------
+
+
+async def test_a_room_renamed_while_the_hold_is_off_is_not_followed_in_the_hidden_lists(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """What happens today, by design (W67: a list that is hidden is not followed): the lists are
+    stored, "alarm only" is chosen, both rooms get other entity IDs, and the hold is chosen again.
+    Nothing was followed, so the lists still name the old IDs: the room that was kept out of the
+    lifting near freezing lifts the limits again, the room marked too small is no longer marked,
+    and the tab offers the old IDs beside the new ones, ticked as stored. Control reads the same
+    from its settings. A change of this would be seen here."""
+    living, bath = house(rig, monkeypatch)
+    entry = await running(rig, **HOLD, **{SMALL_ROOMS: [bath], FROST_KEPT: [living]})
+    guard = entry.runtime_data.config.control.loop.control.valve_guard
+    assert (guard.small_rooms, guard.frost_kept) == ((bath,), (living,))
+    assert (await try_mode(rig, **{SWITCH: False})).saved
+    await rename_room(rig, "living", "climate.living_new")
+    await rename_room(rig, "bath", "climate.bathroom_new")
+    assert limits_stored(rig) == {SMALL_ROOMS: [bath], FROST_KEPT: [living]}  # not followed
+    assert (await try_mode(rig, **{SWITCH: True})).saved
+    assert limits_stored(rig) == {SMALL_ROOMS: [bath], FROST_KEPT: [living]}
+    shown = await limits_shown(rig)
+    assert {"climate.living_new", "climate.bathroom_new"} <= set(shown[FROST_ROOMS]["offered"])
+    assert "climate.living_new" in shown[FROST_ROOMS]["ticked"]  # lifts the limits again
+    assert "climate.bathroom_new" in shown[FROST_ROOMS]["ticked"]
+    assert "climate.bathroom_new" not in shown[SMALL_ROOMS]["ticked"]  # no longer marked
+    assert bath in shown[SMALL_ROOMS]["ticked"]  # the old ID, as stored
+    guard = entry.runtime_data.config.control.loop.control.valve_guard
+    assert (guard.small_rooms, guard.frost_kept) == ((bath,), (living,))
+    assert "climate.bathroom_new" not in guard.small_rooms
+    assert "climate.living_new" not in guard.frost_kept

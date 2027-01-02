@@ -1112,7 +1112,7 @@ def guard_shown(
     )
 
 
-def _guard_default(key: str, view: GuardView) -> float:
+def guard_default(key: str, view: GuardView) -> float:
     """A guard number's start value: the default; the wait 10 minutes where a room has a relay."""
     if key == VALVE_GUARD_WAIT_MIN and view.relay:
         return float(WAIT_DEFAULT_RELAY_MIN)
@@ -1124,7 +1124,7 @@ def _stored_guard_number(options: Mapping[str, Any], key: str, view: GuardView) 
     of range too, so the form shows what is stored and refuses it until it is fixed —, else its
     start value."""
     stored = _stored_control_number(options, key)
-    return _guard_default(key, view) if stored is None else stored
+    return guard_default(key, view) if stored is None else stored
 
 
 def _guard_value(
@@ -7970,7 +7970,7 @@ SETTINGS: tuple[Setting, ...] = (
         CUTOFF_DEFAULTS[OUTDOOR_CUTOFF_BAND],
     ),
     # W61: the guard of open valves, off by default; the wait's start value is 10 minutes where a
-    # room has a relay (``_guard_default``).
+    # room has a relay (``guard_default``).
     Setting(f"{CONTROL}.{VALVE_GUARD}", "mode", "mode", default=GUARD_DEFAULTS[VALVE_GUARD]),
     Setting(
         f"{CONTROL}.{VALVE_GUARD_START}", "mode", "mode", "%", GUARD_DEFAULTS[VALVE_GUARD_START]

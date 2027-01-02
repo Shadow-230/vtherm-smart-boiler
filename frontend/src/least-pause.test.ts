@@ -509,6 +509,8 @@ async function card(attributes: unknown, state = "on", asked: unknown = "least_p
     updateComplete: Promise<boolean>;
   };
   const reason = { call_reason: asked };
+  // As Home Assistant gives it: only a state that reads "on" or "off" has attributes of its own.
+  const given = state === "on" || state === "off" ? attributes : {};
   element.hass = {
     language,
     locale: { language, time_zone: "server", time_format: "24" },
@@ -516,15 +518,21 @@ async function card(attributes: unknown, state = "on", asked: unknown = "least_p
     user: { is_admin: true },
     states: {
       [CONTROL]: entity(CONTROL, "idle", reason),
-      [HELD]: entity(HELD, state, attributes),
+      [HELD]: entity(HELD, state, given),
       [CALL]: entity(CALL, "off", reason),
     },
   } as unknown as HomeAssistant;
+  // The lock's alarm is the plugin's own entity where the limit is on: the page knows it by it.
   element.installation = {
     entry_id: "e", title: "Boiler",
     boiler: { type: "single_tank", dhw: "storage", condensing: true },
     circuits: [], signals: {}, weather: null, curve: null, short_burn_min: 10,
-    entities: { control_state: CONTROL, boiler_called: CALL, heating_held: HELD },
+    entities: {
+      control_state: CONTROL,
+      boiler_called: CALL,
+      heating_held: HELD,
+      alarm_valves_not_known: "binary_sensor.valves_not_known",
+    },
   } as unknown as Installation;
   element.texts = TEXTS[language as "en" | "pl"];
   document.body.append(element);
@@ -576,7 +584,9 @@ describe("the Status tab's card 'Open valves' with the least pause", () => {
 
   it("says 'unknown' for an unavailable or unknown sensor, never the pause", async () => {
     for (const state of ["unavailable", "unknown", "", "gremlins"]) {
-      const shown = await card({ ...GUARD }, state);
+      // Home Assistant gives such an entity no attributes of its own.
+      const shown = await card({}, state);
+      expect(shown.present, state).toBe(true);
       expect(shown.sentence, state).toBe(words("valves_unknown"));
     }
   });

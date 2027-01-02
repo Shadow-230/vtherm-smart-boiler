@@ -28,6 +28,7 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.vtherm_smart_boiler import control as control_module
 from custom_components.vtherm_smart_boiler.control_config import section_as_migrated
+from custom_components.vtherm_smart_boiler.core.signals import Signal
 
 from .test_boiler_decider import ZBD, asked, fresh_api, install_vt  # noqa: F401
 from .test_control import (  # the fixtures come with them
@@ -563,6 +564,72 @@ async def test_no_warning_of_a_long_hold_where_vt_would_not_have_called(rig: Rig
     vt.set_threshold(True)
     await house.run(HOUR + 2 * MINUTE, step=30)
     assert house.issue(LONG_ISSUE) is not None
+
+
+@both_paths
+async def test_no_warning_of_a_long_hold_beside_the_outdoor_cutoff_until_it_is_over_an_hour(
+    rig: Rig, relay: FakeRelay, path: str
+) -> None:
+    """L26, R11: the limit holds a room 1.5 K short, and the outdoor cut-off holds heating too
+    (25 °C outdoors): a lower limit would bring the room no heat, so 70 minutes bring no warning.
+    The limit is the reason named, the boiler is not lit. Once the cut-off is over and the limit
+    alone goes on holding, the hour begins anew: none at 59 minutes, the warning after an hour."""
+    rig.outdoor = 25.0
+    rig.live()
+    valve_room(rig, "living", 40)
+    asking(rig, "living", current_temperature=19.0, temperature=20.5)
+    house = await open_house(rig, path, relay, cutoff=True)
+    steps = await house.run(70 * MINUTE, step=30)
+    assert house.issue(LONG_ISSUE) is None
+    assert all(TOO_CLOSED in step.reasons for step in steps)
+    assert not house.lit()
+    rig.outdoor = 5.0
+    await house.run(59 * MINUTE, step=30)
+    assert house.issue(LONG_ISSUE) is None
+    assert "outdoor_cutoff" not in house.reasons()
+    await house.run(3 * MINUTE, step=30)
+    assert house.issue(LONG_ISSUE) is not None
+    assert not house.lit()
+
+
+@both_paths
+async def test_no_warning_of_a_long_hold_beside_the_boilers_fault_until_it_is_over_an_hour(
+    rig: Rig, relay: FakeRelay, path: str
+) -> None:
+    """L26, R11: the boiler's own fault stops heating for 70 minutes while the limit holds a room
+    1.5 K short: no warning, the fault is the reason and nothing is told as held. After the fault
+    the limit alone holds on: the hour begins anew, so none at 59 minutes, and the warning after
+    an hour."""
+    low, fault = "binary_sensor.fake_low_water", "binary_sensor.fake_fault"
+    rig.hass.states.async_set(low, "off")
+    rig.hass.states.async_set(fault, "off")
+
+    def faults(entry_options: dict[str, Any]) -> None:
+        entry_options["signals"] |= {
+            Signal.LOW_PRESSURE_FAULT.value: low,
+            Signal.FAULT_INDICATION.value: fault,
+        }
+
+    valve_room(rig, "living", 40)
+    asking(rig, "living", current_temperature=19.0, temperature=20.5)
+    house = await open_house(rig, path, relay, change=faults)
+    await house.run(10 * MINUTE, step=30)
+    rig.hass.states.async_set(fault, "on")
+    rig.hass.states.async_set(low, "on")
+    await house.run(70 * MINUTE, step=30)
+    assert house.control_state().state == "boiler_fault"
+    assert house.issue(LONG_ISSUE) is None
+    assert house.held().state == "off"
+    assert not house.lit()
+    rig.hass.states.async_set(fault, "off")
+    rig.hass.states.async_set(low, "off")
+    await house.run(59 * MINUTE, step=30)
+    assert house.control_state().state != "boiler_fault"
+    assert house.held().state == "on"
+    assert house.issue(LONG_ISSUE) is None
+    await house.run(4 * MINUTE, step=30)
+    assert house.issue(LONG_ISSUE) is not None
+    assert not house.lit()
 
 
 # --- Restart, reload, unload, a failed step -------------------------------------------------------

@@ -26,7 +26,6 @@ from .test_control_resume import confirm_repair
 from .valve_guard_house import (
     LOCK_ISSUE,
     MINUTE,
-    NOT_KNOWN,
     PATHS,
     House,
     asking,
@@ -136,8 +135,12 @@ async def test_beside_a_valve_that_cannot_be_read_the_ordinary_words_stay(
     lose(rig, "bath")
     await house.run(5 * MINUTE)
     found = await told(house, DEAD)
-    assert "bath" in (found.translation_placeholders or {})["rooms"] or True
-    assert (found.translation_placeholders or {}).get("valves")
+    shown = found.translation_placeholders or {}
+    assert "bath" in shown["rooms"]
+    assert "living" in shown["rooms"]  # the plain head is named too, in the ordinary words
+    assert "bath" in shown["valves"]  # the valve that cannot be read, by its name
+    assert "living" not in shown["valves"]  # a plain head has no valve to name
+    assert not house.heats()  # the burn the open valve began ended in the lock
 
 
 @both_paths
@@ -176,16 +179,36 @@ async def test_a_plain_head_and_a_circuit_whose_way_cannot_be_read_get_the_ordin
     assert (found.translation_placeholders or {})["circuits"] == "Tank"
 
 
-async def test_a_room_vt_has_not_started_is_never_told_as_one_that_never_tells(rig: Rig) -> None:
-    """A room whose thermostat VT has not started may have a valve that is dead, for all the
-    plugin can tell: it is never put among the rooms that never tell. With no other room there is
-    no lock at all, so no such words."""
+async def test_a_room_vt_has_not_started_alone_is_no_lock_and_no_words_at_all(rig: Rig) -> None:
+    """A room whose thermostat VT has not started, with no other room known: nothing can ask for
+    heat (no zone is known), so there is no lock, no alarm, no event, no repair and nothing lit."""
     plain_room(rig, "living")
     rig.zones.set("living", is_ready=False, hvac_action="heating", on_percent=None)
     house = await open_house(rig, "water", None, settle=True)
     await house.run(5 * MINUTE)
+    assert house.issue(LOCK_ISSUE) is None
+    assert house.alarm().state == "off"
+    assert house.events == []
+    assert not house.lit()
+
+
+async def test_a_room_vt_has_not_started_is_never_told_as_one_that_never_tells(rig: Rig) -> None:
+    """A room whose thermostat VT has not started may have a valve that is dead, for all the
+    plugin can tell: beside a known quiet room it counts as asking once the start is over, and
+    locks — but it is never put among the rooms that never tell. The ordinary words, the room
+    named, no valve, no frost words."""
+    valve_room(rig, "bath", 0, asks=False)
+    plain_room(rig, "living")
+    rig.zones.set("living", "heat", is_ready=None, specific_states=None, on_percent=None)
+    rig.zones.set("living", "heat", is_ready=None, specific_states=None, hvac_action=None)
+    house = await open_house(rig, "water", None, settle=True)
+    await house.run(5 * MINUTE)
     found = house.issue(LOCK_ISSUE)
-    assert found is None or found.translation_key not in (NEVER, NEVER_FROST)
+    assert found is not None
+    assert found.translation_key == DEAD
+    assert "living" in (found.translation_placeholders or {})["rooms"]
+    assert house.kinds() == ["start"]
+    assert not house.lit()
 
 
 async def test_vts_reload_does_not_change_words_once_told(rig: Rig) -> None:
@@ -205,8 +228,8 @@ async def test_vts_reload_does_not_change_words_once_told(rig: Rig) -> None:
 
 async def test_the_words_follow_the_rooms_as_they_change(rig: Rig) -> None:
     """A second room, with a valve that cannot be read, calls while the plain head's lock stands:
-    the words change to the ordinary ones, with no second event; the valve read again and the
-    plain head alone, they change back."""
+    the words change to the ordinary ones, with no second event; the valve read again, and shut,
+    the plain head alone locking, they change back."""
     plain_room(rig, "living")
     house = await open_house(rig, "water", None, settle=True)
     await told(house, NEVER)
@@ -214,11 +237,18 @@ async def test_the_words_follow_the_rooms_as_they_change(rig: Rig) -> None:
     rig.zones.set_helper("on")
     lose(rig, "bath")
     await house.run(3 * MINUTE)
-    await told(house, DEAD)
-    lose(rig, "bath", "60")
+    found = await told(house, DEAD)
+    assert "bath" in (found.translation_placeholders or {})["valves"]
+    lose(rig, "bath", "0")  # read again, and shut: the plain head alone keeps the lock
     await house.run(3 * MINUTE)
-    assert NOT_KNOWN in house.reasons() or house.issue(LOCK_ISSUE) is not None
+    found = await told(house, NEVER)
+    shown = found.translation_placeholders or {}
+    assert "living" in shown["rooms"]
+    assert "bath" not in shown["rooms"]  # it tells its opening now, and is shut
+    assert shown["valves"] == "—"
     assert house.kinds() == ["start"]
+    assert house.alarm().state == "on"
+    assert not house.lit()
 
 
 @both_paths

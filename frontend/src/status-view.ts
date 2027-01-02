@@ -54,7 +54,7 @@ import { profileZone, userLocale } from "./time";
 import type { HassEntity, HomeAssistant, Installation } from "./types";
 import { attributeCelsius, differenceFromShown, entityCelsius, temperatureUnit } from "./units";
 import { secondAlone, secondAloneText } from "./second-circuit";
-import { heatCallReason, LOCK_ALARM, namesShort, valveGuard, valveLockLines, valveReason } from "./valves";
+import { heatCallReason, limitNotKnown, LOCK_ALARM, namesShort, valveGuard, valveLockLines, valveReason } from "./valves";
 import { waterSource, waterSourceNames, waterSourceText } from "./water-source";
 import { momentLabel } from "./why";
 
@@ -547,10 +547,18 @@ export class SmartBoilerStatus extends LitElement {
    * instead, (W9) only held valves that would call, or not known —, with the openings together
    * now, the sums it starts from and stops below, how many valves cannot be read, and whether
    * heating would start were VT to call. Nothing where the limit is off (`start_above` is no
-   * number); a figure the entity does not give is left out. */
+   * number), but "not known" where it is on and "Heating held" cannot be read (`limitNotKnown`); a
+   * figure the entity does not give is left out. */
   private valvesCard(): TemplateResult | typeof nothing {
     const guard = valveGuard(this.entity("heating_held"));
-    if (!guard) return nothing;
+    if (!guard) {
+      if (!limitNotKnown(this.installation, this.hass?.states ?? {})) return nothing;
+      return html`<section class="card" data-card="valves">
+        <div class="head"><h3>${this.t("checks.valves_title")}</h3></div>
+        <p>${this.t("checks.valves_unknown")}</p>
+        <p class="muted small">${this.t("checks.valves_hint")}</p>
+      </section>`;
+    }
     // W67: near freezing, rooms that ask for heat lift the limits: that is told in place of the
     // limit's own sentence and its sums, as none holds, and beside another hold of the plugin's.
     const rooms = namesShort(

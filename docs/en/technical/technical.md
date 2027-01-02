@@ -353,6 +353,25 @@ Also in the setup:
 - `diagnostics.py` — the diagnostics download, redacted: entity IDs become stable placeholders and
   the gateway's identifiers are hidden, while service names and versions stay readable. An entry
   whose setup failed still gives its options, its state and the control state read from its store.
+  It ends with `read_failures` (`failed_reads.failures_told`), also while the entry does not run.
+- `failed_reads.py` and `core/failed_reads.py` (W68, `plan-w68-failed-reads.md`) — the failed reads
+  of one Home Assistant run: which place failed, with what kind of error, where in the plugin, how
+  often, and when first and last. `core/failed_reads.py` (`FailedReads`) counts, with no Home
+  Assistant import: at most 50 rows, a place past them still counts as failing, and it keeps no text
+  of any error, as that may hold a name or an entity ID. `failed_reads.py` keeps one such list in
+  `hass.data`, across the plugin's reloads, and gives `count_failed` (called where an error is
+  caught, for a place with a log rule of its own), `read_failed` (counts, and logs with the trace as
+  an error the first time since a read there worked, else for debugging), `read_worked` and
+  `failures_told`. Nothing in it raises, and control reads nothing of it. **The rule:** every error
+  the plugin catches without expecting it, and logs with its trace, is counted where it is caught; a
+  test reads the code for it. Not counted are a write to a device that failed, which has its own
+  alarm, and an answer of another shape from another version of VT, which is "not known". The places
+  and their codes are the plan's table ([the places](../development/plans/plan-w68-failed-reads.md#the-places)).
+  The list reaches users in two ways: the diagnostics file's `read_failures`, and the key
+  `incomplete` of every assistants' tool answer (`ReadTool`: the places' codes, sorted, that failed
+  while the answer was made; absent where none did; a tool that fails as a whole answers an error,
+  as before). The status tool names `control_step` and `held_valves` too while control's last step,
+  or its following of the held valves, failed (`ReadTool.read_before`).
 - `button.py` — the buttons: reset the comfort correction, reset the building model's measured heat
   loss or heating threshold, undo each of those two resets (`restore_loss_coefficient`,
   `restore_heating_threshold`, unavailable while there is nothing to undo), and "Heat hot water
@@ -499,8 +518,9 @@ change and since when the indicator is followed; another indicator begins the co
 name of the same keeps it. `gateway_health.py` puts the group together once, in the form of the
 boiler's own data (state, readings, facts, lists, notes), for the page's card, the command
 `vtherm_smart_boiler/gateway`, the assistants' status tool and the diagnostics (key
-`gateway_health`). An error in the count is logged once per run and leaves control, the journal
-and the breaks as they are. Information only: no alarm, no limit. Beside it stands the group of the
+`gateway_health`). An error in the count goes through `failed_reads` (below): it is counted, logged
+with its trace once per run of failures and leaves control, the journal and the breaks as they
+are. Information only: no alarm, no limit. Beside it stands the group of the
 boiler's own ignition counts (`ignition_view` in the same module, key `ignition_health`): each
 mapped count's state and value, and its rises over 24 hours and 7 days, counted as the alarm
 "unstable ignition" counts them (`core/alarms.py`, `counter_rises`). There a gateway's reset is no
@@ -945,10 +965,14 @@ how it is built.
   own way is not surely shut (rule 13: their water passes, and an opening counts above `SHUT_PCT`, or
   cannot be read, or a relay is on and opening). Where it is not empty no mark counts
   (`small_rooms` empty, `all_pct` `None`), nothing locks, and in a burn a way ends both waits; a way that is only opening does not, so a relay on for
-  less than its opening time at each cycle cannot keep a burn going for ever. Before a
+  less than its opening time at each cycle cannot keep a burn going for ever: a way that is only
+  opening puts the hold off by one opening time at most, also where several rooms' relays take
+  turns, and it is over as soon as one of them has opened. Before a
   start the state is `free` (a room with a way, or the sum at the start) or `opening`. The step runs the
   rooms' valves, the watches, the marks and the guard, in that order. `ControlUnit.limits_lifted_by` and
-  `near_freezing` give them to the sensor, the page, the diagnostics and the tools; a debug line tells when
+  `near_freezing` give them to the sensor, the page, the diagnostics and the tools (`limits_lifted_by`
+  is empty while control does not set the boiler's heating, and `None`, not known, before the first
+  step, after a failed one and while control waits for data); a debug line tells when
   the limits are lifted and when they count again.
 - **Where it stands in a step.** `ControlUnit._inputs` reads the openings only while the limit, or the
   option that holds valves open (W9), is on (else nothing more is read than without it) and, for each circuit run by other automation that
@@ -1167,8 +1191,15 @@ then writes it; off by default. The rules, the risk and what the user sees are i
   journal's kinds `valve_hold` and `valve_hold_end`, the second with its cause, one pair for each room
   from its first valve held to the last let go. The page names the room "held open for the pump". The
   assistants' status tool gives `control.hold_last_valves` (`on`, `can_act`, `cannot_act_because`,
-  `held_count`, `held`), the rooms tool `held_open` for each room (none while not known), the
-  diagnostics a section `valve_hold` (`on`, `vt_lets`, `valves`, `shut_by_us`).
+  `held_count`, `held`, and `not_held`, `not_held_count`), the rooms tool `held_open` for each room
+  (none while not known), the diagnostics a section `valve_hold` (`on`, `vt_lets`, `valves`,
+  `shut_by_us`, `not_held`). **Why a valve was not held (W68):** for each valve VT closed itself
+  while the option is on, `ValveWriter` keeps the last cause (`NotHeld`: room, valve, the `Cause`
+  `may_begin` or `never` gave, when), dropped once the valve is held, its room goes or the option is
+  off (`not_held`); the page's texts `journal.valve_not_held_<code>` and `journal.valve_hold_end_<code>`
+  give the words. A room's thermometer that has not reported since the plugin's start is not trusted
+  (`room_trusted`), so the cause is `not_trusted` until it does. Nothing of it changes what is
+  written to a valve.
 - **The setting.** `hold_last_valves` in the control section, a flag; anything but `true` reads as off.
   The form shows it only where VT lets a valve be held (`vt_holds_valves`, from VT 14; `hold_shown`).
   Stored on, it is then shown at both levels, whatever else holds, so that it can be switched off. Else

@@ -40,6 +40,7 @@ from .const import DOMAIN, HEAT_NOW_STORE_VERSION, heat_now_store_key
 from .core import heat_now_return as law
 from .core.heat_now_return import Owed, Step
 from .core.signals import Signal
+from .failed_reads import count_failed
 from .transport.entities import unitless
 from .transport.writers import WRITE_TIMEOUT_S, WriteError
 from .units import celsius_to, parse_number, temperature_to_celsius
@@ -141,11 +142,14 @@ def placeholders(hass: HomeAssistant, owed: Owed) -> dict[str, str]:
     return {"entity": name, "value": f"{owed.original:g}{unit}"}
 
 
-async def _async_read(store: Store[dict[str, Any]]) -> tuple[Owed | None, bool, bool]:
+async def _async_read(
+    hass: HomeAssistant, store: Store[dict[str, Any]]
+) -> tuple[Owed | None, bool, bool]:
     """The return the old store owes, whether it could be read, and whether it is there."""
     try:
         data = await store.async_load()
     except Exception:  # damaged, or of a newer version: nothing can be put back from it
+        count_failed(hass, "heat_now_return")
         _LOGGER.warning(
             "The old heat-now store cannot be read; nothing is written from it", exc_info=True
         )
@@ -179,7 +183,7 @@ class HeatNowReturn:
         self._stopped = False
 
     async def async_load(self) -> None:
-        self.owed, _readable, self._there = await _async_read(self._store)
+        self.owed, _readable, self._there = await _async_read(self._hass, self._store)
 
     @callback
     def async_start(self) -> None:
@@ -366,6 +370,7 @@ class HeatNowReturn:
         try:
             await self._store.async_save({"pending": law.owed_to_stored(owed)})
         except Exception:  # written once all the same: the count is kept in memory
+            count_failed(self._hass, "heat_now_return")
             _LOGGER.exception("The old heat-now store cannot be written before its one write")
 
     async def _async_finish(self) -> None:
@@ -376,6 +381,7 @@ class HeatNowReturn:
         try:
             await self._store.async_remove()
         except Exception:
+            count_failed(self._hass, "heat_now_return")
             _LOGGER.exception("The old heat-now store cannot be removed")
 
     def _unwatch(self) -> None:
@@ -397,6 +403,7 @@ class HeatNowReturn:
             try:
                 await asyncio.wait([task])
             except Exception:
+                count_failed(self._hass, "heat_now_return")
                 _LOGGER.exception("The old heat-now return could not be stopped")
 
 
@@ -428,7 +435,7 @@ async def async_return_at_removal(hass: HomeAssistant, entry_id: str) -> None:
     write is left; otherwise, or where that fails, an issue that outlives the entry names the
     value to set by hand. Then the old store goes."""
     store = old_store(hass, entry_id)
-    owed, _readable, there = await _async_read(store)
+    owed, _readable, there = await _async_read(hass, store)
     ir.async_delete_issue(hass, DOMAIN, f"{ISSUE}_{entry_id}")
     ir.async_delete_issue(hass, DOMAIN, f"{OLD_ISSUE}_{entry_id}")
     if owed is not None:

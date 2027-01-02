@@ -348,6 +348,7 @@ from .core.zone_call import (
 )
 from .core.zone_call import zones_call as judge_zones
 from .core.zone_watch import ZoneWatch, follow_zones, no_zone_issue_due, silent_rooms
+from .failed_reads import count_failed, read_failed, read_worked
 from .forecasts import ForecastRecorder
 from .transport.entities import (
     EntityTransport,
@@ -639,6 +640,18 @@ ANSWER_MARKED = "marked"
 # logged; either failing leaves every other alarm and control as they are.
 OUTDOOR_SILENT_JOB = "The look at the outdoor sensor's silence"
 OUTDOOR_SILENT_NOTICE_JOB = "The notice of the outdoor sensor's silence"
+LOWEST_WATER_JOB = "The lowest water temperature's evidence"
+FORECAST_JOB = "Taking a forecast snapshot"
+# W68: the jobs among the plugin's failed reads.
+JOB_PLACES = {
+    MONITOR_REFRESH: "monitor",
+    ANALYSIS_JOB: "analysis",
+    OUTDOOR_SILENT_JOB: "outdoor_silence",
+    OUTDOOR_SILENT_NOTICE_JOB: "outdoor_silence_notice",
+    CANNOT_CALL_JOB: "rooms_cannot_call",
+    LOWEST_WATER_JOB: "lowest_water_evidence",
+    FORECAST_JOB: "forecast_snapshot",
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -954,8 +967,10 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             self.texts = await async_get_translations(
                 self.hass, self.hass.config.language, "entity", {DOMAIN}
             )
+            read_worked(self.hass, "entity_texts")
         except Exception:  # the texts are an extra: the codes are shown instead
-            _LOGGER.exception("Could not load the entity texts; the codes are shown instead")
+            text = "Could not load the entity texts; the codes are shown instead"
+            read_failed(self.hass, "entity_texts", _LOGGER, text)
             self.texts = {}
 
     # --- lifecycle ------------------------------------------------------------------------
@@ -980,6 +995,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             found = await self.advice.async_load()
             kept = self.advice.restore(found, self._advice_applies)
         except Exception:  # advice only: the monitor and control go on
+            count_failed(self.hass, "advice")
             _LOGGER.exception("Could not restore the advice issues; the analyses decide again")
             return
         for advice in kept:
@@ -1107,6 +1123,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             try:
                 await self.forecasts.async_load(now)
             except Exception:  # forecasts are an extra: they never fail setup
+                count_failed(self.hass, "stored_data")
                 _LOGGER.exception("Could not load the stored forecasts; recording goes on")
             self._unsubs.append(
                 async_track_time_interval(
@@ -1200,7 +1217,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         # W29: with no control in the options nobody follows the indicator — a count kept through
         # that time would span restarts nobody saw.
         self.interface_watch = (
-            _interface_watch(record, read.main, now) if self.config.control.configured else None
+            _interface_watch(self.hass, record, read.main, now)
+            if self.config.control.configured
+            else None
         )
         self.stored_control = dict(read.state)
         handed = self.hass.data.get(WISH_HANDOVER_KEY, {}).pop(entry.entry_id, None)
@@ -1398,6 +1417,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         try:
             await self._control_store.async_save(self._stored_control())
         except Exception:  # an error the store does not log itself: it failed all the same
+            count_failed(self.hass, "stored_data")
             _LOGGER.exception("Could not write the control state")
             self._control_written(False)
         if _owed_flags(self._stored_control()) != self._main_owed:
@@ -1551,6 +1571,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         try:
             raw = await self._history_store.async_load()
         except Exception:  # another version, a read error: the recorder is read instead
+            count_failed(self.hass, "history")
             _LOGGER.debug("The history's copy cannot be read", exc_info=True)
             return "the copy cannot be read"
         if raw is None:
@@ -1588,6 +1609,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         try:
             older = await recorder.async_add_executor_job(gap)
         except Exception:  # the history is a convenience; never fail over it
+            count_failed(self.hass, "history")
             _LOGGER.warning("Could not read the recorder since the history's copy", exc_info=True)
             return "the recorder could not be read since the copy's end"
         self._merge_older(older)
@@ -1712,6 +1734,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             try:
                 summaries = await recorder.async_add_executor_job(read)
             except Exception:  # the history is a convenience; never fail over it
+                count_failed(self.hass, "history")
                 _LOGGER.warning("Could not read older days from the recorder", exc_info=True)
                 return
             if summaries is None:
@@ -1791,6 +1814,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 await recorder.async_add_executor_job(rebuild)
                 del found  # this entity's rows go before the next is read
         except Exception:  # the history is a convenience; never fail over it
+            count_failed(self.hass, "history")
             _LOGGER.warning("Could not read the recorder history", exc_info=True)
             self._read_rows = rows
             return
@@ -2140,6 +2164,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 return  # an unload came meanwhile and writes the newer copy
             await self._history_store.async_save(data)
         except Exception:  # a full disk, say: the copy is a convenience
+            count_failed(self.hass, "history")
             _LOGGER.warning("Could not write the history's copy", exc_info=True)
 
     @callback
@@ -2310,6 +2335,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 watch = tidy_count(watch, dt_util.utcnow().timestamp())
             stored = count_to_stored(watch)
         except Exception:  # the record and the store go on without it
+            count_failed(self.hass, "interface_restarts")
             if not self._interface_watch_unsaved:
                 self._interface_watch_unsaved = True
                 _LOGGER.exception("The count of the interface's restarts could not be stored")
@@ -2334,6 +2360,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         try:
             journal.off_hold_moved(at, hold.hold_s, previous_s, hold.source.value)
         except Exception:  # the journal never disturbs what it watches
+            count_failed(self.hass, "journal")
             _LOGGER.exception("The journal could not note the hold of VT's off")
 
     def journal_valve_hold(self, event: HoldEvent) -> None:
@@ -2346,6 +2373,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         try:
             journal.valve_hold(event.at, event.room_id, begun=event.begun, cause=cause)
         except Exception:  # the journal never disturbs what it watches
+            count_failed(self.hass, "journal")
             _LOGGER.exception("The journal could not note a valve held open")
 
     def journal_lowest_water(self, at: float, lowest: float | None, asked: float | None) -> None:
@@ -2357,6 +2385,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         try:
             journal.lowest_water_found(at, lowest, asked)
         except Exception:  # the journal never disturbs what it watches
+            count_failed(self.hass, "journal")
             _LOGGER.exception("The journal could not note the boiler's own lowest water")
 
     def journal_probe_not_followed(
@@ -2370,6 +2399,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         try:
             journal.probe_not_followed(at, shown, asked)
         except Exception:  # the journal never disturbs what it watches
+            count_failed(self.hass, "journal")
             _LOGGER.exception("The journal could not note a probe the boiler did not follow")
 
     def journal_interface_restart(self, at: float, duration: float | None) -> None:
@@ -2382,6 +2412,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         try:
             journal.interface_restarted(at, duration)
         except Exception:  # the journal never disturbs what it watches
+            count_failed(self.hass, "journal")
             _LOGGER.exception("The journal could not note the interface's restart")
 
     def record_rooms(self, zones: Iterable[ZoneState], now: float) -> None:
@@ -2413,6 +2444,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         try:
             await self._rooms_store.async_save(self._stored_rooms())
         except Exception:  # a full disk, say: the stop goes on
+            count_failed(self.hass, "stored_data")
             _LOGGER.warning("Could not write the rooms' history", exc_info=True)
 
     def _stored_rooms(self) -> dict[str, Any]:
@@ -2807,6 +2839,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         try:
             why = take()
         except Exception:  # the why only tells: it never disturbs the monitor
+            count_failed(self.hass, "why")
             _LOGGER.exception("The evidence of %s could not be taken", subject)
             return
         if why is not None:
@@ -4113,6 +4146,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         try:
             await self._alive_store.async_save(record)
         except Exception:  # a full disk, say: the stop and the monitor go on
+            count_failed(self.hass, "stored_data")
             _LOGGER.warning("Could not write when the plugin last ran", exc_info=True)
 
     def check_zone_cycles(self) -> None:
@@ -4432,6 +4466,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         try:
             journal.building_reset(at, key.value, value, user)
         except Exception:  # the journal never disturbs what it watches
+            count_failed(self.hass, "journal")
             _LOGGER.exception("The journal could not note a reset of a measured value")
 
     def journal_building_restored(self, at: float, key: ParameterKey, user: str | None) -> None:
@@ -4443,6 +4478,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         try:
             journal.building_restored(at, key.value, user)
         except Exception:  # the journal never disturbs what it watches
+            count_failed(self.hass, "journal")
             _LOGGER.exception("The journal could not note the undo of a reset")
 
     def report_installation(self) -> None:
@@ -4710,9 +4746,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 context,
             )
         except Exception:
-            self._job_failed("The lowest water temperature's evidence")
+            self._job_failed(LOWEST_WATER_JOB)
             return
-        self._job_works("The lowest water temperature's evidence")
+        self._job_works(LOWEST_WATER_JOB)
         if self._stopped:
             return
         self.lowest_water = suggestion
@@ -4872,11 +4908,12 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         try:
             await self.forecasts.async_take(dt_util.utcnow().timestamp())
         except Exception:  # a missed snapshot only thins the forecast record
-            self._job_failed("Taking a forecast snapshot")
+            self._job_failed(FORECAST_JOB)
         else:
-            self._job_works("Taking a forecast snapshot")
+            self._job_works(FORECAST_JOB)
 
     def _job_failed(self, job: str) -> None:
+        count_failed(self.hass, JOB_PLACES[job])
         if job in self._failing:
             _LOGGER.debug("%s failed again", job, exc_info=True)
         else:
@@ -4884,6 +4921,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             self._failing.add(job)
 
     def _job_works(self, job: str) -> None:
+        read_worked(self.hass, JOB_PLACES[job])
         if job in self._failing:
             _LOGGER.info("%s works again", job)
             self._failing.discard(job)
@@ -4982,6 +5020,7 @@ async def _async_load(store: Store[dict[str, Any]]) -> tuple[object, bool]:
     try:
         return await store.async_load(), True
     except Exception:  # an unsupported version, a read error: it cannot be read
+        count_failed(store.hass, "stored_data")
         _LOGGER.exception("Could not read the stored data of %s", store.key)
         return None, False
 
@@ -5215,7 +5254,9 @@ def _interface_restarts(record: object, main: object, now: float) -> list[float]
     return []
 
 
-def _interface_watch(record: object, main: object, now: float) -> RestartCount | None:
+def _interface_watch(
+    hass: HomeAssistant, record: object, main: object, now: float
+) -> RestartCount | None:
     """W29: the count of the interface's restarts as the last-run record keeps it; where that
     cannot be read (missing, damaged, of another shape), the main store's copy; else none, and it
     begins anew. A record that says ``null`` — no indicator was followed, or the count was dropped
@@ -5232,6 +5273,7 @@ def _interface_watch(record: object, main: object, now: float) -> RestartCount |
             if found is not None:
                 return found
     except Exception:  # the count never stops the setup
+        count_failed(hass, "interface_restarts")
         _LOGGER.exception("The count of the interface's restarts could not be read")
     return None
 

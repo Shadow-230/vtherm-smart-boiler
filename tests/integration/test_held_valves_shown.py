@@ -78,6 +78,7 @@ NEVER_BEGAN = {
     Cause.OUT_OF_RANGE,
     Cause.NEARLY_SHUT,
     Cause.NO_RUN,
+    Cause.NOT_STORED,
 }
 ENDS = [cause for cause in Cause if cause not in NEVER_BEGAN]
 

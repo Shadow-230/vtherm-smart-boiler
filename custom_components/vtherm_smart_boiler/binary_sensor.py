@@ -530,8 +530,9 @@ class HeatingHeldSensor(ControlEntity, BinarySensorEntity):
     0 where only rooms too small to heat alone are open, but while too few valves are open whatever
     the marks, the sum with those rooms in full (``GuardState.told_pct``). ``limits_lifted_by``
     (W67): the thermostats of the rooms near freezing that lift the limit and the marks now, empty
-    where none does. No device class: a signal for automations, not a problem. It exists wherever
-    control is set up; with no hold switched on it is off."""
+    where none does, and while control does not set the boiler's heating. No device class: a signal
+    for automations, not a problem. It exists wherever control is set up; with no hold switched on
+    it is off."""
 
     _unrecorded_attributes = frozenset(
         {
@@ -561,6 +562,7 @@ class HeatingHeldSensor(ControlEntity, BinarySensorEntity):
         guard = status.guard
         # With the limit off there is no sum, and nothing that could not be read.
         followed = guard is not None and guard.start is not None
+        lifted = self.control.limits_lifted_by
         return {
             "reason": None if status.held is None else status.held.value,
             "may_start": status.may_start,
@@ -568,7 +570,7 @@ class HeatingHeldSensor(ControlEntity, BinarySensorEntity):
             "stop_below": None if guard is None else _finite(guard.stop),
             "openings_sum": None if guard is None else shown_sum(guard.told_pct),
             "openings_not_known": len(guard.not_known) if guard is not None and followed else None,
-            "limits_lifted_by": None if guard is None else list(guard.lifted_by),
+            "limits_lifted_by": None if lifted is None else list(lifted),
         }
 
 

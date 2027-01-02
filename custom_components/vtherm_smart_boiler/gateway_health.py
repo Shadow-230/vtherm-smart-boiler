@@ -22,11 +22,11 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant
 
-from .const import DOMAIN
 from .core.alarms import counter_rises
 from .core.interface_restart import DAY, WEEK, totals
 from .core.signal_check import SignalStatus
 from .core.signals import Signal
+from .failed_reads import read_failed, read_worked
 from .transport.entities import restart_reading
 
 if TYPE_CHECKING:
@@ -39,9 +39,8 @@ OK, UNAVAILABLE = "ok", "unavailable"
 # boiler's count that reads 0 — which some boilers answer and never count.
 COUNTED_SINCE, HA_OFF, ZERO = "counted_since", "ha_off", "zero"
 HOUR = 3600.0
-# In hass.data, one for each group: logged once per run of failures.
-_FAILING = f"{DOMAIN}_gateway_health_failing"
-_IGNITION_FAILING = f"{DOMAIN}_ignition_health_failing"
+# W68: the two groups among the plugin's failed reads; each logged once per run of failures.
+RESTARTS_PLACE, IGNITION_PLACE = "interface_restarts", "ignition_counts"
 # W29.8: the boiler's own counts, in the order they are shown.
 IGNITION_SIGNALS = (Signal.FAILED_IGNITIONS, Signal.FLAME_LOSSES)
 
@@ -86,11 +85,10 @@ def gateway_view(
         if off > HOUR:
             notes.append(_note(HA_OFF, hours=round(off / HOUR, 1)))
     except Exception:  # the page, the assistants and the diagnostics go on without it
-        if not hass.data.get(_FAILING):
-            hass.data[_FAILING] = True
-            _LOGGER.exception("The restarts of the boiler's interface could not be put together")
+        text = "The restarts of the boiler's interface could not be put together"
+        read_failed(hass, RESTARTS_PLACE, _LOGGER, text)
         return group
-    hass.data.pop(_FAILING, None)
+    read_worked(hass, RESTARTS_PLACE)
     return group | {"state": OK if known else UNAVAILABLE, "facts": facts, "notes": notes}
 
 
@@ -134,11 +132,10 @@ def ignition_view(
             if reading["value"] == 0:
                 notes.append(_note(ZERO, signal))
     except Exception:  # the restarts beside it, the page, the assistants and the diagnostics go on
-        if not hass.data.get(_IGNITION_FAILING):
-            hass.data[_IGNITION_FAILING] = True
-            _LOGGER.exception("The boiler's ignition counts could not be put together")
+        text = "The boiler's ignition counts could not be put together"
+        read_failed(hass, IGNITION_PLACE, _LOGGER, text)
         return group
-    hass.data.pop(_IGNITION_FAILING, None)
+    read_worked(hass, IGNITION_PLACE)
     return group | {"facts": facts, "notes": notes}
 
 

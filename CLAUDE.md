@@ -438,7 +438,9 @@ Each topic lives only in its file; do not copy it here.
     "tests/test_deploy.py::test_the_fault_injector_is_never_part_of_the_release"
     "tests/test_deploy.py::test_no_test_runs_the_real_script_itself"
     "tests/test_valve_writer_link.py::test_only_the_writer_sets_a_rooms_valve"
-    "tests/test_valve_writer_link.py::test_only_the_writer_learns_which_valves_and_closings_a_room_has"`;
+    "tests/test_valve_writer_link.py::test_only_the_writer_learns_which_valves_and_closings_a_room_has"
+    tests/test_failed_reads_places.py
+    "tests/integration/test_failed_reads.py::test_every_unexpected_error_the_plugin_logs_with_its_trace_is_counted"`;
     where Python changed, they
     go into the line that runs the touched files, under the same coverage measure. Nothing
     checks this list: a new test that reads the whole tree is added here by hand. The list

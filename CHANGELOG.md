@@ -47,8 +47,8 @@ are GitHub pre-releases.
 - **A room's call**: a room whose valve VT regulates in percent counts as calling only while the
   share VT gives it is above 0, as in VT 14, also with VT 13. Before, such a room at 0 could light
   the boiler through a circuit run by other automation and turn **Gives no heat** on.
-- **Low-flow alarm**: with every valve closed and the pump running, it comes after 3 minutes while the
-  burner burns, or 5 minutes from the flame going out, 8 at most. Before, it came after 5 minutes in
+- **Low-flow alarm**: with every valve closed and the pump running, it comes after about 3 minutes while the
+  burner burns, or about 5 minutes from the flame going out, about 8 at most. Before, it came after 5 minutes in
   every case, counted from the valves closing. It stops nothing by itself.
 - **Zone Boiler Demand on the Overview**: where that plugin decides, its answer, why, and what its
   zones ask for take the place of the **VT thresholds** tile, and the line at the top names it while
@@ -57,7 +57,14 @@ are GitHub pre-releases.
   rooms that lift the limits near freezing, and what keeps the low-flow alarm from coming. They tell
   too the valves a late command may have shut, when VT's activation delay ends, each room's two
   settings and whether it is near freezing, and the plugin's open repairs, each with its title. The
-  journal tool gives the cause of a hold's end in words, beside the code. They only read.
+  journal tool gives the cause of a hold's end in words, beside the code. The status tool tells why
+  a valve was not kept open (`not_held`), for each valve VT closed itself. A setting that lists
+  rooms comes with the rooms' names beside the list (`value_names`; in the journal `before_names` and
+  `after_names`), `null` for a room not exposed. An answer says `incomplete` when a part of it could
+  not be read, so an empty field is no longer taken for "none". They only read.
+- **The diagnostics file**: it lists what the plugin could not read since Home Assistant started
+  (`read_failures`), by place and kind of error, with how often and when. It names nothing of your
+  house. Send it with a problem report. Empty is normal.
 
 ### Fixed
 

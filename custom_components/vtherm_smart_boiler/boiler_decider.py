@@ -24,6 +24,7 @@ from homeassistant.config_entries import (
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
+from .failed_reads import count_failed
 from .feature_manager import existing_api
 from .vtherm_link import ZONE_BOILER_DEMAND_DOMAINS, zone_boiler_demand_set_up
 
@@ -54,6 +55,7 @@ def vt_asks_decider(hass: HomeAssistant) -> bool:
     except CentralBoilerDeciderNotConfiguredError:
         return True
     except Exception:
+        count_failed(hass, "vt_decider")
         _LOGGER.debug("VT's central boiler decider could not be asked about", exc_info=True)
         return False
     return True
@@ -319,6 +321,7 @@ class BoilerDecider:
 
     def _log_failure(self, what: str) -> None:
         """An unexpected error, with its trace: a warning the first time, then for debugging."""
+        count_failed(self._hass, "vt_decider")  # W68
         log = _LOGGER.debug if self._failure_told else _LOGGER.warning
         self._failure_told = True
         log(what, exc_info=True)

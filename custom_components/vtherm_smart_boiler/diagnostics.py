@@ -31,6 +31,7 @@ from .core.parameters import ParameterKey, Source
 from .core.relay import REWRITE_WINDOW_S as RELAY_REWRITE_WINDOW_S
 from .core.starts import StartsLook, split_starts
 from .core.why import why_to_stored, without_names
+from .failed_reads import count_failed, failures_told, read_failed, read_worked
 from .gateway_health import gateway_view, ignition_view
 from .vtherm_link import read_zone_boiler_demand, vt_holds_valves
 
@@ -107,13 +108,16 @@ def _outdoor_silence(coordinator: SmartBoilerCoordinator) -> dict[str, Any]:
     now) and the watch it follows. Read only."""
     try:
         finding = coordinator.outdoor_finding
-        return {
+        told = {
             "finding": None if finding is None else asdict(finding),
             "watch": asdict(coordinator.link.safety_watch()),
         }
     except Exception:  # the diagnostics still answer, with what could be read
-        _LOGGER.exception("Could not read the outdoor sensor's watch for the diagnostics")
+        text = "Could not read the outdoor sensor's watch for the diagnostics"
+        read_failed(coordinator.hass, "diagnostics_outdoor_sensor", _LOGGER, text)
         return {"finding": None, "watch": None, "failed": True}
+    read_worked(coordinator.hass, "diagnostics_outdoor_sensor")
+    return told
 
 
 def _valve_guard(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:
@@ -132,10 +136,13 @@ def _valve_guard(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:
     ``None`` without control. A part that cannot be read fails the section, never the file: it
     says ``failed`` (the decider's part, on its own)."""
     try:
-        return _read_valve_guard(coordinator)
+        told = _read_valve_guard(coordinator)
     except Exception:  # the diagnostics still answer, with what could be read
-        _LOGGER.exception("Could not read the limit of open valves for the diagnostics")
+        text = "Could not read the limit of open valves for the diagnostics"
+        read_failed(coordinator.hass, "diagnostics_valve_guard", _LOGGER, text)
         return {"failed": True}
+    read_worked(coordinator.hass, "diagnostics_valve_guard")
+    return told
 
 
 def _decider(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:
@@ -145,10 +152,13 @@ def _decider(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:
     if decider is None:
         return None
     try:
-        return {"state": decider.state.value, "would_call": decider.would_call}
+        told = {"state": decider.state.value, "would_call": decider.would_call}
     except Exception:  # the rest of the section is still given
-        _LOGGER.exception("Could not read VT's boiler decider for the diagnostics")
+        text = "Could not read VT's boiler decider for the diagnostics"
+        read_failed(coordinator.hass, "diagnostics_decider", _LOGGER, text)
         return {"failed": True}
+    read_worked(coordinator.hass, "diagnostics_decider")
+    return told
 
 
 def _guard_entities(coordinator: SmartBoilerCoordinator) -> frozenset[str]:
@@ -172,7 +182,7 @@ def _read_valve_guard(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | N
     config = control.options.loop.control.valve_guard
     guard = status.guard
     lock = status.lock
-    told = control.lock_told
+    told, lifted = control.lock_told, control.limits_lifted_by
     return {
         "settings": None if config is None else asdict(config),
         "problem": control.options.valve_guard_problem,
@@ -193,7 +203,7 @@ def _read_valve_guard(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | N
             "relays_on": {device: _moment(since) for device, since in guard.relays_on},
             "small_rooms": list(guard.small_rooms),
             "all_pct": guard.all_pct,
-            "limits_lifted_by": list(control.limits_lifted_by),
+            "limits_lifted_by": None if lifted is None else list(lifted),
             "near_freezing": list(control.near_freezing),
         },
         "held": None if status.held is None else status.held.value,
@@ -245,7 +255,7 @@ def _valve_hold(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:
         return None
     try:
         shown = coordinator.valve_writer.shown
-        return {
+        told = {
             "on": control.options.loop.control.hold_last_valves,
             "vt_lets": vt_holds_valves(coordinator.hass),
             "valves": [
@@ -260,17 +270,42 @@ def _valve_hold(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:
                 for held in shown.valves
             ],
             "shut_by_us": [{"room": room, "valve": valve} for room, valve in shown.shut_by_us],
+            # W68: why VT closed a valve itself, the last time for each.
+            "not_held": [
+                {
+                    "room": kept.room_id,
+                    "valve": kept.valve,
+                    "cause": kept.cause.value,
+                    "at": _moment(kept.at),
+                }
+                for kept in coordinator.valve_writer.not_held
+            ],
         }
     except Exception:  # the diagnostics still answer, with what could be read
-        _LOGGER.exception("Could not read the valves held open for the diagnostics")
+        text = "Could not read the valves held open for the diagnostics"
+        read_failed(coordinator.hass, "diagnostics_held_valves", _LOGGER, text)
         return {"failed": True}
+    read_worked(coordinator.hass, "diagnostics_held_valves")
+    return told
 
 
 def _held_entities(coordinator: SmartBoilerCoordinator) -> frozenset[str]:
     """W9: every valve and room the control status names as held open, which the dump of
-    ``status`` carries as it is — also one that is gone altogether."""
+    ``status`` carries as it is — also one that is gone altogether; W68: those not held open too."""
     control = coordinator.control
-    return frozenset() if control is None else _named_entities(asdict(control.status.held_valves))
+    if control is None:
+        return frozenset()
+    try:
+        not_held = {
+            entity
+            for kept in coordinator.valve_writer.not_held
+            for entity in (kept.room_id, kept.valve)
+        }
+    except Exception:  # then "valve_hold" failed too and names none of them
+        count_failed(coordinator.hass, "diagnostics_held_valves")
+        _LOGGER.debug("Could not read the valves not held open for the diagnostics", exc_info=True)
+        not_held = set()
+    return _named_entities(asdict(control.status.held_valves)) | not_held
 
 
 def _control(
@@ -737,7 +772,9 @@ async def async_get_config_entry_diagnostics(
             },
         }
     )
-    return document
+    # W68: what could not be read in this run, this file's own sections among it. Codes, classes of
+    # errors and the plugin's own lines: nothing to hide in it.
+    return document | {"read_failures": failures_told(hass)}
 
 
 async def _async_not_running(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
@@ -746,11 +783,13 @@ async def _async_not_running(hass: HomeAssistant, entry: ConfigEntry) -> dict[st
     try:
         read = await async_read_control_state(hass, entry.entry_id, entry.options)
     except Exception:  # the diagnostics still answer, with what could be read
-        _LOGGER.exception("Could not read the stored control state for the diagnostics")
+        text = "Could not read the stored control state for the diagnostics"
+        read_failed(hass, "diagnostics_control_state", _LOGGER, text)
         state: dict[str, Any] = {}
         readable = False
     else:
         state, readable = dict(read.state), read.readable
+        read_worked(hass, "diagnostics_control_state")
     redact = _Redactor(hass, _named_entities(entry.options) | _named_entities(state))
     document: dict[str, Any] = redact(
         {
@@ -761,7 +800,7 @@ async def _async_not_running(hass: HomeAssistant, entry: ConfigEntry) -> dict[st
             "rewrites": _rewrites(state, dt_util.utcnow().timestamp()),
         }
     )
-    return document
+    return document | {"read_failures": failures_told(hass)}
 
 
 def _feature_manager(hass: HomeAssistant) -> dict[str, Any]:

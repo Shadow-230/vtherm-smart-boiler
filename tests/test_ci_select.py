@@ -702,7 +702,7 @@ def lane_selection(
 def test_the_lanes_lists(ci: Any) -> None:
     """The lane's lists beside the pictures' (W49.1): `DOCUMENTS` and `DOCUMENT_TESTS` are tuples of
     text; `DOCUMENTS` are full-match patterns that cover no picture (pictures alone run nothing,
-    so the two never overlap); `DOCUMENT_TESTS` holds the five test files, each run whole, and the
+    so the two never overlap); `DOCUMENT_TESTS` holds the seven test files, each run whole, and the
     changelog's one test as a node id (W49-Q2 (a)); `NO_TEST_READS` is as it was."""
     assert isinstance(ci.DOCUMENTS, tuple)
     assert isinstance(ci.DOCUMENT_TESTS, tuple)
@@ -719,6 +719,8 @@ def test_the_lanes_lists(ci: Any) -> None:
             "tests/test_device_templates.py",
             "tests/integration/test_guide_hot_water.py",
             "tests/integration/test_guide_hot_water_routes.py",
+            "tests/test_failed_reads_places.py",
+            "tests/test_guards_codes_in_guide.py",
             "tests/test_release.py::test_the_changelog_is_ready_for_the_next_release",
         ]
     )

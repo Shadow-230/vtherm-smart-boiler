@@ -24,11 +24,15 @@ from homeassistant.util import dt as dt_util
 
 from .small_rooms_support import FROST_KEPT, WAIT_REASON, climates, small_house
 from .test_control import START, FakeRelay, Rig, relay, rig  # noqa: F401
+from .test_valve_guard_told import restarted, saved
 from .valve_guard_house import (
     LOCK_ISSUE,
+    LOST_ISSUE,
     MINUTE,
+    OPENING,
     PATHS,
     TOO_CLOSED,
+    WAIT_S,
     House,
     asking,
     lose,
@@ -36,6 +40,7 @@ from .valve_guard_house import (
     open_house,
     quiet,
     relay_room,
+    relay_says,
     valve_room,
 )
 
@@ -403,6 +408,236 @@ async def test_a_restart_with_the_room_at_6_measured_before_it(
         await house.run(5 * MINUTE, step=20)
         assert not house.lit()
         held_by_the_limit(house, vt)
+
+
+# --- L63: several cold rooms on relays that take turns -------------------------------------------
+
+BURN_LOW_AT = 90.0  # seconds: from here the third room's valve is at 8 %
+OPEN_S = 180.0  # a relay's opening time, 3 minutes
+
+
+async def take_turns(
+    rig: Rig,
+    house: House,
+    devices: list[str],
+    until: float,
+    *,
+    clock: float = 0.0,
+    on_s: float = 90.0,
+    steady: str | None = None,
+    steady_at: float = 0.0,
+) -> tuple[float, list[tuple[float, Any]]]:
+    """The relays of ``devices`` on for ``on_s`` seconds each, in turn, and the hall's valve at 8 %
+    from ``BURN_LOW_AT``; ``steady``: one more relay that is on for good from ``steady_at``. Runs
+    from ``clock`` to ``until``; gives the new clock and each step's time and what it left."""
+    found: list[tuple[float, Any]] = []
+    while clock < until:
+        turn = int(clock // on_s) % len(devices)
+        for number, device in enumerate(devices):
+            relay_says(rig, device, "on" if number == turn else "off")
+        if steady is not None:
+            relay_says(rig, steady, "on" if clock >= steady_at else "off")
+        if clock >= BURN_LOW_AT:
+            rig.zones.set_valve("hall", 8)
+        (step,) = await house.run(10)
+        clock += 10.0
+        found.append((clock, step))
+    return clock, found
+
+
+async def turns_house(
+    rig: Rig, path: str, relay: FakeRelay | None, wait: int, steady: bool = False
+):
+    """Two cold rooms (6 °C) on relays, a hall on a valve at 60 % that asks; VT calls for them. With
+    ``steady``, a third cold room on a relay."""
+    valve_room(rig, "living", 0, asks=False)
+    devices = [relay_room(rig, name, "off") for name in ("cold1", "cold2")]
+    valve_room(rig, "hall", 60)
+    names = ["cold1", "cold2"]
+    if steady:
+        devices.append(relay_room(rig, "steady", "off"))
+        names.append("steady")
+    for name in names:
+        asking(rig, name, 1.0, current_temperature=6.0, temperature=20.0)
+    house = await open_house(rig, path, relay, wait=wait)
+    return house, devices
+
+
+@both_paths
+@pytest.mark.parametrize("wait", [2, 10])
+async def test_cold_rooms_on_relays_that_take_turns_end_the_burn_and_the_boiler_is_sent_off(
+    rig: Rig, relay: FakeRelay, path: str, wait: int
+) -> None:
+    """Two rooms at 6 °C, their relays on 90 seconds and off 90 in turn, so none ever has the 3
+    minutes it needs to open; the third valve at 60 %, then at 8 %. The boiler is sent "heat" at the
+    start and through the wait, "off" by the wait and one opening time at the latest, and is never
+    lit again for the rest of the hour. The owner sees why: the relay is opening."""
+    house, devices = await turns_house(rig, path, relay, wait)
+    wait_s = wait * 60.0
+    held_by = BURN_LOW_AT + wait_s + OPEN_S
+    clock, early = await take_turns(rig, house, devices[:2], held_by + 30.0)
+    assert all(step.heats for at, step in early if at <= BURN_LOW_AT + wait_s - 20.0)
+    assert not any(step.heats for at, step in early if at >= held_by + 20.0)
+    assert OPENING in house.reasons()
+    assert house.told("limits_lifted_by") != []
+    sent = house.mark()
+    _, late = await take_turns(rig, house, devices[:2], HOUR, clock=clock)
+    assert not house.lit(sent)
+    assert not any(step.heats for _at, step in late)
+    assert house.told("may_start") is False
+    assert house.call_reason() is not None
+    house.only_own_calls()
+
+
+@both_paths
+async def test_a_cold_rooms_relay_that_stays_on_for_its_whole_opening_time_keeps_the_burn(
+    rig: Rig, relay: FakeRelay, path: str
+) -> None:
+    """The other side: a third cold room's relay is switched on just before the wait ends and stays
+    on. It opens before the hold would come; a way is there, and the boiler is sent "heat" for the
+    whole hour, with no "off" between."""
+    house, devices = await turns_house(rig, path, relay, 2, steady=True)
+    steady_at = BURN_LOW_AT + WAIT_S - 10.0
+    _, found = await take_turns(
+        rig, house, devices[:2], HOUR, steady=devices[2], steady_at=steady_at
+    )
+    assert all(step.heats for _at, step in found)
+    assert house.told("limits_lifted_by") != []
+    if path == "relay":
+        assert False not in relay.calls
+    else:
+        assert ("ch", False) not in rig.gateway.calls
+
+
+# --- L60: a restart or a save when the room already has 8 °C ------------------------------------
+
+
+@both_paths
+async def test_a_restart_with_the_room_at_8_does_not_remember_it_was_cold(
+    rig: Rig, relay: FakeRelay, path: str, hass_storage: dict[str, Any]
+) -> None:
+    """The plugin keeps "near freezing" only while it runs (the plan, F1): after a restart a room at
+    8 °C, whose measurement VT made ten minutes before, is no cold room. The kept burn goes on into
+    the start; the limits count at once, the sum of 10 is below Y, and the burn ends after the wait,
+    named as the limit holds it, with nothing lifted."""
+    valve_room(rig, "living", 10)
+    rig.zones.thermostats["living"].measured = START - timedelta(minutes=10)
+    house = await restarted(rig, path, relay, hass_storage)
+    asking(rig, "living", 1.0, current_temperature=8.0, temperature=20.0)
+    await house.run(MINUTE)
+    assert house.heats()
+    assert house.told("limits_lifted_by") == []
+    await house.run(2 * MINUTE + 20)
+    assert not house.heats()
+    assert house.held().state == "on"
+    assert house.told("reason") == TOO_CLOSED
+    assert house.told("limits_lifted_by") == []
+    sent = house.mark()
+    await house.run(10 * MINUTE)
+    assert not house.lit(sent)
+
+
+@both_paths
+async def test_a_restart_with_the_room_at_6_keeps_the_limits_lifted(
+    rig: Rig, relay: FakeRelay, path: str, hass_storage: dict[str, Any]
+) -> None:
+    """The same restart with the room at 6 °C, measured ten minutes before: lifted from the first
+    step; the burn goes on for twenty minutes."""
+    valve_room(rig, "living", 10)
+    rig.zones.thermostats["living"].measured = START - timedelta(minutes=10)
+    house = await restarted(rig, path, relay, hass_storage)
+    asking(rig, "living", 1.0, current_temperature=6.0, temperature=20.0)
+    steps = await house.run(20 * MINUTE)
+    assert all(step.heats for step in steps)
+    assert house.told("limits_lifted_by") == climates(rig, "living")
+
+
+@both_paths
+async def test_saving_the_settings_with_the_room_at_8_gives_the_limits_back(
+    rig: Rig, relay: FakeRelay, path: str
+) -> None:
+    """A room lifts the limits at 6 °C and heats; it warms to 8 °C, still lifting. The settings are
+    saved: the plugin starts anew and does not know the room was cold. Nothing lifts, the sum of 10
+    is below Y. On a gateway the saved burn goes on for the wait and ends, named as the limit holds
+    it; a relay rests at a save and is not lit again."""
+    house = await cold_house(rig, path, relay)
+    assert await house.heats_within(2 * MINUTE) is not None
+    asking(rig, "cold", 1.0, current_temperature=8.0, temperature=20.0)
+    await house.run(MINUTE)
+    assert house.told("limits_lifted_by") == climates(rig, "cold")
+    sent = house.mark()
+    await saved(rig, valve_guard_wait_min=3)
+    steps = await house.run(MINUTE)
+    assert house.told("limits_lifted_by") == []
+    if path == "water":
+        assert all(step.heats for step in steps)
+        assert await house.off_within(4 * MINUTE) is not None
+    else:
+        assert not house.lit(sent)
+    await house.run(MINUTE)
+    sent = house.mark()
+    await house.run(10 * MINUTE)
+    assert not house.lit(sent, handed_back=True)
+    assert not house.heats()
+    assert house.held().state == "on"
+    assert house.told("reason") == TOO_CLOSED
+    assert house.told("limits_lifted_by") == []
+
+
+@both_paths
+async def test_saving_the_settings_with_the_room_at_6_keeps_it_lifting(
+    rig: Rig, relay: FakeRelay, path: str
+) -> None:
+    """At 6 °C, VT's measurement fresh: the save changes nothing for the room; the limits stay
+    lifted and the boiler heats for it again at once, on both paths."""
+    house = await cold_house(rig, path, relay)
+    assert await house.heats_within(2 * MINUTE) is not None
+    await saved(rig, valve_guard_wait_min=3)
+    assert await house.heats_within(2 * MINUTE) is not None
+    await house.run(10 * MINUTE)
+    assert house.heats()
+    assert house.told("limits_lifted_by") == climates(rig, "cold")
+
+
+# --- L55: a cold room whose valve cannot be read --------------------------------------------------
+
+
+@both_paths
+async def test_a_cold_room_whose_valve_cannot_be_read_ends_the_locks_alarm_and_names_the_valve(
+    rig: Rig, relay: FakeRelay, path: str
+) -> None:
+    """A room at 15 °C asks, its valve cannot be read: a lock, its alarm and repair after two
+    minutes, one "start". The room falls to 6 °C and VT calls: the boiler heats (its valve may be
+    open), the lock is over, its alarm ends as a lock's does, ten minutes after, with one "end" and
+    without a repair of the lock; what stays is the repair for the valve that cannot be read. It is
+    read again: that goes too."""
+    vt = obeying_vt(rig)
+    valve_room(rig, "living", 0, asks=False)
+    valve_room(rig, "cold", "unavailable")
+    asking(rig, "cold", 1.0, current_temperature=15.0, temperature=20.0)
+    house = await open_house(rig, path, relay, settle=True)
+    house.before_step = vt.tick
+    await house.run(4 * MINUTE)
+    assert house.alarm().state == "on"
+    assert house.issue(LOCK_ISSUE) is not None
+    assert house.kinds() == ["start"]
+    assert not house.lit()
+    asking(rig, "cold", 1.0, current_temperature=6.0, temperature=20.0)
+    assert await house.heats_within(MINUTE) is not None
+    steps = await house.run(11 * MINUTE)
+    assert all(step.heats for step in steps)
+    assert vt.answers[-1] is not False
+    assert house.alarm().state == "off"
+    assert house.issue(LOCK_ISSUE) is None
+    assert house.kinds() == ["start", "end"]
+    lost = house.issue(LOST_ISSUE)
+    assert lost is not None
+    assert "cold" in (lost.translation_placeholders or {})["valves"]
+    assert house.told("limits_lifted_by") == climates(rig, "cold")
+    lose(rig, "cold", "10")
+    await house.run(30)
+    assert house.issue(LOST_ISSUE) is None
+    assert house.heats()
 
 
 # --- W66's mark beside the lift -----------------------------------------------------------------

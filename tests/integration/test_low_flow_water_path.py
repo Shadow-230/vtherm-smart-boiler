@@ -244,6 +244,67 @@ async def test_a_warning_given_stays_while_the_flame_goes_out_and_is_lost(rig: R
         assert (now.active, now.since) == (True, given.since)
 
 
+@pytest.mark.parametrize(
+    ("flame", "wait_min"), [(True, 3), (False, 5), (None, 5)], ids=["burning", "out", "unknown"]
+)
+async def test_hot_water_over_closed_ways_is_never_a_low_flow_and_the_wait_begins_after_it(
+    rig: Rig, flame: bool | None, wait_min: int
+) -> None:
+    """L71: every valve shut, the pump running, the boiler heats water for 10 minutes — longer than
+    the warning's longest stretch (8 minutes). The warning's alarm is not on at any moment of it,
+    and not once the draw ends: it comes only after its own time, counted from the end of the draw
+    (3 minutes of a burning flame, else 5), not from the start of the stretch."""
+    await closed_house(rig)
+    rig.flame = flame
+    rig.dhw = True
+    await run(rig, 30)
+    for _ in range(20):
+        await run(rig, 30)
+        assert rig.state("binary_sensor", "alarm_low_flow").state != "on"
+        assert low_flow(rig).active is not True
+    assert low_flow(rig).reason in (HELD, "hot_water")  # held as it was, then not judged
+    assert features(rig)["low_flow"] == "available"
+    rig.dhw = False
+    await run(rig, (wait_min - 0.5) * MINUTE)
+    assert rig.state("binary_sensor", "alarm_low_flow").state != "on"
+    assert low_flow(rig).active is not True
+    await run(rig, MINUTE)
+    assert low_flow(rig).active is True
+    assert rig.state("binary_sensor", "alarm_low_flow").state == "on"
+
+
+async def test_hot_water_that_comes_and_goes_keeps_the_warning_from_ever_being_judged_long(
+    rig: Rig,
+) -> None:
+    """L71, mixed up: a draw of a minute in every two and a half, for fifty minutes, over closed
+    ways. The wait begins anew at each end of a draw and never reaches its 3 minutes: no warning.
+    Once the draws stop, the warning comes 3 minutes after the last."""
+    await closed_house(rig)
+    for _ in range(20):
+        rig.dhw = True
+        await run(rig, MINUTE)
+        rig.dhw = False
+        await run(rig, 1.5 * MINUTE)
+        assert rig.state("binary_sensor", "alarm_low_flow").state != "on"
+    assert low_flow(rig).active is not True
+    await run(rig, 2.5 * MINUTE)
+    assert low_flow(rig).active is True
+
+
+@pytest.mark.parametrize("dhw", ["unavailable", "unknown", "abc"])
+async def test_hot_water_that_cannot_be_read_is_not_a_low_flow_either(rig: Rig, dhw: str) -> None:
+    """A boiler with hot water whose hot-water signal cannot be read: nobody can say the closed
+    ways are no draw's: the warning never comes."""
+    await closed_house(rig)
+    rig.hass.states.async_set(BOILER_ENTITIES[Signal.DHW_ACTIVE], dhw)
+    rig.dhw = None  # the rig's own reports leave the signal alone
+    for _ in range(20):
+        rig.hass.states.async_set(BOILER_ENTITIES[Signal.DHW_ACTIVE], dhw)
+        await run(rig, MINUTE)
+        assert rig.state("binary_sensor", "alarm_low_flow").state != "on"
+    assert low_flow(rig).active is not True
+
+
 @pytest.mark.parametrize("how", ["relay_on", "valve_above", "regulated_valve_above"])
 async def test_one_relay_on_or_one_valve_above_five_percent_clears_the_warning(
     rig: Rig, how: str

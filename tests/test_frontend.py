@@ -298,6 +298,7 @@ def test_the_journal_tells_a_valve_held_open_and_every_cause_that_ends_it(langua
         Cause.OUT_OF_RANGE,
         Cause.NEARLY_SHUT,
         Cause.NO_RUN,
+        Cause.NOT_STORED,
     }
     found = texts(language)
     page = (ROOT / "frontend" / "src" / "journal.ts").read_text(encoding="utf-8")

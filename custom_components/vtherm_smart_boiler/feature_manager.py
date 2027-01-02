@@ -48,6 +48,7 @@ from homeassistant.util import dt as dt_util
 
 from . import vtherm_link
 from .const import DOMAIN, VT_DOMAIN
+from .failed_reads import count_failed
 
 if TYPE_CHECKING:
     from .coordinator import SmartBoilerCoordinator
@@ -56,6 +57,7 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 MANAGER_NAME = DOMAIN
 DATA_KEY = f"{DOMAIN}_feature_manager"
+VT_HOOKS = "vt_hooks"  # W68: what VT tells or asks the plugin, among its failed reads
 # I24.2, live state: VT as it runs now — too old, or not reloaded yet — each gone once it is not.
 UNSUPPORTED_ISSUE = "vt_feature_manager_unsupported"
 RELOAD_ISSUE = "vt_reload_once"  # I12.11: a first installation while VT runs
@@ -83,6 +85,7 @@ class SmartBoilerFeatureManager:
         try:  # the zone's values are read from it through ``vtherm_api`` (``vtherm_link``)
             vtherm_link.register_thermostat(hass, thermostat)
         except Exception:  # never into VT
+            count_failed(hass, VT_HOOKS)
             _LOGGER.debug("Could not keep a VT thermostat", exc_info=True)
 
     def post_init(self, entry_infos: Any) -> None:
@@ -95,11 +98,13 @@ class SmartBoilerFeatureManager:
         try:  # VT removes the thermostat: its values come from nowhere else now
             vtherm_link.unregister_thermostat(self._hass, self._thermostat)
         except Exception:  # never into VT
+            count_failed(self._hass, VT_HOOKS)
             _LOGGER.debug("Could not forget a VT thermostat", exc_info=True)
         for writer in _valve_writers(self._hass):
             try:  # W9: a valve held open there is closed now
                 writer.thermostat_gone(self._thermostat.entity_id)
             except Exception:  # never into VT; its own clock sees that the room is gone
+                count_failed(self._hass, VT_HOOKS)
                 _LOGGER.debug("Could not tell of a VT thermostat gone", exc_info=True)
         return None
 
@@ -107,6 +112,7 @@ class SmartBoilerFeatureManager:
         try:  # VT calls it only once the thermostat is ready: VT has started it
             vtherm_link.thermostat_started(self._hass, self._thermostat)
         except Exception:  # never into VT
+            count_failed(self._hass, VT_HOOKS)
             _LOGGER.debug("Could not note a VT thermostat started", exc_info=True)
         return False  # nothing of the manager's own changed
 
@@ -117,6 +123,7 @@ class SmartBoilerFeatureManager:
         try:
             vtherm_link.thermostat_power(self._hass, self._thermostat, command)
         except Exception:  # never into VT
+            count_failed(self._hass, VT_HOOKS)
             _LOGGER.debug("Could not note a VT thermostat's power", exc_info=True)
 
     async def async_before_valve_write(self, request: Any) -> Any:
@@ -126,11 +133,13 @@ class SmartBoilerFeatureManager:
         try:
             vtherm_link.thermostat_valve(self._hass, self._thermostat, request)
         except Exception:  # never into VT
+            count_failed(self._hass, VT_HOOKS)
             _LOGGER.debug("Could not note what VT writes to a valve", exc_info=True)
         for writer in _valve_writers(self._hass):
             try:
                 decision = await writer.async_before_valve_write(self._thermostat, request)
             except Exception:  # never into VT
+                count_failed(self._hass, VT_HOOKS)
                 _LOGGER.debug("Could not answer VT's question about a valve", exc_info=True)
                 continue
             if decision is not None:
@@ -143,6 +152,7 @@ class SmartBoilerFeatureManager:
             try:
                 await writer.async_after_valve_command(self._thermostat, command)
             except Exception:  # never into VT
+                count_failed(self._hass, VT_HOOKS)
                 _LOGGER.debug("Could not note a valve VT wrote", exc_info=True)
 
     def restore_state(self, old_state: Any) -> None:
@@ -216,6 +226,7 @@ def existing_api(hass: HomeAssistant) -> Any | None:
 
         return VThermAPI.get_vtherm_api(hass)
     except Exception:
+        count_failed(hass, VT_HOOKS)
         _LOGGER.debug("VT's API is not available", exc_info=True)
         return None
 
@@ -239,6 +250,7 @@ def _api(hass: HomeAssistant) -> tuple[Any | None, RegistrationState]:
     try:
         api = VThermAPI.get_vtherm_api(hass)
     except Exception:
+        count_failed(hass, VT_HOOKS)
         _LOGGER.debug("VT's API is not available", exc_info=True)
         return None, RegistrationState.WAITING
     if api is None:
@@ -246,6 +258,7 @@ def _api(hass: HomeAssistant) -> tuple[Any | None, RegistrationState]:
     try:
         supported = callable(getattr(api, "register_feature_manager", None))
     except Exception:  # an API that cannot even say: as without the method
+        count_failed(hass, VT_HOOKS)
         _LOGGER.debug("VT's API could not be asked for feature managers", exc_info=True)
         supported = False
     if not supported:
@@ -303,6 +316,7 @@ class FeatureRegistration:
         try:
             return self._check()
         except Exception:
+            count_failed(self._hass, VT_HOOKS)
             _LOGGER.warning("Could not check the VT feature manager's registration", exc_info=True)
             self._api = None
             self.registered_at = None
@@ -317,6 +331,7 @@ class FeatureRegistration:
             try:
                 api.register_feature_manager(self._factory)
             except Exception:
+                count_failed(self._hass, VT_HOOKS)
                 log = _LOGGER.debug if self._refusal_logged else _LOGGER.warning
                 log("Could not register the VT feature manager", exc_info=True)
                 self._refusal_logged = True
@@ -365,6 +380,7 @@ class FeatureRegistration:
             if callable(unregister):
                 unregister(MANAGER_NAME)
         except Exception:
+            count_failed(self._hass, VT_HOOKS)
             _LOGGER.debug("Could not unregister the VT feature manager", exc_info=True)
 
 

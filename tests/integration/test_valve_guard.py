@@ -1145,3 +1145,125 @@ async def test_a_stored_setting_that_cannot_be_used_switches_the_limit_off_and_s
     assert house.issue("valve_guard_invalid") is not None
     assert house.held().state == "off"
     assert house.events == []
+
+
+# --- A room whose valve VT regulates, at a share of 0, with its valve open (L81, R27) -------------
+
+
+def open_at_a_share_of_zero(rig: Rig, opening: Any = 60, share: float = 0.0) -> str:
+    """The only room: an over_climate whose valve VT regulates, the valve reading ``opening`` %,
+    VT's action "heating" and its device active, but the share VT applied ``share`` (0: VT 14 calls
+    the boiler only with a share above 0; a minimum opening or a closed position keeps the valve
+    open meanwhile). Returns the valve's entity."""
+    valve = valve_room(rig, "living", opening, asks=False, kind="over_climate_valve")
+    rig.zones.set(
+        "living",
+        "heat",
+        hvac_action="heating",
+        on_percent=share,
+        valve_open_percent=round(share * 100),
+        specific_states={"is_device_active": True},
+    )
+    return valve
+
+
+@both_paths
+async def test_a_regulated_room_at_a_share_of_zero_with_its_valve_open_gets_no_heat(
+    rig: Rig, relay: FakeRelay, path: str
+) -> None:
+    """L81: VT does not call for it and the plugin does not take its open valve and its "device
+    active" for a call: nothing is lit in an hour, nobody is counted as calling, the reason is that
+    nobody asks, the valve counts in the sum as it stands, and nothing holds or locks."""
+    open_at_a_share_of_zero(rig)
+    house = await open_house(rig, path, relay, settle=True)
+    steps = await house.run(60 * MINUTE, step=60)
+    assert not house.lit()
+    assert all(not step.heats for step in steps)
+    assert rig.state("sensor", "demand_count").state == "0"
+    assert "no_demand" in house.reasons()
+    assert not GUARD_WORDS & set(house.reasons())
+    assert house.call_reason() == "no_demand"
+    assert house.held().state == "off"
+    assert house.told("reason") is None
+    assert house.told("openings_sum") == 60
+    assert house.alarm().state == "off"
+    assert house.issue(NOT_KNOWN) is None
+    assert house.events == []
+
+
+@both_paths
+async def test_a_regulated_room_at_a_share_of_zero_whose_valve_is_lost_locks_nothing(
+    rig: Rig, relay: FakeRelay, path: str
+) -> None:
+    """L81, missing: its valve cannot be read, and the room asks for nothing: no lock, no alarm, no
+    event and nothing lit; the valve counts 0 in the sum."""
+    valve = open_at_a_share_of_zero(rig)
+    house = await open_house(rig, path, relay, settle=True)
+    rig.hass.states.async_set(valve, "unavailable")
+    await house.run(20 * MINUTE, step=30)
+    assert not house.lit()
+    assert house.told("openings_sum") == 0
+    assert house.told("openings_not_known") == 1
+    assert house.alarm().state == "off"
+    assert house.events == []
+    assert NOT_KNOWN not in house.reasons()
+    assert "no_demand" in house.reasons()
+
+
+@both_paths
+async def test_a_regulated_room_at_vts_closed_position_and_a_share_of_zero_adds_nothing(
+    rig: Rig, relay: FakeRelay, path: str
+) -> None:
+    """L81, B35: VT leaves the valve at its closed position, 20 %, at a share of 0: the room does
+    not call, and the valve adds 0 to the sum; the reason of the call is the one of VT, "nobody
+    calls"."""
+    open_at_a_share_of_zero(rig, opening=20)
+    rig.zones.configure("living", max_closing_degree=80)
+    house = await open_house(rig, path, relay, settle=True)
+    await house.run(10 * MINUTE)
+    assert not house.lit()
+    assert house.told("openings_sum") == 0
+    assert house.call_reason() == "no_demand"
+    assert house.alarm().state == "off"
+    assert house.events == []
+
+
+@both_paths
+@pytest.mark.parametrize("share", [0.01, 0.5, 1.0])
+async def test_the_same_room_at_a_share_above_zero_calls_and_heats(
+    rig: Rig, relay: FakeRelay, path: str, share: float
+) -> None:
+    """The contrast: any share above 0 is a call, and the open valve (60 %) lets the boiler
+    start."""
+    open_at_a_share_of_zero(rig, share=share)
+    house = await open_house(rig, path, relay, settle=True)
+    await house.run(MINUTE)
+    assert house.heats()
+    assert rig.state("sensor", "demand_count").state == "1"
+    assert house.call_reason() != "no_demand"
+    assert house.told("openings_sum") == 60
+
+
+@both_paths
+async def test_a_room_that_drops_to_a_share_of_zero_ends_its_call_and_the_burn(
+    rig: Rig, relay: FakeRelay, path: str
+) -> None:
+    """Mixed up: the room heats at a share of 0.5 and VT then applies 0 while its valve stays open
+    (60 %): the call ends with it, and the boiler is sent "off" within the next steps."""
+    open_at_a_share_of_zero(rig, share=0.5)
+    house = await open_house(rig, path, relay, settle=True)
+    await house.run(MINUTE)
+    assert house.heats()
+    rig.zones.set(
+        "living",
+        "heat",
+        hvac_action="heating",
+        on_percent=0.0,
+        valve_open_percent=0,
+        specific_states={"is_device_active": True},
+    )
+    assert await house.off_within(5 * MINUTE) is not None
+    sent = house.mark()
+    await house.run(10 * MINUTE)
+    assert not house.lit(sent)
+    assert rig.state("sensor", "demand_count").state == "0"

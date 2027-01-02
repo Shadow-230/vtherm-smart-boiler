@@ -2242,3 +2242,65 @@ def test_the_polish_mixing_valve_texts_say_regulator_never_sterownik() -> None:
         assert any("regulator" in text.lower() for text in mixing[key].values()), key
     assert "regulator" in page["state_no_value"].lower()
     assert all("regulator" in text.lower() for text in drive.values())
+
+
+# --- every attribute of the two held signals has a name (U51) -----------------------------------
+
+BINARY_SENSOR = (
+    Path(__file__).resolve().parents[1] / "custom_components/vtherm_smart_boiler/binary_sensor.py"
+)
+
+
+def _attributes_of(class_name: str) -> tuple[str, set[str]]:
+    """The entity's key and the keys of the dictionary its ``extra_state_attributes`` returns,
+    read from the code: the key is the text ``__init__`` gives ``super().__init__``, the
+    attributes are the literal keys of the one dictionary returned."""
+    import ast
+
+    tree = ast.parse(BINARY_SENSOR.read_text(encoding="utf-8"))
+    (owner,) = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ClassDef) and node.name == class_name
+    ]
+    methods = {node.name: node for node in owner.body if isinstance(node, ast.FunctionDef)}
+    (call,) = [
+        node
+        for node in ast.walk(methods["__init__"])
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+        if node.func.attr == "__init__"
+    ]
+    assert isinstance(call.args[1], ast.Constant), class_name
+    returned = [
+        node for node in ast.walk(methods["extra_state_attributes"]) if isinstance(node, ast.Return)
+    ]
+    dictionaries = [node.value for node in returned if isinstance(node.value, ast.Dict)]
+    assert len(dictionaries) == len(returned) >= 1, class_name  # a dictionary of literals only
+    keys: set[str] = set()
+    for dictionary in dictionaries:
+        assert all(isinstance(key, ast.Constant) for key in dictionary.keys), class_name
+        keys |= {str(key.value) for key in dictionary.keys if isinstance(key, ast.Constant)}
+    return str(call.args[1].value), keys
+
+
+@pytest.mark.parametrize("language", ALL_LANGUAGES)
+@pytest.mark.parametrize("class_name", ["HeatingHeldSensor", "HeldValveSensor"])
+def test_every_attribute_the_held_signals_can_give_has_a_name_in_every_language(
+    class_name: str, language: str
+) -> None:
+    """U51: Home Assistant shows a raw key where an attribute has no name (``limits_lifted_by``
+    was one). The attributes are read from the code, not listed here, so one added later without
+    its text fails this test in both languages."""
+    key, attributes = _attributes_of(class_name)
+    assert len(attributes) >= 4, (class_name, attributes)  # the reading found the dictionary
+    found = _texts(language)["entity"]["binary_sensor"][key]["state_attributes"]
+    missing = sorted(a for a in attributes if not str(found.get(a, {}).get("name", "")).strip())
+    assert missing == [], (language, key, missing)
+    assert set(found) >= attributes
+
+
+def test_the_two_held_signals_together_give_the_attributes_the_page_and_the_guide_name() -> None:
+    """A guard against the reading above coming up empty: the attributes it finds include the
+    ones known today, so a change of the code's shape cannot pass as "nothing to name"."""
+    assert {"reason", "may_start", "limits_lifted_by"} <= _attributes_of("HeatingHeldSensor")[1]
+    assert {"rooms", "valves", "since"} <= _attributes_of("HeldValveSensor")[1]

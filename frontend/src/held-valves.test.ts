@@ -638,15 +638,21 @@ describe("the Status tab", () => {
       hass: unknown; installation: unknown; texts: unknown; updateComplete: Promise<boolean>;
     };
     const reason = { call_reason: asked };
+    // As Home Assistant gives it: only a state that reads "on" or "off" has attributes of its own.
+    const given = state === "on" || state === "off" ? attributes : {};
     element.hass = {
       language, locale: { language, time_zone: "server", time_format: "24" }, config: { time_zone: "UTC" }, user: { is_admin: true },
       states: {
         [ENTITIES.control_state]: entity(ENTITIES.control_state, "idle", reason),
-        [ENTITIES.heating_held]: entity(ENTITIES.heating_held, state, attributes),
+        [ENTITIES.heating_held]: entity(ENTITIES.heating_held, state, given),
         [CALL]: entity(CALL, "off", reason),
       },
     } as unknown as HomeAssistant;
-    element.installation = { ...BASE, circuits: [], signals: {} };
+    // The lock's alarm is the plugin's own entity where the limit is on: the page knows it by it.
+    element.installation = {
+      ...BASE, circuits: [], signals: {},
+      entities: { ...BASE.entities, alarm_valves_not_known: "binary_sensor.valves_not_known" },
+    };
     element.texts = TEXTS[language];
     document.body.append(element);
     await element.updateComplete;
@@ -675,7 +681,7 @@ describe("the Status tab", () => {
 
   it("says nothing of held valves for a sensor that is off or not known, or a near miss of the reason", async () => {
     expect((await sentence(GUARD, { state: "off" })).first).toBe(words("valves_open"));
-    expect((await sentence(GUARD, { state: "unavailable" })).first).toBe(words("valves_unknown"));
+    expect((await sentence({}, { state: "unavailable" })).first).toBe(words("valves_unknown"));
     for (const reason of ["only_held", "Only_Held_Valves", 7, null]) {
       expect((await sentence({ ...GUARD, reason })).first, String(reason)).toBe(words("valves_unknown"));
     }

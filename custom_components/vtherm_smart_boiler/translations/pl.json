@@ -3095,6 +3095,9 @@
           },
           "openings_not_known": {
             "name": "Zawory, których nie da się odczytać"
+          },
+          "limits_lifted_by": {
+            "name": "Pokoje blisko zamarzania, które znoszą limity"
           }
         }
       },
