@@ -763,7 +763,7 @@ async def test_while_vt_reloads_all_its_thermostats_the_tool_and_the_form_still_
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Missing input: VT holds no thermostat at all for a while — the tool and the form tell the
-    same start, and once VT hands them over again it is the relay's 10."""
+    same start, 2, and once VT hands them over again it is the relay's 10."""
     asks_decider(monkeypatch, True)
     vt_holds(monkeypatch, True)
     valve_room(rig, "bath", 40)
@@ -773,7 +773,7 @@ async def test_while_vt_reloads_all_its_thermostats_the_tool_and_the_form_still_
     expose(rig.hass, rig.entity("sensor", "control_state"))
     await agree(rig, 10)
     rig.zones.withdraw()
-    await agree(rig)
+    await agree(rig, 2)
     rig.zones.hand_over()
     await agree(rig, 10)
 

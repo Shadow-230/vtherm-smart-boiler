@@ -2084,13 +2084,27 @@ def _suggestion(ask: Ask) -> dict[str, Any] | None:
     }
 
 
+def _drives(ask: Ask, entity_id: str, role: str) -> dict[str, Any]:
+    """The thermostats a parent drives, by their names, only the exposed ones — the others are
+    counted, as in :func:`_water_source`; nothing for a thermostat of another role."""
+    link = ask.coordinator.link
+    children = link.children(entity_id) if role == ThermostatRole.PARENT.value else []
+    told = [child for child in children if _exposed(ask.hass, ask.assistant, child)]
+    hidden = len(children) - len(told)
+    return {
+        "drives": [link.thermostat_name(child) for child in told],
+        **({"drives_not_exposed": hidden} if hidden else {}),
+    }
+
+
 class RoomsTool(ReadTool):
     name = f"{DOMAIN}__rooms"
     title = "Rooms and the boiler"
     description = (
         "Each Versatile Thermostat thermostat exposed to this assistant, as Smart Boiler for "
         "Versatile Thermostat sees it for the boiler: its role (room: counted by VT's central "
-        "boiler; parent: over other thermostats; outside: not counted), whether it calls for "
+        "boiler; parent: over other thermostats, which drives names, drives_not_exposed counting "
+        "those not exposed to this assistant; outside: not counted), whether it calls for "
         "heat now, its heating circuits and whether it is the room that needs heat most there, "
         "its shortfall below its setpoint (negative above it), and its window; held_open: the "
         "plugin keeps a valve of the room open for the boiler's pump, or is closing it itself, so "
@@ -2147,7 +2161,7 @@ class RoomsTool(ReadTool):
                     if window is None
                     else ask.page_text(f"dashboard.widget.room.window_{window}", window),
                     "outside_on_purpose": view["on_purpose"],
-                    "drives": view["children"],
+                    **_drives(ask, entity_id, view["role"]),
                     "too_small_to_heat_alone": (
                         entity_id in limits.small if limits is not None and counted else None
                     ),
