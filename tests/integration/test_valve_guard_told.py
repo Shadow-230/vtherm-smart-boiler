@@ -1036,6 +1036,48 @@ async def test_vts_reload_keeps_a_lock_a_lock(rig: Rig, relay: FakeRelay, path: 
     assert not house.lit(sent)
 
 
+LOCK_WORDS = ("rooms", "valves", "sum", "limit")
+
+
+@both_paths
+async def test_the_lock_ends_in_the_words_it_began_in_while_vt_is_silent(
+    rig: Rig, relay: FakeRelay, path: str
+) -> None:
+    """Testbed round 2: VT's entries reloaded, then switched off, while the alarm was on. The
+    repair's words stand as the "start" event had them — the room by its name, not its entity ID
+    — for as long as the alarm is on, and the "end" event's rooms, valves, circuits, sum and limit
+    are the "start" event's. One "start", one "end"."""
+    house = await locked_house(rig, path, relay)
+    (start,) = house.events
+    told = house.issue(LOCK_ISSUE)
+    assert told is not None
+    words = dict(told.translation_placeholders or {})
+    assert "climate." not in words["rooms"]
+    rooms = list(house.alarm().attributes["rooms"])
+    assert rooms == start["rooms"]
+    sent = house.mark()
+    rig.zones.withdraw()
+    silent_for = 0
+    while house.alarm().state == "on":
+        assert silent_for <= 30 * MINUTE, "the alarm never ended"
+        repair = house.issue(LOCK_ISSUE)
+        assert repair is not None
+        assert dict(repair.translation_placeholders or {}) == words
+        assert list(house.alarm().attributes["rooms"]) == rooms
+        assert house.kinds() == ["start"]
+        await house.run(30, step=30)
+        silent_for += 30
+    assert silent_for > 5 * MINUTE  # it stood for a good while as last told
+    assert house.kinds() == ["start", "end"]
+    end = house.events[1]
+    for key in (*LOCK_WORDS, "circuits"):
+        assert end[key] == start[key], key
+    assert house.issue(LOCK_ISSUE) is None
+    await house.run(30 * MINUTE, step=30)
+    assert house.kinds() == ["start", "end"]  # no second "start", no second "end"
+    assert not house.lit(sent, handed_back=True)
+
+
 async def saved(rig: Rig, **control: Any) -> None:
     """The settings saved with these changes: the entry reloads."""
     entry = rig.entry
