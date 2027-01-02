@@ -19,11 +19,13 @@ has — a valve counted by its share, a boiler decider — are skipped where the
 from __future__ import annotations
 
 import asyncio
+from datetime import timedelta
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 from vtherm_api import ValveCommandCause, ValveWriteDecision
 from vtherm_api.vtherm_api import VThermAPI
 
@@ -548,7 +550,8 @@ async def test_fact_22_the_decider_saying_no_turns_vts_boiler_off_though_a_held_
     """VT 14 asks the decider ``vtherm_api`` lets a plugin register before it switches its
     boiler: a "no" turns VT's helper off although a held valve at a small share still counts
     (the question carries what VT's thresholds say, and that the boiler is on); the decider
-    taken away, VT's thresholds decide again and the helper goes on."""
+    taken away, VT's thresholds decide again and the helper goes on. VT's Auto-TPI learns from no
+    cycle in whose heating phase VT's boiler was never on (``was_on_between``): held, it was not."""
     from custom_components.versatile_thermostat.vtherm_central_api import (
         VersatileThermostatAPI,
     )
@@ -567,13 +570,20 @@ async def test_fact_22_the_decider_saying_no_turns_vts_boiler_off_though_a_held_
             asked.append(request)
             return False
 
-    remove = VersatileThermostatAPI.get_vtherm_api(hass).register_central_boiler_decider(No())
+    api = VersatileThermostatAPI.get_vtherm_api(hass)
+    await bed.later(30)
+    called_from = dt_util.now() - timedelta(seconds=20)
+    remove = api.register_central_boiler_decider(No())
     await hass.async_block_till_done()
     assert hass.states.get(BOILER_HELPER).state == "off"
+    held_from = dt_util.now()
     assert (asked[0].threshold_decision, asked[0].is_on) == (True, True)
     await bed.later(300)
     assert hass.states.get(BOILER_HELPER).state == "off"
     assert bed.numbers.value(OPENING) == OPEN_AT_50  # the valve is not the decider's concern
+    ran = api.central_boiler_manager.was_on_between
+    assert ran(called_from, held_from) is True
+    assert ran(held_from, dt_util.now()) is False
     remove()
     await hass.async_block_till_done()
     assert await boiler_helper_is(bed, "on")
