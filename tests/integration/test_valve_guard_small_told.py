@@ -21,7 +21,6 @@ from homeassistant.core import CoreState
 from homeassistant.helpers import issue_registry as ir
 
 from custom_components.vtherm_smart_boiler.const import DOMAIN
-from custom_components.vtherm_smart_boiler.control_config import section_as_migrated
 
 from .small_rooms_support import (
     FROST,
@@ -481,13 +480,7 @@ async def restarted(
         relay.on = heating
         relay.publish()
 
-    def whole(entry_options: dict[str, Any]) -> None:
-        # As the migrations leave a section: the restart compares the stored one with it.
-        entry_options["control"] = section_as_migrated(entry_options["control"])
-
-    return await small_house(
-        rig, path, relay, on=False, stored=burn_left(storage, heating=heating), change=whole
-    )
+    return await small_house(rig, path, relay, on=False, stored=burn_left(storage, heating=heating))
 
 
 @both_paths

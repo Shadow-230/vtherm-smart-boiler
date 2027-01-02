@@ -23,8 +23,6 @@ import pytest
 from homeassistant.core import CoreState
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.vtherm_smart_boiler.control_config import section_as_migrated
-
 from .guard_support import SWITCH
 from .second_circuit_support import (
     EMS_ESP,
@@ -148,7 +146,7 @@ async def second_house(
         for name in ("living", "bath"):
             not_started(rig, name)
     entry_options = second_options(rig, connection)
-    entry_options["control"] = section_as_migrated(entry_options["control"] | guard_keys())
+    entry_options["control"] = entry_options["control"] | guard_keys()
     entry = add_current_entry(rig, entry_options)
     if stored is not None:
         stored(rig, entry)
@@ -310,13 +308,10 @@ async def restart(
     if tank:
         settings["circuits"] = with_tank(own_way=True)
 
-    def whole(entry_options: dict[str, Any]) -> None:
-        entry_options["control"] = section_as_migrated(entry_options["control"])
-
     def write(entry: MockConfigEntry) -> None:
         burn_of(heating=heating, rooms=rooms, relays=path == "relay")(rig, entry)
 
-    return await open_house(rig, path, relay, on=False, stored=write, change=whole, **settings)
+    return await open_house(rig, path, relay, on=False, stored=write, **settings)
 
 
 @both_paths
