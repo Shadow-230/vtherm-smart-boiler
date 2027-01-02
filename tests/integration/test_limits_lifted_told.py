@@ -22,6 +22,7 @@ from typing import Any
 import pytest
 
 from .assistants_audit_support import BATH, lifted_house
+from .assistants_audit_support import guard_of as tool_guard
 from .room_limits_support import FROST_KEPT
 from .test_control import Rig, rig  # noqa: F401
 from .test_valve_guard_diagnostics import dumped, guard_of
@@ -142,13 +143,60 @@ async def test_with_the_limit_off_nothing_is_told_as_lifted(rig: Rig) -> None:
 async def test_with_control_switched_off_the_sensor_holds_nothing_and_never_crashes(
     rig: Rig,
 ) -> None:
-    """Switched off, control holds nothing: the attribute is a list of IDs or null, never
-    another kind of value; the plan leaves open which (the code tells the rooms it judges)."""
+    """Switched off from the start, control holds nothing, so nothing is lifted: the attribute is
+    an empty list (W68.7), not null and not a room, whatever is cold."""
     house = await lifted_house(rig, show_bath=False, on=False)
     await house.run(3 * MINUTE)
-    told = house.told(ATTRIBUTE)
-    assert told is None or (isinstance(told, list) and all(isinstance(item, str) for item in told))
+    assert house.told(ATTRIBUTE) == []
+    assert rig.entry is not None
+    assert rig.entry.runtime_data.control.limits_lifted_by == ()
     assert not house.lit()
+
+
+async def test_a_room_that_would_lift_the_limits_is_told_nowhere_while_control_is_off(
+    rig: Rig,
+) -> None:
+    """W68.7: a cold room lifts the limits and the boiler heats; control is switched off: nothing
+    holds, so nothing is lifted — the sensor's attribute, the unit's property, the diagnostics'
+    field and the assistants' tool all say none, and nothing is written. Switched on again, the
+    room lifts them again, in each."""
+    house = await lifted_house(rig, show_bath=False)
+    assert await lifted_by(house) == [BATH]
+    assert rig.entry is not None
+    control = rig.entry.runtime_data.control
+    assert control.limits_lifted_by == (BATH,)
+    assert await house.heats_within(10 * MINUTE) is not None
+    await rig.switch(False)
+    await house.run(3 * MINUTE)
+    sent = house.mark()
+    await house.run(3 * MINUTE)
+    assert house.mark() == sent
+    assert house.told(ATTRIBUTE) == []
+    assert control.limits_lifted_by == ()
+    assert guard_of(await dumped(rig))["state"]["limits_lifted_by"] == []
+    found = await tool_guard(rig)
+    assert (found["limits_lifted_by"], found["limits_lifted_by_count"]) == ([], 0)
+    await rig.switch(True)
+    await house.run(2 * MINUTE)
+    assert house.told(ATTRIBUTE) == [BATH]
+    assert control.limits_lifted_by == (BATH,)
+    [room] = guard_of(await dumped(rig))["state"]["limits_lifted_by"]
+    assert room.startswith("entity_")
+    assert (await tool_guard(rig))["limits_lifted_by_count"] == 1
+
+
+@pytest.mark.parametrize("cold", [3.0, 6.9])
+async def test_a_room_that_lifts_is_told_empty_at_once_when_control_is_switched_off(
+    rig: Rig, cold: float
+) -> None:
+    """Not a step later: the first step after the switch already tells none, and the sensor is
+    off, not unavailable."""
+    house = await lifted_house(rig, show_bath=False, cold=cold)
+    assert await lifted_by(house) == [BATH]
+    await rig.switch(False)
+    await house.run(10)
+    assert house.told(ATTRIBUTE) == []
+    assert house.held().state == "off"
 
 
 async def test_the_attribute_holds_entity_ids_never_names(rig: Rig) -> None:
