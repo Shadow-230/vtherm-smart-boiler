@@ -1676,7 +1676,9 @@ the samples kept per series, and the time it took.
 **Recognition period.** After HA starts or VT reloads, the zones report one by one. The
 controller takes no new decision until every zone has reported, for at most 10 minutes. A
 command held before the restart is kept or restored at once if nothing forbids it; otherwise the
-boiler is handed back first. VT may show a thermostat it has not started as "off"; that is never
+boiler is handed back first. A changed control section forbids it: the one the boiler was taken with
+(`taken_with`) and the one in the options are compared, both read as this version's migrations leave
+a section (`section_as_migrated`), so an answer that no form stores any more is no change. VT may show a thermostat it has not started as "off"; that is never
 read as "no demand".
 
 **Reload.** Saving the options reloads the integration: while control holds the boiler, it is handed
