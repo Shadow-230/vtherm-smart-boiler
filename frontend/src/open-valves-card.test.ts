@@ -86,6 +86,11 @@ interface Options {
   asked?: unknown;
   /** The Heat call's state; `null` leaves the entity out, so Control state's reason counts. */
   call?: string | null;
+  /** The plugin has the lock's alarm, which it has only where the limit is on (default). */
+  alarm?: boolean;
+  /** Give an entity that is not "on" or "off" the attributes the test passes. Home Assistant never
+   * does: an unavailable or unknown entity has none of its own, so by default they are dropped. */
+  keepAttributes?: boolean;
 }
 
 /** The Heat call's reason left out. */
@@ -95,6 +100,9 @@ const CALL = "binary_sensor.heat_call";
 /** The Status tab with "Heating held" in `state` and `attributes`; the valves' card as drawn. */
 async function card(attributes: unknown, options: Options = {}): Promise<Shown> {
   const { state = "on", language = "en", more = [], unpicked = false, missing = false, call = "off" } = options;
+  const { alarm = true, keepAttributes = false } = options;
+  // As Home Assistant gives it: only a state that reads "on" or "off" has attributes of its own.
+  const given = state === "on" || state === "off" || keepAttributes ? attributes : {};
   const wanted = (attributes as { reason?: unknown } | null)?.reason;
   const asked =
     "asked" in options ? options.asked : typeof wanted === "string" && wanted.startsWith("valves_") ? wanted : "no_demand";
@@ -108,7 +116,7 @@ async function card(attributes: unknown, options: Options = {}): Promise<Shown> 
     updateComplete: Promise<boolean>;
   };
   const states: Record<string, HassEntity> = { [CONTROL]: entity(CONTROL, "idle", control) };
-  if (!missing) states[HELD] = entity(HELD, state, attributes);
+  if (!missing) states[HELD] = entity(HELD, state, given);
   if (call !== null) states[CALL] = entity(CALL, call, reasonAttribute);
   for (const extra of more) states[extra.entity_id] = extra;
   element.hass = {
@@ -122,7 +130,12 @@ async function card(attributes: unknown, options: Options = {}): Promise<Shown> 
     entry_id: "e", title: "Boiler",
     boiler: { type: "single_tank", dhw: "storage", condensing: true },
     circuits: [], signals: {}, weather: null, curve: null, short_burn_min: 10,
-    entities: { control_state: CONTROL, boiler_called: CALL, ...(unpicked ? {} : { heating_held: HELD }) },
+    entities: {
+      control_state: CONTROL,
+      boiler_called: CALL,
+      ...(unpicked ? {} : { heating_held: HELD }),
+      ...(alarm ? { alarm_valves_not_known: LOCK } : {}),
+    },
   } as unknown as Installation;
   element.texts = TEXTS[language as "en" | "pl"];
   document.body.append(element);
@@ -155,7 +168,8 @@ describe("the Status tab's card 'Open valves' tells whether heating is held", ()
       locked: await card({ ...CLOSED, reason: "valves_not_known", openings_not_known: 2 }),
       cutoff: await card({ ...CLOSED, reason: "outdoor_cutoff" }),
       open: await card({ ...CLOSED, reason: null }, { state: "off" }),
-      unknown: await card({ start_above: 50 }, { state: "unavailable" }),
+      // Home Assistant gives an unavailable entity no attributes of its own.
+      unknown: await card({}, { state: "unavailable" }),
       // Held, but nobody asks for heat: the warm house's usual state.
       held: await card({ ...CLOSED }, { asked: "no_demand" }),
     };
@@ -186,7 +200,7 @@ describe("the Status tab's card 'Open valves' tells whether heating is held", ()
 
   it("says 'unknown' for an unavailable or unknown sensor, never 'not holding'", async () => {
     for (const state of ["unavailable", "unknown", "", "gremlins"]) {
-      const shown = await card({ start_above: 50 }, { state });
+      const shown = await card({}, { state });
       expect(shown.present, state).toBe(true);
       expect(shown.sentence, state).toBe(words("valves_unknown"));
     }
@@ -360,7 +374,7 @@ describe("the card while a room too small to heat alone waits for others", () =>
   });
 
   it("says 'not known' for an unavailable sensor, whatever the call's reason says", async () => {
-    const shown = await card({ start_above: 50 }, { state: "unavailable", asked: "small_rooms_wait" });
+    const shown = await card({}, { state: "unavailable", asked: "small_rooms_wait" });
     expect(shown.sentence).toBe(words("valves_unknown"));
   });
 
@@ -501,16 +515,16 @@ describe("the card's lock with a count of valves not read of 0", () => {
 
   it("does not tell 'cannot tell' while the sensor is off, unavailable or holds no lock", async () => {
     expect((await card({ ...lock(0), reason: null }, { state: "off" })).sentence).toBe(words("valves_open"));
-    expect((await card({ ...lock(0) }, { state: "unavailable" })).sentence).toBe(words("valves_unknown"));
+    expect((await card({}, { state: "unavailable" })).sentence).toBe(words("valves_unknown"));
     expect((await card({ ...CLOSED, openings_not_known: 0 })).sentence).not.toBe(words("valves_locked_unread"));
   });
 });
 
 // ------------------------------------------------------------------------ no card, no invention
 
-describe("the card is there only with a number for the sum to start from", () => {
-  it("is there with a sum to start from, in any state of the sensor", async () => {
-    for (const state of ["on", "off", "unavailable", "unknown"]) {
+describe("the card is there only with a number for the sum to start from, or a limit that is on", () => {
+  it("is there with a sum to start from where the sensor reads on or off", async () => {
+    for (const state of ["on", "off"]) {
       expect((await card({ start_above: 50 }, { state })).present, state).toBe(true);
     }
   });
@@ -532,8 +546,12 @@ describe("the card is there only with a number for the sum to start from", () =>
   });
 
   it("is not there for an older plugin that has no such sensor, or where the page has none picked", async () => {
-    expect((await card({ ...CLOSED }, { unpicked: true })).present).toBe(false);
-    expect((await card({ ...CLOSED }, { missing: true })).present).toBe(false);
+    for (const alarm of [true, false]) {
+      expect((await card({ ...CLOSED }, { unpicked: true, alarm })).present, String(alarm)).toBe(false);
+    }
+    // Where the sensor's state is not given at all and the plugin has no lock's alarm, the limit
+    // is off: there is nothing to say of it.
+    expect((await card({ ...CLOSED }, { missing: true, alarm: false })).present).toBe(false);
   });
 
   it("is not there and the page stands where the attributes are of the wrong type", async () => {
@@ -556,6 +574,94 @@ describe("the card is there only with a number for the sum to start from", () =>
     const shown = await card({ ...CLOSED });
     expect(shown.cards).not.toContain("cutoff");
     expect(shown.cards).toContain("valves");
+  });
+});
+
+// ----------------------------------------------- "Heating held" that cannot be read (W68, U66)
+
+// Home Assistant gives an entity that is unavailable or unknown no attributes of its own, so the
+// page cannot tell from "Heating held" that the limit is on. It knows from the lock's alarm: the
+// plugin has that entity only where the limit is on. Then the card says it is not known now, with
+// its hint; where the plugin has no such alarm, or "Heating held" is not there, no card.
+describe("the card while 'Heating held' cannot be read", () => {
+  const UNREADABLE = ["unavailable", "unknown", ""];
+
+  it("says 'not known now' with its hint where the limit is on: unavailable, unknown, empty", async () => {
+    for (const state of UNREADABLE) {
+      const shown = await card({}, { state });
+      expect(shown.present, state).toBe(true);
+      expect(shown.sentence, state).toBe(words("valves_unknown"));
+      expect(shown.facts, state).toBe(words("valves_hint"));
+      expect(shown.text, state).not.toMatch(NEVER);
+      expect(shown.text, state).not.toMatch(/%/); // no figure: none is known
+      expect(shown.sentence, state).not.toBe(words("valves_open"));
+    }
+  });
+
+  it("says it where the entity's state is missing from Home Assistant altogether", async () => {
+    const shown = await card({}, { missing: true });
+    expect(shown.present).toBe(true);
+    expect(shown.sentence).toBe(words("valves_unknown"));
+    expect(shown.facts).toBe(words("valves_hint"));
+  });
+
+  it("says it in both languages, each its own and with no raw key", async () => {
+    const english = await card({}, { state: "unavailable" });
+    const polish = await card({}, { state: "unavailable", language: "pl" });
+    expect(polish.present).toBe(true);
+    expect(polish.sentence).toBe(words("valves_unknown", "pl"));
+    expect(polish.facts).toBe(words("valves_hint", "pl"));
+    expect(polish.sentence).not.toBe(english.sentence);
+    expect(polish.text).not.toMatch(NEVER);
+    expect(words("valves_unknown", "pl")).not.toBe("");
+    expect(words("valves_hint", "pl")).not.toBe("");
+  });
+
+  it("stands with the card's own title, beside the other cards of the tab", async () => {
+    const shown = await card({}, { state: "unknown" });
+    expect(shown.cards).toContain("valves");
+    expect(shown.page).toContain(words("valves_title"));
+  });
+
+  it("is not there where the plugin has no lock's alarm: the limit is off", async () => {
+    for (const state of [...UNREADABLE, "gremlins"]) {
+      expect((await card({}, { state, alarm: false })).present, state).toBe(false);
+    }
+    expect((await card({}, { missing: true, alarm: false })).present).toBe(false);
+  });
+
+  it("is not there where the page has no 'Heating held' at all, alarm or none", async () => {
+    for (const alarm of [true, false]) {
+      for (const state of UNREADABLE) {
+        const shown = await card({}, { state, unpicked: true, alarm });
+        expect(shown.present, `${state} ${alarm}`).toBe(false);
+        expect(shown.page, `${state} ${alarm}`).not.toMatch(/NaN|undefined|\[object/);
+      }
+    }
+  });
+
+  it("is not there and not 'not known' where the sensor reads off with no sum to start from", async () => {
+    // The limit's stored values cannot be used: the limit is off, whatever the alarm says.
+    for (const attributes of [{}, { start_above: null, stop_below: null }, { may_start: true }]) {
+      const shown = await card(attributes, { state: "off" });
+      expect(shown.present, JSON.stringify(attributes)).toBe(false);
+    }
+    expect((await card({}, { state: "on" })).present).toBe(false);
+  });
+
+  it("does not take a readable state for an unreadable one: on and off keep their own words", async () => {
+    expect((await card({ ...CLOSED })).sentence).not.toBe(words("valves_unknown"));
+    expect((await card({ ...CLOSED, reason: null }, { state: "off" })).sentence).toBe(words("valves_open"));
+  });
+
+  it("does no harm where such attributes come after all: the card still says it is not known", async () => {
+    const attributes = { ...CLOSED };
+    for (const state of UNREADABLE) {
+      const shown = await card(attributes, { state, keepAttributes: true });
+      expect(shown.present, state).toBe(true);
+      expect(shown.sentence, state).toBe(words("valves_unknown"));
+      expect(shown.text, state).not.toMatch(NEVER);
+    }
   });
 });
 

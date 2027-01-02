@@ -26,14 +26,17 @@ import pytest
 from homeassistant.core import CoreState
 from pytest_homeassistant.common import MockConfigEntry
 
+from custom_components.vtherm_smart_boiler.core.signals import Signal
 from custom_components.vtherm_smart_boiler.websocket_api import journal_view
 
+from .harness import restart_entry
 from .test_boiler_decider import ZBD, asked, fresh_api, install_vt  # noqa: F401
 from .test_control import (  # the fixtures come with them
     FLOOR_ASKS,
     START,
     FakeRelay,
     Rig,
+    control_key,
     relay,  # noqa: F401
     rig,  # noqa: F401
     seed_stores,
@@ -627,3 +630,262 @@ async def test_a_starting_home_assistant_does_not_heat_in_a_kept_pause(rig: Rig)
     sent = house.mark()
     await house.run(60)
     assert not house.lit(sent)
+
+
+# --- a live stop, then a restart or a save of the settings (B1) --------------------------------
+
+
+def stored_stop(rig: Rig) -> Any:
+    """The moment of the last stop as the control store holds it, ``None`` where nothing is
+    stored."""
+    assert rig.entry is not None
+    kept = rig.storage[control_key(rig.entry)]["data"]["last_command"]
+    return None if kept is None else kept.get("stopped_at")
+
+
+async def save_settings(rig: Rig, **control: Any) -> None:
+    """The settings saved: the entry's options change and the entry is set up again."""
+    entry = rig.entry
+    assert entry is not None
+    options = {**entry.options, "control": {**entry.options["control"], **control}}
+    rig.hass.config_entries.async_update_entry(entry, options=options)
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def pause_in_progress(
+    rig: Rig, path: str, relay: FakeRelay | None, **settings: Any
+) -> tuple[House, float]:
+    """A burn ended by VT's "off", a room that calls again, a minute of the pause gone. Returns
+    the house and the moment the plugin turned heating off."""
+    house = await heated_house(rig, path, relay, **settings)
+    stopped = await stop(house, rig)
+    call_again(rig)
+    await house.run(MINUTE)
+    return house, stopped
+
+
+@both_paths
+async def test_a_live_end_of_heating_is_stored_and_a_restart_leaves_the_rest_of_the_pause(
+    rig: Rig, relay: FakeRelay, path: str
+) -> None:
+    """P20, R17: the end of the burn reaches the store as it happens, not only as a test puts it
+    there, and a restart a minute on counts from that moment: nothing is asked of the boiler
+    before the five minutes are over, and heat comes within a step or two of them."""
+    house, stopped = await pause_in_progress(rig, path, relay)
+    kept = stored_stop(rig)
+    assert isinstance(kept, float)
+    assert stopped - 10 <= kept <= stopped + 10
+    await restart_entry(rig.hass, rig.entry)
+    assert stopped - 10 <= stored_stop(rig) <= stopped + 10
+    sent = house.mark()
+    await house.run(PAUSE_S - (now(rig) - stopped) - 30)
+    assert not house.lit(sent, handed_back=True)
+    assert PAUSE in house.reasons()
+    began = await first_heat(house, rig, 3 * MINUTE)
+    assert began is not None
+    assert PAUSE_S <= began - stopped <= PAUSE_S + 40
+
+
+@both_paths
+@pytest.mark.parametrize("minutes", [3, 10])
+async def test_minutes_saved_in_a_pause_count_from_the_end_of_the_burn(
+    rig: Rig, relay: FakeRelay, path: str, minutes: int
+) -> None:
+    """P22, E4: the length saved a minute into a pause of five is the length from then on, counted
+    from the end of the burn and not from the save: 3 minutes start heat three minutes after the
+    burn, 10 minutes not before ten. The settings' reload keeps the stop."""
+    house, stopped = await pause_in_progress(rig, path, relay)
+    await save_settings(rig, least_pause_min=minutes)
+    assert stopped - 10 <= stored_stop(rig) <= stopped + 10
+    sent = house.mark()
+    await house.run(minutes * MINUTE - (now(rig) - stopped) - 30)
+    assert not house.lit(sent, handed_back=True)
+    assert PAUSE in house.reasons()
+    began = await first_heat(house, rig, 3 * MINUTE)
+    assert began is not None
+    assert minutes * MINUTE <= began - stopped <= minutes * MINUTE + 40
+
+
+@both_paths
+async def test_the_option_saved_off_in_a_pause_heats_within_a_minute(
+    rig: Rig, relay: FakeRelay, path: str
+) -> None:
+    """P22, E4: a pause switched off while it holds a call back lets the call through at once:
+    heat comes within a minute of the save, long before the five minutes would have ended, and
+    the reason is gone."""
+    house, stopped = await pause_in_progress(rig, path, relay)
+    assert not house.heats()
+    await save_settings(rig, least_pause=False)
+    saved = now(rig)
+    began = await first_heat(house, rig, MINUTE)
+    assert began is not None
+    assert began - saved <= MINUTE
+    assert began - stopped < PAUSE_S
+    await house.run(20)
+    assert PAUSE not in house.reasons()
+    assert house.held().state == "off"
+
+
+# --- who ended the burn, and what is no end (B4) -----------------------------------------------
+
+LOW_WATER, FAULT = "binary_sensor.fake_low_water", "binary_sensor.fake_fault"
+STOPPED = {"hvac_off_reason": "hvac_off_central_mode"}
+
+
+def with_faults(entry_options: dict[str, Any]) -> None:
+    entry_options["signals"] |= {
+        Signal.LOW_PRESSURE_FAULT.value: LOW_WATER,
+        Signal.FAULT_INDICATION.value: FAULT,
+    }
+
+
+def fault(rig: Rig, on: bool) -> None:
+    for entity in (LOW_WATER, FAULT):
+        rig.hass.states.async_set(entity, "on" if on else "off")
+
+
+async def after_the_end(house: House, rig: Rig, stopped: float, sent: int) -> None:
+    """The pause holds to its end, is named, and heat is asked for five minutes after the burn
+    ended, never earlier."""
+    await house.run(PAUSE_S - (now(rig) - stopped) - 30)
+    assert not house.lit(sent)
+    assert house.told("reason") == PAUSE
+    assert house.told("may_start") is False
+    began = await first_heat(house, rig, 3 * MINUTE)
+    assert began is not None
+    assert PAUSE_S <= began - stopped <= PAUSE_S + 40
+    house.only_own_calls()
+
+
+@pytest.mark.parametrize("own_way", [False, True])
+async def test_a_tank_that_stops_asking_ends_a_burn_and_the_pause_follows(
+    rig: Rig, own_way: bool
+) -> None:
+    """P12, E8: a burn for a circuit run by other automation ends as its request goes; asking
+    again ten seconds later, it waits the five minutes from the end, ticked "has its own way" or
+    not."""
+    rig.hass.states.async_set(FLOOR_ASKS, "on")
+    valve_room(rig, "living", 60, asks=False)
+    house = await open_house(rig, guard=None, least_pause=True, circuits=with_tank(own_way=own_way))
+    await house.run(MINUTE)
+    assert house.heats()
+    rig.hass.states.async_set(FLOOR_ASKS, "off")
+    assert await house.off_within(10 * MINUTE) is not None
+    stopped = now(rig)
+    sent = house.mark()
+    await house.run(10)
+    rig.hass.states.async_set(FLOOR_ASKS, "on")
+    await after_the_end(house, rig, stopped, sent)
+
+
+@both_paths
+@pytest.mark.parametrize("how", ["fault", "stopped"])
+async def test_a_burn_ended_by_a_fault_or_vts_stopped_is_followed_by_the_pause(
+    rig: Rig, relay: FakeRelay, path: str, how: str
+) -> None:
+    """P12, P13, E6, E7: the boiler's fault and VT's "Stopped" end a burn as VT's "off" does: a
+    room that calls after it waits the five minutes from that end. A fault is named while it
+    lasts, with "no" to VT's call; the pause is named after it, and the time of the first "on"
+    sent to the boiler is the end of the burn plus five minutes — never earlier."""
+    if how == "fault":
+        fault(rig, False)
+    valve_room(rig, "living", 60)
+    rig.zones.set_helper("on")
+    house = await open_house(
+        rig,
+        path,
+        relay,
+        guard=None,
+        least_pause=True,
+        cutoff=False,
+        change=with_faults if how == "fault" else None,
+    )
+    await house.run(MINUTE)
+    assert house.heats()
+    if how == "fault":
+        fault(rig, True)
+    else:
+        rig.zones.set(
+            "living", "off", hvac_action="off", valve_open_percent=0, specific_states=STOPPED
+        )
+        rig.zones.set_helper("off")
+    assert await house.off_within(10 * MINUTE) is not None
+    stopped = now(rig)
+    sent = house.mark()
+    if how == "fault":
+        call_again(rig)
+        steps = await house.run(MINUTE)
+        assert all("boiler_fault" in step.reasons for step in steps)
+        assert house.call_reason() == "boiler_fault"
+        assert house.no_heat() == ("on", "boiler_fault")
+        assert house.told("may_start") is False
+        fault(rig, False)
+    else:
+        await house.run(30)
+        asking(rig, "living")
+        rig.zones.set_helper("on")
+    await after_the_end(house, rig, stopped, sent)
+
+
+@both_paths
+async def test_a_burner_that_goes_out_by_itself_is_no_stop_and_no_pause(
+    rig: Rig, relay: FakeRelay, path: str
+) -> None:
+    """P15, E11: the boiler's own thermostat puts the flame out for two minutes while the plugin
+    goes on asking for heat: that is no end of a burn. No pause is named, "Heating held" stays
+    off, and the plugin writes nothing to the boiler meanwhile."""
+    house = await heated_house(rig, path, relay)
+    sent = house.mark()
+    rig.flame = False
+    steps = await house.run(2 * MINUTE)
+    rig.flame = True
+    steps += await house.run(MINUTE)
+    assert all(step.heats for step in steps)
+    assert not any(PAUSE in step.reasons for step in steps)
+    assert {step.held for step in steps} == {"off"}
+    assert house.told("may_start") is not False
+    # The boiler is never told to stop: a repeated "on" is all the plugin writes.
+    off = False if path == "relay" else ("ch", False)
+    assert off not in house.record()[sent:]
+
+
+@both_paths
+async def test_control_switched_off_in_a_pause_and_a_restart_lose_the_rest_of_the_pause(
+    rig: Rig, relay: FakeRelay, path: str
+) -> None:
+    """P19, E5 (c), the plan's point 18: control off a minute into the pause and Home Assistant
+    restarted: the boiler was handed back, the stored end of the burn is gone with it, and when
+    control is on again the room's call heats at once — no pause is named. Nothing to hold
+    was kept, so nothing is held."""
+    house, _ = await pause_in_progress(rig, path, relay)
+    await rig.switch(False)
+    await house.run(30)
+    assert stored_stop(rig) is None
+    await restart_entry(rig.hass, rig.entry)
+    assert stored_stop(rig) is None
+    sent = house.mark()
+    await rig.switch(True)
+    steps = await house.run(2 * MINUTE)
+    assert house.lit(sent)
+    assert not any(PAUSE in step.reasons for step in steps)
+    assert {step.held for step in steps} == {"off"}
+    assert steps[-1].heats
+
+
+@both_paths
+async def test_control_switched_off_in_a_burn_and_on_again_leaves_no_pause(
+    rig: Rig, relay: FakeRelay, path: str
+) -> None:
+    """P17, E5 (b): control off for half a minute in a burn, then on: the hand-back is no stop.
+    The boiler is asked to heat again within a few steps, with no pause named and none held."""
+    house = await heated_house(rig, path, relay)
+    await rig.switch(False)
+    await house.run(30)
+    await rig.switch(True)
+    within = await house.heats_within(MINUTE)
+    assert within is not None
+    assert within <= 30
+    steps = await house.run(2 * MINUTE)
+    assert all(step.heats for step in steps)
+    assert not any(PAUSE in step.reasons for step in steps)
+    assert {step.held for step in steps} == {"off"}
