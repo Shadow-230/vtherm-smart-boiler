@@ -25,6 +25,7 @@ from custom_components.vtherm_smart_boiler.valve_writer import (
     HeldValve,
     HoldEvent,
     HouseSeen,
+    NotHeld,
 )
 
 from .test_control import FakeRelay, Rig
@@ -40,6 +41,7 @@ class StandInWriter:
     """In the writer's place: it holds what the test says and answers VT nothing."""
 
     earlier: ClassVar[tuple[HeldValve, ...]] = ()  # the notes an earlier run left in the store
+    not_held: tuple[NotHeld, ...] = ()  # the valves VT closed itself, each with why
 
     def __init__(
         self,

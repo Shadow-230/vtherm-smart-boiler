@@ -381,6 +381,7 @@ from .core.zone_watch import (
     silent_rooms,
     vt_unknown_issue_due,
 )
+from .failed_reads import count_failed
 from .mixing_drive import VALVE_NOT_CLOSING, MixingDrives, drive_services
 from .second_drive import SECOND_OWED_S, SecondDrive, second_services, settings_key
 from .transport.entities import (
@@ -1927,6 +1928,7 @@ class ControlUnit:
             try:
                 update()
             except Exception:
+                count_failed(self._hass, "control_listeners")
                 if update in self._listeners_failing:
                     _LOGGER.debug("A control listener failed again")
                 else:
@@ -2375,6 +2377,7 @@ class ControlUnit:
             try:
                 await self._async_try_hand_back(now)
             except Exception:
+                count_failed(self._hass, "hand_back")
                 _LOGGER.exception("Handing back what the last run left owed failed")
                 self._hand_back_pending = True
                 self._hand_back_failed = True
@@ -2483,6 +2486,7 @@ class ControlUnit:
             if self._holding or self._session.loop.control.controlling:
                 self._hand_back_pending = True
         except Exception:
+            count_failed(self._hass, "hand_back")
             _LOGGER.exception("Handing control back on stop failed")
         finally:
             self._stopped = True
@@ -2496,6 +2500,7 @@ class ControlUnit:
         try:
             self._stop_issues()
         except Exception:  # the issue registry failing must not stop the unload (TB-02)
+            count_failed(self._hass, "repairs_raised")
             _LOGGER.exception("Could not update the repair issues at the stop")
         # W61: after the hand-back VT is never left with a "no".
         self._tell_decider(None, dt_util.utcnow().timestamp())
@@ -2673,6 +2678,7 @@ class ControlUnit:
             refused = carry_refusal(self._carry_facts(now, loop_now, step_cancelled, saved))
             age = self._carry_age(now, loop_now)
         except Exception:  # whatever cannot be judged: the hand-back
+            count_failed(self._hass, "carry")
             _LOGGER.exception("Could not judge the carry at the settings save; handing back")
             return False
         through = self._setpoint_through
@@ -2687,6 +2693,7 @@ class ControlUnit:
         try:
             keep = self._carry_keep(through[2], saved)
         except Exception:  # whatever cannot be placed: the hand-back
+            count_failed(self._hass, "carry")
             _LOGGER.exception("Could not place the final keep-alive's setpoint; handing back")
             return False
         if keep is None:
@@ -3436,6 +3443,7 @@ class ControlUnit:
                 await self._async_follow_store(now)
             await self._async_step(now)
         except Exception:
+            count_failed(self._hass, "control_step")
             # A lasting error is logged once with its trace, then at DEBUG (P-24).
             first = not self._step_failing
             self._step_failing = True
@@ -3455,6 +3463,7 @@ class ControlUnit:
             try:
                 await self._async_hand_back_now(now, after_error=True)
             except Exception:
+                count_failed(self._hass, "hand_back")
                 if first:
                     _LOGGER.exception("Handing control back after an error failed")
                 else:
@@ -3474,6 +3483,7 @@ class ControlUnit:
             try:
                 self._tell_second_owed(now, held=False)
             except Exception:
+                count_failed(self._hass, "repairs_raised")
                 _LOGGER.debug("Could not tell of the mixed circuit's hand-back", exc_info=True)
             if self._forget_last_command():
                 # Only now: the hand-back judges its release against it (PB-04).
@@ -3482,6 +3492,7 @@ class ControlUnit:
                 # Decision 7 (Y1): the hand-back an internal error causes raises its issue.
                 self._report_hand_back_issue(HAND_BACK_ERROR)
             except Exception:
+                count_failed(self._hass, "repairs_raised")
                 _LOGGER.debug("Could not raise the internal error's repair issue", exc_info=True)
             self._coordinator.schedule_control_save()
             # W64: control stopped, and what a failed step saw is not known: nothing counts on.
@@ -3489,6 +3500,7 @@ class ControlUnit:
             try:
                 self._end_guard_told()  # W61: handed back, the guard holds nothing
             except Exception:
+                count_failed(self._hass, "repairs_raised")
                 _LOGGER.debug("Could not end what the open valves' limit tells", exc_info=True)
             self._tell_valve_writer(None)  # W9: nothing known, so no valve is held on
             self._status = replace(
@@ -5108,6 +5120,7 @@ class ControlUnit:
             try:
                 seen = look()
             except Exception as err:
+                count_failed(self._hass, "held_valves")
                 failed = err
         if seen is None:
             self._valves_followed = None
@@ -5116,6 +5129,7 @@ class ControlUnit:
             self._valves_held = self._coordinator.valve_writer.shown
             self._tell_valves_not_closed()
         except Exception as err:
+            count_failed(self._hass, "held_valves")
             failed = err
         if failed is not None and not self._valves_untold:
             _LOGGER.error("The valves held open could not be followed", exc_info=failed)
@@ -5661,6 +5675,7 @@ class ControlUnit:
             )
             self._off_hold = follow(before, found, now)
         except Exception:  # an analysis only: control goes on with the hold in force
+            count_failed(self._hass, "off_hold")
             _LOGGER.exception("Could not work out the hold of VT's off; the one in force stays")
             self._off_hold_failed_at = now
             return
@@ -6269,6 +6284,7 @@ class ControlUnit:
             self._attempt_failed(now, err, expected=True)
             return
         except Exception as err:  # a bug must not lose the debt either
+            count_failed(self._hass, "hand_back")
             self._attempt_failed(now, err, expected=False)
             return
         else:
@@ -6308,6 +6324,7 @@ class ControlUnit:
         try:
             stored = await self._coordinator.async_save_control_now()
         except Exception:
+            count_failed(self._hass, "hand_back")
             _LOGGER.exception("Could not store the owed hand-back before making it; made anyway")
             return
         if stored is False:  # PB-16: told once when the store began to fail, and why
@@ -7073,6 +7090,7 @@ class ControlUnit:
             if restarted:
                 self._coordinator.count_interface_restart(now)
         except Exception:  # the count never disturbs what it watches
+            count_failed(self._hass, "interface_restarts")
             with suppress(Exception):  # its error is told below
                 self._coordinator.drop_restart_count()
             if not self._restart_count_failing:

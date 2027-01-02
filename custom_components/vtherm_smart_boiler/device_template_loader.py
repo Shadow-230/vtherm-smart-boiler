@@ -59,6 +59,7 @@ from .control_config import (
     use_device_files,
 )
 from .core import device_template as dt
+from .failed_reads import count_failed
 from .transport.entities import CLOUD_IOT_CLASSES
 
 if TYPE_CHECKING:
@@ -495,6 +496,7 @@ async def async_read_device_files(hass: HomeAssistant) -> LoadedTemplates:
         try:
             return await async_device_templates(hass)
         except Exception:  # whatever failed, no connection controls without a checked file
+            count_failed(hass, "device_files")
             _LOGGER.exception(
                 "The device files could not be read: every connection monitors only until Home "
                 "Assistant restarts"

@@ -66,10 +66,13 @@ from .valve_hold_support import (
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations", "vt14")
 
-KEYS = {"on", "can_act", "cannot_act_because", "held_count", "held", "shut_late_count", "shut_late"}
+KEYS = {
+    "on", "can_act", "cannot_act_because", "held_count", "held", "shut_late_count", "shut_late",
+    "not_held_count", "not_held",
+}  # fmt: skip
 HELD_KEYS = {"room", "valve", "since", "closing", "did_not_close"}
 GONE_ROOM, GONE_VALVE = "climate.gone_room", "number.gone_valve"
-DUMP_KEYS = {"on", "vt_lets", "valves", "shut_by_us"}
+DUMP_KEYS = {"on", "vt_lets", "valves", "shut_by_us", "not_held"}
 DUMPED_VALVE_KEYS = {"room", "valve", "state", "since", "cause", "did_not_close"}
 NOT_CLOSED_S = 700.0  # past R39's 10 minutes
 
@@ -172,6 +175,8 @@ async def test_a_house_where_it_can_act_says_so_on_or_off(rig: Rig, value: bool 
         "held": [],
         "shut_late_count": 0,
         "shut_late": [],
+        "not_held_count": 0,
+        "not_held": [],
     }
 
 
@@ -607,6 +612,7 @@ async def test_the_diagnostics_tell_the_option_and_what_vt_lets(
         "vt_lets": True,
         "valves": [],
         "shut_by_us": [],
+        "not_held": [],
     }
 
 

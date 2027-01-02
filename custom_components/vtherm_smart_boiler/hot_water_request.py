@@ -50,6 +50,7 @@ from .core.hot_water_request import Last, Refusal, RequestState
 from .core.installation import DhwType
 from .core.signals import Signal
 from .core.stuck_draw import run_start, signal_on
+from .failed_reads import count_failed
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -132,6 +133,7 @@ class HotWaterRequest:
         try:
             data = await self._store.async_load()
         except Exception:  # a damaged or newer store: nothing on, no outcome
+            count_failed(self._hass, "hot_water_request")
             _LOGGER.warning("The hot-water request's store cannot be read", exc_info=True)
             data = None
         stored = law.state_from_stored(data)
@@ -319,6 +321,7 @@ class HotWaterRequest:
         try:
             await self._store.async_save(law.state_to_stored(self._state))
         except Exception:  # the request goes on: only a restart's "cut short" depends on it
+            count_failed(self._hass, "hot_water_request")
             _LOGGER.exception("The hot-water request's store cannot be written")
 
     # -- the stop -------------------------------------------------------------------------------
@@ -349,6 +352,7 @@ class HotWaterRequest:
                 self._fire(last)
                 await self._async_save()
         except Exception:
+            count_failed(self._hass, "hot_water_request")
             _LOGGER.exception("The hot-water request could not be ended at the stop")
         if self._stop_unsub is not None:  # not from the shutdown job itself, which keeps it
             self._stop_unsub()

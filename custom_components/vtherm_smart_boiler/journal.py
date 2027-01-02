@@ -88,6 +88,7 @@ from .core.outdoor_cutoff import CutoffState
 from .core.signal_check import OutdoorStatus
 from .core.valve_guard import shown_sum
 from .core.why import Why
+from .failed_reads import count_failed
 
 if TYPE_CHECKING:
     from .control import ControlStatus
@@ -277,6 +278,7 @@ class Journal:
         try:
             raw = await self._store.async_load()
         except Exception:  # a damaged journal must not stop the plugin
+            count_failed(self.hass, "journal")
             _LOGGER.warning("The journal could not be read; it starts empty", exc_info=True)
             raw = None
         stored = raw.get("entries") if isinstance(raw, dict) else None
@@ -313,6 +315,7 @@ class Journal:
                 self._state, entries = follow(self._state, observed(coordinator), self._now())
                 self._add(entries)
             except Exception:  # the journal never disturbs what it watches
+                count_failed(self.hass, "journal")
                 if not self._failing:
                     _LOGGER.exception("The journal could not follow a change")
                 self._failing = True
@@ -383,6 +386,7 @@ class Journal:
                 return ()
             return option_changes(before, after, units=SETTING_UNITS, redacted=REDACTED_SETTINGS)
         except Exception:  # the save is journaled all the same
+            count_failed(self.hass, "journal")
             _LOGGER.exception("The journal could not work out what the settings save changed")
             return ()
 

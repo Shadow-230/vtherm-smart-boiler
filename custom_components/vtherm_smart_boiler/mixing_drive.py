@@ -61,6 +61,7 @@ from .core.mixing import (
     told_temperature,
     unwritten_valve,
 )
+from .failed_reads import count_failed
 from .transport.entities import read_temperature, unitless
 from .transport.writers import WRITE_TIMEOUT_S
 from .units import celsius_to, parse_number, temperature_to_celsius
@@ -592,6 +593,7 @@ class MixingDrives:
             try:
                 await self._async_hand_back(c, timeout_s)
             except Exception:  # the boiler's own hand-back must still go out
+                count_failed(self._hass, "mixing_valves")
                 _LOGGER.exception("Handing a mixing valve back failed")
 
     def _out_of_reach(self, entity: str) -> bool:

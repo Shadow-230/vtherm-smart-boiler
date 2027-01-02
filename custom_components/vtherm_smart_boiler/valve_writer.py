@@ -84,6 +84,7 @@ from .core.valve_hold import (
     write_due,
     written,
 )
+from .failed_reads import count_failed
 from .units import parse_number
 from .vtherm_link import (
     HoldTold,
@@ -109,6 +110,7 @@ LOOK_AGAIN_S = 120.0  # a valve told as left is read again: it may report its cl
 SAVE_S = 1.0
 STORE_VERSION = 1
 LEFT_ISSUE = "held_valve_left"
+HELD_VALVES_PLACE = "held_valves"  # W68: this module's errors among the plugin's failed reads
 _VALVE_DOMAINS = frozenset({"number", "input_number"})
 _RECALIBRATION = "recalibration"
 _REGULATION = "regulation"
@@ -199,6 +201,7 @@ async def async_tell_left(hass: HomeAssistant, entry_id: str) -> None:
     try:
         notes = notes_from(await HeldValvesStore(hass, entry_id).async_load())
     except Exception:  # what follows it — an unload, a removal — goes on
+        count_failed(hass, HELD_VALVES_PLACE)
         _LOGGER.exception("Could not read which valves the plugin held open")
         return
     for note in notes:
@@ -243,11 +246,13 @@ def tell_left(hass: HomeAssistant, note: HoldNote, name: str | None = None) -> N
                 if _reads(hass, note) is ValveReads.CLOSED:
                     _take_back_left(hass, note.valve)
             except Exception:
+                count_failed(hass, HELD_VALVES_PLACE)
                 _LOGGER.exception("Could not read the valve %s again", note.valve)
 
         job = HassJob(look_again, "Smart Boiler valve left open", cancel_on_shutdown=True)
         async_call_later(hass, LOOK_AGAIN_S, job)
     except Exception:  # what follows it, and the other valves, go on
+        count_failed(hass, HELD_VALVES_PLACE)
         _LOGGER.exception("Could not tell that the valve %s may be left open", note.valve)
 
 
@@ -259,6 +264,7 @@ def _is_another_rooms(hass: HomeAssistant, note: HoldNote) -> bool:
             thermostats_naming(hass, note.valve) - {note.room_id}
         )
     except Exception:
+        count_failed(hass, HELD_VALVES_PLACE)
         _LOGGER.exception("Could not read which room has the valve %s now", note.valve)
         return False
 
@@ -374,6 +380,17 @@ class _Late:
     shut: bool = False
 
 
+@dataclass(frozen=True, slots=True)
+class NotHeld:
+    """W68: a valve VT closed itself, and why the plugin did not keep it open. ``at``: when, seconds
+    since the epoch."""
+
+    room_id: str
+    valve: str
+    cause: Cause
+    at: float
+
+
 class ValveWriter:
     """Holds the notes, answers VT before it writes a valve, and closes the valves itself."""
 
@@ -406,6 +423,7 @@ class ValveWriter:
         self._stopped = False  # answers nothing, writes nothing
         self._used = False  # a note was there in this run: the store is written at the stop
         self._failures: set[str] = set()  # the places that have failed in this run
+        self._not_held: dict[str, NotHeld] = {}  # by valve: why VT closed it itself last
 
     # --- lifecycle ------------------------------------------------------------------------
 
@@ -415,6 +433,7 @@ class ValveWriter:
         try:
             found = notes_from(await self._store.async_load())
         except Exception:  # damaged, or of a later version: VT moves those valves at its next need
+            count_failed(self.hass, HELD_VALVES_PLACE)
             _LOGGER.exception("Could not read which valves the last run held open")
             return
         now = dt_util.utcnow().timestamp()
@@ -483,6 +502,7 @@ class ValveWriter:
         try:
             await self._store.async_save(self._raw())
         except Exception:
+            count_failed(self.hass, HELD_VALVES_PLACE)
             _LOGGER.exception("Could not store which valves are held open")
 
     async def _async_stored(self, record: _Kept) -> bool:
@@ -625,6 +645,7 @@ class ValveWriter:
         cause = Cause.NO_CONTROL if seen is None else self._against(asked, before, seen, now)
         if seen is None or cause is not None or _decision(0.0, 0.0) is None:
             _LOGGER.debug("VT closes the valve %s: %s", asked.valve, cause)
+            self._note_not_held(asked, before, cause)
             return None
         position = valve_entity(self.hass, asked.valve).position
         stood_at = max(position or 0.0, 0.0 if before is None else before.value)
@@ -635,6 +656,7 @@ class ValveWriter:
         )
         # From here on the valve counts as held for the next question.
         self._notes[asked.valve] = record
+        self._not_held.pop(asked.valve, None)
         self._used = True
         try:
             stored = await self._async_stored(record)
@@ -657,6 +679,22 @@ class ValveWriter:
         record.begun = True
         self._tell(record, None)
         return _decision(asked.value, told_s)
+
+    def _note_not_held(self, asked: _Asked, before: _Told | None, cause: Cause | None) -> None:
+        """W68: why VT closes the valve itself, kept to be told while the option is on. VT closing
+        once more what it has closed already says nothing new."""
+        if cause is None or not self._wanted:
+            return
+        if before is not None and not before.opens and asked.valve in self._not_held:
+            return
+        at = dt_util.utcnow().timestamp()
+        self._not_held[asked.valve] = NotHeld(asked.room_id, asked.valve, cause, at)
+
+    @property
+    def _wanted(self) -> bool:
+        """Whether the user has the option on, whatever it can do here."""
+        control = self.coordinator.control
+        return control is not None and control.options.loop.control.hold_last_valves is True
 
     async def async_after_valve_command(self, thermostat: Any, command: Any) -> None:
         """What VT tells after a valve was written. Never raises."""
@@ -692,6 +730,8 @@ class ValveWriter:
             self._lane(valve).asked.clear()
         for valve in [valve for valve, late in self._late.items() if late.room_id == entity_id]:
             del self._late[valve]
+        for valve in [v for v, kept in self._not_held.items() if kept.room_id == entity_id]:
+            del self._not_held[valve]
         for record in self._notes.values():
             if record.hold is not None and record.note.room_id == entity_id:
                 self._end(record, Cause.ROOM_GONE, now)
@@ -1109,6 +1149,12 @@ class ValveWriter:
             tuple(sorted((late.room_id, valve) for valve, late in self._late.items() if late.shut)),
         )
 
+    @property
+    def not_held(self) -> tuple[NotHeld, ...]:
+        """W68: for each valve VT closed itself while the option is on, why the plugin did not keep
+        it open, the last time; none while the option is off."""
+        return tuple(self._not_held[v] for v in sorted(self._not_held)) if self._wanted else ()
+
     def _tell(self, record: _Kept, cause: Cause | None) -> None:
         """The hold's start (no cause), or its end, to the journal; no end of one VT was never
         told of."""
@@ -1125,6 +1171,7 @@ class ValveWriter:
     def _failed(self, what: str) -> None:
         """An unexpected error, called where it is caught, with its trace: the first of each place
         as an error, as these come again at every step."""
+        count_failed(self.hass, HELD_VALVES_PLACE)  # W68
         log = _LOGGER.debug if what in self._failures else _LOGGER.error
         self._failures.add(what)
         log("The valves held open: an error while %s", what, exc_info=True)

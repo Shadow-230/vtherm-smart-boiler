@@ -40,6 +40,7 @@ from homeassistant.util import dt as dt_util
 from .binary_sensor import ALARM_LIMIT_UNITS
 from .config import (
     BOILER_CONTROLS_CIRCUIT,
+    CIRCUIT_ZONES,
     FLOOR_CHOICE,
     FLOOR_LIMITER,
     FLOOR_SHIFT,
@@ -55,6 +56,7 @@ from .config import (
     MIXING_TEMPERATURE,
     MIXING_VALVE_ENTITY,
     NEEDED_TEMPERATURE,
+    OUTSIDE_BOILER,
     SECOND_ENTITIES,
     SECOND_PUMP_WITH_SETPOINT,
     SECOND_SETPOINT,
@@ -66,6 +68,7 @@ from .config import (
     WATER_TEMPERATURE,
 )
 from .config_flow import (
+    EMITTER_LISTS,
     INTERFACE,
     OFF_SETPOINT,
     PAGE_STEP,
@@ -80,6 +83,7 @@ from .config_flow import (
     control_entity_schema,
     control_path,
     fall_applies,
+    guard_default,
     guard_shown,
     interface_fields,
     off_setpoint_shown,
@@ -98,6 +102,7 @@ from .control_config import (
     LEAST_PAUSE,
     LEAST_PAUSE_MIN,
     MQTT_TOPIC_KEYS,
+    ROOM_LISTS,
     VALVE_GUARD,
     VALVE_GUARD_OPENING_MIN,
     VALVE_GUARD_START,
@@ -131,6 +136,7 @@ from .entity import (
     feature_configured,
     in_system_units,
 )
+from .failed_reads import failed_reads, read_failed, read_worked
 from .gateway_health import gateway_view, ignition_view
 from .panel import page_texts
 from .sensor import (
@@ -169,6 +175,7 @@ if TYPE_CHECKING:
     from homeassistant.components.llm import LLMTools
 
     from .coordinator import MonitorData, SmartBoilerCoordinator
+    from .vtherm_link import RoomOpenings
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -431,6 +438,14 @@ def _finding_text(ask: Ask, subject: str | None, code: str | None) -> str | None
     return ask.text("binary_sensor", subject or "", "status", code)
 
 
+# W68: said by every tool.
+INCOMPLETE = (
+    "Where the answer has incomplete, the parts it lists, by their codes, could not be read: what "
+    "is null or missing there is a fault of the plugin's, not 'none' nor 'not known yet'; the "
+    "integration's diagnostics file tells more under read_failures."
+)
+
+
 class ReadTool(ha_llm.Tool):
     """A read-only tool of the plugin's: arguments checked, the running entry found, the page's
     texts read; an error — never an exception — where any of it fails."""
@@ -441,6 +456,7 @@ class ReadTool(ha_llm.Tool):
 
     def __init__(self, annotations: Any) -> None:
         self.annotations = annotations
+        self.description = f"{self.description} {INCOMPLETE}"
 
     async def async_call(
         self, hass: HomeAssistant, tool_input: ha_llm.ToolInput, llm_context: ha_llm.LLMContext
@@ -452,24 +468,37 @@ class ReadTool(ha_llm.Tool):
         coordinator = running_coordinator(hass)
         if coordinator is None:
             return _error(NOT_RUNNING, NOT_RUNNING_MESSAGE)
+        reads, place = failed_reads(hass), f"tool_{self.name.removeprefix(f'{DOMAIN}__')}"
+        # W68: words that could not be read stand as codes; the entities' were read at the start.
+        missed = {place for place in ("entity_texts",) if reads.failing(place)}
         try:
             page = await hass.async_add_executor_job(page_texts, hass.config.language)
+            settings = (
+                await _texts(hass, "options", "settings_texts") if self.settings_texts else {}
+            )
+            issues = await _texts(hass, "issues", "repairs_texts") if self.issue_texts else {}
+            missed |= {"settings_texts"} if settings is None else set()
+            missed |= {"repairs_texts"} if issues is None else set()
             ask = Ask(
                 hass,
                 coordinator,
                 page,
                 system_unit(hass.config.units.temperature_unit),
                 llm_context.assistant,
-                await _settings_texts(hass) if self.settings_texts else {},
-                await _issue_texts(hass) if self.issue_texts else {},
+                settings or {},
+                issues or {},
             )
+            before = reads.counts()
             data = self.answer(ask, args)
+            # Nothing else runs while an answer is made: what failed since failed in it.
+            missed |= {part for part, n in reads.counts().items() if n > before.get(part, 0)}
         except Exception:
-            _LOGGER.exception("The AI assistants' tool %s failed", self.name)
+            read_failed(hass, place, _LOGGER, "The AI assistants' tool %s failed", self.name)
             return _error(FAILED, FAILED_MESSAGE)
+        read_worked(hass, place)
         if data is None:
             return _error(NOT_RUNNING, NOT_RUNNING_MESSAGE)
-        return ha_llm.ToolResult(data=data)
+        return ha_llm.ToolResult(data=data | {"incomplete": sorted(missed)} if missed else data)
 
     def answer(self, ask: Ask, args: dict[str, Any]) -> dict[str, Any] | None:
         """The tool's answer; ``None`` where the entry runs without what it needs yet."""
@@ -480,26 +509,18 @@ def _error(code: str, message: str) -> ha_llm.ToolResult:
     return ha_llm.ToolResult(data={"error": code, "message": message}, error=True)
 
 
-async def _settings_texts(hass: HomeAssistant) -> dict[str, str]:
-    """The settings' texts in Home Assistant's language; none where they cannot be read."""
+async def _texts(hass: HomeAssistant, category: str, place: str) -> dict[str, str] | None:
+    """The settings' or the repairs' texts in Home Assistant's language; ``None`` where they cannot
+    be read: the codes, or the repairs' keys, are told instead."""
     from homeassistant.helpers.translation import async_get_translations
 
     try:
-        return await async_get_translations(hass, hass.config.language, "options", {DOMAIN})
-    except Exception:  # the codes are told instead
-        _LOGGER.exception("The settings' texts could not be read; their codes are told instead")
-        return {}
-
-
-async def _issue_texts(hass: HomeAssistant) -> dict[str, str]:
-    """W67: the repairs' texts in Home Assistant's language; none where they cannot be read."""
-    from homeassistant.helpers.translation import async_get_translations
-
-    try:
-        return await async_get_translations(hass, hass.config.language, "issues", {DOMAIN})
-    except Exception:  # a repair is then told by its key alone
-        _LOGGER.exception("The repairs' texts could not be read; their keys are told instead")
-        return {}
+        found = await async_get_translations(hass, hass.config.language, category, {DOMAIN})
+    except Exception:
+        read_failed(hass, place, _LOGGER, "The plugin's %s could not be read", place)
+        return None
+    read_worked(hass, place)
+    return found
 
 
 # --- I22.19, I22.20: a setting told ------------------------------------------------------------
@@ -549,14 +570,37 @@ def _value_told(
     return value
 
 
+# The settings that list rooms: told with the rooms' names beside their IDs, as everywhere else.
+_ROOM_FIELDS = frozenset({CIRCUIT_ZONES, OUTSIDE_BOILER, *EMITTER_LISTS, *ROOM_LISTS})
+
+
+def _rooms_named(ask: Ask, name: str, **values: Any) -> dict[str, Any]:
+    """For a setting that lists rooms, the rooms' names of each of ``values`` under its own key, in
+    the value's order: ``None`` for a room not exposed to the assistant asking, or for what names no
+    room, and for a value that is no list. Nothing for any other setting."""
+    if _key_of(name) not in _ROOM_FIELDS:
+        return {}
+    return {
+        key: [
+            ask.coordinator.link.zone_name(room)
+            if isinstance(room, str) and _exposed(ask.hass, ask.assistant, room)
+            else None
+            for room in value
+        ]
+        if isinstance(value, list | tuple)
+        else None
+        for key, value in values.items()
+    }
+
+
 def _unit_told(ask: Ask, unit: str | None) -> str | None:
     return None if unit is None else shown_unit(unit, ask.system)
 
 
 def _change(ask: Ask, change: Mapping[str, Any]) -> dict[str, Any]:
     """I22.19: one field a settings save changed, before → after: its label, a temperature in
-    Home Assistant's unit, an entity named only where exposed, the MQTT top topic and node only
-    as changed."""
+    Home Assistant's unit, an entity named only where exposed, rooms with their names beside, the
+    MQTT top topic and node only as changed."""
     name, unit = str(change.get("field")), change.get("unit")
     unit = unit if isinstance(unit, str) else None
     told: dict[str, Any] = {"field": name, "name": _label(ask, name)}
@@ -565,6 +609,9 @@ def _change(ask: Ask, change: Mapping[str, Any]) -> dict[str, Any]:
     return told | {
         "before": _value_told(ask, change.get("before"), unit),
         "after": _value_told(ask, change.get("after"), unit),
+        **_rooms_named(
+            ask, name, before_names=change.get("before"), after_names=change.get("after")
+        ),
         "unit": _unit_told(ask, unit),
     }
 
@@ -672,7 +719,11 @@ class BoilerStatusTool(ReadTool):
         "that: the radiator may stay warm); shut_late_count and shut_late: valves a late command "
         "of the plugin's may have shut after Versatile Thermostat had opened them (named only "
         "where exposed; the alarm 'A held valve did not close' tells them too): such a room may "
-        "stay cold. A room with a held valve does not call for heat, though its valve is open. "
+        "stay cold; not_held_count and not_held, while the setting is on: each valve Versatile "
+        "Thermostat closed itself, with why the plugin did not keep it open the last time (cause, a "
+        "code, and cause_text) and when (at), room and valve null where not exposed — most are "
+        "normal, such as another valve open enough; not_trusted after a start or a saved setting "
+        "ends with the next report of the room's thermometer. A room with a held valve does not call for heat, though its valve is open. "
         "zone_boiler_demand, in control, only where the plugin Zone Boiler Demand is set up (null: "
         "it is not): it decides zone by zone whether the boiler heats, in place of Versatile "
         "Thermostat's two thresholds: decides (false: it does not decide now, control or reason "
@@ -1036,6 +1087,12 @@ def _valve_guard_now(ask: Ask, control: Any) -> dict[str, Any]:
     }
 
 
+def _valves_and_relays(ask: Ask) -> tuple[RoomOpenings, ...]:
+    """The rooms' valves and relays as they read now, those outside the boiler on purpose too."""
+    link, installation = ask.coordinator.link, ask.coordinator.config.installation
+    return link.openings([*link.rooms(), *sorted(installation.outside_zones)])
+
+
 def _alarm_cannot_come(ask: Ask) -> list[str]:
     """W67: what in this installation keeps the low-flow alarm from ever coming — with the hold
     "alarm only" it is the only guard —, by the settings' form's notes (``guard_notes``), read from
@@ -1045,14 +1102,13 @@ def _alarm_cannot_come(ask: Ask) -> list[str]:
     from one it cannot read) and ``no_hot_water_signal`` (a boiler with hot water and no signal of
     it). Empty where none applies."""
     coordinator = ask.coordinator
-    installation, link = coordinator.config.installation, coordinator.link
-    if installation.boiler.bypass:
+    if coordinator.config.installation.boiler.bypass:
         return ["bypass"]
     because = []
     signals = coordinator.config.signals
     if not any(signal in signals for signal in (Signal.PUMP_RUNNING, Signal.CH_ACTIVE)):
         because.append("no_pump_signal")
-    rooms = link.openings([*link.rooms(), *sorted(installation.outside_zones)])
+    rooms = _valves_and_relays(ask)
     handed_over = any_handed_over(ask.hass) and holds_thermostats(ask.hass)
     if handed_over and any(not room.tells for room in rooms):
         because.append("rooms_never_tell")
@@ -1091,7 +1147,9 @@ def _hold_last_valves_now(ask: Ask, control: Any) -> dict[str, Any]:
     open" shows them, a valve and its room each named only where that entity is exposed to the
     assistant. ``shut_late``: the valves a late command of the plugin's may have shut after VT had
     opened them (the alarm "A held valve did not close"'s other finding), counted in
-    ``shut_late_count``, named likewise: their rooms may stay cold."""
+    ``shut_late_count``, named likewise: their rooms may stay cold. W68: ``not_held``: each valve
+    VT closed itself, with why the plugin did not keep it open, the last time; counted in
+    ``not_held_count``, named likewise."""
     coordinator = ask.coordinator
     installation, link = coordinator.config.installation, coordinator.link
     because = []
@@ -1104,7 +1162,7 @@ def _hold_last_valves_now(ask: Ask, control: Any) -> dict[str, Any]:
         and control.options.write_path is not WritePath.RELAY
     ):
         because.append("no_flame_signal")
-    rooms = link.openings([*link.rooms(), *sorted(installation.outside_zones)])
+    rooms = _valves_and_relays(ask)
     told = any(room.tells for room in rooms) or (
         any_handed_over(ask.hass) and holds_thermostats(ask.hass)
     )
@@ -1143,6 +1201,23 @@ def _hold_last_valves_now(ask: Ask, control: Any) -> dict[str, Any]:
                 else None,
             }
             for room_id, valve in shown.shut_by_us
+        ],
+        "not_held_count": len(coordinator.valve_writer.not_held),
+        "not_held": [
+            {
+                "room": link.zone_name(kept.room_id)
+                if _exposed(ask.hass, ask.assistant, kept.room_id)
+                else None,
+                "valve": _valve_name(ask, kept.valve)
+                if _exposed(ask.hass, ask.assistant, kept.valve)
+                else None,
+                "cause": kept.cause.value,
+                "cause_text": ask.page_text(f"journal.valve_not_held_{kept.cause.value}")
+                # Most causes end a hold as they keep it from beginning: the journal's words.
+                or ask.page_text(f"journal.valve_hold_end_{kept.cause.value}"),
+                "at": _moment(kept.at),
+            }
+            for kept in coordinator.valve_writer.not_held
         ],
     }
 
@@ -1296,7 +1371,10 @@ def _repair_title(ask: Ask, key: str, placeholders: Mapping[str, Any] | None) ->
 def _repairs(ask: Ask) -> list[dict[str, Any]] | None:
     """W67: this integration's open repairs in Home Assistant's issue registry that the user has
     not dismissed, oldest first: its key (the text's), its title with no name in it, its severity
-    and since when. ``None`` where the registry cannot be read: nothing raises."""
+    and since when. Home Assistant gives a persistent repair's severity back as plain text after a
+    restart, until the plugin raises it again: read alike. What cannot be told of one repair is
+    ``None`` there, and the others stand; ``None`` where the registry cannot be read: nothing
+    raises."""
     try:
         entry_id = ask.coordinator.config_entry.entry_id
         found = [
@@ -1308,21 +1386,30 @@ def _repairs(ask: Ask) -> list[dict[str, Any]] | None:
             and issue.config_entry_id in (None, entry_id)
         ]
         found.sort(key=lambda issue: (issue.created, issue.issue_id))
-        told = []
-        for issue in found:
-            key = issue.translation_key or issue.issue_id
-            told.append(
-                {
-                    "key": key,
-                    "title": _repair_title(ask, key, issue.translation_placeholders),
-                    "severity": None if issue.severity is None else str(issue.severity.value),
-                    "since": _time(issue.created.timestamp()),
-                }
-            )
-        return told
+        told = [_repair(ask, issue) for issue in found]
     except Exception:
-        _LOGGER.exception("The plugin's repairs could not be read")
+        read_failed(ask.hass, "repairs", _LOGGER, "The plugin's repairs could not be read")
         return None
+    read_worked(ask.hass, "repairs")
+    return told
+
+
+def _repair(ask: Ask, issue: ir.IssueEntry) -> dict[str, Any]:
+    """One open repair told; its title ``None`` where its text cannot be put together."""
+    key = issue.translation_key or issue.issue_id
+    try:
+        title = _repair_title(ask, key, issue.translation_placeholders)
+    except Exception:
+        text = "The title of the repair %s could not be read"
+        read_failed(ask.hass, "repair_titles", _LOGGER, text, key)
+        title = None
+    return {
+        "key": key,
+        "title": title,
+        # An enum of texts, or the plain text of one loaded from Home Assistant's store.
+        "severity": None if issue.severity is None else str(issue.severity),
+        "since": _time(issue.created.timestamp()),
+    }
 
 
 def _outdoor_silent(ask: Ask) -> dict[str, Any]:
@@ -1405,7 +1492,9 @@ class JournalTool(ReadTool):
         "(valve_hold_end), the room named only where its thermostat is exposed, "
         "alarms raised, changed and cleared with their evidence, settings saved with each field "
         "they changed, before and after (an entity named only where it is exposed to this "
-        "assistant; the MQTT topics only as changed). Use it for 'why did the boiler stop?', "
+        "assistant; a list of rooms with their names beside, before_names and after_names, in the "
+        "same order, null for a room not exposed; the MQTT topics only as changed). Use it for "
+        "'why did the boiler stop?', "
         "'what happened last night?', 'what did the last settings save change?'. Give hours to "
         "look back (default 24, at most 168) and a limit on the entries told (default 50, at "
         "most 200); left_out counts the older ones in the window not told. Temperatures in "
@@ -2093,10 +2182,13 @@ def _calls_alone(ask: Ask) -> dict[str, Mapping[str, Any]] | None:
         if picked is None:
             return None
         zones = zones_call_view(ask.coordinator, picked)["zones"]
-        return {str(zone["entity_id"]): zone for zone in zones}
+        found = {str(zone["entity_id"]): zone for zone in zones}
     except Exception:
-        _LOGGER.exception("Whether the rooms call the boiler alone could not be told")
+        text = "Whether the rooms call the boiler alone could not be told"
+        read_failed(ask.hass, "rooms_call_alone", _LOGGER, text)
         return None
+    read_worked(ask.hass, "rooms_call_alone")
+    return found
 
 
 def _hold_states(ask: Ask) -> dict[str, set[str]] | None:
@@ -2108,8 +2200,10 @@ def _hold_states(ask: Ask) -> dict[str, set[str]] | None:
         for held in ask.coordinator.valve_writer.shown.valves:
             states.setdefault(held.room_id, set()).add("stuck" if held.stuck else held.state)
     except Exception:
-        _LOGGER.exception("Could not read which valves are held open")
+        text = "Could not read which valves are held open"
+        read_failed(ask.hass, "held_valves_shown", _LOGGER, text)
         return None
+    read_worked(ask.hass, "held_valves_shown")
     return states
 
 
@@ -2260,7 +2354,8 @@ class SettingsTool(ReadTool):
         "control.hold_last_valves does something only where the status tool's "
         "hold_last_valves says can_act. An entity is named "
         "only where it is "
-        "exposed to this assistant; the MQTT "
+        "exposed to this assistant, a list of rooms with their names beside (value_names, in the "
+        "same order, null for a room not exposed); the MQTT "
         "top topic and node say only set or empty. Use it for 'how is the boiler set up?', "
         "'what is the lowest water temperature?'. Give group to tell one group only. "
         "Temperatures in temperature_unit."
@@ -2457,19 +2552,19 @@ def _differs(value: Any, default: Any) -> bool | None:
 
 
 def _setting_told(
-    ask: Ask, name: str, value: Any, setting: Setting | None, scope: Mapping[str, Any], source: str
+    ask: Ask, name: str, value: Any, setting: Setting | None, default: Any, source: str
 ) -> dict[str, Any]:
     """One setting told: its field and label, its value, unit and default in Home Assistant's
-    unit, whether it differs, and its source; an entity named only where exposed; the MQTT top
-    topic and node only as set or empty."""
+    unit, whether it differs, and its source; an entity named only where exposed, rooms with their
+    names beside; the MQTT top topic and node only as set or empty."""
     key = name.rsplit(".", 1)[-1]
     told: dict[str, Any] = {"field": name, "name": _label(ask, name)}
     if key in TOLD_ONLY_AS_SET:
         return told | {"value": "set" if value not in (None, "") else "empty", "redacted": True}
     unit = None if setting is None else setting.unit
-    default = None if setting is None else setting.default_for(scope)
     told |= {
         "value": _value_told(ask, value, unit, SET_NOT_EXPOSED),
+        **_rooms_named(ask, name, value_names=value),
         "unit": _unit_told(ask, unit),
         "default": _value_told(ask, default, unit),
         "differs": _differs(value, default),
@@ -2570,9 +2665,18 @@ def _setting_groups(ask: Ask, options: Mapping[str, Any]) -> list[dict[str, Any]
     # W67: whether the running VT offers the limit of open valves and the least pause. The form asks
     # VT for a decision to know it (``vt_asks_decider``); a tool only reads, so it goes by the other
     # thing that VT 14 alone has.
-    view = GuardView(offered=vt_holds_valves(ask.hass))
+    view = GuardView(offered=vt_holds_valves(ask.hass), rooms=_valves_and_relays(ask))
 
-    def add(name: str, setting: Setting | None, value: Any, scope: Any, source: str) -> None:
+    def default_of(setting: Setting | None, scope: Mapping[str, Any]) -> Any:
+        """A setting's default, as its form starts from it: the limit's wait 10 minutes where a
+        room has a relay, else 2, which only the rooms tell."""
+        if setting is None:
+            return None
+        if setting.field == f"{CONTROL}.{VALVE_GUARD_WAIT_MIN}":
+            return guard_default(VALVE_GUARD_WAIT_MIN, view)
+        return setting.default_for(scope)
+
+    def add(name: str, setting: Setting | None, value: Any, default: Any, source: str) -> None:
         group = GROUP_OTHER if setting is None else setting.group
         where = (
             _place(name),
@@ -2580,7 +2684,7 @@ def _setting_groups(ask: Ask, options: Mapping[str, Any]) -> list[dict[str, Any]
             name,
         )
         found.setdefault(group, []).append(
-            (where, _setting_told(ask, name, value, setting, scope, source))
+            (where, _setting_told(ask, name, value, setting, default, source))
         )
 
     for name, value in stored.items():
@@ -2591,7 +2695,7 @@ def _setting_groups(ask: Ask, options: Mapping[str, Any]) -> list[dict[str, Any]
         scope = listed[place - 1] if place and place <= len(listed) else options
         if place and scope is not options and not _circuit_field_in_force(_key_of(name), scope):
             continue  # F35: stored, but not in force for this circuit
-        add(name, setting, value, scope, "yours")
+        add(name, setting, value, default_of(setting, scope), "yours")
     for setting in SETTINGS:
         if setting.field.startswith(f"{CIRCUITS}."):
             key = setting.field.removeprefix(f"{CIRCUITS}.")
@@ -2599,13 +2703,13 @@ def _setting_groups(ask: Ask, options: Mapping[str, Any]) -> list[dict[str, Any]
                 name = f"{CIRCUITS}.{place}.{key}"
                 if not _circuit_field_in_force(key, circuit):
                     continue  # F35: not this circuit's
-                default = setting.default_for(circuit)
+                default = default_of(setting, circuit)
                 if name not in stored and default is not None:
-                    add(name, setting, default, circuit, "default")
+                    add(name, setting, default, default, "default")
         elif setting.field not in stored and _applies(options, setting, view):
-            default = setting.default_for(options)
+            default = default_of(setting, options)
             if default is not None:
-                add(setting.field, setting, default, options, "default")
+                add(setting.field, setting, default, default, "default")
     control = ask.coordinator.control
     if control is not None:  # "Control on": the switch's state, kept in the plugin's store
         on = {
@@ -2715,7 +2819,9 @@ def _worked_out(ask: Ask, options: Mapping[str, Any]) -> list[dict[str, Any]]:
     try:
         thresholds = read_vt_thresholds(ask.hass, picked.get("devices"), picked.get("power"))
         devices, power = thresholds.devices, thresholds.power_w
+        read_worked(ask.hass, "vt_thresholds")
     except Exception:  # VT's entities of a shape the plugin cannot read: unknown
+        read_failed(ask.hass, "vt_thresholds", _LOGGER, "VT's thresholds could not be read")
         devices = power = None
     add("vt_device_threshold", devices, None, "vt")
     add("vt_power_threshold", power, "W", "vt")
@@ -2724,7 +2830,10 @@ def _worked_out(ask: Ask, options: Mapping[str, Any]) -> list[dict[str, Any]]:
         loop = coordinator.control_now().loop.control
         constant: float | None = loop.outdoor_time_constant_s / 3600.0
         fallback = fallback_setpoint(loop) if stored_curve(options) is not None else None
+        read_worked(ask.hass, "control_values")
     except Exception:  # control's options of a shape it cannot read: unknown
+        text = "The values control works out could not be read"
+        read_failed(ask.hass, "control_values", _LOGGER, text)
         constant = fallback = None
     add("outdoor_time_constant", constant, "h", "house_emitters")
     add("curve_bend", CURVE_BEND, None, "constant")

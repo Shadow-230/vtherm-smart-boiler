@@ -226,6 +226,9 @@ class Control:
         self.house = house
         self.ways: dict[str, RoomWay] = {}
         self.fail = False
+        # Its settings, of which the writer reads one: whether the user wants valves held at all.
+        self.wanted = SimpleNamespace(hold_last_valves=True)
+        self.options = SimpleNamespace(loop=SimpleNamespace(control=self.wanted))
 
     def hold_rooms(self) -> tuple[GuardRoom, ...]:
         if self.fail:

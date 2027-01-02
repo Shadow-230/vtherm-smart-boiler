@@ -113,6 +113,7 @@ from .core.water_path import relay_path, valve_reading, widest_valve
 from .core.zone_boiler_demand import DemandNow, demand_now
 from .core.zone_call import VtThresholds, ZoneLoad
 from .core.zones import room_trusted
+from .failed_reads import count_failed
 from .units import parse_number
 from .vtherm_attributes import HOLD_MEMBERS, RUNTIME_MEMBERS, live_zone
 
@@ -1364,6 +1365,7 @@ class VThermLink:
             self._watch_works("noting VT's safety start")
 
     def _watch_failed(self, what: str) -> None:
+        count_failed(self._hass, "outdoor_silence")
         if self._watch_failing:
             _LOGGER.debug("The outdoor sensor's watch failed again (%s)", what, exc_info=True)
         else:

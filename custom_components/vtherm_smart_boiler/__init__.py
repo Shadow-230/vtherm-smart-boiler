@@ -123,6 +123,13 @@ _RUNTIME_MODULES = (
 )
 
 
+def _count_failed(hass: HomeAssistant, place: str) -> None:
+    """W68: the error being caught now among the plugin's failed reads."""
+    from .failed_reads import count_failed
+
+    count_failed(hass, place)
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) -> bool:
     # I23.5 (R3.1): what the last run carried through a settings save is taken first, whatever
     # follows — a setup that fails, now or later, never leaves it for another setup to use.
@@ -155,6 +162,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
     try:
         async_setup_websocket(hass)  # the Boiler page's commands (I10.2), once per run
     except Exception:  # the page's matter: the monitor, control and a hand-back owed go on
+        _count_failed(hass, "page")
         logging.getLogger(__name__).exception(
             "The Smart Boiler page's commands could not be registered"
         )
@@ -293,10 +301,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
         try:
             await async_apply_setting(hass, entry)
         except Exception:
+            _count_failed(hass, "page")
             logging.getLogger(__name__).exception("The Smart Boiler page could not be put in place")
         try:
             cards = await async_add_cards(hass)
         except Exception:
+            _count_failed(hass, "page")
             logging.getLogger(__name__).exception(
                 "The Smart Boiler page's cards could not be loaded"
             )
@@ -308,6 +318,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
         try:
             withdraw = await dashboard.async_start(hass)
         except Exception:
+            _count_failed(hass, "page")
             logging.getLogger(__name__).exception(
                 "The plugin could not be declared to the VTherm Dashboard"
             )
@@ -458,16 +469,19 @@ async def _async_setup_failed(
     try:
         feature_manager.async_detach(hass, coordinator)
     except Exception:
+        _count_failed(hass, "setup")
         logger.exception("Could not let go of VT after a failed setup")
     await _async_stop_hot_water(coordinator)
     if forwarded:
         try:
             await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
         except Exception:
+            _count_failed(hass, "setup")
             logger.exception("Could not unload the platforms after a failed setup")
     try:
         await coordinator.async_stop()
     except Exception:
+        _count_failed(hass, "setup")
         logger.exception("Could not stop cleanly after a failed setup")
     if not coordinator.loaded:
         # The stores could not even be read: what they owe is reported from them, cautiously.
@@ -1408,6 +1422,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry)
                 # After the hand-back, which it journals; the stop says why (I20.5).
                 await coordinator.journal.async_stop(disabled=entry.disabled_by is not None)
             except Exception:  # the unload goes on: the platforms, the timers, the listeners
+                _count_failed(hass, "journal")
                 logging.getLogger(__name__).exception(
                     "The journal could not be written at the unload"
                 )
@@ -1476,6 +1491,7 @@ async def _async_pass_carry(
         try:
             _schedule_carry_expiry(hass, entry, carried)
         except Exception:  # the reload's setup follows in this very task and takes it
+            _count_failed(hass, "carry")
             logger.exception("Could not time the end of the carry's window")
         return
     logger.warning(
@@ -1493,6 +1509,7 @@ async def _async_report_unclaimed(hass: HomeAssistant, entry: ConfigEntry) -> No
     try:
         await _async_report_owed_stored(hass, entry)
     except Exception:  # the unload's own outcome stands
+        _count_failed(hass, "stored_data")
         logging.getLogger(__name__).exception(
             "Could not report the owed hand-back after the unload"
         )
@@ -2062,6 +2079,7 @@ async def _async_report_owed_stored(
     try:
         read = await async_read_control_state(hass, entry.entry_id, entry.options)
     except Exception:  # an unexpected failure: the cautious answer
+        _count_failed(hass, "stored_data")
         logging.getLogger(__name__).exception("Could not read the stored control state")
         owed = has_control_section(entry.options)
     else:
@@ -2185,6 +2203,7 @@ def _tell_left_valves(coordinator: SmartBoilerCoordinator, config: EntryConfig) 
     try:
         kept, left = split_stored(stored["mixing"], options)
     except Exception:  # the setup and the boiler's own hand-back go on
+        _count_failed(hass, "mixing_valves")
         logging.getLogger(__name__).exception("Could not read the mixing valves the last run held")
         return False
     for record in kept.values():  # its circuit's drive hands it back, or goes on with it
@@ -2218,6 +2237,7 @@ def _each_valve[T](act: Callable[[HomeAssistant, T], None], hass: HomeAssistant,
     try:
         act(hass, what)
     except Exception:
+        _count_failed(hass, "mixing_valves")
         logging.getLogger(__name__).exception(
             "Could not tell of a mixing valve the last run left held"
         )
@@ -2235,6 +2255,7 @@ async def _async_save_told_valves(coordinator: SmartBoilerCoordinator) -> None:
         # The entry store's copy at once too, not with the slow save 15 minutes on.
         await coordinator.async_save_now()
     except Exception:  # the setup, or the run, goes on
+        _count_failed(coordinator.hass, "mixing_valves")
         logging.getLogger(__name__).exception(
             "Could not save the control state without the mixing valves whose notice went"
         )
@@ -2272,6 +2293,7 @@ def _follow_confirmed_valves(
                 hass, _async_save_told_valves(coordinator), "Smart Boiler confirmed mixing valve"
             )
         except Exception:  # the run goes on: the hold stays, told again at the next start
+            _count_failed(hass, "mixing_valves")
             logging.getLogger(__name__).exception(
                 "Could not let go of a mixing valve whose notice was confirmed"
             )
@@ -2312,6 +2334,7 @@ def _tell_stored_valves(hass: HomeAssistant, state: Mapping[str, Any]) -> None:
     try:
         left = split_stored(state.get("mixing"), ())[1]
     except Exception:  # the boiler's own report, and what follows it, go on
+        _count_failed(hass, "mixing_valves")
         logging.getLogger(__name__).exception("Could not read the mixing valves the last run held")
         return
     for valve in left:
@@ -2325,6 +2348,7 @@ def _tell_held_valves(coordinator: SmartBoilerCoordinator) -> None:
     try:
         state = coordinator.control_state
     except Exception:  # the unload, or the failed setup, goes on to its end
+        _count_failed(coordinator.hass, "mixing_valves")
         logging.getLogger(__name__).exception("Could not read the mixing valves still held")
         return
     _tell_stored_valves(coordinator.hass, state)
@@ -2419,6 +2443,7 @@ async def _async_warn_cap_left(coordinator: SmartBoilerCoordinator, config: Entr
         # The entry store's copy at once too, not with the slow save 15 minutes on.
         await coordinator.async_save_now()
     except Exception:  # the setup goes on: the flag is read and told again at the next start
+        _count_failed(coordinator.hass, "stored_data")
         logging.getLogger(__name__).exception(
             "Could not save the control state without the modulation cap's flag"
         )
@@ -2461,6 +2486,7 @@ async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> Non
         try:
             await async_setting_saved(hass, entry)
         except Exception:  # a display's matter: the save is made all the same
+            _count_failed(hass, "page")
             logging.getLogger(__name__).exception(
                 "The Smart Boiler page could not be shown or hidden"
             )
@@ -2472,6 +2498,7 @@ async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> Non
         try:
             coordinator.journal.settings_saved(changed)
         except Exception:  # the save is made all the same
+            _count_failed(hass, "journal")
             logging.getLogger(__name__).exception("The journal could not note the settings save")
     # I23.5: where the saved options keep control on a route that lapses by itself, the reload's
     # stop may carry control instead of handing back — asked for here, used only by this very
@@ -2510,6 +2537,7 @@ def _request_carry(
     try:
         refused = unit.carry_refusal_for(entry.options)
     except Exception:  # cannot be judged: the hand-back
+        _count_failed(hass, "carry")
         logger.exception("Could not judge whether the settings save carries control")
         return False
     if refused is not None:
@@ -2717,6 +2745,7 @@ def _follow_renames(
         try:  # W29: the same indicator under a new name keeps its count
             coordinator.rename_interface_watch(old, new)
         except Exception:  # the count never stops the rename
+            _count_failed(hass, "interface_restarts")
             logging.getLogger(__name__).exception(
                 "The count of the interface's restarts could not follow %s to %s", old, new
             )

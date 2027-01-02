@@ -35,6 +35,7 @@ from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 
 from . import feature_manager, panel
 from .const import DOMAIN
+from .failed_reads import count_failed
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -53,6 +54,7 @@ def _api(hass: HomeAssistant) -> Any | None:
     try:
         able = callable(getattr(api, "register_ui_plugin", None))
     except Exception:  # an API that cannot even say: as without the method
+        count_failed(hass, "page")
         _LOGGER.debug("VT's API could not be asked for the dashboard's plugins", exc_info=True)
         return None
     if not able:
@@ -112,6 +114,7 @@ class DashboardPlugin:
                     err,
                 )
             else:
+                count_failed(self._hass, "page")
                 _LOGGER.warning("Could not declare the VTherm Dashboard's plugin", exc_info=True)
             self._shared["logged"] = True
             return True
@@ -133,6 +136,7 @@ class DashboardPlugin:
             if callable(unregister):
                 unregister(PLUGIN_ID)
         except Exception:
+            count_failed(self._hass, "page")
             _LOGGER.debug("Could not withdraw the VTherm Dashboard's plugin", exc_info=True)
 
 

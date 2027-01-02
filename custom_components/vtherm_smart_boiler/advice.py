@@ -41,6 +41,7 @@ from .core.advice import (
     retired_issue_ids,
     stored_advice,
 )
+from .failed_reads import count_failed
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -234,6 +235,7 @@ class AdviceIssues:
         try:
             data = await self._store.async_load()
         except Exception:  # a newer version, a damaged file: nothing from it
+            count_failed(self._hass, "advice")
             _LOGGER.warning(
                 "The advice issues the last run raised could not be read; the analyses decide "
                 "again",
@@ -332,6 +334,7 @@ class AdviceIssues:
         try:
             await self._store.async_save(self._data())
         except Exception:  # a full disk, say: the next start decides again from the analyses
+            count_failed(self._hass, "advice")
             _LOGGER.warning("Could not write the advice issues raised", exc_info=True)
 
     def _create(self, issue_id: str, advice: Advice) -> None:

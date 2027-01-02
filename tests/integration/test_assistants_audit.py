@@ -14,6 +14,7 @@ asserted. Where the plan leaves a name open it is said in the test.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from datetime import datetime
 from typing import Any
@@ -23,10 +24,11 @@ from homeassistant.helpers import issue_registry as ir
 
 from custom_components.vtherm_smart_boiler import llm as plugin_llm
 from custom_components.vtherm_smart_boiler.const import DOMAIN
-from custom_components.vtherm_smart_boiler.core.journal import Kind, ValvesCause
+from custom_components.vtherm_smart_boiler.core.journal import Change, Entry, Kind, ValvesCause
 from custom_components.vtherm_smart_boiler.core.valve_guard import GuardStatus
 from custom_components.vtherm_smart_boiler.panel import page_texts
 
+from . import control_chain
 from .assistants_audit_support import (
     BATH,
     found_in,
@@ -34,13 +36,13 @@ from .assistants_audit_support import (
     lifted_house,
     status_of,
 )
-from .guard_support import asks_decider
+from .guard_support import abort_open, asks_decider, choice, open_mode
 from .held_valves_support import stand_in, vt14, vt_holds, writer  # noqa: F401
 from .room_limits_support import FROST_KEPT, SMALL_ROOMS
-from .test_control import Rig, rig  # noqa: F401
+from .test_control import STRAIGHT_CIRCUIT, Rig, rig  # noqa: F401
 from .test_held_valves_shown import open_rooms
 from .test_llm import ASSISTANT, answer, expose, exposure, settings_of, tools
-from .valve_guard_house import MINUTE, asking
+from .valve_guard_house import MINUTE, asking, open_house, relay_room, valve_room
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
@@ -424,6 +426,7 @@ async def test_an_issue_registry_that_cannot_be_read_leaves_repairs_null_and_the
         patched.setattr(plugin_llm.ir, "async_get", broken)
         after = await answer(rig.hass, "alarms")
     assert after["repairs"] is None
+    assert after.pop("incomplete") == ["repairs"]  # W68: not "none", a fault
     assert set(after) == set(before)
     assert {key: value for key, value in after.items() if key != "repairs"} == {
         key: value for key, value in before.items() if key != "repairs"
@@ -443,6 +446,81 @@ async def test_each_severity_is_told_as_its_word(rig: Rig, severity: ir.IssueSev
     raise_repair(rig, "rooms_held_long", severity)
     [told] = await repairs_told(rig)
     assert told["severity"] == severity.value
+
+
+async def restarted(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Home Assistant's issue registry as it stands after a restart: what it writes to its store,
+    read back by its own reader, before the plugin has raised anything again."""
+    registry = ir.async_get(rig.hass)
+    stored = json.loads(json.dumps(registry._data_to_save()))
+
+    async def kept() -> Any:
+        return stored
+
+    with monkeypatch.context() as patched:
+        patched.setattr(registry._store, "async_load", kept)
+        await registry._async_load()
+
+
+def raise_lasting(
+    rig: Rig, key: str, severity: ir.IssueSeverity = ir.IssueSeverity.WARNING, **placeholders: Any
+) -> str:
+    """A repair that outlives a restart (``is_persistent``)."""
+    assert rig.entry is not None
+    issue_id = f"{key}_{rig.entry.entry_id}"
+    ir.async_create_issue(
+        rig.hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=False,
+        is_persistent=True,
+        severity=severity,
+        translation_key=key,
+        translation_placeholders=placeholders or None,
+    )
+    return issue_id
+
+
+@pytest.mark.parametrize("severity", list(ir.IssueSeverity))
+async def test_a_lasting_repair_is_told_alike_before_and_after_a_restart(
+    rig: Rig,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    severity: ir.IssueSeverity,
+) -> None:
+    """Home Assistant gives its severity back as plain text: the whole list was ``null`` then."""
+    await repairs_house(rig, show_bath=False)
+    issue_id = raise_lasting(rig, "vt_thermostats_not_counted", severity, zone="Fake bath")
+    raise_repair(rig, "rooms_held_long")  # one that does not outlive it
+    before = {item["key"]: item for item in await repairs_told(rig)}
+    await restarted(rig, monkeypatch)
+    restored = ir.async_get(rig.hass).async_get_issue(DOMAIN, issue_id)
+    assert restored is not None
+    assert not isinstance(restored.severity, ir.IssueSeverity)  # the case the test is about
+    assert await repairs_told(rig) == [before["vt_thermostats_not_counted"]]
+    assert before["vt_thermostats_not_counted"]["severity"] == severity.value
+    raise_lasting(rig, "vt_thermostats_not_counted", severity, zone="Fake bath")  # raised again
+    assert await repairs_told(rig) == [before["vt_thermostats_not_counted"]]
+    assert "repairs could not be read" not in caplog.text
+
+
+async def test_a_repair_whose_title_cannot_be_put_together_hides_no_other(
+    rig: Rig, caplog: pytest.LogCaptureFixture
+) -> None:
+    await repairs_house(rig, show_bath=False)
+    issue_id = raise_repair(rig, "room_cannot_call", room="Fake bath")
+    raise_repair(rig, "rooms_held_long")
+    registry = ir.async_get(rig.hass)
+    broken = dataclasses.replace(
+        registry.issues[(DOMAIN, issue_id)],
+        translation_placeholders=["no mapping"],  # type: ignore[arg-type]
+    )
+    registry.issues[(DOMAIN, issue_id)] = broken
+    told = {item["key"]: item for item in await repairs_told(rig)}
+    assert told["rooms_held_long"]["title"]
+    assert told["rooms_held_long"]["severity"] == "warning"
+    assert "bath" not in json.dumps(told).lower()
+    assert set(told) == {"room_cannot_call", "rooms_held_long"}
 
 
 # --- "Settings" ----------------------------------------------------------------------------------
@@ -507,6 +585,87 @@ async def test_with_vt_14_the_limit_is_told_even_when_nothing_is_stored(
     assert "control.valve_guard" in rows
 
 
+@pytest.mark.parametrize(
+    ("relay", "start"),
+    [(None, 2), ("living", 10), ("outside", 10)],
+    ids=["valves_only", "a_room_on_a_relay", "a_relay_outside_the_boiler_on_purpose"],
+)
+@pytest.mark.parametrize("stored", [None, 2, 10, 7])
+async def test_the_wait_of_the_limit_has_the_default_its_form_starts_from(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, relay: str | None, start: int, stored: int | None
+) -> None:
+    """10 minutes where a room has a relay, else 2: 10 stored beside a relay does not differ."""
+    asks_decider(monkeypatch, True)
+    vt_holds(monkeypatch, True)
+    valve_room(rig, "bath", 40)
+    valve_room(rig, "living", 40)
+    if relay is not None:
+        relay_room(rig, relay, "off", asks=False)
+
+    def change(entry_options: dict[str, Any]) -> None:
+        if relay == "outside":
+            aside = rig.zones.entities["outside"]
+            entry_options["circuits"] = [STRAIGHT_CIRCUIT | {"outside_boiler": [aside]}]
+
+    settings = {"guard": None} if stored is None else {"wait": stored}
+    await open_house(rig, "water", None, change=change, **settings)
+    await exposure(rig.hass)
+    expose(rig.hass, rig.entity("sensor", "control_state"))
+    told = settings_of(await answer(rig.hass, "settings"))["control.valve_guard_wait_min"]
+    assert told["default"] == start
+    assert told["value"] == (start if stored is None else stored)
+    assert told["differs"] is (stored is not None and stored != start)
+    assert told["source"] == ("default" if stored is None else "yours")
+    if stored is None:  # the form itself, opened with the limit chosen
+        assert rig.entry is not None
+        shown = await open_mode(rig)
+        answers = control_chain.form_values(shown) | {"valve_guard": choice(True)}
+        manager = rig.hass.config_entries.options
+        opened = await manager.async_configure(shown["flow_id"], answers)
+        assert control_chain.form_values(opened)["valve_guard_wait_min"] == start
+        abort_open(rig)
+
+
+async def test_lists_of_rooms_come_with_the_rooms_names_and_none_for_one_not_exposed(
+    rig: Rig,
+) -> None:
+    living = "climate.fake_living"
+    await lifted_house(rig, show_bath=True, **{SMALL_ROOMS: [living, BATH], FROST_KEPT: [BATH]})
+    rows = settings_of(await answer(rig.hass, "settings"))
+    assert rows[f"control.{SMALL_ROOMS}"]["value"] == ["set, not exposed", BATH]
+    [nobody, bath] = rows[f"control.{SMALL_ROOMS}"]["value_names"]
+    assert nobody is None
+    assert "bath" in bath.lower()
+    assert bath != BATH  # the room's name, not its ID once more
+    assert rows[f"control.{FROST_KEPT}"]["value_names"] == [bath]
+    assert "living" not in json.dumps(rows).lower()
+    lists = {
+        field.rsplit(".", 1)[-1]: row["value_names"]
+        for field, row in rows.items()
+        if "value_names" in row
+    }
+    assert set(lists) <= {
+        "zones", "underfloor_zones", "convector_zones", "outside_boiler", SMALL_ROOMS, FROST_KEPT
+    }  # fmt: skip
+    assert "value_names" not in rows["control.valve_guard"]  # no list of rooms
+
+
+@pytest.mark.parametrize(
+    ("stored", "names"),
+    [(None, None), ("climate.fake_bath", None), ([], []), ([7, None, ""], [None, None, None])],
+)
+async def test_a_list_of_rooms_of_another_shape_never_crashes_the_settings_tool(
+    rig: Rig, stored: Any, names: Any
+) -> None:
+    await lifted_house(rig, show_bath=True)
+    assert rig.entry is not None
+    coordinator = rig.entry.runtime_data
+    ask = plugin_llm.Ask(rig.hass, coordinator, page_texts("en"), "°C", ASSISTANT)
+    assert plugin_llm._rooms_named(ask, f"control.{SMALL_ROOMS}", value_names=stored) == {
+        "value_names": names
+    }
+
+
 # --- "Journal" -----------------------------------------------------------------------------------
 
 
@@ -563,3 +722,47 @@ async def test_no_new_journal_entry_or_reason_comes_of_lifting_the_limits(rig: R
     text = json.dumps(found).lower()
     for word in ("lifted", "near freezing", "frost"):
         assert word not in text, word
+
+
+async def test_a_save_of_a_list_of_rooms_is_told_with_the_rooms_names_before_and_after(
+    rig: Rig,
+) -> None:
+    living = "climate.fake_living"
+    await lifted_house(rig, show_bath=True)
+    coordinator = rig.entry.runtime_data if rig.entry else None
+    assert coordinator is not None
+    assert coordinator.journal is not None
+    coordinator.journal._entries.append(
+        Entry(
+            coordinator.data.now,
+            Kind.SETTINGS,
+            ("control",),
+            subject="settings",
+            changes=(
+                Change(f"control.{SMALL_ROOMS}", None, (BATH,)),
+                Change(f"control.{FROST_KEPT}", (BATH, living), (living,)),
+                Change("circuits.1.outside_boiler", (), (BATH,)),
+                Change("control.valve_guard", False, True),
+            ),
+        )
+    )
+    found = await answer(rig.hass, "journal", hours=1)
+    [saved] = [entry for entry in found["entries"] if len(entry.get("changes", ())) == 4]
+    small, kept, outside, guard = saved["changes"]
+    [bath] = small["after_names"]
+    assert "bath" in bath.lower()
+    assert bath != BATH
+    assert (small["before"], small["before_names"], small["after"]) == (None, None, [BATH])
+    assert kept["before"] == [BATH, "an entity, not exposed"]
+    assert (kept["before_names"], kept["after_names"]) == ([bath, None], [None])
+    assert (outside["before_names"], outside["after_names"]) == ([], [bath])
+    assert "before_names" not in guard
+    assert "after_names" not in guard
+    assert "living" not in json.dumps(found).lower()
+
+
+async def test_the_names_beside_the_lists_of_rooms_are_described(rig: Rig) -> None:
+    await lifted_house(rig, show_bath=False)
+    assert "value_names" in described(rig, "settings")
+    assert "before_names" in described(rig, "journal")
+    assert "after_names" in described(rig, "journal")

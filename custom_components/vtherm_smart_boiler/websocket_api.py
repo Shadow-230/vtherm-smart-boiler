@@ -109,6 +109,7 @@ from .core.weekly import weekly_use
 from .core.why import why_to_stored
 from .core.zones import SelectionStatus
 from .entity import feature_active, feature_of, in_system_units
+from .failed_reads import count_failed
 from .feature_manager import reload_needed
 from .gateway_health import gateway_view, ignition_view
 from .journal import observed
@@ -319,6 +320,7 @@ def rooms_held_open(coordinator: SmartBoilerCoordinator) -> frozenset[str]:
     try:
         return frozenset(held.room_id for held in coordinator.valve_writer.shown.for_pump)
     except Exception:
+        count_failed(coordinator.hass, "held_valves_shown")
         _LOGGER.exception("Could not read which valves are held open")
         return frozenset()
 
