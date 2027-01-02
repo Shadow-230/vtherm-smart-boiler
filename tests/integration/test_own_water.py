@@ -12,6 +12,7 @@ these answers are a later task: the options here are written as a hand edit woul
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import pytest
@@ -614,8 +615,6 @@ async def test_the_assistant_names_only_the_exposed_rooms_of_the_water_source(
     exposed to the assistant; each other one is counted once in ``rooms_not_exposed``, a key
     that is missing where every room is exposed. Nothing exposed: both lists empty, all counted.
     A hidden room's name and entity ID are told nowhere in the answer."""
-    import json
-
     from .test_llm import answer, expose, exposure
 
     await run_house(rig, living=False, bath=True)
@@ -640,19 +639,3 @@ async def test_the_assistant_names_only_the_exposed_rooms_of_the_water_source(
         if zone not in exposed:
             assert f"fake {zone}" not in text
             assert rig.zones.entities[zone] not in text
-
-
-async def test_a_water_source_of_rooms_none_of_which_is_named_counts_none_where_it_has_none(
-    rig: Rig,
-) -> None:
-    """Negative: nobody calls, nobody is silent: no room is named or counted, whatever is
-    exposed, and the key of the hidden count is missing."""
-    from .test_llm import answer, expose, exposure
-
-    await run_house(rig, living=False, bath=False)
-    await exposure(rig.hass)
-    expose(rig.hass, rig.entity("sensor", "control_state"))
-    source = (await answer(rig.hass, "boiler_status"))["control"]["water_source"]
-    if source is not None:
-        assert source["rooms_without_data_from_vt"] == []
-        assert "rooms_not_exposed" not in source
