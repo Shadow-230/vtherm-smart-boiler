@@ -518,7 +518,8 @@ name of the same keeps it. `gateway_health.py` puts the group together once, in 
 boiler's own data (state, readings, facts, lists, notes), for the page's card, the command
 `vtherm_smart_boiler/gateway`, the assistants' status tool and the diagnostics (key
 `gateway_health`). An error in the count goes through `failed_reads` (below): it is counted, logged
-with its trace once per run of failures and leaves control, the journal and the breaks as they are. Information only: no alarm, no limit. Beside it stands the group of the
+with its trace once per run of failures and leaves control, the journal and the breaks as they
+are. Information only: no alarm, no limit. Beside it stands the group of the
 boiler's own ignition counts (`ignition_view` in the same module, key `ignition_health`): each
 mapped count's state and value, and its rises over 24 hours and 7 days, counted as the alarm
 "unstable ignition" counts them (`core/alarms.py`, `counter_rises`). There a gateway's reset is no

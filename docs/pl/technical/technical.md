@@ -536,7 +536,8 @@ nowa nazwa tego samego je zachowuje. `gateway_health.py` składa grupę raz, w p
 danych kotła (stan, odczyty, fakty, listy, uwagi), dla karty strony, polecenia
 `vtherm_smart_boiler/gateway`, narzędzia stanu dla asystentów i diagnostyki (klucz
 `gateway_health`). Błąd w liczeniu przechodzi przez `failed_reads` (niżej): jest liczony, trafia z
-zapisem przebiegu do logu raz na serię błędów i nie zmienia sterowania, dziennika ani przerw. Tylko informacja: bez alarmu i bez limitu. Obok stoi grupa własnych liczników
+zapisem przebiegu do logu raz na serię błędów i nie zmienia sterowania, dziennika ani przerw.
+Tylko informacja: bez alarmu i bez limitu. Obok stoi grupa własnych liczników
 zapłonu kotła (`ignition_view` w tym samym module, klucz `ignition_health`): stan i wartość każdego
 wskazanego licznika oraz jego wzrosty z 24 godzin i 7 dni, liczone tak, jak liczy je alarm
 „niestabilny zapłon” (`core/alarms.py`, `counter_rises`). Restart bramki nie jest tam wzrostem:
@@ -1236,7 +1237,8 @@ w [zakresie](../specification/scope.md#7-funkcje-według-etapów); ta część m
   `valve_shut_late` i `held_valve_left` (część 6); rodzaje dziennika `valve_hold` i `valve_hold_end`,
   drugi z przyczyną, jedna para na pokój, od pierwszego trzymanego zaworu do ostatniego puszczonego.
   Strona opisuje pokój słowami „otwarty dla pompy”. Narzędzie stanu asystentów podaje
-  `control.hold_last_valves` (`on`, `can_act`, `cannot_act_because`, `held_count`, `held` oraz `not_held` i `not_held_count`),
+  `control.hold_last_valves` (`on`, `can_act`, `cannot_act_because`,
+  `held_count`, `held` oraz `not_held` i `not_held_count`),
   narzędzie pokoi `held_open` przy każdym pokoju (puste, gdy nie wiadomo), a diagnostyka sekcję
   `valve_hold` (`on`, `vt_lets`, `valves`, `shut_by_us`, `not_held`). **Dlaczego zawór nie był
   trzymany (W68):** dla każdego zaworu, który VT zamknął sam przy włączonej opcji, `ValveWriter`

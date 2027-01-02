@@ -786,10 +786,12 @@ alone.
 **The alarm** is **Low flow: valves closed, pump running** ([7.1](#71-boiler-and-water)). It comes
 while every room's valve and relay is shut and the pump runs:
 
-- after about **3 minutes** with the burner burning (control looks every few seconds, so it is a
-  little over 3);
-- after **5 minutes** counted from the flame going out. A flame that is not known counts as out;
-- after 8 minutes in all, where the flame keeps going on and off.
+- after about **3 minutes** with the burner burning;
+- after about **5 minutes** counted from the flame going out. A flame that is not known counts as
+  out;
+- after about 8 minutes in all, where the flame keeps going on and off.
+
+Control looks every 10 seconds, so each of these can come up to 10 seconds later.
 
 By itself it stops nothing and opens nothing. Only the choice **Yes, hold heating and alarm** also
 stops the burner. Neither stops the pump: the boiler runs it on by itself. For that there is a bypass, or
@@ -820,8 +822,8 @@ stops the burner. Neither stops the pump: the boiler runs it on by itself. For t
     sum of**. Its own relights do not ask for the start sum again.
   - **To stop**, the sum must stay below **Stop below a sum of** for the time set in **Wait
     before the stop**. Heating then goes off. A dip shorter than that changes nothing.
-  - **With everything shut** it stops after about 3 minutes at the latest, at the next check, also with a longer wait, so the
-    hold never comes later than the alarm. This asks for every valve and relay to be read and shut
+  - **With everything shut** it stops after about 3 minutes at the latest, also with a longer wait,
+    so the hold never comes later than the alarm. This asks for every valve and relay to be read and shut
     all that time. Where one cannot be read, a room never tells its opening, or **Bypass or low-loss
     header** is ticked, the wait alone counts.
   - A valve that is almost shut counts as 0: one at or below VT's own closed position, or at or
@@ -871,7 +873,7 @@ choose **Yes, hold heating and alarm**. Its fields then show:
 | **Start from a sum of** | 50 % | 20 to 100 %, in steps of 5 | Too low: the boiler starts against shut valves, and the limit protects little. Too high: a lone room that opens its valve only a little never gets heat. |
 | **Stop below a sum of** | 25 % | 5 % up to 10 below the start sum, in steps of 5 | Too high: the boiler stops while a room still needs heat, and starts again. Too low: it goes on against nearly shut valves. |
 | **Opening time of a relay's actuator** (only where a room has a relay) | 3 min | 0 to 10 min, in steps of 1 | Too short: a relay counts as open before the valve is. Too long: the rooms wait longer for the boiler. |
-| **Wait before the stop** | 10 min where a room has a relay, else 2 min | 1 to 15 min, in steps of 1 | Too short with relays: many more starts. Too long: the boiler goes on a while against nearly shut valves. With everything shut it is 3 minutes at most. |
+| **Wait before the stop** | 10 min where a room has a relay, else 2 min | 1 to 15 min, in steps of 1 | Too short with relays: many more starts. Too long: the boiler goes on a while against nearly shut valves. With everything shut it is about 3 minutes at most. |
 
 Two more settings belong to the limit: **Rooms too small to heat alone** and **Ignore the limits below
 7 °C**. They are in a tab of their own, **Rooms and limits**, right after **Control mode**: it shows
@@ -1460,12 +1462,12 @@ at the sensor and the journal for a few days.
 
 - The binary sensor **Valve held open** (`binary_sensor.boiler_valve_held_open` for an entry named
   "Boiler"): on while a valve is held, and until it reads closed, 10 minutes after it was first told to
-  close at most. After that the alarm below takes over. The plugin starts to close about a minute after the pump stops, so that is
-  about 11 minutes after the pump. Its attributes: `rooms`, `valves`,
+  close at most. After that the alarm below takes over. Its attributes: `rooms`, `valves`,
   `zones` (the thermostats) and `since`.
 - The alarm **A held valve did not close**: on once a valve does not read closed 10 minutes after it was
-  first told to close, about 11 minutes after the pump stopped. It also comes once a late command may
-  have shut a valve VT had opened. It changes nothing in control.
+  first told to close. Where the pump's stop ends the hold, closing starts about a minute later, so the
+  alarm comes about 11 minutes after the pump. It also comes once a late command may have shut a valve
+  VT had opened. It changes nothing in control.
 - Three repair issues ([7.2](#72-control)): **A valve kept open for the boiler's pump did not
   close**, **A late command may have shut a valve** and **A valve may have been left open**.
 - The journal: **Valve held open for the boiler's pump** with the room, and **Valve no longer held
@@ -1501,7 +1503,7 @@ leaves, or the option is switched off.
 | Code | What it says | Normal? |
 |---|---|---|
 | `not_offered` | The setting is off, or this room's valve can no longer be held. | Normal. Check the list of rooms above if you expected a hold. |
-| `no_control` | Smart Boiler no longer controls the boiler. | Normal while control is off or handed back. |
+| `no_control` | Smart Boiler no longer controls the boiler. | Normal while control is off or handed back. Where control stopped on a fault, its own alarm says why. |
 | `fault` | The boiler reports a fault. | Look at the boiler. |
 | `stopped` | VT's central mode is "Stopped". | Normal. |
 | `hot_water` | The boiler heats hot water. | Normal. |
@@ -4010,10 +4012,11 @@ are held now, since when, and whether one is being closed or did not close. It a
 late command of the plugin may have shut after VT had opened them (`shut_late` and `shut_late_count`,
 the other finding of the alarm **A held valve did not close**): their rooms may stay cold.
 
-While the option is on, the tool also tells each valve VT closed itself and why it was not kept open, the last time
-(`not_held` and `not_held_count`, with `cause`, its words in `cause_text`, and `at`). Most reasons are
-normal ([Keep the last valves open until the pump stops](#keep-the-last-valves-open-until-the-pump-stops)). It names a
-room and its valve only where they are exposed to the assistant. The Rooms and the boiler tool tells it
+While the option is on, the tool also tells each valve VT closed itself and why it was not kept open,
+the last time (`not_held` and `not_held_count`, with `cause`, its words in `cause_text`, and `at`).
+Most reasons are normal
+([Keep the last valves open until the pump stops](#keep-the-last-valves-open-until-the-pump-stops)).
+It names a room and its valve only where they are exposed to the assistant. The Rooms and the boiler tool tells it
 for each room (`held_open`). The Boiler settings tool tells the option, too.
 
 The Boiler status tool also tells when VT's activation delay for its central boiler ends
@@ -4925,7 +4928,7 @@ Alarms from the monitor. They inform; the plugin keeps heating.
 | Frequent starts | the alarm: more starts in the last hour than the limit — 12, or 60 ÷ (your boiler's anti-cycling time + 2 min) where you give that time, never above 12; a warning: more than 6 an hour over the last 3 hours. It names the trigger of the starts and the likely cause ([4.3](#43-when-heating-goes-on-and-off)) | check VT's cycle (10–15 min for gas, at least 20 for oil), VT's thresholds and activation delay, the curve and the limits — as its cause says |
 | Unstable ignition | 3 or more heating burns lost within a minute of ignition in one call for heat (within 15 minutes where the call is not known), hot-water draws not counted. The evidence for this rule is weak. Where you map the boiler's own counts of failed starts or of a flame signal too low (advanced, Boiler signals), the rule uses those counts instead. It then gives an alarm at a rise of 3 or more on either in a day — or of your boiler's ignition tries, where you give them. With those counts it also warns for a rise on 2 or more of the last 7 days | have it checked |
 | Heating hysteresis drifting | the boiler's on/off band drifts over time: by more than 3 °C from the last day to days 4–8 before (a fault). Or it drifts over weeks — the last week's daily medians against those of the 3 weeks ending 3 weeks before, by more than 3 °C or twice the usual day-to-day scatter. That is a slow drift: about 1 °C a week shows. Its attribute says which. It is measured on the burner's own pauses while heat is asked for; where the burns end with VT's call — as under the plugin's control — such pauses hardly ever come, and it shows "does not apply" instead of staying unknown. While it cannot be judged, it says how many pauses it has and needs | have it checked |
-| Low flow: valves closed, pump running | the pump runs and every room's way for the water is closed (5 % open or less): for about 3 minutes with the burner burning, or for about 5 minutes from the flame going out, 8 minutes at most in all. A flame that is not known counts as out. Once given, the warning stays to the end of its stretch. It stops nothing by itself. A valve held open for the pump counts as open; a room on a relay is closed while its relay is off. If a room cannot be read, another one that is open clears the warning, and so does the pump's stop; otherwise it keeps its last state for an hour, then is unknown. It is not judged while the boiler heats hot water. What else keeps it from coming: [4.3](#start-only-with-enough-valves-open) | check valves or bypass; where water has another way, tick **Bypass or low-loss header**. How VT should call, by number or by power: [4.3](#start-only-with-enough-valves-open). With VT 14: **Keep the last valves open until the pump stops**, or the choice **Yes, hold heating and alarm** |
+| Low flow: valves closed, pump running | the pump runs and every room's way for the water is closed (5 % open or less). It comes after about 3 minutes with the burner burning, or about 5 minutes from the flame going out, about 8 minutes at most in all. A flame that is not known counts as out. Once given, the warning stays to the end of its stretch. It stops nothing by itself. A valve held open for the pump counts as open; a room on a relay is closed while its relay is off. If a room cannot be read, another one that is open clears the warning, and so does the pump's stop; otherwise it keeps its last state for an hour, then is unknown. It is not judged while the boiler heats hot water. What else keeps it from coming: [4.3](#start-only-with-enough-valves-open) | check valves or bypass; where water has another way, tick **Bypass or low-loss header**. How VT should call, by number or by power: [4.3](#start-only-with-enough-valves-open). With VT 14: **Keep the last valves open until the pump stops**, or the choice **Yes, hold heating and alarm** |
 | Circuit water too hot | flow above the circuit's alarm temperature for its time (a circuit fed straight from the boiler: not while hot water is heated). The alarm and its text name the circuit | check its maximum |
 | Long burn without warming | the burner on for 3 h — gaps of up to 30 min included, so a boiler that keeps stopping and starting counts too — and the rooms not warming. Told in full below the table. | water too cool: raise the curve; one room: that room; too hot: lower it — the curve, or on an on/off boiler its own water setting |
 | Rooms keep calling | a room calling for 6 h without the boiler resting — the same rooms below their setpoints by 0.5 °C or more — more than a room controller's normal swing — or at VT's full demand, all that time. Rooms taking turns do not count. The boiler rests when nothing asks for heat for longer than one room-control period: the longest of VT's longest cycle, 10 minutes (one cycle at 6 an hour, BRE 2017) and your boiler's anti-cycling time where you give it. A pause while heat is still asked for is the boiler cycling, not a rest. Its attributes name the rooms, and its journal entry shows each room and since when it called, and a room whose thermometer is quiet — VT's last measurement older than its thermostat's safety delay — with how long (**Why**) | the water too cool for them, or their own controllers; see the long burn's reason |
@@ -5005,7 +5008,7 @@ Control alarms are named "Control: …".
 | No outdoor temperature (3 variants: the water follows the last reading until a given time, the last day's average, or the cold-day value; a repair issue) | neither the outdoor sensor nor the weather entity has given a temperature for 15 minutes while control runs; check both — it goes once a reading returns |
 | No outdoor temperature to trust (the same 3 variants; a repair issue) | the same, but the plugin leaves the outdoor sensor out as stuck or reading too warm, and says which; the average then rests on the weather entity alone. Check both — it goes once the weather entity reads again or the sensor can be trusted again |
 | Heating locked: a valve cannot be read | **Start only with enough valves open** holds heating, and a room that asks for heat has a valve or relay whose opening cannot be read (lost, or never told), or a circuit's "way is open" entity cannot be read. Such a valve counts as closed. It comes 2 minutes into the lock, 10 minutes after a start; the repair issue and the event `vtherm_smart_boiler_valve_lock` come with it. It goes once all it names can be read for 2 minutes, or the lock has been away for 10 ([4.3](#the-lock-a-valve-that-cannot-be-read)) |
-| A held valve did not close | a room's valve was held open for the boiler's pump and does not read closed 10 minutes after the plugin first told it to close (about 11 minutes after the pump stopped). Or a late command may have shut a valve VT had opened. Until it closes, the radiator warms whenever the boiler heats. Look at the valve and its radio link; the repair issues below say more. It changes nothing in control ([4.3](#keep-the-last-valves-open-until-the-pump-stops)) |
+| A held valve did not close | a room's valve was held open for the boiler's pump and does not read closed 10 minutes after the plugin first told it to close (where the pump's stop ends the hold, about 11 minutes after the pump). Or a late command may have shut a valve VT had opened. Until it closes, the radiator warms whenever the boiler heats. Look at the valve and its radio link; the repair issues below say more. It changes nothing in control ([4.3](#keep-the-last-valves-open-until-the-pump-stops)) |
 | Control: no sign the boiler heats | heating on for 30 minutes with no flame or rise |
 | Control: the monitor keeps failing | the plugin's monitor failed for 5 minutes; handed back |
 | Control: mixed water too hot | a circuit behind a mixing valve the plugin runs: its mixed water above the circuit's highest water temperature by 2 °C for a minute. Control closes the valve, as far as it can, until the water is back at or below it ([4.10](#a-circuit-behind-a-mixing-valve)) |
@@ -5788,7 +5791,7 @@ The relay ([5.4](#54-the-relay-onoff-boiler)):
   - **No, alarm only**, the default: the low-flow alarm tells you when the pump pushes against shut
     valves, and nothing is held back.
   - **Yes, hold heating and alarm**: the boiler also starts only once the rooms' valves are together
-    open enough. It then goes on until they stay below a lower sum for the wait, or for 3 minutes
+    open enough. It then goes on until they stay below a lower sum for the wait, or for about 3 minutes
     with everything shut. A valve that cannot be read counts as closed, and locks heating without a
     time limit. Risk: a lone room that opens too little gets no heat; a sum that is
     too low protects little. The fields below, down to **Wait before the stop**, show only
@@ -6367,8 +6370,8 @@ automation on the request whose action is `script.turn_on` with your script.
   ```
 
   With a problem report, attach the diagnostics download. Under `read_failures` it lists what the
-  plugin could not read since Home Assistant started ([What stays local](#what-stays-local)). It also says when control last used
-  its one daily rewrite against another controller, and from when the next is allowed (under
+  plugin could not read since Home Assistant started ([What stays local](#what-stays-local)). It
+  also says when control last used its one daily rewrite against another controller, and from when the next is allowed (under
   `rewrites`): after that one rewrite, another controller's change makes control step aside at
   once, by design.
 

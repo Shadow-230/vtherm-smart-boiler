@@ -823,10 +823,12 @@ a czekający pokój nie jest kłopotem. Przy VT starszym niż 14 nie ma wyboru, 
 **Alarm** to **Brak przepływu: zawory zamknięte, pompa pracuje** ([7.1](#71-kocioł-i-woda)).
 Przychodzi, gdy zawory i przekaźniki wszystkich pokoi są zamknięte, a pompa pracuje:
 
-- po około **3 minutach** z palącym się palnikiem (sterowanie zagląda co kilka sekund, więc to trochę
-  ponad 3);
-- po **5 minutach** liczonych od zgaśnięcia płomienia. Płomień nieznany liczy się jak zgaszony;
-- po 8 minutach łącznie, gdy płomień wciąż gaśnie i się zapala.
+- po około **3 minutach** z palącym się palnikiem;
+- po około **5 minutach** liczonych od zgaśnięcia płomienia. Płomień nieznany liczy się jak
+  zgaszony;
+- po około 8 minutach łącznie, gdy płomień wciąż gaśnie i się zapala.
+
+Sterowanie zagląda co 10 sekund, więc każde z tych zdarzeń może przyjść do 10 sekund później.
 
 Sam niczego nie zatrzymuje i niczego nie otwiera. Dopiero wybór **Tak, blokada i alarm** zatrzymuje
 też palnik. Żaden nie zatrzymuje pompy: kocioł sam prowadzi jej wybieg. Na to jest obejście albo
@@ -859,7 +861,8 @@ też palnik. Żaden nie zatrzymuje pompy: kocioł sam prowadzi jej wybieg. Na to
   - **Aby stanąć**, suma musi pozostać poniżej **Stop poniżej sumy** przez czas ustawiony w
     **Czekanie przed zatrzymaniem**. Grzanie się wtedy wyłącza. Spadek krótszy niż ten czas
     niczego nie zmienia.
-  - **Gdy wszystko jest zamknięte**, staje najpóźniej po około 3 minutach, przy następnym sprawdzeniu, także przy dłuższym czekaniu,
+  - **Gdy wszystko jest zamknięte**, staje najpóźniej po około 3 minutach, także przy dłuższym
+    czekaniu,
     więc blokada nigdy nie przychodzi później niż alarm. Każdy zawór i przekaźnik musi być przez
     cały ten czas odczytany i zamknięty. Gdy któregoś nie da się odczytać, pokój nigdy nie podaje
     otwarcia albo zaznaczono **Bypass lub sprzęgło hydrauliczne**, liczy się samo czekanie.
@@ -914,7 +917,7 @@ wybierz **Tak, blokada i alarm**. Pokażą się wtedy pola limitu:
 | **Start od sumy** | 50 % | 20 do 100 %, co 5 | Za mało: kocioł startuje przy zamkniętych zaworach i limit chroni niewiele. Za dużo: pokój, który woła sam i tylko trochę otwiera zawór, nigdy nie dostanie ciepła. |
 | **Stop poniżej sumy** | 25 % | od 5 % do 10 poniżej sumy startu, co 5 | Za dużo: kocioł staje, gdy pokój jeszcze potrzebuje ciepła, i startuje znowu. Za mało: pracuje dalej przy prawie zamkniętych zaworach. |
 | **Czas otwierania siłownika przekaźnika** (tylko gdy pokój ma przekaźnik) | 3 min | 0 do 10 min, co 1 | Za krótki: przekaźnik liczy się jako otwarty, zanim zawór jest. Za długi: pokoje dłużej czekają na kocioł. |
-| **Czekanie przed zatrzymaniem** | 10 min, gdy pokój ma przekaźnik, inaczej 2 min | 1 do 15 min, co 1 | Za krótkie przy przekaźnikach: dużo więcej startów. Za długie: kocioł pracuje jeszcze chwilę przy prawie zamkniętych zaworach. Gdy wszystko jest zamknięte, są to najwyżej 3 minuty. |
+| **Czekanie przed zatrzymaniem** | 10 min, gdy pokój ma przekaźnik, inaczej 2 min | 1 do 15 min, co 1 | Za krótkie przy przekaźnikach: dużo więcej startów. Za długie: kocioł pracuje jeszcze chwilę przy prawie zamkniętych zaworach. Gdy wszystko jest zamknięte, są to najwyżej około 3 minuty. |
 
 Dwa kolejne ustawienia należą do limitu: **Pokoje za małe na samodzielne grzanie** i **Nie respektuj
 limitów poniżej 7 °C**. Są w osobnej zakładce, **Pokoje i limity**, zaraz po **Trybie sterowania**: pokazuje
@@ -1035,9 +1038,9 @@ Versatile Thermostat 14. Są w niej dwie listy, z polem wyboru przy każdym poko
   celowo poza kotłem: taki pokój nigdy nie zdejmuje limitów.
 
 Gdy Versatile Thermostat startuje albo się przeładowuje, nie przekazał jeszcze swoich pokoi. Zakładka
-mówi to wtedy: otwórz ustawienia ponownie za chwilę. Przy pierwszej konfiguracji blokada jest
-odrzucana, więc zakładki nie ma w menu wcale. Zakładka jest taka sama na poziomie prostym i
-zaawansowanym.
+mówi to wtedy: otwórz ustawienia ponownie za chwilę. Przy pierwszej konfiguracji wyboru „Tak,
+blokada i alarm” nie da się zapisać, więc zakładki nie ma w menu wcale. Zakładka jest taka sama na
+poziomie prostym i zaawansowanym.
 
 Przy **Nie, tylko alarm** obie listy nie idą za zmianą identyfikatora encji pokoju. Gdy wrócisz do
 wstrzymywania grzania, sprawdź obie listy.
@@ -1520,12 +1523,13 @@ pasującego zaworu, uwaga mówi dlaczego. Potem przez kilka dni patrz na czujnik
 
 - Czujnik binarny **Zawór trzymany otwarty** (`binary_sensor.boiler_valve_held_open` dla wpisu o
   nazwie „Boiler”): włączony, gdy zawór jest trzymany, i do chwili, gdy odczyt mówi, że jest zamknięty,
-  najwyżej 10 minut od pierwszego polecenia zamknięcia. Potem zajmuje się nim alarm niżej. Wtyczka
-  zaczyna zamykać mniej więcej minutę po zatrzymaniu pompy, więc to około 11 minut po pompie. Jego
+  najwyżej 10 minut od pierwszego polecenia zamknięcia. Potem zajmuje się nim alarm niżej. Jego
   atrybuty: `rooms`, `valves`, `zones` (termostaty) i `since`.
 - Alarm **Trzymany zawór się nie zamknął**: włączony, gdy 10 minut po pierwszym poleceniu zamknięcia
-  (około 11 minut po zatrzymaniu pompy) odczyt nadal nie mówi, że zawór jest zamknięty, albo gdy spóźnione polecenie mogło zamknąć zawór,
-  który VT otworzył. Niczego w sterowaniu nie zmienia.
+  odczyt nadal nie mówi, że zawór jest zamknięty. Gdy trzymanie kończy się zatrzymaniem pompy,
+  zamykanie zaczyna się mniej więcej minutę później, więc alarm przychodzi około 11 minut po pompie.
+  Przychodzi też, gdy spóźnione polecenie mogło zamknąć zawór, który VT otworzył. Niczego w
+  sterowaniu nie zmienia.
 - Trzy zgłoszenia naprawy ([7.2](#72-sterowanie)): **Zawór trzymany otwarty dla pompy kotła się nie
   zamknął**, **Spóźnione polecenie mogło zamknąć zawór** i **Zawór mógł pozostać otwarty**.
 - Dziennik: **Zawór trzymany otwarty dla pompy kotła** z nazwą pokoju i **Zawór nie jest już trzymany
@@ -1562,7 +1566,7 @@ odchodzi albo opcja zostaje wyłączona.
 | Kod | Co mówi | Normalne? |
 |---|---|---|
 | `not_offered` | Ustawienie jest wyłączone albo zaworu w tym pokoju nie da się już trzymać. | Normalne. Jeśli spodziewasz się trzymania, sprawdź listę pokoi wyżej. |
-| `no_control` | Smart Boiler nie steruje już kotłem. | Normalne, gdy sterowanie jest wyłączone albo oddało kocioł. |
+| `no_control` | Smart Boiler nie steruje już kotłem. | Normalne, gdy sterowanie jest wyłączone albo oddało kocioł. Gdy sterowanie stanęło z powodu usterki, mówi o tym jego własny alarm. |
 | `fault` | Kocioł zgłasza usterkę. | Sprawdź kocioł. |
 | `stopped` | Tryb centralny VT to „Stopped”. | Normalne. |
 | `hot_water` | Kocioł grzeje ciepłą wodę. | Normalne. |
@@ -3456,8 +3460,9 @@ diagnostyce.
   wołałyby już tylko zawory trzymane otwarte dla pompy, mówi, że grzanie czeka, aż zawoła jakiś
   pokój. Pokazuje otwarcia razem,
   sumy startu i stopu, liczbę zaworów, których nie da się odczytać, i to, czy grzanie ruszyłoby
-  teraz, gdyby VT zawołał. Gdy pokój za mały na samodzielne grzanie czeka na inne, mówi to i pomija sumy. Gdy wtyczka jeszcze nie wie, zaraz po starcie albo gdy kocioł
-  nie daje danych, mówi „Teraz nie wiadomo.”
+  teraz, gdyby VT zawołał. Gdy pokój za mały na samodzielne grzanie czeka na inne, mówi to i pomija
+  sumy. Gdy wtyczka jeszcze nie wie, zaraz po starcie albo gdy kocioł nie daje danych, mówi „Teraz
+  nie wiadomo.”
 - Wszystkie alarmy, najpierw aktywne, każdy otwiera swoją historię. Ten, którego nie da się ocenić,
   mówi dlaczego, a trend, ile ma odczytów i ile potrzeba. Ten, który tu nie ma zastosowania — dryf
   histerezy, gdy palenia kończą się z wezwaniem VT, albo zbyt gorąca woda w obiegu, gdy żaden
@@ -5087,7 +5092,7 @@ Alarmy monitora. Informują; wtyczka dalej grzeje.
 | Częste starty | alarm: więcej startów w ostatniej godzinie niż limit — 12 albo 60 ÷ (czas blokady taktowania kotła + 2 min), gdy podasz ten czas, nigdy powyżej 12; ostrzeżenie: ponad 6 na godzinę przez ostatnie 3 godziny. Nazywa wyzwalacz startów i prawdopodobną przyczynę ([4.3](#43-kiedy-grzanie-się-włącza-i-wyłącza)) | sprawdź cykl w VT (10–15 min dla gazu, co najmniej 20 dla oleju), progi i opóźnienie aktywacji VT, krzywą i limity — zgodnie z przyczyną |
 | Niestabilny zapłon | 3 lub więcej paleń na ogrzewanie gaśnie w ciągu minuty od zapłonu w jednym wezwaniu do grzania (w ciągu 15 minut, gdy wezwanie nie jest znane), bez poborów ciepłej wody. Dowody dla tej reguły są słabe. Gdy wskazano liczniki kotła nieudanych startów albo za słabego sygnału płomienia (zaawansowane, Sygnały kotła), reguła zamiast tego używa tych liczników. Daje wtedy alarm przy wzroście o 3 lub więcej na którymkolwiek w ciągu doby — albo o liczbę prób zapłonu kotła, gdy ją podasz. Przy tych licznikach ostrzega też przy wzroście w 2 lub więcej z ostatnich 7 dni | zleć sprawdzenie |
 | Dryf histerezy c.o. | pasmo wł./wył. kotła z czasem się przesuwa: o więcej niż 3 °C od ostatniego dnia do dni 4–8 wcześniej (usterka). Albo przesuwa się w ciągu tygodni — mediany dzienne z ostatniego tygodnia wobec tych z 3 tygodni kończących się 3 tygodnie wcześniej, o więcej niż 3 °C albo dwa razy zwykły rozrzut z dnia na dzień. To powolny dryf: widać już około 1 °C na tydzień. Jego atrybut mówi, które. Mierzy się go na przerwach, które palnik robi sam w trakcie wezwania ciepła; gdy palenia kończą się z wezwaniem VT — jak przy sterowaniu wtyczki — takich przerw prawie nie ma i pokazuje „nie dotyczy”, zamiast zostać nieznanym. Dopóki nie da się go ocenić, mówi, ile przerw ma, a ile potrzeba | zleć sprawdzenie |
-| Brak przepływu: zawory zamknięte, pompa pracuje | pompa pracuje, a droga dla wody w każdym pokoju jest zamknięta (otwarcie 5 % lub mniej): przez około 3 minuty z palącym się palnikiem albo przez około 5 minut od zgaśnięcia płomienia, łącznie najwyżej 8 minut. Płomień nieznany liczy się jak zgaszony. Raz dane, ostrzeżenie zostaje do końca swojego odcinka. Samo niczego nie zatrzymuje. Zawór trzymany otwarty dla pompy liczy się jako otwarty, a pokój na przekaźniku jest zamknięty, gdy przekaźnik jest wyłączony. Gdy któregoś pokoju nie da się odczytać, ostrzeżenie kasuje inny, otwarty pokój albo zatrzymanie pompy; w przeciwnym razie trzyma ono ostatni stan przez godzinę, a potem jest nieznane. Nie jest oceniane, gdy kocioł grzeje ciepłą wodę. Co jeszcze nie pozwala mu przyjść: [4.3](#start-dopiero-przy-otwartych-zaworach) | sprawdź zawory albo obejście (bypass); gdzie woda ma inną drogę, zaznacz **Bypass lub sprzęgło hydrauliczne**. Jak ma wołać VT, według liczby czy mocy: [4.3](#start-dopiero-przy-otwartych-zaworach). Z VT 14: **Trzymaj ostatnie zawory otwarte do zatrzymania pompy** albo wybór **Tak, blokada i alarm** |
+| Brak przepływu: zawory zamknięte, pompa pracuje | pompa pracuje, a droga dla wody w każdym pokoju jest zamknięta (otwarcie 5 % lub mniej): przez około 3 minuty z palącym się palnikiem albo przez około 5 minut od zgaśnięcia płomienia, łącznie najwyżej około 8 minut. Płomień nieznany liczy się jak zgaszony. Raz dane, ostrzeżenie zostaje do końca swojego odcinka. Samo niczego nie zatrzymuje. Zawór trzymany otwarty dla pompy liczy się jako otwarty, a pokój na przekaźniku jest zamknięty, gdy przekaźnik jest wyłączony. Gdy któregoś pokoju nie da się odczytać, ostrzeżenie kasuje inny, otwarty pokój albo zatrzymanie pompy; w przeciwnym razie trzyma ono ostatni stan przez godzinę, a potem jest nieznane. Nie jest oceniane, gdy kocioł grzeje ciepłą wodę. Co jeszcze nie pozwala mu przyjść: [4.3](#start-dopiero-przy-otwartych-zaworach) | sprawdź zawory albo obejście (bypass); gdzie woda ma inną drogę, zaznacz **Bypass lub sprzęgło hydrauliczne**. Jak ma wołać VT, według liczby czy mocy: [4.3](#start-dopiero-przy-otwartych-zaworach). Z VT 14: **Trzymaj ostatnie zawory otwarte do zatrzymania pompy** albo wybór **Tak, blokada i alarm** |
 | Za gorąca woda w obiegu | zasilanie powyżej temperatury alarmowej obiegu przez jego czas (obieg prosto z kotła: nie podczas grzania ciepłej wody). Alarm i jego tekst wymieniają obieg | sprawdź jego maksimum |
 | Długie palenie bez nagrzewania | palnik pracuje 3 h — razem z przerwami do 30 min, więc liczy się też kocioł, który ciągle gaśnie i startuje — a pomieszczenia się nie nagrzewają. Opis w całości pod tabelą. | woda za chłodna: podnieś krzywą; jeden pokój: ten pokój; za ciepła: obniż ją — krzywą, a w kotle wł./wył. jego własną nastawę wody |
 | Pokoje wciąż wołają | pokój woła 6 h, a kocioł ani razu nie ma postoju — te same pokoje przez cały ten czas poniżej nastaw o 0,5 °C lub więcej — więcej niż zwykłe wahanie regulatora pokoju — albo przy pełnym zapotrzebowaniu w VT. Pokoje wołające na zmianę się nie liczą. Kocioł ma postój, gdy nic nie prosi o ciepło dłużej niż jeden okres regulacji pokoi: najdłuższy z najdłuższego cyklu VT, 10 minut (jeden cykl przy 6 na godzinę, BRE 2017) i czasu blokady taktowania Twojego kotła, jeśli go podasz. Przerwa, gdy ciepło jest nadal wołane, to taktowanie kotła, a nie postój. Atrybuty wymieniają pokoje, a wpis w dzienniku pokazuje każdy pokój i od kiedy wołał, a także pokój, którego termometr milczy — ostatni pomiar w VT starszy niż opóźnienie bezpieczeństwa jego termostatu — i od jak dawna (**Dlaczego**) | woda dla nich za chłodna albo ich własne regulatory; zobacz przyczynę długiego palenia |
@@ -5169,7 +5174,7 @@ Alarmy sterowania mają nazwy „Sterowanie: …”.
 | Brak temperatury zewnętrznej (3 warianty: woda idzie za ostatnim odczytem do podanej godziny, za średnią z ostatniej doby albo za wartością na mroźny dzień; zgłoszenie naprawy) | ani czujnik zewnętrzny, ani encja pogody nie podają temperatury od 15 minut, gdy sterowanie działa; sprawdź oba — zgłoszenie znika, gdy odczyt wróci |
 | Brak pewnej temperatury zewnętrznej (te same 3 warianty; zgłoszenie naprawy) | to samo, ale wtyczka pomija czujnik zewnętrzny jako zawieszony albo pokazujący zbyt ciepło i mówi, który to powód; średnia opiera się wtedy tylko na encji pogody. Sprawdź oba — zgłoszenie znika, gdy encja pogody znów czyta albo czujnikowi znów można ufać |
 | Grzanie zablokowane: nie da się odczytać zaworu | **Start dopiero przy otwartych zaworach** wstrzymuje grzanie, a pokój, który prosi o ciepło, ma zawór albo przekaźnik, którego otwarcia nie da się odczytać (utracony albo nigdy nie podawany), albo nie da się odczytać encji „droga jest otwarta” obiegu. Taki zawór liczy się jako zamknięty. Przychodzi po 2 minutach blokady, a po starcie po 10 minutach; razem z nim zgłoszenie naprawy i zdarzenie `vtherm_smart_boiler_valve_lock`. Gaśnie, gdy wszystko, co wymienia, da się odczytać przez 2 minuty albo blokada minęła na 10 ([4.3](#blokada-nie-da-się-odczytać-zaworu)) |
-| Trzymany zawór się nie zamknął | zawór pokoju był trzymany otwarty dla pompy kotła, a 10 minut po pierwszym poleceniu zamknięcia (około 11 minut po zatrzymaniu pompy) odczyt nadal nie mówi, że jest zamknięty, albo spóźnione polecenie mogło zamknąć zawór, który VT otworzył. Dopóki się nie zamknie, grzejnik jest ciepły, gdy tylko kocioł grzeje. Sprawdź zawór i jego łącze radiowe; więcej mówią zgłoszenia naprawy niżej. Niczego w sterowaniu nie zmienia ([4.3](#trzymaj-ostatnie-zawory-otwarte-do-zatrzymania-pompy)) |
+| Trzymany zawór się nie zamknął | zawór pokoju był trzymany otwarty dla pompy kotła, a 10 minut po pierwszym poleceniu zamknięcia odczyt nadal nie mówi, że jest zamknięty (gdy trzymanie kończy się zatrzymaniem pompy, to około 11 minut po pompie). Albo spóźnione polecenie mogło zamknąć zawór, który VT otworzył. Dopóki się nie zamknie, grzejnik jest ciepły, gdy tylko kocioł grzeje. Sprawdź zawór i jego łącze radiowe; więcej mówią zgłoszenia naprawy niżej. Niczego w sterowaniu nie zmienia ([4.3](#trzymaj-ostatnie-zawory-otwarte-do-zatrzymania-pompy)) |
 | Sterowanie: brak oznak grzania kotła | grzanie włączone przez 30 minut bez płomienia i bez wzrostu temperatury |
 | Sterowanie: monitor stale zawodzi | monitor wtyczki zawodził przez 5 minut; kocioł oddany |
 | Sterowanie: woda zmieszana za gorąca | obieg za zaworem mieszającym prowadzonym przez wtyczkę: jego woda zmieszana przez minutę o 2 °C powyżej najwyższej temperatury wody obiegu. Sterowanie zamyka zawór, na ile może, aż woda wróci do niej lub niżej ([4.10](#obieg-za-zaworem-mieszającym)) |
@@ -5972,7 +5977,7 @@ Przekaźnik ([5.4](#54-przekaźnik-kocioł-włwył)):
   - **Nie, tylko alarm**, domyślnie: alarm braku przepływu mówi, że pompa tłoczy na zamknięte zawory, a
     nic nie jest wstrzymywane.
   - **Tak, blokada i alarm**: kocioł dodatkowo startuje dopiero, gdy zawory pokoi są razem dość
-    otwarte. Potem pracuje, dopóki nie zostaną poniżej niższej sumy przez czas czekania albo przez 3
+    otwarte. Potem pracuje, dopóki nie zostaną poniżej niższej sumy przez czas czekania albo przez około 3
     minuty, gdy wszystko jest zamknięte. Zawór, którego nie da się odczytać, liczy się jako zamknięty i
     blokuje grzanie bez limitu czasu. Ryzyko: pokój, który woła sam i za mało się
     otwiera, nie dostaje ciepła; zbyt niska suma chroni niewiele. Pola niżej, aż do **Czekanie przed
