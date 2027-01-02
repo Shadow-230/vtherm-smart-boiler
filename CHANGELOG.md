@@ -89,7 +89,8 @@ are GitHub pre-releases.
 - **The assistants' tools and your privacy**: two tools named rooms not exposed to the assistant;
   now they only count them. The Boiler status tool named every room on the water in use
   (`rooms_not_exposed` is the count), and the Rooms and the boiler tool every thermostat under
-  another one (`drives_not_exposed`).
+  another one (`drives_not_exposed`). A room under a thermostat that is not exposed is now called by
+  its own thermostat's name. Before, every tool called it by the other one's.
 
 ## [0.3.3] — 2027-01-01
 

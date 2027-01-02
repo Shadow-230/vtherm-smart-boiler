@@ -1747,8 +1747,7 @@ drugiej. Sterownik nie podejmuje nowych decyzji, dopóki każda strefa się nie 
 przez 10 minut. Polecenie trzymane przed ponownym uruchomieniem jest zachowywane albo od razu
 przywracane, jeśli nic tego nie zabrania; w przeciwnym razie najpierw kocioł jest oddawany.
 Zabrania tego zmieniona sekcja sterowania: porównywane są ta, z którą przejęto kocioł
-(`taken_with`), i ta z opcji, obie odczytane tak, jak zostawiają sekcję migracje tej wersji
-(`section_as_migrated`), więc odpowiedź, której żaden formularz już nie zapisuje, nie jest zmianą. VT
+(`taken_with`), i ta z opcji, obie odczytane przez tę samą funkcję (`section_as_migrated`), więc odpowiedź, której żaden formularz już nie zapisuje, nie jest zmianą. VT
 może pokazywać termostat, którego nie uruchomił, jako „wyłączony”; nigdy nie jest to czytane
 jako „brak zapotrzebowania”.
 

@@ -26,7 +26,7 @@ from __future__ import annotations
 import logging
 import math
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -157,6 +157,7 @@ from .vtherm_link import (
     holds_thermostats,
     read_vt_thresholds,
     read_zone_boiler_demand,
+    room_parent,
     vt_holds_valves,
 )
 from .websocket_api import (
@@ -377,7 +378,13 @@ def _why(ask: Ask, stored: Mapping[str, Any] | None) -> dict[str, Any] | None:
         return None
     kept = stored.get("rows", [])
     rows = [row for row in kept if _exposed(ask.hass, ask.assistant, row["key"])]
-    names = {row["key"]: row.get("label") or row["key"] for row in rows}
+    # The label is the room's name as it was then: a parent's too, which may not be exposed.
+    names = {
+        row["key"]: _room_told(ask, row["key"])
+        if _parent_hidden(ask, row["key"])
+        else row.get("label") or row["key"]
+        for row in rows
+    }
 
     def fact(raw: list[Any]) -> dict[str, Any]:
         key, value, unit = raw
@@ -552,6 +559,30 @@ def _label(ask: Ask, name: str) -> str | None:
     return ask.settings.get(f"component.{DOMAIN}.options.step.{setting.step}.data.{key}")
 
 
+def _parent_hidden(ask: Ask, room: str) -> bool:
+    """Whether another thermostat drives this room's (I14.8) and is not exposed to the assistant
+    asking: the room's name, which is the parent's, is not told then."""
+    parent = room_parent(ask.hass, room)
+    return parent is not None and not _exposed(ask.hass, ask.assistant, parent)
+
+
+def _room_told(ask: Ask, room: str) -> str:
+    """A room whose own thermostat is exposed, by its name as shown everywhere (``room_name``);
+    under a parent that is not exposed, by its own thermostat's name."""
+    link = ask.coordinator.link
+    return link.thermostat_name(room) if _parent_hidden(ask, room) else link.zone_name(room)
+
+
+def _rooms_told(ask: Ask, rooms: Iterable[str]) -> list[str]:
+    """The rooms' names as ``_room_told`` tells them, in order, each room once: of two thermostats
+    under one parent that is not exposed, the first one's name."""
+    link = ask.coordinator.link
+    told: dict[str, str] = {}
+    for room in rooms:
+        told.setdefault(link.zone_name(room), _room_told(ask, room))
+    return list(told.values())
+
+
 def _entity_told(ask: Ask, value: str, hidden: str = NOT_EXPOSED) -> str:
     """An entity's ID where it is exposed to the assistant asking; else ``hidden``."""
     return value if _exposed(ask.hass, ask.assistant, value) else hidden
@@ -585,7 +616,7 @@ def _rooms_named(ask: Ask, name: str, **values: Any) -> dict[str, Any]:
         return {}
     return {
         key: [
-            ask.coordinator.link.zone_name(room)
+            _room_told(ask, room)
             if isinstance(room, str) and _exposed(ask.hass, ask.assistant, room)
             else None
             for room in value
@@ -926,7 +957,6 @@ def _water_source(ask: Ask, source: WaterSource | None) -> dict[str, Any] | None
     if source is None:
         return None
     circuits = _group_names(ask)
-    link = ask.coordinator.link
     named = set(source.rooms) | set(source.unknown_rooms)
     shown = {room for room in named if _exposed(ask.hass, ask.assistant, room)}
     hidden = len(named) - len(shown)
@@ -934,9 +964,9 @@ def _water_source(ask: Ask, source: WaterSource | None) -> dict[str, Any] | None
         "basis": source.basis.value,
         "basis_text": ask.text("sensor", "control_state", "water_basis", source.basis.value),
         "circuits": [circuits.get(group, group) for group in source.groups],
-        "rooms": link.zone_names([room for room in source.rooms if room in shown]),
-        "rooms_without_data_from_vt": link.zone_names(
-            [room for room in source.unknown_rooms if room in shown]
+        "rooms": _rooms_told(ask, [room for room in source.rooms if room in shown]),
+        "rooms_without_data_from_vt": _rooms_told(
+            ask, [room for room in source.unknown_rooms if room in shown]
         ),
         **({"rooms_not_exposed": hidden} if hidden else {}),
     }
@@ -1075,8 +1105,8 @@ def _valve_guard_now(ask: Ask, control: Any) -> dict[str, Any]:
         else len(ask.coordinator.link.zone_names(guard.lock_rooms)),
         "locked_rooms": None
         if guard is None or not followed
-        else ask.coordinator.link.zone_names(
-            [room for room in guard.lock_rooms if _exposed(ask.hass, ask.assistant, room)]
+        else _rooms_told(
+            ask, [room for room in guard.lock_rooms if _exposed(ask.hass, ask.assistant, room)]
         ),
         "locked_circuits": None
         if guard is None or not followed
@@ -1086,17 +1116,15 @@ def _valve_guard_now(ask: Ask, control: Any) -> dict[str, Any]:
         else len(ask.coordinator.link.zone_names(guard.small_rooms)),
         "small_rooms": None
         if guard is None or not followed
-        else ask.coordinator.link.zone_names(
-            [room for room in guard.small_rooms if _exposed(ask.hass, ask.assistant, room)]
+        else _rooms_told(
+            ask, [room for room in guard.small_rooms if _exposed(ask.hass, ask.assistant, room)]
         ),
         "limits_lifted_by_count": None
         if lifted is None or not followed
         else len(ask.coordinator.link.zone_names(lifted)),
         "limits_lifted_by": None
         if lifted is None or not followed
-        else ask.coordinator.link.zone_names(
-            [room for room in lifted if _exposed(ask.hass, ask.assistant, room)]
-        ),
+        else _rooms_told(ask, [room for room in lifted if _exposed(ask.hass, ask.assistant, room)]),
         "alarm_cannot_come_because": _alarm_cannot_come(ask),
     }
 
@@ -1170,7 +1198,7 @@ def _hold_last_valves_now(ask: Ask, control: Any) -> dict[str, Any]:
     VT closed itself, with why the plugin did not keep it open, the last time; counted in
     ``not_held_count``, named likewise; both ``None`` where the writer cannot say."""
     coordinator = ask.coordinator
-    installation, link = coordinator.config.installation, coordinator.link
+    installation = coordinator.config.installation
     because = []
     if not vt_holds_valves(ask.hass):
         because.append("vt_older_than_14")
@@ -1198,7 +1226,7 @@ def _hold_last_valves_now(ask: Ask, control: Any) -> dict[str, Any]:
         "held_count": len(held),
         "held": [
             {
-                "room": link.zone_name(valve.room_id)
+                "room": _room_told(ask, valve.room_id)
                 if _exposed(ask.hass, ask.assistant, valve.room_id)
                 else None,
                 "valve": _valve_name(ask, valve.valve)
@@ -1213,7 +1241,7 @@ def _hold_last_valves_now(ask: Ask, control: Any) -> dict[str, Any]:
         "shut_late_count": len(shown.shut_by_us),
         "shut_late": [
             {
-                "room": link.zone_name(room_id)
+                "room": _room_told(ask, room_id)
                 if _exposed(ask.hass, ask.assistant, room_id)
                 else None,
                 "valve": _valve_name(ask, valve)
@@ -1231,11 +1259,10 @@ def _not_held_now(ask: Ask) -> list[dict[str, Any]] | None:
     """W68: each valve VT closed itself, with why the plugin did not keep it open, the last time;
     the valve and its room each named only where exposed. ``None`` where the writer cannot say.
     Never raises: the rest of the answer does not hang on it."""
-    link = ask.coordinator.link
     try:
         told = [
             {
-                "room": link.zone_name(kept.room_id)
+                "room": _room_told(ask, kept.room_id)
                 if _exposed(ask.hass, ask.assistant, kept.room_id)
                 else None,
                 "valve": _valve_name(ask, kept.valve)
@@ -1703,7 +1730,7 @@ def _entry(ask: Ask, stored: Mapping[str, Any]) -> dict[str, Any]:
         # W9: the subject is a room, which only an exposed thermostat may name.
         if subject is not None and _exposed(ask.hass, ask.assistant, subject):
             told["subject"] = subject
-            told["subject_name"] = ask.coordinator.link.zone_name(subject)
+            told["subject_name"] = _room_told(ask, subject)
     elif subject is not None:
         told["subject"] = subject
         if kind in _ALARM_KINDS:
@@ -2144,7 +2171,7 @@ class RoomsTool(ReadTool):
             rooms.append(
                 {
                     "name": link.thermostat_name(entity_id),
-                    "room": link.zone_name(entity_id),
+                    "room": _room_told(ask, entity_id),
                     "entity_id": entity_id,
                     "role": view["role"],
                     "calling": view["calling"],

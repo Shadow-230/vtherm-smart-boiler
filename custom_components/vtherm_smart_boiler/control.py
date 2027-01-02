@@ -1636,17 +1636,17 @@ class ControlUnit:
         self._external_renew = False
         self._external_returned = False
         # Decision 3: the last command given again at once after a restart, pending until a
-        # write of it goes through or the owed hand-back takes its place; the options the boiler
-        # was taken with, as the last run stored them; and whether the boiler link has reported
-        # since the start (a restore waits for it without declaring a loss, X2).
+        # write of it goes through or the owed hand-back takes its place; whether the control
+        # section the boiler was taken with is this unit's, both read as migrated; and whether the
+        # boiler link has reported since the start (a restore waits for it without declaring a
+        # loss, X2).
         self._restore_command: BoilerCommand | None = None
         self._restore_rooms: bool | None = None  # W61: whether it heated the rooms
         # W4: when the last run turned heating off, where its store says so: the rest of the least
         # pause is waited for, whether or not its command is given again.
         self._restore_stop: float | None = None
         self._restore_pending = False
-        self._taken_with: object = None
-        self._taken_as_now = False  # those options are this unit's, both read as migrated
+        self._taken_as_now = False
         self._link_seen = False
         # I12: VT's activation delay as its event announced it — when, and how long — until the
         # helper turns on, the event says the boiler's state, or it has passed; the entity VT's
@@ -1911,8 +1911,6 @@ class ControlUnit:
             changed = changed or self._outdoor_rejection.kept
         self._raw = raw
         self._taken_targets = taken
-        if isinstance(self._taken_with, Mapping):
-            self._taken_with = rename_in_control(self._taken_with, old, new)
         if self._earlier is not None:
             changed = self._earlier.rename_entity(old, new) or changed
         return changed
@@ -2174,10 +2172,10 @@ class ControlUnit:
         # the stored circuits as the migration took it (I14.11).
         installation = self._coordinator.config.installation
         exponent = exponent_before(installation.circuits, installation.zones)
-        self._taken_with = section_as_migrated(data.get("taken_with"), exponent)
+        taken_with = section_as_migrated(data.get("taken_with"), exponent)
         # This unit's options through the same: a migration's "off" for the comfort correction,
         # which no form stores since I22, made every entry set up since then look changed.
-        self._taken_as_now = self._taken_with == section_as_migrated(self._raw, exponent)
+        self._taken_as_now = taken_with == section_as_migrated(self._raw, exponent)
         # Read cautiously too: the issue follows only while a blocker holds (S-10).
         self._stopped_by_blocker = _flag(data.get("stopped_heating")) and not self.hand_back_only
         # Read cautiously too: raised at the start only while the wish is on, and gone once

@@ -908,7 +908,7 @@ def room_name(hass: HomeAssistant, entity_id: str) -> str:
     parent drives (I14.8: the room is the parent's) —; while VT holds no thermostat for it, as
     it was last declared in this Home Assistant run; its entity ID where it never was, or the
     name cannot be read."""
-    parent = _parent_or_last(hass, entity_id)
+    parent = room_parent(hass, entity_id)
     return _name_or_last(hass, entity_id if parent is None else parent) or entity_id
 
 
@@ -935,7 +935,7 @@ def _name_or_last(hass: HomeAssistant, entity_id: str) -> str | None:
     return name
 
 
-def _parent_or_last(hass: HomeAssistant, entity_id: str) -> str | None:
+def room_parent(hass: HomeAssistant, entity_id: str) -> str | None:
     """The thermostat that drives this one, noted; while VT holds none that does, the one noted
     last, until VT hands that one over without it, or Home Assistant's registry no longer lists
     it (removed or renamed)."""
@@ -962,7 +962,7 @@ def _note_names(hass: HomeAssistant, thermostat: Any) -> None:
         return
     _name_or_last(hass, entity_id)
     for child in (entity_id, *parents(hass).get(entity_id, ())):
-        _parent_or_last(hass, child)
+        room_parent(hass, child)
 
 
 def unregister_thermostat(hass: HomeAssistant, thermostat: Any) -> None:
