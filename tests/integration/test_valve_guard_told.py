@@ -27,7 +27,6 @@ from homeassistant.helpers import issue_registry as ir
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.vtherm_smart_boiler import control as control_module
-from custom_components.vtherm_smart_boiler.control_config import section_as_migrated
 from custom_components.vtherm_smart_boiler.core.signals import Signal
 
 from .test_boiler_decider import ZBD, asked, fresh_api, install_vt  # noqa: F401
@@ -882,13 +881,7 @@ async def restarted(
         relay.on = heating
         relay.publish()
 
-    def whole(entry_options: dict[str, Any]) -> None:
-        # As the migrations leave a section: the restart compares the stored one with it.
-        entry_options["control"] = section_as_migrated(entry_options["control"])
-
-    return await open_house(
-        rig, path, relay, on=False, stored=burn_left(storage, heating=heating), change=whole
-    )
+    return await open_house(rig, path, relay, on=False, stored=burn_left(storage, heating=heating))
 
 
 def dead_since_the_start(rig: Rig, room: str, mode: str) -> None:
