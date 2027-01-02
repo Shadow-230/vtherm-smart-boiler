@@ -14,6 +14,7 @@ asserted. Where the plan leaves a name open it is said in the test.
 
 from __future__ import annotations
 
+import copy
 import dataclasses
 import json
 import logging
@@ -38,6 +39,7 @@ from .assistants_audit_support import (
     status_of,
 )
 from .guard_support import abort_open, asks_decider, choice, open_mode
+from .harness import restart_entry
 from .held_valves_support import stand_in, vt14, vt_holds, writer  # noqa: F401
 from .room_limits_support import FROST_KEPT, SMALL_ROOMS
 from .test_control import STRAIGHT_CIRCUIT, Rig, rig  # noqa: F401
@@ -701,6 +703,117 @@ async def test_the_wait_of_the_limit_has_the_default_its_form_starts_from(
         opened = await manager.async_configure(shown["flow_id"], answers)
         assert control_chain.form_values(opened)["valve_guard_wait_min"] == start
         abort_open(rig)
+
+
+async def form_wait(rig: Rig) -> Any:
+    """The wait the settings' form of "Control mode" starts from with the limit chosen."""
+    shown = await open_mode(rig)
+    answers = control_chain.form_values(shown) | {"valve_guard": choice(True)}
+    opened = await rig.hass.config_entries.options.async_configure(shown["flow_id"], answers)
+    found = control_chain.form_values(opened)["valve_guard_wait_min"]
+    abort_open(rig)
+    return found
+
+
+async def tool_wait(rig: Rig) -> dict[str, Any]:
+    """The settings tool's row of the limit's wait."""
+    return dict(settings_of(await answer(rig.hass, "settings"))["control.valve_guard_wait_min"])
+
+
+async def agree(rig: Rig, start: int | None = None) -> int:
+    """The tool's default of the wait is the form's start value — ``start`` where given."""
+    told = await tool_wait(rig)
+    assert told["default"] == await form_wait(rig)
+    assert told["value"] == told["default"]  # nothing stored
+    assert told["source"] == "default"
+    if start is not None:
+        assert told["default"] == start
+    return int(told["default"])
+
+
+async def test_the_default_wait_follows_the_rooms_vt_holds_now_as_the_form_does(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Testbed round 2: the only room with a relay disabled in VT while Home Assistant ran — its
+    climate stays in the registry, VT holds no thermostat for it —, then the plugin reloaded. The
+    tool gave 10 minutes where the form starts from 2. The tool and the form agree each time: 10
+    with the relay room held, 2 once VT has stopped it, also after the plugin's own reload, 10
+    again once VT hands it over."""
+    asks_decider(monkeypatch, True)
+    vt_holds(monkeypatch, True)
+    valve_room(rig, "bath", 40)
+    relay_room(rig, "kitchen", "off", asks=False)
+    await open_house(rig, "water", None, guard=None)
+    await exposure(rig.hass)
+    expose(rig.hass, rig.entity("sensor", "control_state"))
+    assert rig.entry is not None
+    await agree(rig, 10)
+    rig.zones.stop("kitchen")  # disabled in VT: its climate is still in the registry
+    assert rig.zones.entities["kitchen"] in rig.entry.runtime_data.link.rooms()  # remembered
+    await agree(rig, 2)
+    await restart_entry(rig.hass, rig.entry)
+    await agree(rig, 2)
+    rig.zones.hand("kitchen")
+    await agree(rig, 10)
+    await restart_entry(rig.hass, rig.entry)
+    await agree(rig, 10)
+
+
+async def test_while_vt_reloads_all_its_thermostats_the_tool_and_the_form_still_agree(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Missing input: VT holds no thermostat at all for a while — the tool and the form tell the
+    same start, 2, and once VT hands them over again it is the relay's 10."""
+    asks_decider(monkeypatch, True)
+    vt_holds(monkeypatch, True)
+    valve_room(rig, "bath", 40)
+    relay_room(rig, "kitchen", "off", asks=False)
+    await open_house(rig, "water", None, guard=None)
+    await exposure(rig.hass)
+    expose(rig.hass, rig.entity("sensor", "control_state"))
+    await agree(rig, 10)
+    rig.zones.withdraw()
+    await agree(rig, 2)
+    rig.zones.hand_over()
+    await agree(rig, 10)
+
+
+async def test_control_keeps_reading_the_stored_wait_whatever_vt_holds_now(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Control's side is unchanged: with the limit on and a wait stored, neither VT disabling the
+    relay room nor the plugin's reload changes the wait control uses (the stored number), nor the
+    stored options; the tool tells the stored number too."""
+    asks_decider(monkeypatch, True)
+    vt_holds(monkeypatch, True)
+    valve_room(rig, "bath", 40)
+    relay_room(rig, "kitchen", "off", asks=False)
+    await open_house(rig, "water", None, wait=5)
+    await exposure(rig.hass)
+    expose(rig.hass, rig.entity("sensor", "control_state"))
+    assert rig.entry is not None
+    stored = copy.deepcopy(dict(rig.entry.options))
+
+    def control_wait() -> Any:
+        assert rig.entry is not None
+        guard = rig.entry.runtime_data.control.options.loop.control.valve_guard
+        return None if guard is None else guard.wait_min
+
+    assert control_wait() == 5
+    rig.zones.stop("kitchen")
+    await rig.advance(60)
+    assert control_wait() == 5
+    assert dict(rig.entry.options) == stored
+    assert (await tool_wait(rig))["value"] == 5
+    await restart_entry(rig.hass, rig.entry)
+    assert control_wait() == 5
+    assert dict(rig.entry.options) == stored
+    told = await tool_wait(rig)
+    assert (told["value"], told["default"], told["source"]) == (5, 2, "yours")
+    rig.zones.hand("kitchen")
+    await rig.advance(60)
+    assert control_wait() == 5
+    assert dict(rig.entry.options) == stored
 
 
 async def test_lists_of_rooms_come_with_the_rooms_names_and_none_for_one_not_exposed(

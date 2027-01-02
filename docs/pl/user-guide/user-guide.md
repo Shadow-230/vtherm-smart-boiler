@@ -1231,8 +1231,11 @@ przekaźnik jeszcze się otwiera, a start tylko czeka.
   `sum` i `limit` (suma startu). Zgłoszenie wymienia
   pokoje bez ciepła, zawory i przekaźniki, których nie da się odczytać, obiegi, których drogi nie
   da się odczytać, sumę teraz i sumę potrzebną. Ma własne słowa, gdy w pokoju jest blisko zera, a pokój
-  nie zdejmuje limitów (**Grzanie zablokowane, a w pokoju jest blisko zera**). Alarm gaśnie, gdy
-  wszystko, co wymienia, da się odczytać przez 2 minuty bez przerwy, albo gdy blokada minęła na 10 minut.
+  nie zdejmuje limitów (**Grzanie zablokowane, a w pokoju jest blisko zera**).
+- **Kiedy alarm gaśnie.** Gdy wszystko, co wymienia, da się odczytać przez 2 minuty bez przerwy, albo
+  gdy blokada minęła na 10 minut.
+  Gaśnie też, a z nim zgłoszenie, gdy tylko wtyczka puszcza kocioł: po wyłączeniu sterowania albo
+  oddaniu kotła, na przykład działającemu termostatowi, gdy żaden pokój nie odpowiada od 10 minut.
 - **Gdy pokój zdejmuje blokadę.** Gaśnie też, gdy pokój blisko zamarzania zdejmie blokadę, także gdy VT nie woła. Gdy zimny pokój na
   przekaźniku zdejmuje limity na zmianę z cyklem VT, alarm może zostać włączony, choć kocioł w
   przerwach grzeje; gaśnie dziesięć minut po blokadzie.
@@ -4085,7 +4088,7 @@ Wtyczka nie ma własnego kodu MCP: jej narzędzia udostępnia Home Assistant.
 | Boiler burner | starty na godzinę, mediana spalania, krótkie spalania, godziny pracy palnika oraz diagnoza kotła z powodami, dniami, które obejmuje każda liczba, metodą i powodem, dla którego jest wstępna. Gdy łagodne dni nie są jeszcze sprawdzone: czego brakuje i jak daleko jest pomiar |
 | Boiler analyses | to, co pokazuje zakładka **Analizy**: starty palnika z ostatnich 28 dni, dzień po dniu i według godzin, oraz ten tydzień wobec poprzedniego. Także gaz wobec pogody ze wszystkich przechowywanych dni, najwyżej z roku, bez sterowania i pod sterowaniem |
 | Heating curve | nachylenie i przesunięcie krzywej, woda, którą daje teraz, najniższa i najwyższa woda oraz proponowana minimalna temperatura zasilania na łagodne dni |
-| Rooms and the boiler | każdy termostat VT tak, jak widzi go kocioł: czy grzeje teraz, jego obieg, czy najbardziej potrzebuje tam ciepła, ile brakuje mu do nastawy, jego okno oraz czy wtyczka trzyma któryś jego zawór otwarty dla pompy. Gdy limit otwartych zaworów wstrzymuje grzanie, także jego dwa ustawienia, czy jest blisko zamarzania i czy może sam uruchomić kocioł |
+| Rooms and the boiler | każdy termostat VT tak, jak widzi go kocioł: czy grzeje teraz, jego obieg, czy najbardziej potrzebuje tam ciepła, ile brakuje mu do nastawy, jego okno oraz czy wtyczka trzyma któryś jego zawór otwarty dla pompy. Termostat nadrzędny wymienia te, którymi steruje, a nieudostępnione asystentowi podaje tylko jako liczbę. Gdy limit otwartych zaworów wstrzymuje grzanie, także jego dwa ustawienia, czy jest blisko zamarzania i czy może sam uruchomić kocioł |
 | Hot water | ciepła woda teraz, ostatnie ładowania i prośba **Grzej wodę teraz**: czy jest włączona, dlaczego naciśnięcie byłoby teraz odrzucone i jak skończyła się ostatnia |
 | Boiler settings | obowiązujące ustawienia, pogrupowane jak menu ustawień: każda wartość z jednostką, wartością domyślną i tym, czy się od niej różni. Może podać tylko jedną grupę |
 
@@ -4094,7 +4097,8 @@ Zapytaj „Czemu sterowanie nie działa?”, a narzędzie Boiler status wymieni 
 czasu wyłączenia i włączenia go przez ciebie, narzędzie nazwie alarm, który to spowodował.
 
 W domu, w którym jakiś obieg ma własną wodę, narzędzie Boiler status podaje, czyją wodę kocioł daje
-teraz i dla których pokoi ([Temperatura wody](#44-temperatura-wody)). Przy obiegu mieszanym przez
+teraz i dla których pokoi ([Temperatura wody](#44-temperatura-wody)). Pokój nieudostępniony
+asystentowi jest tam tylko policzony. Przy obiegu mieszanym przez
 kocioł podaje też jego stan. Narzędzie Rooms and the boiler mówi wtedy, za czym idzie woda każdego
 pokoju: za krzywą główną, własną krzywą czy stałą temperaturą.
 

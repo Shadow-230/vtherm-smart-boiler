@@ -47,7 +47,8 @@ cykli, które nie mogą grzać (część 3, „Limit otwartych zaworów”).
   pokój zostaje, jako nieznany, więc okres rozpoznania i okres karencji z decyzji 3 nadal
   działają; znika, gdy VT przekaże go jako nieliczony albo gdy rejestr Home Assistanta nie zna
   już jego encji. Strefę rozpoznaje się po zadeklarowanym `entity_id`, a nazywa zadeklarowanym
-  `name`. Z termostatu:
+  `name`; gdy VT nie trzyma jej termostatu, ostatnim znanym (do ponownego startu Home Assistanta).
+  Z termostatu:
   temperatura pokoju i czas jej pomiaru przez VT, nastawa, tryb, czy strefa grzeje i czy jej
   urządzenie pracuje oraz powód, dla którego VT trzyma ją wyłączoną (tylko okno). Z jego
   `entry_infos`: typ, cykl i urządzenia, czy liczy go centralny kocioł VT, termometr i czujnik
@@ -1055,7 +1056,9 @@ mówi, jak to jest zbudowane.
   „Nie, tylko alarm”, w opcjach, co przeładowuje wpis), którego tekst jest jednym z czterech: `valves_not_known`,
   `valves_never_told` (wymienione są tylko pokoje, które nigdy nie podają otwarcia), każdy też z
   `_frost`, gdy pokój jest blisko zamarznięcia i nie zdejmuje limitów; blokada i jej alarm kończą się,
-  gdy pokój je zdejmuje; oraz zdarzenie `vtherm_smart_boiler_valve_lock`.
+  gdy pokój je zdejmuje; oraz zdarzenie `vtherm_smart_boiler_valve_lock`. Przycisk zgłoszenia nic nie
+  zmienia i mówi `not_running`, gdy sterowanie nie ustawia grzania kotła (`ControlUnit.sets_heating`), a
+  `lock_over`, gdy blokada już minęła.
   Ostrzeżenia `valve_opening_lost` i `rooms_held_long` to zgłoszenia, których nie da się naprawić;
   drugie nigdy nie wymienia pokoju oznaczonego jako za mały na samodzielne grzanie.
   Powody wezwania ciepła i stanu sterowania dostają `valves_too_closed`, `small_rooms_wait`, `valves_not_known` i
@@ -1742,7 +1745,9 @@ a jeśli nie, to dlaczego, wiersze rejestratora na encję, próbki na serię i i
 **Okres rozpoznania.** Po starcie HA albo przeładowaniu VT strefy zgłaszają się jedna po
 drugiej. Sterownik nie podejmuje nowych decyzji, dopóki każda strefa się nie zgłosi, najwyżej
 przez 10 minut. Polecenie trzymane przed ponownym uruchomieniem jest zachowywane albo od razu
-przywracane, jeśli nic tego nie zabrania; w przeciwnym razie najpierw kocioł jest oddawany. VT
+przywracane, jeśli nic tego nie zabrania; w przeciwnym razie najpierw kocioł jest oddawany.
+Zabrania tego zmieniona sekcja sterowania: porównywane są ta, z którą przejęto kocioł
+(`taken_with`), i ta z opcji, obie odczytane przez tę samą funkcję (`section_as_migrated`), więc odpowiedź, której żaden formularz już nie zapisuje, nie jest zmianą. VT
 może pokazywać termostat, którego nie uruchomił, jako „wyłączony”; nigdy nie jest to czytane
 jako „brak zapotrzebowania”.
 

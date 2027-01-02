@@ -25,6 +25,7 @@ from typing import Any
 import pytest
 
 from .guards_support import (
+    JADE,
     ONYX,
     QUARTZ,
     Rich,
@@ -34,6 +35,7 @@ from .guards_support import (
     strings,
 )
 from .test_control import Rig, rig  # noqa: F401
+from .test_llm import expose
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
@@ -207,3 +209,86 @@ def test_the_walk_finds_an_id_without_its_name() -> None:
     beside = {"room": "climate.fake_bath", "room_name": "fake bath"}
     assert ids_without_names(beside, rooms, "t") == ([], 1)
     assert ids_without_names({"room": "climate.fake_bath"}, rooms, "t")[0] != []
+
+
+# --- a room under a parent that is not exposed --------------------------------------------------
+
+# A room is named everywhere by its parent's name; where that parent is not exposed to the
+# assistant asking and the room is, the room is told by its own thermostat's name.
+UNDER_A_HIDDEN_PARENT = [
+    pytest.param(("living",), id="the_held_valve_room"),
+    pytest.param(("bath",), id="the_cold_room_with_the_lost_valve"),
+    pytest.param(("living", "bath"), id="two_rooms_under_one_parent"),
+    pytest.param(("living", "study", "bath", "attic"), id="every_room_under_it"),
+]
+
+
+@pytest.mark.parametrize("children", UNDER_A_HIDDEN_PARENT)
+async def test_a_parent_that_is_not_exposed_is_in_no_answer_and_its_rooms_are_named_by_their_own(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, children: tuple[str, ...]
+) -> None:
+    rich, answers = await told(rig, monkeypatch, parent_over=children)
+    assert rich.parent is not None
+    words = rich.hidden_words()
+    assert JADE in words
+    for tool, answer in answers.items():
+        for text in strings(answer):
+            for word in words:
+                assert word not in text.lower(), (tool, word, text)
+    # The rooms are told, each by its own thermostat's name and never without it beside its ID.
+    names = {
+        entity: rig.zones.thermostats[room].name for room, entity in rich.shown_rooms().items()
+    }
+    assert set(names) >= {rich.rooms[room] for room in children}
+    bad: list[str] = []
+    seen = 0
+    for tool, answer in answers.items():
+        found, count = ids_without_names(answer, names, tool)
+        bad += found
+        seen += count
+    assert seen > 10
+    assert not bad, "a room's ID with no name beside it:\n" + "\n".join(bad)
+    told_words = {text for answer in answers.values() for text in strings(answer)}
+    for room in children:
+        assert rig.zones.thermostats[room].name in told_words, room
+    # The places that name a room are reached: the rooms' tool says so by name, the held valve of
+    # the living room and the settings' list of its emitters by the room's own name too.
+    rows = {row["entity_id"]: row for row in answers["rooms"]["rooms"]}
+    assert rich.parent not in rows
+    for room in children:
+        assert rows[rich.rooms[room]]["room"] == rig.zones.thermostats[room].name
+    held = answers["boiler_status"]["control"]["valve_guard"]
+    assert held["limits_lifted_by"]
+    assert set(held["limits_lifted_by"]) <= {
+        rig.zones.thermostats[room].name for room in rich.rooms
+    }
+
+
+async def test_a_parent_that_is_exposed_names_its_rooms_as_before(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The parent's name stands for a room under it wherever the parent is exposed too; the room's
+    own name is told in its own thermostat's row only."""
+    rich, hidden_told = await told(rig, monkeypatch, parent_over=("living", "bath"))
+    assert rich.parent is not None
+    parent_name = rig.zones.thermostats[JADE].name
+    convectors = "circuits.1.convectors"
+
+    def names_of(answers: dict[str, dict[str, Any]], field_name: str) -> list[str | None]:
+        row = next(
+            row
+            for group in answers["settings"]["groups"]
+            for row in group["settings"]
+            if row["field"] == field_name
+        )
+        return list(row["value_names"])
+
+    assert names_of(hidden_told, convectors) == [rig.zones.thermostats["living"].name]
+    expose(rig.hass, rich.parent)
+    exposed_told = await ask_tools(rig)
+    assert names_of(exposed_told, convectors) == [parent_name]
+    assert {row["entity_id"] for row in exposed_told["rooms"]["rooms"]} >= {rich.parent}
+    rows = {row["entity_id"]: row for row in exposed_told["rooms"]["rooms"]}
+    assert rows[rich.rooms["living"]]["room"] == parent_name
+    assert rows[rich.rooms["bath"]]["room"] == parent_name
+    assert rows[rich.rooms["living"]]["name"] == rig.zones.thermostats["living"].name

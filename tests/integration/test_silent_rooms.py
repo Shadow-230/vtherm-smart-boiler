@@ -649,3 +649,41 @@ async def test_a_silent_room_is_a_room_that_stopped_calling_the_repair_changes_n
     await rig.advance(WAIT)
     assert told(rig) == names("kitchen")
     assert rig.state("sensor", "control_state").state == before  # raising the repair moved nothing
+
+
+# --- the repairs name the rooms by name while VT gives nothing (testbed round 2) ---------------
+
+
+async def test_a_room_vt_stopped_is_named_by_its_name_in_the_repair(rig: Rig) -> None:
+    """VT gives nothing of the kitchen — it stopped its thermostat, whose name nobody had asked
+    for — while the living room answers: the repair names it by the name VT declared, not by its
+    entity ID."""
+    add_room(rig, "kitchen")
+    rig.zones.thermostats["kitchen"].name = "Kitchen"
+    await house(rig)
+    rig.zones.stop("kitchen")
+    await rig.advance(WAIT + 60)
+    assert told(rig) == "Kitchen"
+    assert len(repairs(rig)) == 1
+
+
+async def test_the_repair_of_no_room_answering_names_the_rooms_while_vt_is_reloaded(
+    rig: Rig,
+) -> None:
+    """VT's thermostats all stopped — reloading, or its entries switched off — for longer than
+    the recognition period and ten minutes: "no zone known" names the rooms by the names VT
+    declared, not by their entity IDs; it goes once the rooms answer."""
+    add_room(rig, "kitchen")
+    rig.zones.thermostats["kitchen"].name = "Kitchen"
+    rig.zones.thermostats["living"].name = "Salon"
+    await house(rig)
+    rig.zones.withdraw()
+    await rig.advance(RECOGNITION_S + 2 * WAIT)
+    found = no_zone_issue(rig)
+    assert found is not None
+    assert found.translation_placeholders == {"zones": "Kitchen, Salon"}
+    rig.zones.hand_over()
+    for zone in ("kitchen", "living"):
+        answers(rig, zone)
+    await rig.advance(60)
+    assert no_zone_issue(rig) is None

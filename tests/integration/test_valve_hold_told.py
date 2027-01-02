@@ -49,6 +49,7 @@ from .test_llm import answer, expose, exposure, settings_of, tools
 from .test_websocket import monitoring
 from .valve_hold_support import (
     BAD,
+    NO_ROOM,
     ROOM,
     SWITCH,
     VALVE,
@@ -56,6 +57,7 @@ from .valve_hold_support import (
     heats,
     held,
     house,
+    notes,
     nothing_told,
     regulated,
     running,
@@ -302,6 +304,54 @@ async def test_while_vt_reloads_the_rooms_it_told_earlier_still_count(rig: Rig) 
     assert (await told(rig))["can_act"] is True
     rig.zones.withdraw()
     assert (await told(rig))["can_act"] is True
+
+
+async def test_the_only_room_with_a_valve_disabled_in_vt_leaves_no_fitting_valve(rig: Rig) -> None:
+    """The only room with a valve VT regulates is disabled in VT (its climate stays in the
+    registry), another room held: "no_fitting_valve", as the form notes "hold_note_no_room"; the
+    same after the plugin's reload; handed over again, the valve fits."""
+    from .harness import restart_entry
+
+    regulated(rig)
+    rig.zones.add("kitchen", hvac_action="idle")  # a room without a valve VT regulates
+    await running(rig, **{SWITCH: True})
+    await rig.advance(20)
+    await assisted(rig)
+    found = await told(rig)
+    assert (found["can_act"], found["cannot_act_because"]) == (True, [])
+    assert NO_ROOM not in await notes(rig)
+    rig.zones.stop("living")
+    found = await told(rig)
+    assert (found["can_act"], found["cannot_act_because"]) == (False, ["no_fitting_valve"])
+    assert NO_ROOM in await notes(rig)  # what the form says of it
+    assert rig.entry is not None
+    await restart_entry(rig.hass, rig.entry)
+    found = await told(rig)
+    assert (found["can_act"], found["cannot_act_because"]) == (False, ["no_fitting_valve"])
+    assert NO_ROOM in await notes(rig)
+    rig.zones.hand("living")
+    found = await told(rig)
+    assert (found["can_act"], found["cannot_act_because"]) == (True, [])
+    assert NO_ROOM not in await notes(rig)
+
+
+async def test_while_vt_reloads_all_its_thermostats_no_fitting_valve_is_not_told(rig: Rig) -> None:
+    """VT holds no thermostat at all for a while: the answer stays as it was before the reload —
+    a fitting valve still fits — and "no_fitting_valve" is not told, also where a room's valve had
+    been disabled before."""
+    regulated(rig)
+    rig.zones.add("kitchen", hvac_action="idle")
+    await running(rig, **{SWITCH: True})
+    await rig.advance(20)
+    await assisted(rig)
+    rig.zones.withdraw()
+    found = await told(rig)
+    assert (found["can_act"], found["cannot_act_because"]) == (True, [])
+    rig.zones.hand_over()
+    rig.zones.stop("living")
+    assert (await told(rig))["cannot_act_because"] == ["no_fitting_valve"]
+    rig.zones.withdraw()
+    assert "no_fitting_valve" not in (await told(rig))["cannot_act_because"]
 
 
 async def test_control_not_set_up_tells_nothing_of_it(hass: HomeAssistant) -> None:

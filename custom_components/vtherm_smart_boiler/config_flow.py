@@ -1094,6 +1094,15 @@ def _outside_rooms(options: Mapping[str, Any]) -> list[str]:
     ]
 
 
+def form_rooms(hass: HomeAssistant, options: Mapping[str, Any]) -> tuple[RoomOpenings, ...]:
+    """The rooms' valves and relays as the guard's form reads them, those outside the boiler on
+    purpose too: of the rooms VT holds now, without one the running plugin only remembers, as
+    where the user has disabled it in VT. The assistants' tools tell the form's start values and
+    notes by the same rooms."""
+    link = VThermLink(hass)
+    return link.openings([*link.rooms(), *_outside_rooms(options)])
+
+
 def _stored_guard_on(options: Mapping[str, Any]) -> bool:
     """Whether the stored guard is on."""
     return _mapping(options.get(CONTROL)).get(VALVE_GUARD) is True
@@ -6094,15 +6103,13 @@ class _Steps:
         and relays (the plugin's rooms and those outside the boiler on purpose), their names, and
         VT's activation delay — read through ``vtherm_api`` and the link to VT only."""
         hass: HomeAssistant = self.hass  # type: ignore[attr-defined]
-        link = VThermLink(hass)
-        outside = _outside_rooms(self.options)
-        found = link.openings([*link.rooms(), *outside])
+        found = form_rooms(hass, self.options)
         return GuardView(
             offered=vt_asks_decider(hass),
             holds_valves=vt_holds_valves(hass),
             handed_over=any_handed_over(hass) and holds_thermostats(hass),
             rooms=found,
-            outside=frozenset(outside),
+            outside=frozenset(_outside_rooms(self.options)),
             names={room.room_id: room_name(hass, room.room_id) for room in found},
             vt_delay_s=vt_delay_last_told(hass),
         )

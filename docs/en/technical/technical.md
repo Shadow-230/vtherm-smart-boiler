@@ -46,7 +46,8 @@ so that VT does not learn from cycles that cannot heat (section 3, "The limit of
   a restart (the rooms its own store kept) — the room stays, not known, so decision 3's
   recognition period and grace still apply; it goes once VT hands it over not counted, or once
   Home Assistant's registry no longer lists its entity. A zone is matched by its declared
-  `entity_id` and named by its declared `name`. From the thermostat: the room
+  `entity_id` and named by its declared `name`, the last one while VT holds no thermostat for it
+  (kept for this run of Home Assistant). From the thermostat: the room
   temperature and when VT measured it, the target, the mode, whether the zone heats and its
   device is on, and why VT keeps it off (the window only). From its `entry_infos`: its type,
   cycle and devices, whether VT's central boiler counts it, the room's thermometer and window
@@ -1017,7 +1018,9 @@ how it is built.
   the entry), whose
   text is one of four: `valves_not_known`, `valves_never_told` (only rooms that never tell an
   opening are named), each also with `_frost` where a room is near freezing and does not lift the limits; the lock and its
-  alarm end where a room lifts them; and the event `vtherm_smart_boiler_valve_lock`. The warnings `valve_opening_lost` and
+  alarm end where a room lifts them; and the event `vtherm_smart_boiler_valve_lock`. The repair's button changes
+  nothing and says `not_running` while control does not set the boiler's heating (`ControlUnit.sets_heating`), and
+  `lock_over` once the lock is over. The warnings `valve_opening_lost` and
   `rooms_held_long` are repairs that cannot be fixed; the second never names a room marked as too small to
   heat alone. The Heat call's and Control state's reasons
   add `valves_too_closed`, `small_rooms_wait`, `valves_not_known` and `valves_opening`. The low-flow alarm
@@ -1673,7 +1676,9 @@ the samples kept per series, and the time it took.
 **Recognition period.** After HA starts or VT reloads, the zones report one by one. The
 controller takes no new decision until every zone has reported, for at most 10 minutes. A
 command held before the restart is kept or restored at once if nothing forbids it; otherwise the
-boiler is handed back first. VT may show a thermostat it has not started as "off"; that is never
+boiler is handed back first. A changed control section forbids it: the one the boiler was taken with
+(`taken_with`) and the one in the options are compared, both read through the same function
+(`section_as_migrated`), so an answer that no form stores any more is no change. VT may show a thermostat it has not started as "off"; that is never
 read as "no demand".
 
 **Reload.** Saving the options reloads the integration: while control holds the boiler, it is handed

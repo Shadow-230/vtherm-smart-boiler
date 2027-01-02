@@ -27,7 +27,6 @@ from homeassistant.helpers import issue_registry as ir
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.vtherm_smart_boiler import control as control_module
-from custom_components.vtherm_smart_boiler.control_config import section_as_migrated
 from custom_components.vtherm_smart_boiler.core.signals import Signal
 
 from .test_boiler_decider import ZBD, asked, fresh_api, install_vt  # noqa: F401
@@ -426,26 +425,238 @@ async def test_the_button_pressed_while_the_entry_is_busy_changes_nothing(rig: R
     assert rig.entry.options["control"]["valve_guard"] is False
 
 
-@pytest.mark.parametrize("gone", ["unloaded", "switched_off"])
-async def test_the_button_pressed_with_control_not_running_changes_nothing(
-    rig: Rig, gone: str
-) -> None:
-    """The window left open, the entry unloaded or control switched off meanwhile: nothing is
-    locked any more by the plugin, so nothing is changed."""
-    house = await locked_house(rig, "water", None)
-    assert rig.entry is not None
+async def left_open(rig: Rig, house: House) -> tuple[Any, dict[str, Any]]:
+    """The user opens the lock's repair and leaves the window standing at its button."""
     found = house.issue(LOCK_ISSUE)
     assert found is not None
     manager, page = await open_repair(rig.hass, found.issue_id)
-    if gone == "unloaded":
-        assert await rig.hass.config_entries.async_unload(rig.entry.entry_id)
-    else:
-        await rig.switch(False)
-        await house.run(30)
+    assert page["type"] is FlowResultType.FORM
+    return manager, page
+
+
+async def pressed(rig: Rig, house: House, window: tuple[Any, dict[str, Any]], reason: str) -> None:
+    """The button pressed: the window aborts with ``reason``, the limit stays on, nothing is
+    written to the options, and no lock alarm is shown."""
+    assert rig.entry is not None
+    before = copy.deepcopy(dict(rig.entry.options))
+    manager, page = window
     done = await manager.async_configure(page["flow_id"], {})
     assert done["type"] is FlowResultType.ABORT
-    assert done["reason"] in ("not_running", "lock_over")
+    assert done["reason"] == reason
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    assert dict(rig.entry.options) == before
     assert rig.entry.options["control"]["valve_guard"] is True
+    assert house.issue(LOCK_ISSUE) is None
+
+
+@both_paths
+async def test_the_button_pressed_with_control_switched_off_says_control_does_not_run(
+    rig: Rig, relay: FakeRelay, path: str
+) -> None:
+    """R11, "The way out": the window left open, control switched off by the switch "Control"
+    meanwhile: the plugin has let go of the boiler, so the lock is over because control does not
+    run, not because the valve was read; the window says so, the limit stays on."""
+    house = await locked_house(rig, path, relay)
+    window = await left_open(rig, house)
+    await rig.switch(False)
+    await house.run(30)
+    assert house.alarm().state == "off"
+    await pressed(rig, house, window, "not_running")
+
+
+async def test_the_button_pressed_with_the_entry_unloaded_says_control_does_not_run(
+    rig: Rig,
+) -> None:
+    """R11: the entry unloaded while the window stood open: nothing runs, nothing is changed."""
+    house = await locked_house(rig, "water", None)
+    assert rig.entry is not None
+    window = await left_open(rig, house)
+    assert await rig.hass.config_entries.async_unload(rig.entry.entry_id)
+    await pressed(rig, house, window, "not_running")
+
+
+async def test_the_button_pressed_with_control_taken_out_of_the_settings_says_not_running(
+    rig: Rig,
+) -> None:
+    """R11: control's settings removed and saved while the window stood open; the entry
+    reloads without control: nothing runs, nothing is changed, and no limit is written back."""
+    house = await locked_house(rig, "water", None)
+    assert rig.entry is not None
+    window = await left_open(rig, house)
+    rig.hass.config_entries.async_update_entry(
+        rig.entry, options={k: v for k, v in rig.entry.options.items() if k != "control"}
+    )
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    await rig.advance(30)  # no control, so no sensor of its own to read
+    assert "control" not in rig.entry.options
+    manager, page = window
+    before = copy.deepcopy(dict(rig.entry.options))
+    done = await manager.async_configure(page["flow_id"], {})
+    assert (done["type"], done["reason"]) == (FlowResultType.ABORT, "not_running")
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    assert dict(rig.entry.options) == before
+    assert "control" not in rig.entry.options
+    assert house.issue(LOCK_ISSUE) is None
+
+
+async def test_the_button_pressed_after_control_was_handed_back_and_latched_says_not_running(
+    rig: Rig,
+) -> None:
+    """R11: another controller holds its own water temperature after the one rewrite; control
+    steps aside, hands the boiler back and latches (an outside change). The window left open
+    says control does not run, the limit stays on."""
+    house = await locked_house(rig, "water", None)
+    window = await left_open(rig, house)
+    rig.gateway.forced = 60.0
+    for _ in range(30):
+        await rig.advance(10)
+        if house.control_state().state == "handed_back":
+            break
+    assert house.control_state().state == "handed_back"
+    assert house.control_state().attributes["latched_by"] == ["outside_change"]
+    await house.run(30)
+    assert house.alarm().state == "off"
+    await pressed(rig, house, window, "not_running")
+
+
+async def test_the_button_pressed_while_another_controller_has_the_boiler_says_not_running(
+    rig: Rig,
+) -> None:
+    """R11: at the step where another controller's value stops control's writes (before the
+    hand-back and the latch), control does not set the boiler's heating either: the window
+    left open says so, the limit stays on."""
+    house = await locked_house(rig, "water", None)
+    window = await left_open(rig, house)
+    rig.gateway.forced = 60.0
+    for _ in range(30):
+        await rig.advance(10)
+        if house.control_state().attributes["writes_stopped"]:
+            break
+    assert house.control_state().attributes["writes_stopped"] is True
+    await pressed(rig, house, window, "not_running")
+
+
+@both_paths
+async def test_the_button_pressed_after_a_failed_step_says_not_running(
+    rig: Rig, relay: FakeRelay, path: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R11: a step of control fails while the window stands open: control lets go of the boiler
+    and its alarm ends with that; the window says control does not run, the limit stays on."""
+    house = await locked_house(rig, path, relay)
+    window = await left_open(rig, house)
+    house.allow_error = True
+
+    def broken(*_args: Any, **_kwargs: Any) -> Any:
+        raise RuntimeError("boom")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(control_module, "loop_step", broken)
+        await house.run(20)
+        assert house.held().state == "unavailable"
+        await pressed(rig, house, window, "not_running")
+
+
+async def test_the_button_pressed_after_the_lock_is_over_with_the_boiler_faulty_says_lock_over(
+    rig: Rig,
+) -> None:
+    """R11: the valve is read again and the boiler then reports its own fault: control still
+    runs, so the answer is still that the lock is over, not that control does not run."""
+    low, fault = "binary_sensor.fake_low_water", "binary_sensor.fake_fault"
+    rig.hass.states.async_set(low, "off")
+    rig.hass.states.async_set(fault, "off")
+
+    def faults(entry_options: dict[str, Any]) -> None:
+        entry_options["signals"] |= {
+            Signal.LOW_PRESSURE_FAULT.value: low,
+            Signal.FAULT_INDICATION.value: fault,
+        }
+
+    house = await locked_house(rig, "water", None, change=faults)
+    window = await left_open(rig, house)
+    lose(rig, "living", "60")
+    await house.run(3 * MINUTE)
+    assert house.alarm().state == "off"
+    rig.hass.states.async_set(fault, "on")
+    rig.hass.states.async_set(low, "on")
+    await house.run(6 * MINUTE, step=30)  # a fault counts after five minutes
+    assert house.control_state().state == "boiler_fault"
+    await pressed(rig, house, window, "lock_over")
+
+
+async def switched_off_by_the_button(
+    rig: Rig, house: House, window: tuple[Any, dict[str, Any]]
+) -> None:
+    """The button pressed: the limit is off in the options, and the entry reloads."""
+    assert rig.entry is not None
+    manager, page = window
+    done = await manager.async_configure(page["flow_id"], {})
+    assert done["type"] is FlowResultType.CREATE_ENTRY
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    assert rig.entry.options["control"]["valve_guard"] is False
+    await house.run(30)
+    assert house.issue(LOCK_ISSUE) is None
+
+
+async def test_the_button_still_works_while_control_waits_for_the_boilers_data(rig: Rig) -> None:
+    """R11: the lock stands, the alarm is on and the repair's window open; the boiler's data go
+    stale for a moment, so control goes on without deciding anew (Control state "waiting_data").
+    Where the alarm is still on, the button switches the limit off — it is not told that the lock
+    is over, nor that control does not run."""
+    house = await locked_house(rig, "water", None)
+    window = await left_open(rig, house)
+    rig.flow = None
+    rig.live()
+    steps = await house.run(2 * MINUTE)
+    assert house.control_state().state == "waiting_data"
+    assert house.alarm().state == "on"
+    assert all(step.mode == "waiting_data" for step in steps[-3:])
+    await switched_off_by_the_button(rig, house, window)
+
+
+async def test_the_button_still_works_while_the_boiler_reports_its_own_fault(rig: Rig) -> None:
+    """R11: the lock stands with the valve still not read, and the boiler reports its own fault
+    (Control state "boiler_fault"). Where the alarm is still on, the button switches the limit
+    off."""
+    low, fault = "binary_sensor.fake_low_water", "binary_sensor.fake_fault"
+    rig.hass.states.async_set(low, "off")
+    rig.hass.states.async_set(fault, "off")
+
+    def faults(entry_options: dict[str, Any]) -> None:
+        entry_options["signals"] |= {
+            Signal.LOW_PRESSURE_FAULT.value: low,
+            Signal.FAULT_INDICATION.value: fault,
+        }
+
+    house = await locked_house(rig, "water", None, change=faults)
+    window = await left_open(rig, house)
+    rig.hass.states.async_set(fault, "on")
+    rig.hass.states.async_set(low, "on")
+    await house.run(6 * MINUTE, step=30)  # a fault counts after five minutes
+    assert house.control_state().state == "boiler_fault"
+    assert house.alarm().state == "on"
+    await switched_off_by_the_button(rig, house, window)
+
+
+async def test_the_same_window_works_after_control_is_switched_off_and_on_and_the_lock_told_anew(
+    rig: Rig,
+) -> None:
+    """R11: control switched off and on with the window left open; the valve is still lost, the
+    lock is told anew: the same window switches the limit off, as it would have before."""
+    house = await locked_house(rig, "water", None)
+    assert rig.entry is not None
+    manager, page = await left_open(rig, house)
+    await rig.switch(False)
+    await house.run(30)
+    await rig.switch(True)
+    await house.run(LOCK_TOLD)
+    assert house.alarm().state == "on"
+    assert house.issue(LOCK_ISSUE) is not None
+    done = await manager.async_configure(page["flow_id"], {})
+    assert done["type"] is FlowResultType.CREATE_ENTRY
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    assert rig.entry.options["control"]["valve_guard"] is False
+    await house.run(30)
+    assert house.heats()
 
 
 # --- The two warnings (R11) ----------------------------------------------------------------------
@@ -670,13 +881,7 @@ async def restarted(
         relay.on = heating
         relay.publish()
 
-    def whole(entry_options: dict[str, Any]) -> None:
-        # As the migrations leave a section: the restart compares the stored one with it.
-        entry_options["control"] = section_as_migrated(entry_options["control"])
-
-    return await open_house(
-        rig, path, relay, on=False, stored=burn_left(storage, heating=heating), change=whole
-    )
+    return await open_house(rig, path, relay, on=False, stored=burn_left(storage, heating=heating))
 
 
 def dead_since_the_start(rig: Rig, room: str, mode: str) -> None:
@@ -876,6 +1081,48 @@ async def test_vts_reload_keeps_a_lock_a_lock(rig: Rig, relay: FakeRelay, path: 
     assert house.kinds() == ["start"]
     assert house.alarm().state == "on"
     assert not house.lit(sent)
+
+
+LOCK_WORDS = ("rooms", "valves", "sum", "limit")
+
+
+@both_paths
+async def test_the_lock_ends_in_the_words_it_began_in_while_vt_is_silent(
+    rig: Rig, relay: FakeRelay, path: str
+) -> None:
+    """Testbed round 2: VT's entries reloaded, then switched off, while the alarm was on. The
+    repair's words stand as the "start" event had them — the room by its name, not its entity ID
+    — for as long as the alarm is on, and the "end" event's rooms, valves, circuits, sum and limit
+    are the "start" event's. One "start", one "end"."""
+    house = await locked_house(rig, path, relay)
+    (start,) = house.events
+    told = house.issue(LOCK_ISSUE)
+    assert told is not None
+    words = dict(told.translation_placeholders or {})
+    assert "climate." not in words["rooms"]
+    rooms = list(house.alarm().attributes["rooms"])
+    assert rooms == start["rooms"]
+    sent = house.mark()
+    rig.zones.withdraw()
+    silent_for = 0
+    while house.alarm().state == "on":
+        assert silent_for <= 30 * MINUTE, "the alarm never ended"
+        repair = house.issue(LOCK_ISSUE)
+        assert repair is not None
+        assert dict(repair.translation_placeholders or {}) == words
+        assert list(house.alarm().attributes["rooms"]) == rooms
+        assert house.kinds() == ["start"]
+        await house.run(30, step=30)
+        silent_for += 30
+    assert silent_for > 5 * MINUTE  # it stood for a good while as last told
+    assert house.kinds() == ["start", "end"]
+    end = house.events[1]
+    for key in (*LOCK_WORDS, "circuits"):
+        assert end[key] == start[key], key
+    assert house.issue(LOCK_ISSUE) is None
+    await house.run(30 * MINUTE, step=30)
+    assert house.kinds() == ["start", "end"]  # no second "start", no second "end"
+    assert not house.lit(sent, handed_back=True)
 
 
 async def saved(rig: Rig, **control: Any) -> None:

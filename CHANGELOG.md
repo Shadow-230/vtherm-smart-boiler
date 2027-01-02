@@ -80,6 +80,17 @@ are GitHub pre-releases.
 - **Mild days not checked**: the boiler diagnosis now says what is missing and, while the house is
   measured, how far that has got, such as "13 of 21 heating days". Before, it always named the same
   three inputs, and some texts told you to enter the heat loss, which the plugin only measures.
+- **After a restart**: where the plugin held the boiler and its settings have not changed, it goes on
+  with its last command at once, heating included, as the user guide says. Before, on an installation
+  first set up with version 0.2.3 or later, every restart of Home Assistant gave the boiler back
+  first, and heating came again only once VT had handed its rooms over.
+- **Rooms' names**: a room keeps its name in the repairs and sensors while Versatile Thermostat
+  reloads or is switched off. Before, it was named by its entity ID just then.
+- **The assistants' tools and your privacy**: two tools named rooms not exposed to the assistant;
+  now they only count them. The Boiler status tool named every room on the water in use
+  (`rooms_not_exposed` is the count), and the Rooms and the boiler tool every thermostat under
+  another one (`drives_not_exposed`). A room under a thermostat that is not exposed is now called by
+  its own thermostat's name. Before, every tool called it by the other one's.
 
 ## [0.3.3] — 2027-01-01
 

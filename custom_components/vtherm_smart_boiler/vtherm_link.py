@@ -132,6 +132,10 @@ VT_SETTINGS_KEY = f"{DOMAIN}_vt_central_boiler"
 # the valves and relays it last named (``_NamedDevices``): both stand while VT reloads.
 VT_DELAY_KEY = f"{DOMAIN}_vt_activation_delay"
 NAMED_DEVICES_KEY = f"{DOMAIN}_vt_named_devices"
+# And each thermostat's name as last declared, and the parent that last drove it (``room_name``): a
+# room stays called as it was while VT reloads its thermostats, or has stopped them.
+NAMES_KEY = f"{DOMAIN}_vt_names"
+PARENTS_KEY = f"{DOMAIN}_vt_parents"
 # VT's central boiler commands, as ``entry_infos`` carries them from VT's central entry (VT 10.6.5
 # ``const.py``). Set up means both commands: VT's own flow sets "use a central boiler" from them and
 # deletes them when it is unticked (``config_flow.py`` 109–112, 1317–1321). That flag is not read:
@@ -901,24 +905,74 @@ def parents(hass: HomeAssistant) -> dict[str, tuple[str, ...]]:
 
 def room_name(hass: HomeAssistant, entity_id: str) -> str:
     """A room's name: its thermostat's declared ``name`` — the parent's for a thermostat a
-    parent drives (I14.8: the room is the parent's) —; its entity ID while VT holds no
-    thermostat for it, or the name cannot be read."""
-    parent = next((p for p, children in parents(hass).items() if entity_id in children), None)
-    thermostat = vt_thermostat(hass, entity_id if parent is None else parent)
+    parent drives (I14.8: the room is the parent's) —; while VT holds no thermostat for it, as
+    it was last declared in this Home Assistant run; its entity ID where it never was, or the
+    name cannot be read."""
+    parent = room_parent(hass, entity_id)
+    return _name_or_last(hass, entity_id if parent is None else parent) or entity_id
+
+
+def thermostat_name(hass: HomeAssistant, entity_id: str) -> str:
+    """A thermostat's own declared ``name`` — a child's under a parent too (I14.8) —, as
+    ``room_name`` gives a room's."""
+    return _name_or_last(hass, entity_id) or entity_id
+
+
+def _name_or_last(hass: HomeAssistant, entity_id: str) -> str | None:
+    """The thermostat's declared ``name``, noted; the one noted last while VT holds no thermostat
+    for the entity; ``None`` where there is none, or it cannot be read."""
+    last: dict[str, str] = hass.data.setdefault(NAMES_KEY, {})
+    thermostat = vt_thermostat(hass, entity_id)
     if thermostat is None:
-        return entity_id
+        return last.get(entity_id)
     try:
         name = thermostat.name
     except Exception:  # VT's property failed
-        return entity_id
-    return name if isinstance(name, str) and name else entity_id
+        return None
+    if not isinstance(name, str) or not name:
+        return None
+    last[entity_id] = name
+    return name
+
+
+def room_parent(hass: HomeAssistant, entity_id: str) -> str | None:
+    """The thermostat that drives this one, noted; while VT holds none that does, the one noted
+    last, until VT hands that one over without it, or Home Assistant's registry no longer lists
+    it (removed or renamed)."""
+    last: dict[str, str] = hass.data.setdefault(PARENTS_KEY, {})
+    parent = next((p for p, children in parents(hass).items() if entity_id in children), None)
+    if parent is not None:
+        last[entity_id] = parent
+        return parent
+    before = last.get(entity_id)
+    if before is None:
+        return None
+    if before in _marked(hass) or er.async_get(hass).async_get(before) is None:
+        del last[entity_id]
+        return None
+    return before
+
+
+def _note_names(hass: HomeAssistant, thermostat: Any) -> None:
+    """A thermostat VT stops: its name, its parent and its children noted while VT still holds
+    it."""
+    record = _record(hass, thermostat)
+    entity_id = None if record is None else _declared(record)
+    if entity_id is None:
+        return
+    _name_or_last(hass, entity_id)
+    for child in (entity_id, *parents(hass).get(entity_id, ())):
+        room_parent(hass, child)
 
 
 def unregister_thermostat(hass: HomeAssistant, thermostat: Any) -> None:
     """Forget a thermostat VT stopped (its manager's ``stop_listening``), and with it what VT
-    told of it: a thermostat VT hands over again starts unknown."""
-    kept = _handed_over(hass)
-    kept[:] = [record for record in kept if record.thermostat is not thermostat]
+    told of it but its names: a thermostat VT hands over again starts unknown."""
+    try:
+        _note_names(hass, thermostat)
+    finally:  # forgotten whatever its names gave
+        kept = _handed_over(hass)
+        kept[:] = [record for record in kept if record.thermostat is not thermostat]
 
 
 def thermostat_started(hass: HomeAssistant, thermostat: Any) -> None:
@@ -1746,7 +1800,8 @@ class VThermLink:
         return [self.zone(entity_id) for entity_id in self.rooms()]
 
     def zone_name(self, entity_id: str) -> str:
-        """A room's name: its thermostat's declared ``name`` (``room_name``)."""
+        """A room's name: its thermostat's declared ``name``, the last one while VT holds none
+        (``room_name``)."""
         return room_name(self._hass, entity_id)
 
     def zone_names(self, entity_ids: Iterable[str]) -> list[str]:
@@ -1828,16 +1883,9 @@ class VThermLink:
         return [self.zone_load(room) for room in self.rooms() if room not in parent_rooms]
 
     def thermostat_name(self, entity_id: str) -> str:
-        """A thermostat's own declared ``name`` — a child's under a parent too (I14.8) —; its
-        entity ID where VT holds none for it or the name cannot be read."""
-        thermostat = vt_thermostat(self._hass, entity_id)
-        if thermostat is None:
-            return entity_id
-        try:
-            name = thermostat.name
-        except Exception:  # VT's property failed
-            return entity_id
-        return name if isinstance(name, str) and name else entity_id
+        """A thermostat's own declared ``name`` — a child's under a parent too (I14.8)
+        (``thermostat_name``)."""
+        return thermostat_name(self._hass, entity_id)
 
     def capabilities(self) -> VtCapabilities:
         """VT loaded and its version, and the installed ``vtherm_api``: Home Assistant's

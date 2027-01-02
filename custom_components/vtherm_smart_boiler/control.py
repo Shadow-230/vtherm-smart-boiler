@@ -1636,16 +1636,17 @@ class ControlUnit:
         self._external_renew = False
         self._external_returned = False
         # Decision 3: the last command given again at once after a restart, pending until a
-        # write of it goes through or the owed hand-back takes its place; the options the boiler
-        # was taken with, as the last run stored them; and whether the boiler link has reported
-        # since the start (a restore waits for it without declaring a loss, X2).
+        # write of it goes through or the owed hand-back takes its place; whether the control
+        # section the boiler was taken with is this unit's, both read as migrated; and whether the
+        # boiler link has reported since the start (a restore waits for it without declaring a
+        # loss, X2).
         self._restore_command: BoilerCommand | None = None
         self._restore_rooms: bool | None = None  # W61: whether it heated the rooms
         # W4: when the last run turned heating off, where its store says so: the rest of the least
         # pause is waited for, whether or not its command is given again.
         self._restore_stop: float | None = None
         self._restore_pending = False
-        self._taken_with: object = None
+        self._taken_as_now = False
         self._link_seen = False
         # I12: VT's activation delay as its event announced it — when, and how long — until the
         # helper turns on, the event says the boiler's state, or it has passed; the entity VT's
@@ -1820,6 +1821,19 @@ class ControlUnit:
         return self._session.loop.control.controlling
 
     @property
+    def sets_heating(self) -> bool:
+        """Control sets the boiler's heating since the last step: not switched off, handed back,
+        stopped by an alarm or by a step that failed, nor beside another controller."""
+        status = self._status
+        return (
+            not self.hand_back_only
+            and self.controlling
+            and not status.writes_stopped
+            and status.mode
+            not in (ControlMode.DISABLED, ControlMode.NOT_ALLOWED, ControlMode.HANDED_BACK)
+        )
+
+    @property
     def stopping(self) -> bool:
         """The unit is stopping or stopped (unload, reload, Home Assistant stopping): its
         entities are unavailable from then on, and only then (P-02)."""
@@ -1897,8 +1911,6 @@ class ControlUnit:
             changed = changed or self._outdoor_rejection.kept
         self._raw = raw
         self._taken_targets = taken
-        if isinstance(self._taken_with, Mapping):
-            self._taken_with = rename_in_control(self._taken_with, old, new)
         if self._earlier is not None:
             changed = self._earlier.rename_entity(old, new) or changed
         return changed
@@ -2160,7 +2172,10 @@ class ControlUnit:
         # the stored circuits as the migration took it (I14.11).
         installation = self._coordinator.config.installation
         exponent = exponent_before(installation.circuits, installation.zones)
-        self._taken_with = section_as_migrated(data.get("taken_with"), exponent)
+        taken_with = section_as_migrated(data.get("taken_with"), exponent)
+        # This unit's options through the same: a migration's "off" for the comfort correction,
+        # which no form stores since I22, made every entry set up since then look changed.
+        self._taken_as_now = taken_with == section_as_migrated(self._raw, exponent)
         # Read cautiously too: the issue follows only while a blocker holds (S-10).
         self._stopped_by_blocker = _flag(data.get("stopped_heating")) and not self.hand_back_only
         # Read cautiously too: raised at the start only while the wish is on, and gone once
@@ -2296,7 +2311,7 @@ class ControlUnit:
             or self._stored_enabled is not True
             or control.latched
             or self._session.failed
-            or (self._taken_with != self._raw and not carried)
+            or not (self._taken_as_now or carried)
         )
         if refused:
             _LOGGER.debug("The last command is not given again after the restart")
@@ -3856,7 +3871,7 @@ class ControlUnit:
         if carry_fresh(carry[0], self._hass.loop.time(), carry[1]):
             return False
         self._restore_carry = None
-        if self._taken_with == self._raw:
+        if self._taken_as_now:
             _LOGGER.info(
                 "The settings save's carry lapsed before the first write; the last command is "
                 "given again as after a restart"

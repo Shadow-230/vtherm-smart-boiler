@@ -254,6 +254,28 @@ async def test_with_zone_boiler_demand_set_up_no_room_says_whether_it_can_call_a
         assert room["can_call_alone_from_percent"] is None
 
 
+async def test_a_room_that_never_tells_an_opening_is_told_only_while_vt_holds_it(
+    rig: Rig,
+) -> None:
+    """A room on a plain head tells no opening: "rooms_never_tell" while VT holds its thermostat;
+    once VT has stopped it — disabled, its climate still in the registry — and another room is
+    held, it is not; handed over again, it is."""
+    from .valve_guard_house import open_house, plain_room, valve_room
+
+    valve_room(rig, "living", 40)
+    plain_room(rig, "head")
+    await open_house(rig, "water", None)
+    await exposure(rig.hass)
+    expose(rig.hass, rig.entity("sensor", "control_state"))
+    assert "rooms_never_tell" in await because(rig)
+    rig.zones.stop("head")
+    assert "rooms_never_tell" not in await because(rig)
+    await rig.advance(60)
+    assert "rooms_never_tell" not in await because(rig)
+    rig.zones.hand("head")
+    assert "rooms_never_tell" in await because(rig)
+
+
 async def test_with_no_pump_signal_mapped_it_is_told(rig: Rig) -> None:
     """The house of these tests maps no pump or central-heating-active signal: that is the
     reason the low-flow alarm cannot come, and it is named."""

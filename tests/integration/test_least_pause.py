@@ -44,9 +44,11 @@ from .test_control import (  # the fixtures come with them
 from .valve_guard_house import (
     LONG_ISSUE,
     MINUTE,
+    NOT_KNOWN,
     PATHS,
     House,
     asking,
+    lose,
     obeying_vt,
     open_house,
     quiet,
@@ -889,3 +891,104 @@ async def test_control_switched_off_in_a_burn_and_on_again_leaves_no_pause(
     assert all(step.heats for step in steps)
     assert not any(PAUSE in step.reasons for step in steps)
     assert {step.held for step in steps} == {"off"}
+
+
+# --- a frost call, a lock, a kept heat turned off by the first decision -----------------------
+
+FROST = {"current_temperature": 4.0, "temperature": 7.0}  # a room held at frost protection
+
+
+@both_paths
+async def test_a_frost_call_waits_to_the_end_of_the_pause_too(
+    rig: Rig, relay: FakeRelay, path: str
+) -> None:
+    """R15, "no VT, circuit or frost call": in a hard frost, heating a room held at frost
+    protection, the boiler waits the same minutes — nothing is written to it before the pause's
+    end, and heat comes within a step after it."""
+    rig.outdoor = -20.0
+    rig.live()
+    valve_room(rig, "living", 60)
+    asking(rig, "living", **FROST)
+    rig.zones.set_helper("on")
+    house = await open_house(rig, path, relay, guard=None, least_pause=True, least_pause_min=5)
+    await house.run(MINUTE)
+    assert house.heats()
+    quiet(rig, "living", current_temperature=20.0, temperature=21.0)
+    rig.zones.set_helper("off")
+    assert await house.off_within(10 * MINUTE) is not None
+    stopped = now(rig)
+    asking(rig, "living", **FROST)  # the frost call
+    rig.zones.set_helper("on")
+    sent = house.mark()
+    steps = await house.run(PAUSE_S - 20)
+    assert not house.lit(sent)
+    assert not any(step.heats for step in steps)
+    assert {PAUSE in step.reasons for step in steps} == {True}
+    began = await first_heat(house, rig, 2 * MINUTE)
+    assert began is not None
+    assert PAUSE_S <= began - stopped <= PAUSE_S + 20
+
+
+@both_paths
+async def test_a_lock_is_named_in_a_pause_and_the_pause_is_not_ended_by_it(
+    rig: Rig, relay: FakeRelay, path: str
+) -> None:
+    """R17, "the lock is always named": a room asks with a valve that cannot be read while the
+    pause runs and VT's own call does not come: the lock's reason (``valves_not_known``) is shown
+    and the pause is the hold told. The valve read again does not end the pause: heat comes no
+    sooner than its end."""
+    valve_room(rig, "living", 60)
+    rig.zones.set_helper("on")
+    house = await open_house(rig, path, relay, least_pause=True, least_pause_min=5)
+    await house.run(MINUTE)
+    assert house.heats()
+    stopped = await stop(house, rig)
+    lose(rig, "living")
+    asking(rig, "living")  # the room asks, VT's helper stays off: its thresholds are not reached
+    sent = house.mark()
+    steps = await house.run(2 * MINUTE)
+    assert all(NOT_KNOWN in step.reasons for step in steps[2:])
+    assert not any(step.heats for step in steps)
+    assert {step.held for step in steps[2:]} == {"on"}
+    assert house.told("reason") == PAUSE
+    lose(rig, "living", "60")  # the valve is read again, VT calls
+    rig.zones.set_helper("on")
+    steps = await house.run(PAUSE_S - 2 * MINUTE - 30)
+    assert not house.lit(sent)
+    assert not any(step.heats for step in steps)
+    assert PAUSE in house.reasons()
+    began = await first_heat(house, rig, 2 * MINUTE)
+    assert began is not None
+    assert PAUSE_S <= began - stopped <= PAUSE_S + 30
+
+
+@both_paths
+async def test_a_kept_heat_that_the_first_decision_turns_off_is_a_stop_and_the_pause_runs_from_it(
+    rig: Rig, relay: FakeRelay, path: str
+) -> None:
+    """R17: heat kept from before a restart goes on with no pause in the recognition period; nobody
+    calls when it ends, so the first decision turns it off — the plugin's own stop — and a call a
+    little later waits the whole pause from that step."""
+    valve_room(rig, "living", 60, asks=False)
+    rig.zones.set_helper("off")
+    house = await open_house(
+        rig,
+        path,
+        relay,
+        on=False,
+        guard=None,
+        least_pause=True,
+        least_pause_min=5,
+        stored=left(None, heating=True, path=path)(rig),
+    )
+    assert await house.off_within(10 * MINUTE) is not None  # the first decision turns it off
+    stopped = now(rig)
+    call_again(rig)
+    sent = house.mark()
+    steps = await house.run(PAUSE_S - 20)
+    assert not house.lit(sent)
+    assert not any(step.heats for step in steps)
+    assert {PAUSE in step.reasons for step in steps} == {True}
+    began = await first_heat(house, rig, 2 * MINUTE)
+    assert began is not None
+    assert PAUSE_S <= began - stopped <= PAUSE_S + 20

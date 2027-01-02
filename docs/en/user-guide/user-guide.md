@@ -1177,8 +1177,11 @@ lock: a relay is still opening, and the start only waits.
   `sum` and `limit` (the start sum). The repair names the rooms without heat, the valves and relays that cannot be read, the
   circuits whose way cannot be read, the sum now and the sum needed. It has its own words where a
   room is near freezing and does not lift the limits (**Heating is locked and a room is near
-  freezing**). The alarm goes once everything it names can be read for 2 minutes without a break, or
-  once the lock has been away for 10 minutes.
+  freezing**).
+- **When the alarm goes.** Once everything it names can be read for 2 minutes without a break, or
+  once the lock has been away for 10 minutes. It also goes, and the repair with it, as soon as the
+  plugin lets go of the boiler: control switched off, or the boiler handed back, as to a working
+  thermostat once no room has answered for 10 minutes.
 - **When a room lifts the lock.** A room near freezing that lifts the limits ends the lock and its
   alarm, also where VT does not call. Where a cold room on a relay lifts the limits in turns with VT's
   cycle, the alarm may stay on although the boiler heats in between; it goes ten minutes after the lock
@@ -3958,7 +3961,7 @@ The plugin has no MCP code of its own: Home Assistant serves its tools.
 | Boiler burner | starts per hour, the median burn, short burns, burner hours, and the boiler diagnosis with its reasons, the days each figure covers, its method and why it is provisional. Where the mild days are not checked yet, what is missing and how far the measuring has got |
 | Boiler analyses | what the tab **Analyses** shows: the burner's starts of the last 28 days, by day and by hour, and this week against the week before. Also the gas against the weather over all days kept, up to a year, watched and under control |
 | Heating curve | the curve's slope and shift, the water it gives now, the lowest and highest water, and the suggested minimum flow temperature for mild weather |
-| Rooms and the boiler | each VT thermostat as the boiler sees it: calling now, its circuit, whether it needs heat most there, how far it is below its setpoint, its window, and whether the plugin holds one of its valves open for the pump. While the limit of open valves holds heating, also its two settings, whether it is near freezing and whether it can start the boiler alone |
+| Rooms and the boiler | each VT thermostat as the boiler sees it: calling now, its circuit, whether it needs heat most there, how far it is below its setpoint, its window, and whether the plugin holds one of its valves open for the pump. A thermostat that drives others tells which, those not exposed to the assistant only as a number. While the limit of open valves holds heating, also its two settings, whether it is near freezing and whether it can start the boiler alone |
 | Hot water | hot water now, the last charges, and the **Heat hot water now** request: whether one is on, why a press would be refused now, and how the last one ended |
 | Boiler settings | the settings in force, grouped as the settings' menu: each value with its unit, its default and whether it differs. It can tell one group only |
 
@@ -3967,7 +3970,8 @@ does, also while control is off. Where control gave the boiler back and stays so
 it off and on, the tool names the alarm that did it.
 
 In a house where a circuit has water of its own, the Boiler status tool tells whose water the
-boiler gives now, and for which rooms ([The water temperature](#44-the-water-temperature)). With a
+boiler gives now, and for which rooms ([The water temperature](#44-the-water-temperature)). A room
+not exposed to the assistant is only counted there. With a
 circuit the boiler mixes itself, it tells that circuit's state too. The Rooms and the boiler tool
 then tells what each room's water follows: the main curve, a curve of its own or a fixed
 temperature.
