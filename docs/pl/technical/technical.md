@@ -1056,7 +1056,9 @@ mówi, jak to jest zbudowane.
   „Nie, tylko alarm”, w opcjach, co przeładowuje wpis), którego tekst jest jednym z czterech: `valves_not_known`,
   `valves_never_told` (wymienione są tylko pokoje, które nigdy nie podają otwarcia), każdy też z
   `_frost`, gdy pokój jest blisko zamarznięcia i nie zdejmuje limitów; blokada i jej alarm kończą się,
-  gdy pokój je zdejmuje; oraz zdarzenie `vtherm_smart_boiler_valve_lock`.
+  gdy pokój je zdejmuje; oraz zdarzenie `vtherm_smart_boiler_valve_lock`. Przycisk zgłoszenia nic nie
+  zmienia i mówi `not_running`, gdy sterowanie nie ustawia grzania kotła (`ControlUnit.sets_heating`), a
+  `lock_over`, gdy blokada już minęła.
   Ostrzeżenia `valve_opening_lost` i `rooms_held_long` to zgłoszenia, których nie da się naprawić;
   drugie nigdy nie wymienia pokoju oznaczonego jako za mały na samodzielne grzanie.
   Powody wezwania ciepła i stanu sterowania dostają `valves_too_closed`, `small_rooms_wait`, `valves_not_known` i

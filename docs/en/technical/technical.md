@@ -1018,7 +1018,9 @@ how it is built.
   the entry), whose
   text is one of four: `valves_not_known`, `valves_never_told` (only rooms that never tell an
   opening are named), each also with `_frost` where a room is near freezing and does not lift the limits; the lock and its
-  alarm end where a room lifts them; and the event `vtherm_smart_boiler_valve_lock`. The warnings `valve_opening_lost` and
+  alarm end where a room lifts them; and the event `vtherm_smart_boiler_valve_lock`. The repair's button changes
+  nothing and says `not_running` while control does not set the boiler's heating (`ControlUnit.sets_heating`), and
+  `lock_over` once the lock is over. The warnings `valve_opening_lost` and
   `rooms_held_long` are repairs that cannot be fixed; the second never names a room marked as too small to
   heat alone. The Heat call's and Control state's reasons
   add `valves_too_closed`, `small_rooms_wait`, `valves_not_known` and `valves_opening`. The low-flow alarm
