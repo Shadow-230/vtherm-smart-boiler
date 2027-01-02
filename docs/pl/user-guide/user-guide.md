@@ -1371,8 +1371,10 @@ ustawiony czas po zatrzymaniu grzania. Jest domyślnie wyłączona.
   nic nie rusza: żaden pokój, żadne wezwanie w mróz, żaden obieg, także zaznaczony i zasobnik.
 - **Czego nie rusza.** Nigdy nie zatrzymuje grzania, które trwa. Ciepła woda, którą kocioł grzeje
   sam, idzie dalej, a przerwa liczy się pod nią. Zawory mieszające nie zamykają się dla niej.
-  Oddanie kotła nie jest zatrzymaniem. Restart zachowuje resztę przerwy, ale nie
-  wtedy, gdy wyłączysz w niej sterowanie: kocioł został wtedy oddany.
+  Oddanie kotła nie jest zatrzymaniem. Restart zachowuje resztę przerwy, ale nie wtedy, gdy w jej
+  trakcie kocioł został oddany: gdy wyłączysz sterowanie albo gdy wtyczka sama odda kocioł po błędzie
+  lub utracie łączności z kotłem. Kocioł może wtedy wystartować jeszcze raz, najwyżej 10 minut
+  wcześniej.
 - **Co kosztuje.** Pokoje dłużej czekają na ciepło, także w mróz. Zasobnik czeka do 10 minut.
   Klimakonwektory już w trakcie przerwy dmuchają chłodnym powietrzem: zostaw przy nich 3 minuty
   albo nie włączaj tej opcji. Wiele kotłów i tak czeka po paleniu: producenci podają od 2,5 do 5
@@ -1426,6 +1428,9 @@ Gdy VT chce znów otworzyć zawór, otwiera się on od razu. Zawór jest zamykan
   temperatura nie jest znana;
 - kocioł grzeje ciepłą wodę albo zgłasza usterkę, trwa odcięcie zewnętrzne albo tryb centralny VT to
   „Zatrzymany”;
+- kocioł grzeje inne pokoje albo obiegi: przy **Nie, tylko alarm** woła inny pokój albo prosi o to
+  obieg prowadzony przez inną automatykę;
+- nie da się odczytać ani palnika, ani pompy, ani przekaźnika;
 - sterowanie jest wyłączone albo oddało kocioł.
 
 **Których pokoi to dotyczy.** Tylko pokoi, których zawór VT reguluje w procentach: „over climate” w VT
@@ -1515,9 +1520,63 @@ pasującego zaworu, uwaga mówi dlaczego. Potem przez kilka dni patrz na czujnik
   Dashboard mówi to też pokój.
 
 **Nie każde zamknięcie jest odkładane.** Pierwsze zamknięcie zaworu po starcie Home Assistanta, VT
-albo wtyczki zawsze przechodzi, bo tak zamyka się to, co po awarii mogło zostać otwarte. Tak samo, gdy zawór
-jest już prawie zamknięty. Zawór, którego zamknięcia nie odłożono, VT musi najpierw znów otworzyć,
-zanim będzie mógł być trzymany.
+albo wtyczki przechodzi, jeśli od startu VT nie otworzył tego zaworu, bo tak zamyka się to, co po
+awarii mogło zostać otwarte. Tak samo, gdy zawór jest już prawie zamknięty. Zawór, którego zamknięcia
+nie odłożono, VT musi najpierw znów otworzyć, zanim będzie mógł być trzymany.
+
+**Po starcie albo zapisie ustawień.** Zawór pokoju nie jest trzymany otwarty, dopóki termometr pokoju
+nie zgłosi się na nowo. Dotyczy to startu Home Assistanta, restartu VT albo wtyczki i zapisu
+ustawień. VT zamyka wtedy zawór sam, jak zawsze. Przy termometrze, który zgłasza się rzadko, może to
+potrwać godzinę albo dłużej. Nie trzeba nic robić.
+
+**Dlaczego zawór nie został trzymany otwarty.** Za każdym razem, gdy VT zamyka zawór przy włączonej
+opcji, Smart Boiler zapisuje, dlaczego go nie trzymał otwartego albo dlaczego trzymanie się skończyło.
+Większość powodów jest normalna. Gdzie je zobaczysz:
+
+- dziennik mówi słowami, dlaczego trzymanie **się skończyło**;
+- narzędzie Boiler status dla asystentów mówi, dlaczego zawór **nie był trzymany** (`not_held` i
+  `not_held_count`): przy każdym zaworze, który VT zamknął, ostatni powód jako kod i słowami oraz
+  kiedy. Pokój i jego zawór nazywa tylko tam, gdzie są udostępnione asystentowi;
+- plik diagnostyki ma jedno i drugie: `valve_hold`, a w nim `not_held`.
+
+Nic z tego nie zmienia tego, co jest zapisywane do zaworu. Wpis znika, gdy zawór jest trzymany, pokój
+odchodzi albo opcja zostaje wyłączona.
+
+| Kod | Co mówi | Normalne? |
+|---|---|---|
+| `not_offered` | Ustawienie jest wyłączone albo zaworu w tym pokoju nie da się już trzymać. | Normalne. Jeśli spodziewasz się trzymania, sprawdź listę pokoi wyżej. |
+| `no_control` | Smart Boiler nie steruje już kotłem. | Normalne, gdy sterowanie jest wyłączone albo oddało kocioł. |
+| `fault` | Kocioł zgłasza usterkę. | Sprawdź kocioł. |
+| `stopped` | Tryb centralny VT to „Stopped”. | Normalne. |
+| `hot_water` | Kocioł grzeje ciepłą wodę. | Normalne. |
+| `cutoff` | Odcięcie zewnętrzne wstrzymuje ogrzewanie. | Normalne. |
+| `boiler_unknown` | Nie da się odczytać ani pompy, ani palnika, ani przekaźnika. | Jeśli trwa, sprawdź te sygnały. |
+| `room_off` | Pokój już nie grzeje: wyłączono go albo zmieniono jego tryb. | Normalne. |
+| `window` | Okno jest otwarte. | Normalne. |
+| `shed` | VT wyłącza pokój, by ograniczyć pobór mocy. | Normalne. |
+| `not_trusted` | Nie jest znana temperatura pokoju albo jego nastawa. | Normalne po starcie albo zapisie ustawień: kończy się przy następnym zgłoszeniu termometru pokoju. Jeśli trwa, sprawdź termometr. |
+| `too_warm` | W pokoju zrobiło się za ciepło. | Normalne. |
+| `others_heated` | Kocioł grzeje inne pokoje albo obiegi. | Normalne. |
+| `others_open` | Inne zawory są wystarczająco otwarte. | Normalne. |
+| `not_regulation` | VT zamyka zawór z innego powodu niż temperatura pokoju. | Normalne. |
+| `not_closing` | VT nie zamyka zaworu do końca. | Normalne. |
+| `still_closing` | Smart Boiler jeszcze domyka ten zawór po poprzednim razie. | Normalne. |
+| `first_writing` | Od ostatniego startu VT jeszcze nie otworzył tego zaworu. | Normalne po starcie. |
+| `no_reading` | Nie da się odczytać otwarcia zaworu. | Jeśli trwa, sprawdź encję zaworu. |
+| `out_of_range` | Zawór nie przyjmuje wartości, którą VT go zamyka. | Jeśli trwa, sprawdź zakres zaworu. |
+| `nearly_shut` | Zawór jest już prawie zamknięty. | Normalne. |
+| `no_run` | Kocioł przed chwilą nie grzał pokoi albo woda już nie płynie. | Normalne. |
+| `pump_stopped` | Pompa się zatrzymała. | Normalne: trzymanie kończy się tak, jak ma. |
+| `time_up` | Minęło 20 minut od końca grzania. | Normalne: to najdłuższe trzymanie po grzaniu. |
+| `announced_over` | Minął najdłuższy czas trzymania zaworu. | Normalne. |
+| `vt_opened` | VT otworzył zawór. | Normalne. |
+| `vt_closed` | VT sam zamyka zawór. | Normalne. |
+| `room_gone` | VT nie ma już tego pokoju albo właśnie go przeładowuje. | Normalne. |
+| `unloaded` | Smart Boiler albo Home Assistant kończy pracę. | Normalne. |
+
+Kody do `others_open` włącznie mogą mówić jedno i drugie: dlaczego zawór nie był trzymany i dlaczego
+trzymanie się skończyło. Następne osiem (od `not_regulation` do `no_run`) mówi tylko, dlaczego zawór
+nie był trzymany. Reszta mówi tylko, dlaczego trzymanie się skończyło (dziennik).
 
 **SmartPI.** SmartPI uczy się z temperatury pokoju, a trzymany zawór grzeje pokój, któremu SmartPI
 właśnie kazał przestać. Wskaż więc **Zawór trzymany otwarty** jako **Disturbance entity (optional)** w
@@ -4054,7 +4113,11 @@ mówi dlaczego: VT starszy niż 14, bypass, brak sygnału płomienia albo brak p
 ile zaworów jest teraz trzymanych, od kiedy i czy któryś jest właśnie zamykany albo się nie zamknął.
 Podaje też zawory, które spóźnione polecenie wtyczki mogło zamknąć po tym, jak VT je otworzył
 (`shut_late` i `shut_late_count`, drugie ustalenie alarmu **Trzymany zawór się nie zamknął**): ich
-pokoje mogą zostać zimne. Pokój i jego zawór nazywa tylko tam, gdzie są udostępnione asystentowi.
+pokoje mogą zostać zimne. Przy włączonej opcji podaje też każdy zawór, który VT zamknął sam, i dlaczego
+nie został trzymany otwarty, ostatnim razem (`not_held` i `not_held_count`, z `cause`, jego słowami w
+`cause_text` i z `at`). Większość powodów jest normalna ([Trzymaj ostatnie zawory otwarte do
+zatrzymania pompy](#trzymaj-ostatnie-zawory-otwarte-do-zatrzymania-pompy)). Pokój i jego zawór
+nazywa tylko tam, gdzie są udostępnione asystentowi.
 Narzędzie Rooms and the boiler mówi to przy każdym pokoju (`held_open`). Opcję podaje też narzędzie
 Boiler settings.
 
@@ -4079,6 +4142,16 @@ wstrzymywania przez odcięcie zewnętrzne oraz każdy pokój z trzymanym otwarty
 którego się to skończyło. Przy końcu wstrzymania przez limit podaje przyczynę słowami, obok jej kodu.
 Wymienia też każdy zapis ustawień z każdym zmienionym polem, przed i po, z temperaturą w jednostce
 Home Assistanta.
+
+Gdy ustawienie jest listą pokoi, narzędzia podają obok listy nazwy pokoi, w tej samej kolejności. W
+narzędziu Boiler settings to `value_names`. W narzędziu Boiler journal to `before_names` i
+`after_names`. Pokój, który nie jest udostępniony asystentowi, ma wartość `null`.
+
+Gdy nie udało się odczytać części odpowiedzi, odpowiedź ma `incomplete`: miejsca, w których coś
+zawiodło, jako krótkie kody. To, co jest tam puste albo go brakuje, jest wtedy usterką wtyczki, a nie
+znaczy „nic” ani „jeszcze nie wiadomo”. Reszta odpowiedzi jest w porządku. Jeśli to się powtarza,
+wyślij plik diagnostyki ze zgłoszeniem ([Co zostaje lokalnie](#what-stays-local)). Odpowiedź bez
+`incomplete` została odczytana w całości. Narzędzie, które zawiedzie całkiem, odpowiada błędem.
 
 Dla każdego obiegu za zaworem mieszającym narzędzie Heating curve podaje, czy jego woda jest stała,
 czy według własnej krzywej, oraz stałą wodę albo nachylenie i przesunięcie. Dla każdego takiego
@@ -5455,6 +5528,11 @@ kopię ostatnich 8 dni kotła i zapisane prognozy trzyma we własnym magazynie H
 do rejestratora Home Assistant jak każde inne. Pobrana diagnostyka (urządzenie integracji → Pobierz diagnostykę)
 zastępuje identyfikatory encji i bramki, zanim ją komuś przekażesz.
 
+Diagnostyka ma też `read_failures`: to, czego wtyczka nie mogła odczytać od startu Home Assistanta,
+według miejsc. Każdy wiersz podaje miejsce jako krótki kod, rodzaj błędu, własny plik i wiersz wtyczki,
+ile razy zawiodło oraz pierwszy i ostatni raz. Pusta lista jest normalna. Nic w niej nie nazywa twojego
+domu: żadnej encji, żadnej nazwy ani tekstu błędu. Wyślij ją ze zgłoszeniem problemu.
+
 Jeden wyjątek zależy od ciebie: jeśli udostępnisz encje wtyczki asystentowi AI, to, co odpowiedzą
 jej narzędzia, trafia do wybranego przez ciebie dostawcy AI ([4.15](#415-asystenci-ai-mcp)).
 
@@ -6463,7 +6541,9 @@ automatyzacją na prośbę, której akcją jest `script.turn_on` z Twoim skrypte
       custom_components.vtherm_smart_boiler: debug
   ```
 
-  Do zgłoszenia problemu dołącz pobraną diagnostykę. Diagnostyka mówi też, kiedy sterowanie
+  Do zgłoszenia problemu dołącz pobraną diagnostykę. Pod `read_failures` wymienia ona to, czego
+  wtyczka nie mogła odczytać od startu Home Assistanta ([Co zostaje lokalnie](#what-stays-local)).
+  Mówi też, kiedy sterowanie
   ostatnio użyło swojego jednego dziennego ponowienia wobec innego sterownika i od kiedy
   przysługuje następne (w `rewrites`): po tym jednym ponowieniu zmiana innego sterownika od razu
   powoduje ustąpienie — tak ma być.

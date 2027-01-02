@@ -1316,8 +1316,10 @@ stops. It is off by default.
   one and a tank included.
 - **What it does not touch.** It never stops heating that runs. Hot water the boiler heats itself
   goes on, and the pause counts on under it. The mixing valves do not close for it. Handing the
-  boiler back is no stop. A restart keeps the rest of a pause, but not where you switched control
-  off in it: the boiler was handed back then.
+  boiler back is no stop. A restart keeps the rest of a pause, but not where the boiler was handed
+  back in it: where you switched control off, or the plugin handed the boiler back itself, after an
+  error or a lost link to the boiler. Then the boiler may start once more, at most 10 minutes
+  early.
 - **What it costs.** Rooms wait longer for heat, in frost too. A tank waits up to 10 minutes. The
   air from fan convectors turns cold within the pause: with them keep it at 3 minutes, or leave it
   off. Many boilers already wait after a burn: makers give 2.5 to 5 minutes from the factory. So
@@ -1370,6 +1372,9 @@ If VT wants the valve open again, it opens at once. The valve is closed at once 
   temperature is not known;
 - the boiler heats hot water or reports a fault, the outdoor cut-off holds, or VT's central mode is
   "Stopped";
+- the boiler heats others: with **No, alarm only** another room calls for heat, or a circuit run by
+  other automation asks for it;
+- neither the burner, nor the pump, nor the relay can be read;
 - control is off or has handed the boiler back.
 
 **Which rooms can have it.** Only rooms whose valve VT regulates in percent: VT's "over climate" with
@@ -1456,9 +1461,63 @@ at the sensor and the journal for a few days.
   the VTherm Dashboard the room says so too.
 
 **Not every closing is put off.** The first closing of a valve after a start of Home Assistant, VT or the
-plugin always goes through, as it closes what a crash may have left open. So does one where the valve
-is almost shut already. A valve whose closing was not put off must be opened by VT again before it can be
-held.
+plugin goes through where VT has not opened that valve since the start, as it closes what a crash may
+have left open. So does one where the valve is almost shut already. A valve whose closing was not put
+off must be opened by VT again before it can be held.
+
+**After a start or a saved setting.** A room's valve is not kept open until the room's thermometer has
+reported anew. This holds after a start of Home Assistant, a restart of VT or of the plugin, and a
+saved setting. VT closes the valve itself then, as it always did. With a thermometer that reports
+seldom that may take an hour or more. Nothing needs doing.
+
+**Why a valve was not kept open.** Each time VT closes a valve while the option is on, Smart Boiler
+notes why it did not keep it open, or why keeping it open ended. Most of the reasons are normal. Where
+you see them:
+
+- the journal tells why a hold **ended**, in words;
+- the assistants' Boiler status tool tells why a valve was **not held** (`not_held` and
+  `not_held_count`): for each valve VT closed, the last reason as a code and in words, and when. It
+  names a room and its valve only where they are exposed to the assistant;
+- the diagnostics file has both: `valve_hold`, with `not_held` in it.
+
+Nothing in them changes what is written to a valve. A note goes when the valve is held, the room
+leaves, or the option is switched off.
+
+| Code | What it says | Normal? |
+|---|---|---|
+| `not_offered` | The setting is off, or this room's valve can no longer be held. | Normal. Check the list of rooms above if you expected a hold. |
+| `no_control` | Smart Boiler no longer controls the boiler. | Normal while control is off or handed back. |
+| `fault` | The boiler reports a fault. | Look at the boiler. |
+| `stopped` | VT's central mode is "Stopped". | Normal. |
+| `hot_water` | The boiler heats hot water. | Normal. |
+| `cutoff` | The outdoor cut-off holds heating off. | Normal. |
+| `boiler_unknown` | Neither the pump, the burner nor the relay can be read. | Check those signals if it lasts. |
+| `room_off` | The room no longer heats: it was switched off or its mode changed. | Normal. |
+| `window` | A window is open. | Normal. |
+| `shed` | VT holds the room off to save power. | Normal. |
+| `not_trusted` | The room's temperature or its setpoint is not known. | Normal after a start or a saved setting: it ends with the next report of the room's thermometer. If it lasts, check the thermometer. |
+| `too_warm` | The room got too warm. | Normal. |
+| `others_heated` | The boiler heats other rooms or circuits. | Normal. |
+| `others_open` | Other valves are open enough. | Normal. |
+| `not_regulation` | VT closes the valve for another reason than the room's temperature. | Normal. |
+| `not_closing` | VT does not close the valve fully. | Normal. |
+| `still_closing` | Smart Boiler is still closing this valve from before. | Normal. |
+| `first_writing` | Since the last start VT has not opened this valve yet. | Normal after a start. |
+| `no_reading` | The valve's opening cannot be read. | Check the valve's entity if it lasts. |
+| `out_of_range` | The valve does not take the value VT closes it with. | Check the valve's range if it lasts. |
+| `nearly_shut` | The valve is almost shut already. | Normal. |
+| `no_run` | The boiler has not just heated the rooms, or its water no longer moves. | Normal. |
+| `pump_stopped` | The pump stopped. | Normal: the hold ends as meant. |
+| `time_up` | 20 minutes since heating stopped. | Normal: the longest hold after heating. |
+| `announced_over` | The longest time a valve is held is over. | Normal. |
+| `vt_opened` | VT opened the valve. | Normal. |
+| `vt_closed` | VT closes the valve itself. | Normal. |
+| `room_gone` | VT no longer has the room, or it is being reloaded. | Normal. |
+| `unloaded` | Smart Boiler or Home Assistant stops. | Normal. |
+
+The codes down to `others_open` can tell both: why a valve was not held, and why a hold ended. The
+next eight (`not_regulation` to `no_run`) tell only why a valve was not held. The rest tell only why
+a hold ended (the journal).
 
 **SmartPI.** SmartPI learns from the room's temperature, and a held valve warms a room SmartPI has
 just told to stop. So pick **Valve held open** as SmartPI's **Disturbance entity (optional)**, for the
@@ -3933,7 +3992,10 @@ The Boiler status tool also tells **Keep the last valves open until the pump sto
 says why: VT older than 14, a bypass, no flame signal or no valve that fits. It tells how many valves
 are held now, since when, and whether one is being closed or did not close. It also tells the valves a
 late command of the plugin may have shut after VT had opened them (`shut_late` and `shut_late_count`,
-the other finding of the alarm **A held valve did not close**): their rooms may stay cold. It names a
+the other finding of the alarm **A held valve did not close**): their rooms may stay cold. While the
+option is on, it also tells each valve VT closed itself and why it was not kept open, the last time
+(`not_held` and `not_held_count`, with `cause`, its words in `cause_text`, and `at`). Most reasons are
+normal ([Keep the last valves open until the pump stops](#keep-the-last-valves-open-until-the-pump-stops)). It names a
 room and its valve only where they are exposed to the assistant. The Rooms and the boiler tool tells it
 for each room (`held_open`). The Boiler settings tool tells the option, too.
 
@@ -3958,6 +4020,16 @@ The Boiler journal tool also lists the limit's starts and stops, the outdoor cut
 stops, and each room with a valve held open, with the reason why that ended. For the limit's stop it
 tells the cause in words, beside its code. It lists each settings save too, with each field it changed,
 before and after, a temperature in Home Assistant's unit.
+
+Where a setting lists rooms, the tools give the rooms' names beside the list, in the same order. In
+the Boiler settings tool they are `value_names`. In the Boiler journal tool they are `before_names`
+and `after_names`. A room not exposed to the assistant shows as `null`.
+
+Where a part of an answer could not be read, the answer has `incomplete`: the places that failed, as
+short codes. What is empty or missing there is then a fault of the plugin, not "none" and not "not
+known yet". The rest of the answer stands. If it persists, send the diagnostics file with your report
+([What stays local](#what-stays-local)). An answer with no `incomplete`
+was read whole. A tool that fails altogether answers with an error.
 
 For each circuit behind a mixing valve, the Heating curve tool tells whether its water is fixed or
 on its own curve, and the fixed water or the slope and shift. For each such circuit it also tells its
@@ -5288,6 +5360,11 @@ copy of the boiler's last 8 days and recorded forecasts in Home Assistant's own 
 Assistant's recorder like any other. A diagnostics download (the integration's device → Download diagnostics) replaces
 entity IDs and the gateway's identifiers before you share it.
 
+The download also has `read_failures`: what the plugin could not read since Home Assistant started,
+by place. Each row gives the place as a short code, the kind of error, the plugin's own file and line,
+how often it failed, and the first and last time. Empty is normal. Nothing in it names your house: no
+entity, no name and no text of an error. Send it with a problem report.
+
 One exception is yours to make: if you expose the plugin's entities to an AI assistant, what its
 tools answer goes to the AI provider you chose ([4.15](#415-ai-assistants-mcp)).
 
@@ -6272,7 +6349,8 @@ automation on the request whose action is `script.turn_on` with your script.
       custom_components.vtherm_smart_boiler: debug
   ```
 
-  With a problem report, attach the diagnostics download. It also says when control last used
+  With a problem report, attach the diagnostics download. Under `read_failures` it lists what the
+  plugin could not read since Home Assistant started ([What stays local](#what-stays-local)). It also says when control last used
   its one daily rewrite against another controller, and from when the next is allowed (under
   `rewrites`): after that one rewrite, another controller's change makes control step aside at
   once, by design.
